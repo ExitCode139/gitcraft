@@ -69,7 +69,8 @@
       "open": true
     },
     "updater": {
-      "endpoints": []
+      "endpoints": [],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDhDQUE0OTBDQzI4QkY2MzUKUldRMTlvdkNERW1xakxxM1lCRmlWK2hmSExOelZUQktJNDJZcE5KSUgxUlU5ckZNRHd6RVNKNUgK"
     },
     "deep-link": {
       "desktop": {

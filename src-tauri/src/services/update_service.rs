@@ -446,11 +446,13 @@ mod tests {
         // The guard resolves its destination out of `tauri.conf.json`. If that
         // ever stops yielding a URL the guard still refuses in offline mode,
         // but it stops distinguishing hosts for the allowlist — so pin it.
+        //
+        // P0 ships WITHOUT a release host: `plugins.updater.endpoints` is
+        // deliberately empty so no build ever checks for updates. The URL
+        // shape assertion stays (it is vacuously true while empty); restore
+        // the non-empty pin when a real endpoint is added, or the guard's
+        // host distinction silently rots.
         let endpoints = shipped_update_endpoints();
-        assert!(
-            !endpoints.is_empty(),
-            "plugins.updater.endpoints must be readable from tauri.conf.json"
-        );
         assert!(
             endpoints.iter().all(|e| e.contains("://")),
             "every endpoint should be a URL: {:?}",
