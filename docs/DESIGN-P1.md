@@ -1,0 +1,132 @@
+# GitCraft P1 设计文档：布局 Tower 化
+
+> 版本 v1.0 · 2026-12-08 · 上游：`docs/DESIGN.md` v1.1 §7.1/§8 · 状态：待用户审批
+> 前置侦察：组件依赖测绘（已完成）、IPC 调用面审计（报告回来后并入 S5 细节）
+
+## 0. 用户痛点 → 切片映射（已确认）
+
+| 痛点 | 切片 | 拍板决策 |
+|---|---|---|
+| 侧栏树不够 Tower | S2 | 补工作副本树 + Remotes，可折叠分组 |
+| 详情区不对 | S1 | **底部停靠**（Tower 式）：diff 从全屏覆盖层改为中栏下部分栏 |
+| 图谱不好用（信息不够/泳道乱/性能/合并不清） | S3 | 四项全做 |
+| 缺输出面板 | S1 | **常驻窄栏 + 可展开**，高度可拖拽记忆 |
+| 整体观感 | S4 | 最后做，基于前三片稳定后的视觉打磨 |
+
+推进路线（用户已选）：**外壳先行 + 切片交付**——每个切片独立打包、用户验收后再进下一片。
+
+## 1. S1 布局外壳（第一交付片）
+
+### 1.1 目标形态
+
+```
+┌─────────────────────────────────────────────────┐
+│ gn-toolbar（不动）                                │
+├──────────┬──────────────────────┬───────────────┤
+│ 左栏     │ 中栏 = 上下两行        │ 右栏          │
+│ (现有)   │ ┌──────────────────┐ │ (现有三标签)   │
+│          │ │ 提交图+提交列表    │ │               │
+│          │ ├──────────────────┤ │               │
+│          │ │ 详情区（下部停靠） │ │               │
+│          │ │  文件变更列表      │ │               │
+│          │ │  + diff 查看器    │ │               │
+│          │ └──────────────────┘ │               │
+├──────────┴──────────────────────┴───────────────┤
+│ 输出面板常驻窄栏（单行摘要）→ 展开为完整面板       │
+├─────────────────────────────────────────────────┤
+│ 状态栏（不动）                                    │
+└─────────────────────────────────────────────────┘
+```
+
+### 1.2 改动清单
+
+| # | 改动 | 落点 | 风险等级 |
+|---|---|---|---|
+| 1 | `.diff-area` 从 absolute 全屏覆盖层（app-shell L515）改为 `.center-panel` 内**下部停靠分栏**：中栏用纵向 grid（上：graph-area，下：详情区），中间加横向拖拽把手调比例，比例记忆 | app-shell 模板 L6325-6396 + CSS L353-598 | 高（触及三模式 diff/blame/fileHistory） |
+| 2 | 详情区分栏内容：文件变更列表（暂存/未暂存/未跟踪分组，复用 gn-file-status 数据）+ 选中文件 diff（复用 gn-diff-view，换容器不改内部） | 新组件 `gn-detail-dock`，复用现有子组件 | 中 |
+| 3 | 中栏上下比例拖拽把手 + 记忆（localStorage `gn-detail-dock-height`） | app-shell | 低 |
+| 4 | 输出面板：`outputPanel` 从 dialogStore 门控的全屏容器（L6407-6417）改为**常驻窄栏**（单行最新命令摘要 + 展开按钮），展开后为可拖拽高度面板；快捷键切换；高度记忆 | app-shell + gn-output-panel 头部改造 | 中 |
+| 5 | 面板可见性持久化：`leftPanelVisible/rightPanelVisible`（L924-925 硬编码 true）接入 localStorage；激活 uiStore 闲置的 `width/isCollapsed` 字段或统一走 localStorage | app-shell + ui.store.ts | 低 |
+| 6 | 单栏模式切换：支持隐藏左栏/右栏/详情区的快捷键与菜单项（现有 hidden class 机制保留——**只隐藏不卸载**，见 §3 风险 1） | app-shell | 低 |
+| 7 | 可见性机制统一：uiStore 与 dialogStore 两套并存（outputPanel/terminalPanel 走 dialog，左右栏走 ui）——S1 只做「输出面板迁出 dialogStore 成为常驻容器」这一步，不做大一统 | dialog.store.ts / app-shell | 低 |
+
+### 1.3 明确不做（S1 范围外）
+
+- 左栏内容重构（S2）
+- 图谱视觉/性能改动（S3）——但中栏分栏后 `.graph-area` 高度变化，graph-column 的有界滚动需回归验证
+- 拖拽系统（P2）
+- 视觉密度打磨（S4）
+
+## 2. S2 侧栏树 Tower 化
+
+- 新增**工作副本文件树**分组：仓库文件层级树（复用 `gitService.status` 数据源 + 新增 `listFiles` 类命令；UI 新建组件 `gn-worktree-tree`，不与 gn-file-status 耦合——后者与暂存操作强耦合，测绘报告 §7 已判定）。
+- 新增 **Remotes 分组**（列远程 + fetch/prune 右键）。
+- 分组体系对齐 Tower：工作副本 / 分支（本地/远程）/ 标签 / Stash / Remotes / 子模块，可折叠，折叠状态记忆。
+- 树内右键操作菜单（打开文件位置、检出分支、删除等——按现有对话框能力映射，不新增 git 能力）。
+- 互斥展开逻辑（gn-left-panel L419-440 现有一个分区展开）改为可多分组同时展开（Tower 行为）。
+- 子模块分组：仅当检测到 `.gitmodules` 时出现（现有代码无子模块支持的话降级为隐藏，不阻塞）。
+
+## 3. 护栏（来自测绘报告 §8，实施时逐条对照）
+
+1. **`.left-panel.hidden` 只隐藏不卸载**（app-shell L367-377）：interactive-rebase / branch-cleanup / create-branch 对话框宿主在左栏内，任何卸载式重构都会破坏它们。
+2. **挂载时序 = 事件死信箱**：gn-file-status 卸载时 stage-all 快捷键静默失效，shell 有 `dispatchToFileStatus`（L4903-4912）先显面板再派发。详情区改造后此路径必须复查——diff 停靠进中栏后，「先挂载后派发」的时序变了。
+3. **`HEADER_HEIGHT=28` 双写**：canvas-renderer.ts L400 与 gn-graph-canvas 各持一份，分栏改动易漏改其一。
+4. **选中态三处存储**：shell `selectedCommit`（L736）+ commitsStore + 画布内部高亮；`commit-selected` 契约与 `selectCommit()` 反向通道必须保持。
+5. **刷新风暴防护**：`handleRefresh` single-flight + `source:'app-shell'/'sidebar-panel'` 标签防回环（L4994-5003）。新面板监听必须遵守同样 source 约定。
+6. **ref-lock 串行化**：破坏性操作靠 ref-lock 互斥，claim 顺序不能变（gn-file-status L2152-2159 注释约束）。
+7. **右栏自动切页 + trigger-amend 竞态**：`showChanges()` 公开方法与 window `trigger-amend` 事件之间已有竞态修补（L4899），布局重排可能再触发。
+8. **i18n 三方集合契约**：新增 UI 文案必须同步 msg() 源、fr.xlf、localize bundle（P0 裁决延续）。
+
+## 4. S3 图谱优化（四项，细节在规划时按严重度排序）
+
+| 项 | 方向 | 落点预判 |
+|---|---|---|
+| 泳道/颜色乱 | 分支色板系统化（色相分离 + 暗色适配），当前分支/HEAD 高亮强化，悬停分支时该泳道聚焦其他淡化 | canvas-renderer.ts 颜色分配 |
+| 合并关系不清 | merge 汇合点显式标记（汇合节点 + 父线强调），merge commit 行加特殊徽章 | lane-assignment.ts + canvas-renderer.ts |
+| 列表信息不够 | 行内信息密度可选档（紧凑/标准/富信息：SHA 短码、作者、相对时间、引用徽章）；行高随档位 | canvas-renderer RenderConfig |
+| 性能/流畅度 | 先 profile（大仓库 5 万提交级样例）再定优化点；候选：渲染分块、脏区重绘、LRU 缓存命中率、minimap 降频 | gn-graph-canvas + graph-layout.service 指标已有（计算耗时/交叉数） |
+
+## 5. S4 整体观感
+
+- 基于前三片稳定后的截图对照 Tower：间距密度、工具栏分组、面板标题样式、状态栏信息、暗色主题一致性。
+- 全部走 `src/styles/tokens.css` 设计令牌，不引入硬编码颜色。
+- 此片验收标准 = 用户盲测「像 Tower」主观评价，故放最后且允许迭代。
+
+## 6. S5 IPC 审计 + 乐观 UI 打底
+
+- 状态：审计报告已回（2026-12-08），附录见下。范围已定：**P1-1～P1-5 全做，P1-6 清理项择机**——审计证明基建成熟、改动面可控，无需降级。
+- 审计核心结论：IPC 收敛度极好（548 命令/573 调用点全走 2 个包装、前后端零裂缝）；后端无 worker 阻塞；**最大放大点 = diff 面板 stage 一行触发完整 handleRefresh（≥6 IPC + graph 全量重走）**；LRU 基建完备但利用率低（2 个死缓存 + 1 个死批处理器）。
+
+### 附录 A：IPC 审计摘要（S5 实施依据）
+
+**不做**（审计判定健康）：提交选中（零 IPC）、diff 打开（1 IPC）、watcher 管线、后端线程模型（blocking_git 隔离完备）、命令注册面。
+
+**S5 工作项（ROI 排序）**：
+1. **P1-1 轻量刷新**：`app-shell.ts:6364-6365` 的 `@file-edited`/`@status-changed` 从完整 handleRefresh 改接 `handleStatusOnlyRefresh(path)`（仅 get_status + badge hydration + graph reloadQueued 标记）；范式参照现有 config-changed 的「最窄回应」（app-shell.ts:1547-1575）。
+2. **P1-2 handleRefresh 并行化**：步 1/2/4/6（open_repository/get_remotes/refresh_search_index/auto-fetch 检查）无数据依赖，改 Promise.all；保持 path 钉扎竞态注释（:4958-4961）。
+3. **P1-3 命令面板缓存**：branches 读 repositoryStore（badge hydration 已维护）；listTrackedFiles 加 TTL 缓存（复活 cache.service.ts 基建）。
+4. **P1-4 stage 去重拉取**：显式 loadStatus 与 watcher 防抖双拉（gn-file-status.ts:1008 vs :1403-1426）——显式加载重置防抖计时器，或 tauri-api.ts 加通用 in-flight 同参数去重。
+5. **P1-5 乐观 UI 打底**：stage/unstage 先翻转本地数组，IPC 失败回滚 + toast。
+6. **P1-6 清理（择机）**：fileContentCache/diffCache 死代码落地或删除；invokeCommands 死批处理器；pty_list 死命令。
+
+### 附录 B：与 S1 的交集提示
+
+S1 Task 4 把 diff 迁入 dock 时，`@file-edited`/`@status-changed` 的绑定要原样保留（S5 才改刷新语义）——避免 S1 顺手改出回归。
+
+## 7. 切片交付节奏
+
+| 片 | 交付物 | 验收方式 |
+|---|---|---|
+| S1 | 外壳：底部停靠详情区 + 输出常驻窄栏 + 记忆体系 | 打包安装，用户对照 Tower 主界面目验 |
+| S2 | 侧栏树 | 同上 + 树操作回归 |
+| S3 | 图谱四项 | 大仓库样例 + 用户目验 |
+| S4 | 观感打磨 | 用户主观评价 |
+| S5 | IPC/乐观 UI（视审计定范围） | 性能指标前后对比 |
+
+每片独立提交、独立打包、独立验收；任何一片发现回归立即回滚该片提交，不影响其他片。
+
+## 8. 法律红线（延续）
+
+- gitnado MIT LICENSE + Copyright (c) 2025 Ben Hegarty + NOTICE 保留。
+- 不复制 Tower 图标/美术/文案原文；视觉还原只用自绘/开源素材。
+- 界面文案英文（i18n 契约：msg 源 + fr.xlf + bundle 三同步）。
