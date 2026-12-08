@@ -148,6 +148,22 @@ describe('gn-detail-dock detail views (Task 4)', () => {
     expect(closed, 'close event dispatched').to.be.true;
     el.remove();
   });
+
+  it('the file-column handle reports its pointer X so the shell can drive the drag', async () => {
+    const el = makeDock();
+    el.repositoryPath = '/repo';
+    document.body.appendChild(el);
+    await el.updateComplete;
+    const handle = el.shadowRoot!.querySelector('.dock-col-handle') as HTMLElement;
+    expect(handle, 'column resize handle rendered').to.exist;
+    let clientX = -1;
+    el.addEventListener('dock-file-resize-start', (e) => {
+      clientX = (e as CustomEvent<{ clientX: number }>).detail.clientX;
+    });
+    handle.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, composed: true, clientX: 321 }));
+    expect(clientX, 'pointer X forwarded to the shell').to.equal(321);
+    el.remove();
+  });
 });
 
 describe('gn-detail-dock', () => {

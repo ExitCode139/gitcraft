@@ -122,3 +122,78 @@ describe('app-shell panel persistence', () => {
     expect((el as any).leftPanelWidth).to.equal(342);
   });
 });
+
+describe('app-shell detail dock geometry (Task 5)', () => {
+  /** Drive the shared resize machinery without real pointer events. */
+  function dragVertical(el: AppShell, startY: number, endY: number) {
+    const shell = el as any;
+    shell.handleResizeStart({ preventDefault() {}, clientX: 0, clientY: startY }, 'dock');
+    shell.resizePendingClientX = 0;
+    shell.resizePendingClientY = endY;
+    shell.applyPendingResize();
+    shell.handleResizeEnd();
+  }
+
+  function dragHorizontal(el: AppShell, type: 'dockFile', startX: number, endX: number) {
+    const shell = el as any;
+    shell.handleResizeStart({ preventDefault() {}, clientX: startX, clientY: 0 }, type);
+    shell.resizePendingClientX = endX;
+    shell.resizePendingClientY = null;
+    shell.applyPendingResize();
+    shell.handleResizeEnd();
+  }
+
+  it('dock height drag persists to gn-detail-dock-height and clamps to [120,600]', () => {
+    const el = createAppShell();
+    dragVertical(el, 100, 460); // delta +360 from default 240 → 600
+    expect((el as any).detailDockHeight).to.equal(600);
+    expect(localStorage.getItem('gn-detail-dock-height')).to.equal('600');
+    // Far overshoot clamps, never writes garbage.
+    dragVertical(el, 460, 100000);
+    expect((el as any).detailDockHeight).to.equal(600);
+    // Undershoot clamps at 120.
+    dragVertical(el, 100, -10000);
+    expect((el as any).detailDockHeight).to.equal(120);
+    expect(localStorage.getItem('gn-detail-dock-height')).to.equal('120');
+  });
+
+  it('stored out-of-range dock height falls back to 240', () => {
+    localStorage.setItem('gn-detail-dock-height', '9999');
+    const el = createAppShell();
+    expect((el as any).detailDockHeight).to.equal(240);
+  });
+
+  it('dock file column width persists to gn-dock-file-width, clamps [200,400]', () => {
+    const el = createAppShell();
+    dragHorizontal(el, 'dockFile', 280, 700); // delta +420 from default 280 → clamp 400
+    expect((el as any).detailDockFileWidth).to.equal(400);
+    expect(localStorage.getItem('gn-dock-file-width')).to.equal('400');
+  });
+
+  it('detail dock visibility toggles from the palette and persists', async () => {
+    const el = createAppShell(true);
+    document.body.appendChild(el);
+    try {
+      await el.updateComplete;
+      const cmd = (el as any)
+        .getPaletteCommands()
+        .find((c: { id: string }) => c.id === 'toggle-detail-dock');
+      expect(cmd, 'palette command exists').to.exist;
+      expect(cmd.label).to.equal('Toggle Detail Pane');
+
+      cmd.action();
+      await el.updateComplete;
+      expect((el as any).detailDockVisible).to.be.false;
+      expect(localStorage.getItem('gn-detail-dock-visible')).to.equal('0');
+      const dock = el.shadowRoot!.querySelector('gn-detail-dock') as HTMLElement;
+      expect(dock.style.display, 'hidden, not unmounted').to.equal('none');
+
+      cmd.action();
+      await el.updateComplete;
+      expect(localStorage.getItem('gn-detail-dock-visible')).to.equal('1');
+      expect(dock.style.display).to.not.equal('none');
+    } finally {
+      el.remove();
+    }
+  });
+});

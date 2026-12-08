@@ -541,6 +541,21 @@ export class AppShell extends LitElement {
         background: var(--color-primary);
       }
 
+      /* Vertical divider above the detail dock (P1-S1 Task 5). */
+      .resize-handle-v {
+        height: 4px;
+        cursor: row-resize;
+        background: transparent;
+        transition: background-color 0.15s ease;
+        flex-shrink: 0;
+        z-index: 10;
+      }
+
+      .resize-handle-v:hover,
+      .resize-handle-v.dragging {
+        background: var(--color-primary);
+      }
+
       .status-bar {
         display: flex;
         align-items: center;
@@ -835,20 +850,31 @@ export class AppShell extends LitElement {
   @state() private leftPanelWidth = loadNumber('gn-left-panel-width', 280, 200, 520);
   @state() private rightPanelWidth = loadNumber('gn-right-panel-width', 350, 280, 600);
 
+  // Detail dock geometry (P1-S1 Task 5): height under the graph, file-column
+  // width inside the dock, and visibility (hidden ≠ unmounted — the dock keeps
+  // its listeners and scroll position while hidden).
+  @state() private detailDockHeight = loadNumber('gn-detail-dock-height', 240, 120, 600);
+  @state() private detailDockFileWidth = loadNumber('gn-dock-file-width', 280, 200, 400);
+  @state() private detailDockVisible = loadBoolean('gn-detail-dock-visible', true);
+  // Expanded output panel height (Task 6 renders the container with this).
+  @state() private outputPanelHeight = loadNumber('gn-output-panel-height', 240, 120, 600);
+
   // Panel visibility
   @state() private leftPanelVisible = true;
   @state() private rightPanelVisible = true;
   @state() private globalLoading = false;
 
   // Resize state
-  private resizing: 'left' | 'right' | null = null;
+  private resizing: 'left' | 'right' | 'dock' | 'dockFile' | 'output' | null = null;
   private resizeStartPos = 0;
+  private resizeStartPosY = 0;
   private resizeStartValue = 0;
   // Latest un-applied pointer position while dragging a panel divider, and
   // the frame callback that will apply it. mousemove fires far faster than
   // the display refreshes, and each width assignment re-renders this whole
   // component, so the moves are coalesced into one update per frame.
   private resizePendingClientX: number | null = null;
+  private resizePendingClientY: number | null = null;
   private resizeRafId: number | null = null;
 
   @query('gn-graph-canvas') graphCanvas?: GnGraphCanvas;
@@ -4506,13 +4532,34 @@ export class AppShell extends LitElement {
     this.scheduleBadgeHydration(pinnedPath);
   }
 
-  private handleResizeStart(e: MouseEvent, type: 'left' | 'right'): void {
+  private handleResizeStart(e: MouseEvent, type: 'left' | 'right' | 'dock' | 'dockFile' | 'output'): void {
     e.preventDefault();
     this.resizing = type;
     this.resizeStartPos = e.clientX;
-    this.resizeStartValue = type === 'left' ? this.leftPanelWidth : this.rightPanelWidth;
-    this.classList.add('resizing', 'resizing-h');
+    this.resizeStartPosY = e.clientY;
+    if (type === 'left') this.resizeStartValue = this.leftPanelWidth;
+    else if (type === 'right') this.resizeStartValue = this.rightPanelWidth;
+    else if (type === 'dock') this.resizeStartValue = this.detailDockHeight;
+    else if (type === 'dockFile') this.resizeStartValue = this.detailDockFileWidth;
+    else this.resizeStartValue = this.outputPanelHeight;
+    this.classList.add('resizing', type === 'dock' ? 'resizing-v' : 'resizing-h');
 
+    document.addEventListener('mousemove', this.boundHandleMouseMove);
+    document.addEventListener('mouseup', this.boundHandleMouseUp);
+  }
+
+  /**
+   * The detail dock's file-column handle lives inside the dock's shadow
+   * root; the drag starts there and the shell takes over from the event's
+   * clientX. Same machinery as handleResizeStart('dockFile'), minus the
+   * MouseEvent (the event carries only the pointer position we need).
+   */
+  private handleDockFileResizeStart(e: CustomEvent<{ clientX: number }>): void {
+    this.resizing = 'dockFile';
+    this.resizeStartPos = e.detail.clientX;
+    this.resizeStartPosY = 0;
+    this.resizeStartValue = this.detailDockFileWidth;
+    this.classList.add('resizing', 'resizing-h');
     document.addEventListener('mousemove', this.boundHandleMouseMove);
     document.addEventListener('mouseup', this.boundHandleMouseUp);
   }
@@ -4525,6 +4572,7 @@ export class AppShell extends LitElement {
     // pointer-event rate (well above the display refresh rate) for a value
     // the user can only ever see once per frame.
     this.resizePendingClientX = e.clientX;
+    this.resizePendingClientY = e.clientY;
     if (this.resizeRafId !== null) return;
     this.resizeRafId = requestAnimationFrame(() => {
       this.resizeRafId = null;
@@ -4535,16 +4583,27 @@ export class AppShell extends LitElement {
   /** Apply the most recent coalesced pointer position to the panel width. */
   private applyPendingResize(): void {
     const clientX = this.resizePendingClientX;
+    const clientY = this.resizePendingClientY;
     if (clientX === null || !this.resizing) return;
     this.resizePendingClientX = null;
+    this.resizePendingClientY = null;
 
-    const delta = clientX - this.resizeStartPos;
+    const deltaX = clientX - this.resizeStartPos;
+    const deltaY = (clientY ?? this.resizeStartPosY) - this.resizeStartPosY;
     if (this.resizing === 'left') {
-      const newWidth = Math.max(200, Math.min(520, this.resizeStartValue + delta));
-      this.leftPanelWidth = newWidth;
+      this.leftPanelWidth = Math.max(200, Math.min(520, this.resizeStartValue + deltaX));
+    } else if (this.resizing === 'right') {
+      this.rightPanelWidth = Math.max(280, Math.min(600, this.resizeStartValue - deltaX));
+    } else if (this.resizing === 'dock') {
+      // Dragging the handle DOWN grows the dock (it sits under the graph).
+      this.detailDockHeight = Math.max(120, Math.min(600, this.resizeStartValue + deltaY));
+    } else if (this.resizing === 'dockFile') {
+      // Dragging RIGHT widens the dock's file column (content shrinks).
+      this.detailDockFileWidth = Math.max(200, Math.min(400, this.resizeStartValue + deltaX));
     } else {
-      const newWidth = Math.max(280, Math.min(600, this.resizeStartValue - delta));
-      this.rightPanelWidth = newWidth;
+      // 'output': the expanded panel hangs from the bottom, so dragging UP
+      // (negative deltaY) grows it.
+      this.outputPanelHeight = Math.max(120, Math.min(600, this.resizeStartValue - deltaY));
     }
   }
 
@@ -4557,13 +4616,19 @@ export class AppShell extends LitElement {
     this.applyPendingResize();
     const finishedSide = this.resizing;
     this.resizing = null;
-    this.classList.remove('resizing', 'resizing-h');
+    this.classList.remove('resizing', 'resizing-h', 'resizing-v');
     document.removeEventListener('mousemove', this.boundHandleMouseMove);
     document.removeEventListener('mouseup', this.boundHandleMouseUp);
     if (finishedSide === 'left') {
       saveNumber('gn-left-panel-width', this.leftPanelWidth);
     } else if (finishedSide === 'right') {
       saveNumber('gn-right-panel-width', this.rightPanelWidth);
+    } else if (finishedSide === 'dock') {
+      saveNumber('gn-detail-dock-height', this.detailDockHeight);
+    } else if (finishedSide === 'dockFile') {
+      saveNumber('gn-dock-file-width', this.detailDockFileWidth);
+    } else if (finishedSide === 'output') {
+      saveNumber('gn-output-panel-height', this.outputPanelHeight);
     }
   }
 
@@ -5391,6 +5456,17 @@ export class AppShell extends LitElement {
         action: this.requiresRepository(() => {
           dialogs.open('jira');
         }),
+      },
+      {
+        // P1-S1 Task 5: show/hide the detail dock. Hidden ≠ unmounted —
+        // the dock keeps its listeners and scroll position (guardrail).
+        id: 'toggle-detail-dock',
+        label: 'Toggle Detail Pane',
+        category: 'navigation',
+        action: () => {
+          this.detailDockVisible = !this.detailDockVisible;
+          saveBoolean('gn-detail-dock-visible', this.detailDockVisible);
+        },
       },
     ];
     this.paletteCommandsCacheKey = mod;
@@ -6310,11 +6386,22 @@ export class AppShell extends LitElement {
                   Detail dock: file list + diff/blame/file-history, docked
                   under the graph (replaces the old absolute .diff-area
                   overlays). Mounted permanently — conditional unmounting
-                  dead-letters the dock's keyboard dispatches (guardrail).
+                  dead-letters the dock's keyboard dispatches (guardrail);
+                  hiding it sets display:none, it is never unmounted.
                   The dialogStore flags keep their semantics; this template
                   only maps them onto the dock's "view" property.
                 -->
+                ${this.detailDockVisible
+                  ? html`
+                      <div
+                        class="resize-handle-v ${this.resizing === 'dock' ? 'dragging' : ''}"
+                        title="Resize detail pane"
+                        @mousedown=${(e: MouseEvent) => this.handleResizeStart(e, 'dock')}
+                      ></div>
+                    `
+                  : ''}
                 <gn-detail-dock
+                  style="height: ${this.detailDockHeight}px;${this.detailDockVisible ? '' : ' display: none;'}"
                   .repositoryPath=${this.activeRepository.repository.path}
                   .mode=${this.diffCommitFile ? 'commit' : 'working'}
                   .commitOid=${this.diffCommitFile?.commitOid ?? null}
@@ -6325,9 +6412,12 @@ export class AppShell extends LitElement {
                   .blameFilePath=${this.blameFile}
                   .blameCommitOid=${this.blameCommitOid}
                   .fileHistoryPath=${this.fileHistoryPath}
+                  .fileColumnWidth=${this.detailDockFileWidth}
                   .title=${this.getDiffTitle()}
                   .path=${this.getDiffPath()}
                   @close=${this.handleDockClose}
+                  @dock-file-resize-start=${(e: CustomEvent<{ clientX: number }>) =>
+                    this.handleDockFileResizeStart(e)}
                   @file-edited=${() => this.handleRefresh()}
                   @status-changed=${() => this.handleRefresh()}
                   @file-cleared=${this.handleCloseDiff}

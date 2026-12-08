@@ -144,6 +144,19 @@ export class GnDetailDock extends LitElement {
         overflow: hidden;
       }
 
+      /* Drag handle between the file column and the detail content. */
+      .dock-col-handle {
+        width: 4px;
+        cursor: col-resize;
+        background: transparent;
+        flex-shrink: 0;
+        z-index: 5;
+      }
+
+      .dock-col-handle:hover {
+        background: var(--color-primary, #4a90d9);
+      }
+
       .group-header {
         position: sticky;
         top: 0;
@@ -511,6 +524,21 @@ export class GnDetailDock extends LitElement {
         <div class="dock-files" style="width: ${this.fileColumnWidth}px">
           ${this.mode === 'commit' ? this.renderCommitList() : this.renderWorkingGroups()}
         </div>
+        <div
+          class="dock-col-handle"
+          title="Resize file column"
+          @mousedown=${(e: MouseEvent) => {
+            // Hand the pointer position to the shell, which owns the drag
+            // machinery (document-level mousemove/mouseup + persistence).
+            this.dispatchEvent(
+              new CustomEvent('dock-file-resize-start', {
+                detail: { clientX: e.clientX },
+                bubbles: true,
+                composed: true,
+              })
+            );
+          }}
+        ></div>
         <div class="dock-content">${this.renderDetailContent()}</div>
       </div>
     `;
