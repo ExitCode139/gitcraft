@@ -68,6 +68,10 @@ function outputPanel(el: AppShell): Element | null {
   return el.shadowRoot!.querySelector('gn-output-panel');
 }
 
+function outputBar(el: AppShell): Element | null {
+  return el.shadowRoot!.querySelector('gn-output-bar');
+}
+
 function getPaletteCommands(el: AppShell): PaletteCommandLike[] {
   return (el as any).getPaletteCommands();
 }
@@ -188,6 +192,70 @@ describe('app-shell output panel wiring', () => {
     } finally {
       el.remove();
     }
+  });
+});
+
+describe('app-shell output bar (Task 6)', () => {
+  it('the slim bar is always rendered with an active repo, and absent on the welcome screen', async () => {
+    const withRepo = createAppShell(true);
+    document.body.appendChild(withRepo);
+    try {
+      await withRepo.updateComplete;
+      expect(outputBar(withRepo), 'bar present with a repo').to.not.equal(null);
+    } finally {
+      withRepo.remove();
+    }
+
+    const welcome = createAppShell(false);
+    document.body.appendChild(welcome);
+    try {
+      await welcome.updateComplete;
+      expect(outputBar(welcome), 'no bar on the welcome screen').to.equal(null);
+    } finally {
+      welcome.remove();
+    }
+  });
+
+  it('the bar toggle button opens/closes the expanded panel (flag + element)', async () => {
+    const el = createAppShell(true);
+    document.body.appendChild(el);
+    try {
+      await el.updateComplete;
+      expect(dialogs.isOpen('outputPanel')).to.be.false;
+      expect(outputPanel(el), 'no expanded panel before toggle').to.equal(null);
+
+      // The bar emits composed 'toggle'; the shell flips the SAME flag the
+      // palette uses, so the two surfaces stay in sync.
+      outputBar(el)!.dispatchEvent(
+        new CustomEvent('toggle', { bubbles: true, composed: true })
+      );
+      await el.updateComplete;
+      expect(dialogs.isOpen('outputPanel')).to.be.true;
+      expect(outputPanel(el), 'expanded panel rendered').to.not.equal(null);
+
+      outputBar(el)!.dispatchEvent(
+        new CustomEvent('toggle', { bubbles: true, composed: true })
+      );
+      await el.updateComplete;
+      expect(dialogs.isOpen('outputPanel')).to.be.false;
+      expect(outputPanel(el), 'collapsed again').to.equal(null);
+    } finally {
+      el.remove();
+    }
+  });
+
+  it('expanded panel height persists to gn-output-panel-height', () => {
+    localStorage.removeItem('gn-output-panel-height');
+    const shell = createAppShell(true) as any;
+    // Drag the expanded panel's top handle UP: the panel hangs from the
+    // bottom, so upward growth is the intuitive direction.
+    shell.handleResizeStart({ preventDefault() {}, clientX: 0, clientY: 500 }, 'output');
+    shell.resizePendingClientX = 0;
+    shell.resizePendingClientY = 300;
+    shell.applyPendingResize();
+    shell.handleResizeEnd();
+    expect(shell.outputPanelHeight).to.equal(440);
+    expect(localStorage.getItem('gn-output-panel-height')).to.equal('440');
   });
 });
 

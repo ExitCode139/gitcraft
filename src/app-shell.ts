@@ -89,6 +89,7 @@ import type { GnDiffView } from './components/panels/gn-diff-view.ts';
 import './components/panels/gn-detail-dock.ts';
 import './components/panels/gn-blame-view.ts';
 import './components/panels/gn-output-panel.ts';
+import './components/panels/gn-output-bar.ts';
 import './components/panels/gn-terminal-panel.ts';
 import type { GnTerminalPanel } from './components/panels/gn-terminal-panel.ts';
 import './components/mcp/gn-mcp-consent-dialog.ts';
@@ -393,7 +394,8 @@ export class AppShell extends LitElement {
       }
 
       .output-panel-container {
-        height: 240px;
+        /* Height comes from the inline binding (gn-output-panel-height,
+           draggable via the .resize-handle-v above it). */
         flex-shrink: 0;
         border-top: 1px solid var(--color-border);
         display: flex;
@@ -4840,6 +4842,16 @@ export class AppShell extends LitElement {
   }
 
   /**
+   * The output bar's click flips the SAME flag the palette command uses
+   * (dialogs 'outputPanel'), so bar and palette can never drift apart and
+   * the repo-scoped sweep keeps working. The bar only renders with an active
+   * repository, so no requiresRepository guard is needed here.
+   */
+  private handleOutputBarToggle(): void {
+    dialogs.setOpen('outputPanel', !dialogs.isOpen('outputPanel'));
+  }
+
+  /**
    * Single close entry point for the detail dock. Three surfaces emit
    * composed 'close' events that bubble out of the dock's shadow root — the
    * diff header's ✕ button, gn-blame-view's own header, and gn-file-history's
@@ -6438,17 +6450,6 @@ export class AppShell extends LitElement {
                       </div>
                     `
                   : ''}
-                ${dialogs.isOpen('outputPanel')
-                  ? html`
-                      <div class="output-panel-container">
-                        <gn-output-panel
-                          closable
-                          .repositoryPath=${this.activeRepository.repository.path}
-                          @close=${() => { dialogs.close('outputPanel'); }}
-                        ></gn-output-panel>
-                      </div>
-                    `
-                  : ''}
               </main>
 
               ${this.rightPanelVisible ? html`
@@ -6479,6 +6480,35 @@ export class AppShell extends LitElement {
                 </aside>
               ` : ''}
             </div>
+
+            <!--
+              Persistent output summary (P1-S1 Task 6): always present with an
+              active repo, between the main content and the status bar. The
+              expanded panel stays dialogStore-gated ('outputPanel') — the bar
+              only flips that flag — so the repo-scoped sweep and the palette
+              wiring are untouched. Height is remembered (gn-output-panel-height)
+              and the top edge drags it.
+            -->
+            <gn-output-bar
+              .repositoryPath=${this.activeRepository.repository.path}
+              @toggle=${this.handleOutputBarToggle}
+            ></gn-output-bar>
+            ${dialogs.isOpen('outputPanel')
+              ? html`
+                  <div
+                    class="resize-handle-v ${this.resizing === 'output' ? 'dragging' : ''}"
+                    title="Resize output panel"
+                    @mousedown=${(e: MouseEvent) => this.handleResizeStart(e, 'output')}
+                  ></div>
+                  <div class="output-panel-container" style="height: ${this.outputPanelHeight}px">
+                    <gn-output-panel
+                      closable
+                      .repositoryPath=${this.activeRepository.repository.path}
+                      @close=${() => { dialogs.close('outputPanel'); }}
+                    ></gn-output-panel>
+                  </div>
+                `
+              : ''}
 
             <footer class="status-bar">
               <div class="status-bar-left">
