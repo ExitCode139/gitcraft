@@ -16,7 +16,6 @@ import {
   openRepositoryInEditor,
 } from '../../services/open-location.service.ts';
 import { searchIndexService } from '../../services/search-index.service.ts';
-import { embeddingIndexService } from '../../services/embedding-index.service.ts';
 import { loggers } from '../../utils/logger.ts';
 
 const log = loggers.ui;
@@ -455,7 +454,6 @@ export class GnToolbar extends LitElement {
   @query('.tabs') private tabsContainer!: HTMLElement;
 
   @state() private showSearch = false;
-  @state() private semanticAvailable = false;
   @state() private canScrollLeft = false;
   @state() private canScrollRight = false;
   // Anchor for the "all open repositories" dropdown (null = closed)
@@ -477,17 +475,8 @@ export class GnToolbar extends LitElement {
     // Subscribe to store changes
     this.unsubscribe = repositoryStore.subscribe((state) => {
       this.openRepositories = state.openRepositories;
-      const prevIndex = this.activeIndex;
       this.activeIndex = state.activeIndex;
       this.isLoading = state.isLoading;
-
-      // Check semantic availability when active repo changes
-      if (state.activeIndex !== prevIndex && state.activeIndex >= 0 && state.activeIndex < state.openRepositories.length) {
-        const activeRepo = state.openRepositories[state.activeIndex];
-        if (activeRepo) {
-          this.checkSemanticAvailability(activeRepo.repository.path);
-        }
-      }
     });
 
     // Listen for focus-search event from app-shell
@@ -547,12 +536,6 @@ export class GnToolbar extends LitElement {
           store.addRepository(result.data);
           // Build search index in background (non-blocking)
           searchIndexService.buildIndex(path);
-          // Build embedding index and check semantic availability
-          embeddingIndexService.buildIndex(path).then(() => {
-            this.checkSemanticAvailability(path);
-          }).catch((err) => {
-            log.warn('Failed to build embedding index:', err);
-          });
         } else {
           const message = result.error?.message ?? 'Failed to open repository';
           store.setError(message);
@@ -921,15 +904,6 @@ export class GnToolbar extends LitElement {
     }
   }
 
-  private async checkSemanticAvailability(repoPath: string): Promise<void> {
-    try {
-      const status = await embeddingIndexService.getStatus(repoPath);
-      this.semanticAvailable = status.isReady;
-    } catch {
-      this.semanticAvailable = false;
-    }
-  }
-
   private handleSearchChange(e: CustomEvent<SearchFilter>): void {
     this.dispatchEvent(new CustomEvent('search-change', {
       detail: { filter: e.detail },
@@ -942,7 +916,7 @@ export class GnToolbar extends LitElement {
     this.showSearch = false;
     // Clear search
     this.dispatchEvent(new CustomEvent('search-change', {
-      detail: { filter: { query: '', author: '', dateFrom: '', dateTo: '', filePath: '', branch: '', searchMode: 'keyword' as const } },
+      detail: { filter: { query: '', author: '', dateFrom: '', dateTo: '', filePath: '', branch: '' } },
       bubbles: true,
       composed: true,
     }));
@@ -1466,7 +1440,6 @@ export class GnToolbar extends LitElement {
 
       ${this.showSearch && this.activeRepo ? html`
         <gn-search-bar
-          ?semanticAvailable=${this.semanticAvailable}
           @search-change=${this.handleSearchChange}
           @close=${this.handleSearchClose}
         ></gn-search-bar>

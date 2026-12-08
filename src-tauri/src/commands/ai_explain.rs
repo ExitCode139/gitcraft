@@ -121,10 +121,7 @@ fn guard_ai_request(service: &AiService) -> Result<(), String> {
 
 /// Whether a provider runs locally on this machine.
 pub fn is_local_provider(provider_type: AiProviderType) -> bool {
-    matches!(
-        provider_type,
-        AiProviderType::Ollama | AiProviderType::LmStudio | AiProviderType::LocalInference
-    )
+    matches!(provider_type, AiProviderType::Ollama | AiProviderType::LmStudio)
 }
 
 /// Explain a commit, branch comparison, or working tree diff using the active AI provider.

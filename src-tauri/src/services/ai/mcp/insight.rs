@@ -4,15 +4,14 @@
 //!
 //! - `get_conflicts` — files currently in conflict in the working tree
 //! - `predict_rebase_conflicts` — the "Ghost Rebase" dry run
-//! - `semantic_search_history` — meaning-based commit search (embedding index)
 //! - `explain_commit` — a plain-language explanation from the configured AI
 //! - `get_pr_comments` — review and discussion comments on a GitHub PR
 //!
-//! The AI service and embedding index live in Tauri state; the app hands them
-//! to the MCP server through [`McpContext`] at startup. Every tool degrades to
-//! a clear error when its feature is unavailable (no AI provider, no embedding
-//! model, no GitHub remote) rather than failing obscurely. AI and network
-//! access go through the same paranoid-mode guards as the UI.
+//! The AI service lives in Tauri state; the app hands it to the MCP server
+//! through [`McpContext`] at startup. Every tool degrades to a clear error when
+//! its feature is unavailable (no AI provider, no GitHub remote) rather than
+//! failing obscurely. AI and network access go through the same paranoid-mode
+//! guards as the UI.
 
 use std::sync::RwLock as StdRwLock;
 
@@ -20,12 +19,10 @@ use serde_json::{json, Value};
 
 use super::tools::McpTool;
 use crate::services::ai::AiState;
-use crate::services::embedding::embedding_index::SharedEmbeddingIndex;
 
-pub const INSIGHT_TOOLS: [&str; 5] = [
+pub const INSIGHT_TOOLS: [&str; 4] = [
     "get_conflicts",
     "predict_rebase_conflicts",
-    "semantic_search_history",
     "explain_commit",
     "get_pr_comments",
 ];
@@ -39,7 +36,6 @@ pub fn is_insight_tool(name: &str) -> bool {
 #[derive(Default)]
 pub struct McpContext {
     ai: StdRwLock<Option<AiState>>,
-    embeddings: StdRwLock<Option<SharedEmbeddingIndex>>,
 }
 
 impl McpContext {
@@ -47,19 +43,8 @@ impl McpContext {
         *self.ai.write().unwrap_or_else(|e| e.into_inner()) = Some(ai);
     }
 
-    pub fn set_embeddings(&self, index: SharedEmbeddingIndex) {
-        *self.embeddings.write().unwrap_or_else(|e| e.into_inner()) = Some(index);
-    }
-
     fn ai(&self) -> Option<AiState> {
         self.ai.read().unwrap_or_else(|e| e.into_inner()).clone()
-    }
-
-    fn embeddings(&self) -> Option<SharedEmbeddingIndex> {
-        self.embeddings
-            .read()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
     }
 }
 
@@ -180,28 +165,6 @@ pub async fn call(
                 .map_err(err_string)?;
             serde_json::to_value(preview).map_err(|e| e.to_string())
         }
-        "semantic_search_history" => {
-            let query = str_arg(args, "query")?.to_string();
-            let limit = args
-                .get("limit")
-                .and_then(Value::as_u64)
-                .unwrap_or(10)
-                .clamp(1, 50) as usize;
-            let index = ctx.embeddings().ok_or_else(|| {
-                "Semantic search is not available in this GitCraft session".to_string()
-            })?;
-            let results = crate::services::embedding::embedding_index::semantic_search(
-                &index,
-                repo_path.to_string(),
-                query,
-                limit,
-            )
-            .await
-            .map_err(|e| {
-                format!("Semantic search failed ({e}). Build the semantic index in GitCraft first.")
-            })?;
-            serde_json::to_value(results).map_err(|e| e.to_string())
-        }
         "explain_commit" => {
             let oid = str_arg(args, "oid")?.to_string();
             let path = repo_path.to_string();
@@ -261,12 +224,6 @@ pub fn insight_tool_list() -> Vec<McpTool> {
             "Dry-run rebasing the current branch onto a ref in a throwaway worktree and report which commits and files would conflict. Changes nothing.",
             json!({ "repo_path": repo_prop(), "onto": { "type": "string", "description": "Branch or commit to rebase onto" } }),
             vec!["repo_path", "onto"],
-        ),
-        tool(
-            "semantic_search_history",
-            "Find commits by meaning rather than exact words, using GitCraft's local semantic index.",
-            json!({ "repo_path": repo_prop(), "query": { "type": "string" }, "limit": { "type": "integer", "minimum": 1, "maximum": 50 } }),
-            vec!["repo_path", "query"],
         ),
         tool(
             "explain_commit",
@@ -354,16 +311,6 @@ mod tests {
     async fn unavailable_features_fail_clearly() {
         let t = TestRepo::with_initial_commit();
         let ctx = McpContext::default();
-        let err = call(
-            "semantic_search_history",
-            &json!({ "query": "x" }),
-            &t.path_str(),
-            &ctx,
-        )
-        .await
-        .unwrap_err();
-        assert!(err.contains("not available"), "{err}");
-
         let head = t.head_oid().to_string();
         let err = call(
             "explain_commit",

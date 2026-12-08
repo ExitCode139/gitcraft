@@ -133,21 +133,13 @@ async function renderCommitPanel(stagedCount = 1): Promise<GnCommitPanel> {
 
 /**
  * Wait for the panel's mount to finish. connectedCallback chains several
- * lookups (templates, conventional types, AI availability, identity), only
- * THEN seeds sign-off and registers its window listeners, and its last act is
- * to subscribe to the model-download event — so that subscription reaching
- * the Tauri boundary is the signal the whole chain has run.
+ * lookups (templates, conventional types, AI availability, identity), and the
+ * identity load is the last one it awaits — by the time `identityLoaded` is
+ * true the synchronous tail that seeds sign-off and registers the window
+ * listeners has run to completion, so the whole chain is up.
  */
 async function mounted(el: GnCommitPanel): Promise<void> {
-  await waitUntil(
-    () =>
-      invokeHistory.some(
-        (h) =>
-          h.command === 'plugin:event|listen' &&
-          (h.args as { event?: string } | undefined)?.event === 'model-download-complete',
-      ),
-    'the commit panel to finish mounting',
-  );
+  await waitUntil(() => internals(el).identityLoaded, 'the commit panel to finish mounting');
   await el.updateComplete;
 }
 

@@ -3,8 +3,6 @@ import { customElement, property, state, query } from 'lit/decorators.js';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { showPrompt } from '../../services/dialog.service.ts';
 
-export type SearchMode = 'keyword' | 'semantic';
-
 export interface SearchFilter {
   query: string;
   author: string;
@@ -12,7 +10,6 @@ export interface SearchFilter {
   dateTo: string;
   filePath: string;
   branch: string;
-  searchMode: SearchMode;
 }
 
 export interface FilterPreset {
@@ -102,29 +99,6 @@ export class GnSearchBar extends LitElement {
       }
 
       .filter-btn.active {
-        color: var(--accent-color);
-        background: var(--accent-background);
-      }
-
-      .semantic-btn {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        width: 28px;
-        height: 28px;
-        border: none;
-        background: transparent;
-        color: var(--text-secondary);
-        cursor: pointer;
-        border-radius: 4px;
-        font-size: 14px;
-      }
-
-      .semantic-btn:hover {
-        background: var(--hover-background);
-      }
-
-      .semantic-btn.active {
         color: var(--accent-color);
         background: var(--accent-background);
       }
@@ -276,7 +250,6 @@ export class GnSearchBar extends LitElement {
   @property({ type: Boolean }) expanded = false;
   @property({ type: Number }) resultCount = 0;
   @property({ type: Boolean }) showResultCount = false;
-  @property({ type: Boolean }) semanticAvailable = false;
 
   @state() private query = '';
   @state() private author = '';
@@ -284,7 +257,6 @@ export class GnSearchBar extends LitElement {
   @state() private dateTo = '';
   @state() private filePath = '';
   @state() private branch = '';
-  @state() private searchMode: SearchMode = 'keyword';
   @state() private showFilters = false;
   @state() private presets: FilterPreset[] = [];
 
@@ -324,7 +296,6 @@ export class GnSearchBar extends LitElement {
         dateTo: this.dateTo,
         filePath: this.filePath,
         branch: this.branch,
-        searchMode: this.searchMode,
       },
     };
 
@@ -344,8 +315,6 @@ export class GnSearchBar extends LitElement {
     this.dateTo = preset.filter.dateTo;
     this.filePath = preset.filter.filePath;
     this.branch = preset.filter.branch;
-    // Restore search mode; older presets may lack the field, so default to keyword.
-    this.searchMode = preset.filter.searchMode ?? 'keyword';
     this.emitSearch();
   }
 
@@ -431,11 +400,6 @@ export class GnSearchBar extends LitElement {
     this.emitSearch();
   }
 
-  private toggleSearchMode(): void {
-    this.searchMode = this.searchMode === 'keyword' ? 'semantic' : 'keyword';
-    this.emitSearch();
-  }
-
   private emitSearch(): void {
     const filter: SearchFilter = {
       query: this.query,
@@ -444,7 +408,6 @@ export class GnSearchBar extends LitElement {
       dateTo: this.dateTo,
       filePath: this.filePath,
       branch: this.branch,
-      searchMode: this.searchMode,
     };
 
     this.dispatchEvent(
@@ -473,7 +436,7 @@ export class GnSearchBar extends LitElement {
 
           <input
             type="text"
-            placeholder="${this.searchMode === 'semantic' ? 'Search commits by meaning...' : 'Search commits...'}"
+            placeholder="Search commits..."
             .value=${this.query}
             @input=${this.handleInput}
             @keydown=${this.handleKeyDown}
@@ -492,18 +455,6 @@ export class GnSearchBar extends LitElement {
                 </button>
               `
             : null}
-
-          ${this.semanticAvailable ? html`
-            <button
-              class="semantic-btn ${this.searchMode === 'semantic' ? 'active' : ''}"
-              @click=${this.toggleSearchMode}
-              title="${this.searchMode === 'semantic' ? 'Switch to keyword search' : 'Switch to semantic search'}"
-            >
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-                <path d="M8 1a3.5 3.5 0 0 0-3.5 3.5c0 1.193.603 2.26 1.5 2.898V9.5a1 1 0 0 0 .293.707l1 1a1 1 0 0 0 1.414 0l1-1A1 1 0 0 0 10 9.5V7.398A3.496 3.496 0 0 0 11.5 4.5 3.5 3.5 0 0 0 8 1zm0 1.5a2 2 0 0 1 2 2 2 2 0 0 1-2 2 2 2 0 0 1-2-2 2 2 0 0 1 2-2zM5.5 12a.5.5 0 0 0 0 1h5a.5.5 0 0 0 0-1h-5zm1 2a.5.5 0 0 0 0 1h3a.5.5 0 0 0 0-1h-3z"/>
-              </svg>
-            </button>
-          ` : null}
 
           <button
             class="filter-btn ${hasFilters ? 'active' : ''}"

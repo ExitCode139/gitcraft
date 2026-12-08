@@ -64,7 +64,6 @@ const PROVIDER_DEFAULT_ENDPOINTS: Readonly<Record<AiProviderType, string>> = {
   anthropic: 'https://api.anthropic.com',
   github_copilot: 'https://models.inference.ai.azure.com',
   google_gemini: 'https://generativelanguage.googleapis.com',
-  local_inference: '',
 };
 
 function endpointHost(endpoint: string): string {

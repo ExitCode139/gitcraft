@@ -66,9 +66,9 @@ const mockInvoke: MockInvoke = async (command: string) => {
   }
 ).__TAURI_INTERNALS__ = {
   invoke: mockInvoke,
-  // The dialog subscribes to model-download events on connect; without these two
-  // the subscribe/unsubscribe throw outside any test and bury real failures in
-  // noise.
+  // Defensive leftovers: the dialog no longer subscribes to Tauri events, but
+  // without these two a stray subscribe/unsubscribe throws outside any test
+  // and buries real failures in noise.
   transformCallback: () => 0,
 };
 (globalThis as unknown as { __TAURI_EVENT_PLUGIN_INTERNALS__: unknown }).__TAURI_EVENT_PLUGIN_INTERNALS__ =

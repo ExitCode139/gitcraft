@@ -1,22 +1,19 @@
 /**
- * Settings Dialog AI error-reset tests.
+ * Settings Dialog AI error tests.
  *
- * handleCancelDownload, handleDeleteModel and handleUnloadModel must clear a
- * stale aiError banner at the start, matching every sibling AI handler.
+ * The aiError banner must surface the keyring failure the backend reports
+ * while AI providers load, so the user learns their API key is locked instead
+ * of staring at a provider that silently refuses to work.
  */
 
 import { expect, fixture, html } from '@open-wc/testing';
 
 type MockInvoke = (command: string, args?: unknown) => Promise<unknown>;
 
-let failingCommands: Set<string> = new Set();
 let providersResponse: unknown[] = [];
 
 const mockInvoke: MockInvoke = async (command: string) => {
   if (command === 'plugin:notification|is_permission_granted') return false;
-  if (failingCommands.has(command)) {
-    throw { code: 'AI_ERROR', message: 'AI operation failed' };
-  }
 
   switch (command) {
     case 'get_ai_providers':
@@ -42,10 +39,6 @@ const mockInvoke: MockInvoke = async (command: string) => {
       return null;
     case 'get_graph_color_schemes':
       return [];
-    case 'cancel_model_download':
-    case 'delete_model':
-    case 'unload_model':
-      return null;
     default:
       return null;
   }
@@ -66,7 +59,6 @@ async function createComponent(): Promise<GnSettingsDialog> {
 
 describe('gn-settings-dialog AI error reset', () => {
   beforeEach(() => {
-    failingCommands = new Set();
     providersResponse = [];
   });
 
@@ -90,61 +82,5 @@ describe('gn-settings-dialog AI error reset', () => {
     await el.updateComplete;
 
     expect((el as unknown as { aiError: string | null }).aiError).to.contain('OS keyring');
-  });
-
-  it('handleCancelDownload clears a stale aiError', async () => {
-    const el = await createComponent();
-    (el as unknown as { aiError: string | null }).aiError = 'stale error';
-
-    await (el as unknown as { handleCancelDownload: (id: string) => Promise<void> }).handleCancelDownload('m1');
-
-    expect((el as unknown as { aiError: string | null }).aiError).to.be.null;
-  });
-
-  it('handleCancelDownload removes the progress entry on success', async () => {
-    const el = await createComponent();
-    (el as unknown as { downloadProgress: Record<string, unknown> }).downloadProgress = {
-      m1: { progress: 50 },
-      m2: { progress: 10 },
-    };
-
-    await (el as unknown as { handleCancelDownload: (id: string) => Promise<void> }).handleCancelDownload('m1');
-
-    const progress = (el as unknown as { downloadProgress: Record<string, unknown> }).downloadProgress;
-    expect('m1' in progress, 'cancelled entry removed').to.be.false;
-    expect('m2' in progress, 'other download untouched').to.be.true;
-    expect((el as unknown as { aiError: string | null }).aiError).to.be.null;
-  });
-
-  it('handleCancelDownload keeps the progress entry and shows an error when cancel fails', async () => {
-    failingCommands = new Set(['cancel_model_download']);
-    const el = await createComponent();
-    (el as unknown as { downloadProgress: Record<string, unknown> }).downloadProgress = {
-      m1: { progress: 50 },
-    };
-
-    await (el as unknown as { handleCancelDownload: (id: string) => Promise<void> }).handleCancelDownload('m1');
-
-    const progress = (el as unknown as { downloadProgress: Record<string, unknown> }).downloadProgress;
-    expect('m1' in progress, 'progress entry retained on failed cancel').to.be.true;
-    expect((el as unknown as { aiError: string | null }).aiError).to.equal('AI operation failed');
-  });
-
-  it('handleDeleteModel clears a stale aiError on success', async () => {
-    const el = await createComponent();
-    (el as unknown as { aiError: string | null }).aiError = 'stale error';
-
-    await (el as unknown as { handleDeleteModel: (id: string) => Promise<void> }).handleDeleteModel('m1');
-
-    expect((el as unknown as { aiError: string | null }).aiError).to.be.null;
-  });
-
-  it('handleUnloadModel clears a stale aiError on success', async () => {
-    const el = await createComponent();
-    (el as unknown as { aiError: string | null }).aiError = 'stale error';
-
-    await (el as unknown as { handleUnloadModel: () => Promise<void> }).handleUnloadModel();
-
-    expect((el as unknown as { aiError: string | null }).aiError).to.be.null;
   });
 });

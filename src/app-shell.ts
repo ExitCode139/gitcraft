@@ -214,9 +214,7 @@ import {
   isPushRunning,
 } from './utils/ref-lock.ts';
 import { searchIndexService } from './services/search-index.service.ts';
-import { embeddingIndexService } from './services/embedding-index.service.ts';
 import { initOAuthListener } from './services/oauth.service.ts';
-import * as localAiService from './services/local-ai.service.ts';
 import { emit, type UnlistenFn } from '@tauri-apps/api/event';
 import {
   startRepositoryDropListener,
@@ -1351,11 +1349,6 @@ export class AppShell extends LitElement {
     // Without this the backend keeps fetching (and toasting about) the
     // closed repo forever
     this.stopAutoFetchLogged(path);
-    // An ONNX embedding build can run for minutes — don't keep burning CPU
-    // for a tab that no longer exists (no-op when nothing builds)
-    embeddingIndexService.cancelBuild(path).catch(() => {
-      /* nothing to cancel */
-    });
     // A later repo at the same path must not flash this repo's graph
     evictGraphCache(path);
     this.staleRepoPaths.delete(path);
@@ -2227,9 +2220,6 @@ export class AppShell extends LitElement {
     // Set up update notification listeners
     this.setupUpdateListeners();
 
-    // Surface background model-download failures even when Settings is closed
-    this.setupModelDownloadListeners();
-
     // Initialize OAuth deep link listener
     initOAuthListener().catch((e) => {
       log.warn('Failed to initialize OAuth listener:', e);
@@ -2304,8 +2294,8 @@ export class AppShell extends LitElement {
     }
     this.remotesReloadTimers.clear();
     // Tear down per-repo backend services so a remount (hot reload, tests)
-    // doesn't leave orphaned watchers, auto-fetch tasks, commit indexes, or
-    // in-flight embedding builds running. Uses the exact same teardown as
+    // doesn't leave orphaned watchers, auto-fetch tasks, or commit indexes
+    // running. Uses the exact same teardown as
     // closing a tab so the two paths can't drift.
     for (const path of this.watchedRepoPaths) {
       this.teardownRepoServices(path);
@@ -2413,15 +2403,6 @@ export class AppShell extends LitElement {
       showToast(`Update failed: ${error.message}`, 'error', 8000);
     });
     this.updateUnlisteners.push(unlistenError);
-  }
-
-  /**
-   * Model downloads run in a backend task and outlive the Settings dialog that
-   * started them, so the shell - not the dialog - owns the failure listener.
-   * Without it a download that fails after Settings is closed is silent.
-   */
-  private async setupModelDownloadListeners(): Promise<void> {
-    this.updateUnlisteners.push(await localAiService.listenForModelDownloadFailures());
   }
 
   /**
@@ -5008,7 +4989,6 @@ export class AppShell extends LitElement {
       // Refresh search indexes incrementally
       if (this.activeRepository) {
         searchIndexService.refresh(this.activeRepository.repository.path);
-        embeddingIndexService.refreshIndex(this.activeRepository.repository.path);
       }
       // Dispatch event for OTHER listeners (context dashboard, etc.). The
       // `source: 'app-shell'` tag lets handleWindowRefresh ignore our own
@@ -5521,10 +5501,9 @@ export class AppShell extends LitElement {
       this.isRestoringRepositories = false;
 
       // Index builds are deliberately NOT started for every restored repo —
-      // a search index walk plus an embedding-model inference pass per repo
-      // makes startup CPU-bound with many tabs, and background repos may
-      // never be used. The active repo gets its indexes here; the others
-      // build lazily when their tab is first activated.
+      // a search index walk per repo makes startup CPU-bound with many tabs,
+      // and background repos may never be used. The active repo gets its
+      // index here; the others build lazily when their tab is first activated.
       const activeRepo = repositoryStore.getState().getActiveRepository();
       if (activeRepo) {
         this.ensureRepoIndexes(activeRepo.repository.path);
@@ -5536,31 +5515,14 @@ export class AppShell extends LitElement {
   }
 
   /**
-   * Kick off background search/embedding index builds for a repo if they
-   * aren't ready yet. Safe to call repeatedly — build deduplication and
-   * readiness tracking are per repo.
+   * Kick off a background search index build for a repo if it isn't ready
+   * yet. Safe to call repeatedly — build deduplication and readiness
+   * tracking are per repo.
    */
   private ensureRepoIndexes(repoPath: string): void {
     if (!searchIndexService.isReady(repoPath)) {
       searchIndexService.buildIndex(repoPath);
     }
-    embeddingIndexService
-      .getStatus(repoPath)
-      .then((status) => {
-        // The tab may have been closed during the status round-trip — don't
-        // launch a multi-minute ONNX build for a repo that's gone (the
-        // close-time cancelBuild can't cancel a build that hadn't started).
-        const stillOpen = repositoryStore
-          .getState()
-          .openRepositories.some((r) => r.repository.path === repoPath);
-        if (!status.isReady && stillOpen) {
-          return embeddingIndexService.buildIndex(repoPath).then(() => undefined);
-        }
-        return undefined;
-      })
-      .catch(() => {
-        /* semantic search is optional — missing model/status is not an error */
-      });
   }
 
   private async loadWorkspaces(): Promise<void> {

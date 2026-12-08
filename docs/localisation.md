@@ -21,8 +21,6 @@ call site is here, and nothing else in `src/` has one.
   status text) plus the language picker's own error toast.
 - `src/components/welcome/gn-welcome.ts` — the whole component, including its
   toast messages and accessible labels.
-- `src/services/local-ai.service.ts` — the model tier labels the Settings
-  dialog shows next to each local model.
 - `src/stores/settings.store.ts` — the whitespace-mode menu and the graph
   palette names (`getGraphColorSchemes()`), both built where the setting lives
   rather than frozen into a module-level constant at the startup locale.

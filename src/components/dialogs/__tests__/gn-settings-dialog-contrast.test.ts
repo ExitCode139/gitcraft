@@ -46,8 +46,9 @@ let nextCallbackId = 1;
 
 (globalThis as Record<string, unknown>).__TAURI_INTERNALS__ = {
   invoke: mockInvoke,
-  // The dialog subscribes to model-download events on connect; without this the
-  // Tauri event shim throws outside the test.
+  // Defensive leftover: the dialog no longer subscribes to Tauri events, but
+  // without this the Tauri event shim throws if any subscribe ever runs
+  // outside the test.
   transformCallback: () => nextCallbackId++,
 };
 

@@ -7,8 +7,9 @@ let nextId = 1;
 
 const mockInvoke: MockInvoke = async (command: string) => {
   if (command === 'plugin:notification|is_permission_granted') return false;
-  // The dialog listens for model-download events on connect and unlistens on
-  // disconnect; answer both so the event plugin does not throw outside a test.
+  // Defensive leftovers: the dialog no longer subscribes to Tauri events, so
+  // answer the event-plugin IPC anyway in case a stray subscribe/unsubscribe
+  // ever runs outside a test.
   if (command === 'plugin:event|listen') return nextId++;
   if (command === 'plugin:event|unlisten') return null;
 

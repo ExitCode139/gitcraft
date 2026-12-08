@@ -155,18 +155,15 @@ describe('output-log.service', () => {
         'refresh_search_index',
         'build_search_index',
         'drop_search_index',
-        'build_embedding_index',
-        'cancel_embedding_build',
       ]) {
         expect(shouldLogToOutput(command), command).to.be.false;
       }
     });
 
     it('skips a Cancel click on a fetch/pull/push or a clone', () => {
-      // `cancel_repository_scan` and `cancel_embedding_build` were skipped;
-      // their siblings were not, so every Cancel click added a bare
-      // `cancel_operation` / `cancel_clone` row — with no repoPath, in EVERY
-      // repository's panel.
+      // `cancel_repository_scan` was skipped while its siblings were not, so
+      // every Cancel click added a bare `cancel_operation` / `cancel_clone` row
+      // — with no repoPath, in EVERY repository's panel.
       expect(shouldLogToOutput('cancel_operation')).to.be.false;
       expect(shouldLogToOutput('cancel_clone')).to.be.false;
     });

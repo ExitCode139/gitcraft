@@ -3,8 +3,6 @@ name = "gitcraft"
 version = "0.1.0"
 description = "A fully-featured, open-source, cross-platform Git GUI client"
 authors = ["GitCraft Contributors"]
-homepage = "https://gitcraft.dev"
-repository = "https://github.com/hegsie/gitcraft"
 edition = "2021"
 # Derived from the dependency tree's own `rust_version` requirements, not chosen by hand.
 # Recompute with:
@@ -59,17 +57,8 @@ tar = "0.4"
 async-trait = "0.1"
 futures-util = "0.3"
 
-# Local AI inference
+# System information (agent session detection)
 sysinfo = "0.40"
-llama-cpp-2 = { version = "0.1", default-features = false }
-
-# Embedding & semantic search
-sqlite-vec = "0.1.8-alpha.1"
-candle-core = "0.11"
-candle-nn = "0.11"
-candle-transformers = "0.11"
-hf-hub = { version = "0.5", features = ["tokio"] }
-tokenizers = { version = "0.23", default-features = false, features = ["onig"] }
 
 # Secret detection
 regex = "1"
@@ -92,12 +81,6 @@ tauri-plugin-window-state = "2"
 # Linux uses keyutils with Secret Service backing so credentials survive reboot.
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 keyring = { version = "3", features = ["windows-native", "linux-native-sync-persistent"] }
-
-[target.'cfg(target_os = "macos")'.dependencies]
-llama-cpp-2 = { version = "0.1", default-features = false, features = ["metal"] }
-candle-core = { version = "0.11", features = ["metal", "accelerate"] }
-candle-nn = { version = "0.11", features = ["metal", "accelerate"] }
-candle-transformers = { version = "0.11", features = ["metal", "accelerate"] }
 
 # tauri-plugin-deep-link 2.6.2 constructs `ini::ParseOption` with a two-field
 # struct literal on Linux; rust-ini 0.21.2+ added two public fields to
@@ -126,14 +109,6 @@ version = "3"
 [features]
 default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
-cuda = [
-  "llama-cpp-2/cuda",
-  "candle-core/cuda",
-  "candle-nn/cuda",
-  "candle-transformers/cuda",
-]
-rocm = ["llama-cpp-2/rocm"]
-vulkan = ["llama-cpp-2/vulkan"]
 
 [profile.release]
 panic = "abort"
