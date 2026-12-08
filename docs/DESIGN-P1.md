@@ -132,6 +132,13 @@ S1 Task 4 把 diff 迁入 dock 时，`@file-edited`/`@status-changed` 的绑定�
 - 记录在案的偏差：输出面板 `outputPanel` dialogStore flag 保留为「展开态」开关（承载 repoScoped 清扫与 palette 联动），常驻的是窄栏 `gn-output-bar`——见 S1 计划 Task 6。
 - e2e 修复：diff 头部选择器随迁详情区（`.diff-path` → `.dock-path`）。
 
+### S2 实施状态（2026-12-08）
+
+- **实现完成，待打包目验**。Task 1–5 全绿：typecheck 0 错、全量测试 7090/7090（342 文件）、e2e 1688 passed / 3 skipped（与基线一致）。
+- 提交：`a1f016e`（分区独立展开 + 按仓库持久化）→ `3eb7948`（gn-file-tree 工作副本树）→ `470e635`（gn-remote-list）→ `d6724aa`（gn-submodule-list）→ `e250260`（左栏集成 + app-shell 接线）→ `d9ca0b4`（上下文菜单视口钳制）。
+- 记录在案的偏差：树组件定名 `gn-file-tree`（§2 草拟的 `gn-worktree-tree` 易与 git worktree 混淆）；Submodules 分区 header 常驻、count=0 时整 section 隐藏（条件分组）。
+- 修复在案：Working Copy 分区把 Branches 行下推后，`position:fixed` 右键菜单在视口底/右缘溢出（Delete 项点不到，branches.spec.ts 5 例超时）——TDD 红绿修复为渲染后视口钳制（`d9ca0b4`）。
+
 ## 8. 法律红线（延续）
 
 - gitnado MIT LICENSE + Copyright (c) 2025 Ben Hegarty + NOTICE 保留。
