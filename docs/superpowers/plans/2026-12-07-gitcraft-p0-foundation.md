@@ -197,19 +197,19 @@ git commit -m "feat: rebrand gitnado -> gitcraft, disable upstream updater, add 
 - Consumes: Task 3 改名后的仓库。
 - Produces: `AiProviderType` 仅剩 `ollama | lm_studio | open_ai | anthropic | github_copilot | google_gemini`；无任何 `local_ai`/`embedding` Tauri 命令；后续 P4 的 CLI 代理 provider 在干净的 provider 枚举上扩展。
 
-- [ ] **Step 1: 删 Rust 侧**
+- [x] **Step 1: 删 Rust 侧**
 
 按 Files 清单删除文件/模块；从 `AiProviderType` 枚举删 `LocalInference` 变体；清掉 `match`/`invoke_handler` 注册/`mod` 声明中的引用。`cargo check` 驱动：每轮修到零错误为止（编译器会列出全部悬空引用，这是本步的"测试"）。
 
-- [ ] **Step 2: 删 Cargo.toml 依赖并重新 check**
+- [x] **Step 2: 删 Cargo.toml 依赖并重新 check**
 
 删上述依赖（含 `[target.'cfg(...)']` 里的 metal/cuda feature 行）；`cargo check` 零错误。若 `tokenizers`/`sysinfo` 被非 AI 代码使用，保留并记录。
 
-- [ ] **Step 3: 删前端侧**
+- [x] **Step 3: 删前端侧**
 
 删两个 service 文件；`AiProviderType` 联合类型删 `'local_inference'`；删 `tauri-api.ts` 对应绑定；全 `src/` grep `local_inference|localInference|embedding|Embedding` 清扫（含设置页 UI、测试、mcp-snippets）；修复受影响的既有测试。
 
-- [ ] **Step 4: 全量测试**
+- [x] **Step 4: 全量测试**
 
 ```powershell
 cargo test --manifest-path src-tauri/Cargo.toml
@@ -218,7 +218,7 @@ npm test
 ```
 Expected: 全部通过。`npm test` 数量 ≥ Task 2 基线减去被删测试数（记录差值）。
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add -A
@@ -236,7 +236,7 @@ git commit -m "refactor: remove bundled local AI inference and semantic search s
 - Consumes: Task 1–4 全部产物。
 - Produces: DESIGN §8 P0 验收达成："gitcraft 能启动、能开仓库、能提交"。
 
-- [ ] **Step 1: 生产构建**
+- [x] **Step 1: 生产构建**
 
 ```powershell
 npm run build
@@ -244,7 +244,7 @@ npm run tauri:build   # 或 tauri dev 快速验证
 ```
 Expected: 构建成功，产出 `gitcraft.exe`（名称随 tauri.conf productName）。
 
-- [ ] **Step 2: 启动冒烟（人工/半自动）**
+- [x] **Step 2: 启动冒烟（人工/半自动）**
 
 启动应用，逐项核对：
 1. 窗口标题为 GitCraft，无 Gitnado 字样；
@@ -253,14 +253,14 @@ Expected: 构建成功，产出 `gitcraft.exe`（名称随 tauri.conf productNam
 4. 设置页：AI provider 列表无 "local inference/本地模型" 项，API provider（OpenAI/Anthropic 等）与 Ollama/LM Studio 仍在；
 5. 设置页：无更新相关报错（updater 已禁用）。
 
-- [ ] **Step 3: e2e 抽测（可选但推荐）**
+- [x] **Step 3: e2e 抽测（可选但推荐）**
 
 ```powershell
 npm run test:e2e
 ```
 Expected: 现有 e2e 通过（若 e2e 依赖 gitnado 特定选择器，sweep 已改名；失败项记录并修复或标记为 P1 债务）。
 
-- [ ] **Step 4: 终检 + Commit**
+- [x] **Step 4: 终检 + Commit**
 
 ```powershell
 node --test scripts/branding.test.mjs   # 品牌守卫仍绿
