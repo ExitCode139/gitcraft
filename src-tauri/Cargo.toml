@@ -111,7 +111,13 @@ default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
 
 [profile.release]
-panic = "abort"
+# `unwind`, not `abort`: `blocking_git` (src/utils/blocking.rs) catches panics
+# from `spawn_blocking` via `JoinError::is_panic()` and turns them into command
+# errors, so one bad git operation cannot take the whole app down. That only
+# works if panics unwind; under `abort` a single panic kills the process with
+# 0xC0000409 / FAST_FAIL_FATAL_APP_EXIT. Debug builds already use `unwind`, so
+# this makes release match the (tested) debug behaviour.
+panic = "unwind"
 codegen-units = 1
 lto = true
 opt-level = "s"

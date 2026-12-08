@@ -34,9 +34,55 @@ pub fn run_mcp_stdio_bridge() -> i32 {
     services::ai::mcp::stdio::run_from_env()
 }
 
+/// Append a panic report to `<data dir>/gitcraft/panic.log`.
+///
+/// A GUI build runs without a console, so the `eprintln!`/`tracing` output the
+/// panic hook also produces is invisible in production. Persisting the panic —
+/// together with the source location of the `panic!` call — is what lets a
+/// crash be identified after the fact. Best-effort by design: every fallible
+/// step ignores its error so the hook can never panic while reporting a panic.
+fn write_panic_log(
+    thread: &str,
+    location: &str,
+    message: &str,
+    backtrace: &std::backtrace::Backtrace,
+) {
+    use std::io::Write;
+
+    let path = panic_log_path();
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+    else {
+        return;
+    };
+
+    let timestamp = chrono::Local::now().format("%Y-%m-%d %H:%M:%S%.3f %z");
+    let _ = writeln!(
+        file,
+        "\n================ GITCRAFT PANIC ================\ntime:     {timestamp}\nthread:   {thread}\nlocation: {location}\nmessage:  {message}\n--- backtrace ---\n{backtrace}\n"
+    );
+    let _ = file.flush();
+}
+
+/// Resolve the panic log location. Prefers the same user data dir the app uses
+/// for its own state (`app_paths::data_dir()`), falling back to the temp dir so
+/// a panic is always recorded somewhere even if that lookup fails.
+fn panic_log_path() -> std::path::PathBuf {
+    let base = dirs::data_dir()
+        .or_else(dirs::data_local_dir)
+        .unwrap_or_else(std::env::temp_dir);
+    base.join("gitcraft").join("panic.log")
+}
+
 pub fn run() {
-    // Set up panic hook FIRST to capture crash information before abort
-    // This runs even with panic="abort" in release builds
+    // Set up panic hook FIRST so every panic is captured, persisted to disk,
+    // and then unwound. GUI builds run without a console, so the hook also
+    // writes a report to the app's data dir (see `write_panic_log`).
     std::panic::set_hook(Box::new(|panic_info| {
         let thread = std::thread::current();
         let thread_name = thread.name().unwrap_or("<unnamed>");
@@ -81,6 +127,10 @@ pub fn run() {
         // Capture backtrace if available
         let backtrace = std::backtrace::Backtrace::force_capture();
         eprintln!("\nBacktrace:\n{}", backtrace);
+
+        // Persist to disk: a GUI build has no console, so the stderr/tracing
+        // output above is lost in production. This is the record we diagnose.
+        write_panic_log(thread_name, &location, &message, &backtrace);
     }));
 
     // Initialize tracing
