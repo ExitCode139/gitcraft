@@ -935,6 +935,7 @@ export class GnBranchList extends LitElement {
   }
 
   async updated(changedProperties: Map<string, unknown>): Promise<void> {
+    this.clampContextMenuToViewport();
     if (changedProperties.has('repositoryPath')) {
       // A menu entry acts on the branch it was opened over, but resolves the
       // repo from `this.repositoryPath` at click time — and a keyboard tab
@@ -962,6 +963,32 @@ export class GnBranchList extends LitElement {
         await this.detectProvider();
       }
     }
+  }
+
+  /**
+   * Keep an open context menu inside the window.
+   *
+   * The menu is position:fixed at the raw click coordinates. Once groups sit
+   * ABOVE the branch list (S2's Working Copy), rows near the bottom/right of
+   * the viewport produce menus whose lower items (Delete, …) fall off-screen
+   * — unreachable by mouse. Clamp the rendered box into the window with a
+   * small safety margin; a click well inside the viewport is left untouched.
+   *
+   * Runs after every render (including re-renders that reset the inline style
+   * to the raw coordinates), and writes the DOM directly so clamping cannot
+   * schedule another update loop.
+   */
+  private clampContextMenuToViewport(): void {
+    if (!this.contextMenu.visible) return;
+    const menu = this.renderRoot.querySelector('.context-menu') as HTMLElement | null;
+    if (!menu) return;
+    const margin = 8;
+    const maxX = window.innerWidth - menu.offsetWidth - margin;
+    const maxY = window.innerHeight - menu.offsetHeight - margin;
+    const left = Math.max(margin, Math.min(this.contextMenu.x, maxX));
+    const top = Math.max(margin, Math.min(this.contextMenu.y, maxY));
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
   }
 
   /**
