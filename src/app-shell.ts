@@ -18,6 +18,12 @@ import {
   type MenuShellHandlers,
 } from './services/app-menu.service.ts';
 import { loggers } from './utils/logger.ts';
+import {
+  loadNumber,
+  saveNumber,
+  loadBoolean,
+  saveBoolean,
+} from './utils/panel-persistence.ts';
 import { sweepRepoScopedDialogs } from './utils/repo-scoped-dialogs.ts';
 import { rebasedOntoMessage } from './utils/rebase-messages.ts';
 import * as watcherService from './services/watcher.service.ts';
@@ -900,25 +906,10 @@ export class AppShell extends LitElement {
   // Right panel tab tracking
   @state() private activeRightPanelTab: string | undefined;
 
-  // Panel dimensions (persisted in localStorage)
-  @state() private leftPanelWidth = (() => {
-    try {
-      const saved = Number(localStorage.getItem('gn-left-panel-width'));
-      if (Number.isFinite(saved) && saved >= 200 && saved <= 520) return saved;
-    } catch {
-      // Ignore storage access errors
-    }
-    return 280;
-  })();
-  @state() private rightPanelWidth = (() => {
-    try {
-      const saved = Number(localStorage.getItem('gn-right-panel-width'));
-      if (Number.isFinite(saved) && saved >= 280 && saved <= 600) return saved;
-    } catch {
-      // Ignore storage access errors
-    }
-    return 350;
-  })();
+  // Panel dimensions (persisted in localStorage via panel-persistence —
+  // out-of-range or corrupt stored values fall back to the defaults).
+  @state() private leftPanelWidth = loadNumber('gn-left-panel-width', 280, 200, 520);
+  @state() private rightPanelWidth = loadNumber('gn-right-panel-width', 350, 280, 600);
 
   // Panel visibility
   @state() private leftPanelVisible = true;
@@ -2121,7 +2112,31 @@ export class AppShell extends LitElement {
       this.leftPanelVisible = state.panels.left.isVisible;
       this.rightPanelVisible = state.panels.right.isVisible;
       this.globalLoading = state.globalLoading;
+      // Persist on every UI change — cheap writes, and it keeps the flag in
+      // sync no matter which surface toggles the panel (palette, shortcut,
+      // toolbar).
+      saveBoolean('gn-left-panel-visible', state.panels.left.isVisible);
+      saveBoolean('gn-right-panel-visible', state.panels.right.isVisible);
     });
+    // Hydrate panel visibility from localStorage AFTER the subscription is
+    // wired: the store is the source of truth for both the DOM classes and
+    // the persisted flag, and the subscription is what mirrors store state
+    // into local render state — hydrating first would notify nobody.
+    const storedLeftVisible = loadBoolean('gn-left-panel-visible', true);
+    const storedRightVisible = loadBoolean('gn-right-panel-visible', true);
+    const uiState = uiStore.getState();
+    if (
+      storedLeftVisible !== uiState.panels.left.isVisible ||
+      storedRightVisible !== uiState.panels.right.isVisible
+    ) {
+      uiStore.setState((state) => ({
+        panels: {
+          ...state.panels,
+          left: { ...state.panels.left, isVisible: storedLeftVisible },
+          right: { ...state.panels.right, isVisible: storedRightVisible },
+        },
+      }));
+    }
     // Subscribe to file watcher events (routing logic in handleWatcherEvent)
     this.unsubscribeWatcher = watcherService.onFileChange(this.handleWatcherEvent);
     document.addEventListener('keydown', this.boundHandleKeyDown);
@@ -4612,14 +4627,10 @@ export class AppShell extends LitElement {
     this.classList.remove('resizing', 'resizing-h');
     document.removeEventListener('mousemove', this.boundHandleMouseMove);
     document.removeEventListener('mouseup', this.boundHandleMouseUp);
-    try {
-      if (finishedSide === 'left') {
-        localStorage.setItem('gn-left-panel-width', String(this.leftPanelWidth));
-      } else if (finishedSide === 'right') {
-        localStorage.setItem('gn-right-panel-width', String(this.rightPanelWidth));
-      }
-    } catch {
-      // Ignore storage access errors
+    if (finishedSide === 'left') {
+      saveNumber('gn-left-panel-width', this.leftPanelWidth);
+    } else if (finishedSide === 'right') {
+      saveNumber('gn-right-panel-width', this.rightPanelWidth);
     }
   }
 
