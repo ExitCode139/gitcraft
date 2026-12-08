@@ -1022,10 +1022,15 @@ pub async fn get_clone_filter_info(path: String) -> Result<CloneFilterInfo> {
 pub async fn list_tracked_files(path: String) -> Result<Vec<String>> {
     let path_clone = path.clone();
     crate::utils::blocking_git(move || {
-        let output = std::process::Command::new("git")
-            .arg("-C")
-            .arg(&path_clone)
-            .arg("ls-files")
+        // `create_command`, not a bare `Command`: on Windows a bare `git`
+        // spawn allocates a console window, and this runs every time the
+        // command palette opens (Switch Branch lands here), so the flash was
+        // user-visible. The factory sets CREATE_NO_WINDOW and pins LC_ALL=C;
+        // `ls-files` is not a logged subcommand, so the Output panel is
+        // unaffected.
+        let mut cmd = create_command("git");
+        cmd.arg("-C").arg(&path_clone).arg("ls-files");
+        let output = cmd
             .output()
             .map_err(|e| GitCraftError::Custom(format!("Failed to execute git ls-files: {}", e)))?;
 
