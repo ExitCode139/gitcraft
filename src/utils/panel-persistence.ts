@@ -47,3 +47,28 @@ export function saveBoolean(key: string, value: boolean): void {
     // Storage unavailable — persistence is best-effort, never fatal.
   }
 }
+
+/**
+ * JSON variant for structured values (the sidebar's per-repo expansion map).
+ * Same defensive contract: missing key, corrupt JSON, or a parsed scalar/null
+ * all fall back to the caller's default; arrays and plain objects pass.
+ */
+export function loadJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw === null) return fallback;
+    const value: unknown = JSON.parse(raw);
+    if (value === null || typeof value !== 'object') return fallback;
+    return value as T;
+  } catch {
+    return fallback;
+  }
+}
+
+export function saveJson(key: string, value: unknown): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Storage unavailable — persistence is best-effort, never fatal.
+  }
+}

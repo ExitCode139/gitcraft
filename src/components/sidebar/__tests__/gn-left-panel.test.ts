@@ -73,6 +73,7 @@ async function renderPanel(): Promise<GnLeftPanel> {
 // ── Tests ──────────────────────────────────────────────────────────────────
 describe('gn-left-panel', () => {
   beforeEach(() => {
+    localStorage.clear();
     setupDefaultMocks();
     setupStore();
   });
@@ -178,7 +179,7 @@ describe('gn-left-panel', () => {
       expect(internal.expandedSections.has('tags')).to.be.false;
     });
 
-    it('expanding a secondary section auto-collapses other secondary sections while keeping branches open', async () => {
+    it('expanding two secondary sections keeps both open (Tower multi-expand)', async () => {
       const el = await renderPanel();
       const toggleSection = (el as unknown as {
         toggleSection: (section: string) => void;
@@ -189,10 +190,63 @@ describe('gn-left-panel', () => {
       expect(internal.expandedSections.has('branches')).to.be.true;
       expect(internal.expandedSections.has('worktrees')).to.be.true;
 
+      // Tower behaviour: a second section stays open alongside the first.
       toggleSection('stashes');
       expect(internal.expandedSections.has('branches')).to.be.true;
-      expect(internal.expandedSections.has('worktrees')).to.be.false;
+      expect(internal.expandedSections.has('worktrees')).to.be.true;
       expect(internal.expandedSections.has('stashes')).to.be.true;
+    });
+
+    it('persists the expanded sections per repository', async () => {
+      const el = await renderPanel();
+      const toggleSection = (el as unknown as {
+        toggleSection: (section: string) => void;
+      }).toggleSection.bind(el);
+
+      toggleSection('tags');
+      const stored = JSON.parse(localStorage.getItem('gn-sidebar-expanded') ?? '{}');
+      expect(stored[REPO_PATH]).to.include('tags');
+
+      // A fresh mount for the SAME repo restores the stored expansion.
+      const el2 = await renderPanel();
+      const internal2 = el2 as unknown as { expandedSections: Set<string> };
+      expect(internal2.expandedSections.has('tags')).to.be.true;
+    });
+
+    it('a different repository starts from the default expansion, not repo A state', async () => {
+      const el = await renderPanel();
+      const toggleSection = (el as unknown as {
+        toggleSection: (section: string) => void;
+      }).toggleSection.bind(el);
+      toggleSection('tags');
+
+      // Switch the active repo: repo B has no stored entry.
+      repositoryStore.getState().addRepository({
+        path: '/test/repo2',
+        name: 'test-repo2',
+        isValid: true,
+        isBare: false,
+        headRef: null,
+        detachedHeadOid: null,
+        state: 'clean',
+        isShallow: false,
+        isPartialClone: false,
+        cloneFilter: null,
+      });
+      repositoryStore.getState().setActiveByPath('/test/repo2');
+      const el2 = await renderPanel();
+      const internal2 = el2 as unknown as { expandedSections: Set<string> };
+      // repositoryStore.getActiveRepository() resolves to the most recent
+      // repo; whichever it picks, repo B must NOT inherit repo A's 'tags'.
+      expect(internal2.expandedSections.has('tags')).to.be.false;
+    });
+
+    it('corrupt stored JSON falls back to the default expansion', async () => {
+      localStorage.setItem('gn-sidebar-expanded', '{oops');
+      const el = await renderPanel();
+      const internal = el as unknown as { expandedSections: Set<string> };
+      expect(internal.expandedSections.has('branches')).to.be.true;
+      expect(internal.expandedSections.size).to.equal(1);
     });
 
     it('toggles section on header click', async () => {

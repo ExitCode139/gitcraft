@@ -1,6 +1,7 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { sharedStyles } from '../../styles/shared-styles.ts';
+import { loadJson, saveJson } from '../../utils/panel-persistence.ts';
 import { repositoryStore } from '../../stores/index.ts';
 import './gn-branch-list.ts';
 import './gn-worktree-list.ts';
@@ -162,11 +163,46 @@ export class GnLeftPanel extends LitElement {
 
   private unsubscribe?: () => void;
 
+  /**
+   * Expansion state is stored per repository under 'gn-sidebar-expanded'
+   * (Record<repoPath, sectionId[]>). Tower keeps several sections open at
+   * once, so there is NO mutual exclusion here — toggleSection is a pure
+   * add/remove and every change is written back.
+   */
+  private static readonly EXPANDED_KEY = 'gn-sidebar-expanded';
+  private static readonly DEFAULT_SECTIONS = ['branches'];
+
+  private loadExpansionFor(repoPath: string): Set<string> {
+    const map = loadJson<Record<string, string[]>>(
+      GnLeftPanel.EXPANDED_KEY,
+      {}
+    );
+    const sections = map[repoPath];
+    if (!Array.isArray(sections)) {
+      return new Set(GnLeftPanel.DEFAULT_SECTIONS);
+    }
+    return new Set(sections);
+  }
+
+  private saveExpansion(): void {
+    if (!this.repositoryPath) return;
+    const map = loadJson<Record<string, string[]>>(
+      GnLeftPanel.EXPANDED_KEY,
+      {}
+    );
+    map[this.repositoryPath] = [...this.expandedSections];
+    saveJson(GnLeftPanel.EXPANDED_KEY, map);
+  }
+
   connectedCallback(): void {
     super.connectedCallback();
     // Get initial state
     const initialState = repositoryStore.getState();
-    this.repositoryPath = initialState.getActiveRepository()?.repository.path ?? null;
+    const activeRepo = initialState.getActiveRepository();
+    this.repositoryPath = activeRepo?.repository.path ?? null;
+    if (this.repositoryPath) {
+      this.expandedSections = this.loadExpansionFor(this.repositoryPath);
+    }
 
     // Subscribe to changes
     this.unsubscribe = repositoryStore.subscribe((state) => {
@@ -177,6 +213,11 @@ export class GnLeftPanel extends LitElement {
         this.stashCount = 0;
         this.tagCount = 0;
         this.pullRequestCount = 0;
+        // Expansion memory is per repo: switching tabs swaps the set,
+        // never carries repo A's sections onto repo B.
+        this.expandedSections = nextPath
+          ? this.loadExpansionFor(nextPath)
+          : new Set(GnLeftPanel.DEFAULT_SECTIONS);
       }
       this.repositoryPath = nextPath;
     });
@@ -416,27 +457,15 @@ export class GnLeftPanel extends LitElement {
     this.forwardRefresh(e);
   }
 
-  private static readonly SECONDARY_SECTIONS = [
-    'worktrees',
-    'stashes',
-    'tags',
-    'pull-requests',
-    'gitflow',
-  ] as const;
-
   private toggleSection(section: string): void {
     const newExpanded = new Set(this.expandedSections);
     if (newExpanded.has(section)) {
       newExpanded.delete(section);
     } else {
-      if (section !== 'branches') {
-        for (const secondary of GnLeftPanel.SECONDARY_SECTIONS) {
-          newExpanded.delete(secondary);
-        }
-      }
       newExpanded.add(section);
     }
     this.expandedSections = newExpanded;
+    this.saveExpansion();
   }
 
   private handleStashCountChanged(e: CustomEvent<{ count: number }>): void {

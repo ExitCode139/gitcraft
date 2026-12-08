@@ -13,6 +13,8 @@ import {
   saveNumber,
   loadBoolean,
   saveBoolean,
+  loadJson,
+  saveJson,
 } from '../panel-persistence.ts';
 
 describe('panel-persistence', () => {
@@ -84,6 +86,46 @@ describe('panel-persistence', () => {
     });
   });
 
+  describe('loadJson / saveJson', () => {
+    it('round-trips an object through JSON', () => {
+      const value = { '/repo/a': ['branches', 'tags'] };
+      saveJson('m', value);
+      expect(loadJson('m', {})).to.deep.equal(value);
+    });
+
+    it('round-trips an array', () => {
+      saveJson('arr', ['x', 'y']);
+      expect(loadJson('arr', [])).to.deep.equal(['x', 'y']);
+    });
+
+    it('falls back when the key is missing', () => {
+      expect(loadJson('missing', { d: 1 })).to.deep.equal({ d: 1 });
+    });
+
+    it('falls back on corrupt JSON', () => {
+      localStorage.setItem('k', '{');
+      expect(loadJson('k', { d: 1 })).to.deep.equal({ d: 1 });
+      localStorage.setItem('k', 'not json');
+      expect(loadJson('k', ['a'])).to.deep.equal(['a']);
+    });
+
+    it('falls back when the parsed value is null or a scalar', () => {
+      localStorage.setItem('k', 'null');
+      expect(loadJson('k', { d: 1 })).to.deep.equal({ d: 1 });
+      localStorage.setItem('k', '42');
+      expect(loadJson('k', { d: 1 })).to.deep.equal({ d: 1 });
+      localStorage.setItem('k', '"str"');
+      expect(loadJson('k', { d: 1 })).to.deep.equal({ d: 1 });
+    });
+
+    it('accepts arrays and objects as valid payloads', () => {
+      localStorage.setItem('obj', '{"a":1}');
+      expect(loadJson('obj', {})).to.deep.equal({ a: 1 });
+      localStorage.setItem('arr2', '[1,2]');
+      expect(loadJson('arr2', [])).to.deep.equal([1, 2]);
+    });
+  });
+
   describe('storage failure tolerance', () => {
     /** Swap in a storage-like object whose every access throws. */
     function withBrokenStorage<T>(fn: () => T): T {
@@ -125,6 +167,11 @@ describe('panel-persistence', () => {
     it('saveNumber and saveBoolean never throw', () => {
       expect(() => withBrokenStorage(() => saveNumber('k', 1))).to.not.throw();
       expect(() => withBrokenStorage(() => saveBoolean('k', false))).to.not.throw();
+    });
+
+    it('loadJson and saveJson tolerate broken storage', () => {
+      expect(withBrokenStorage(() => loadJson('k', { d: 1 }))).to.deep.equal({ d: 1 });
+      expect(() => withBrokenStorage(() => saveJson('k', { d: 1 }))).to.not.throw();
     });
   });
 });
