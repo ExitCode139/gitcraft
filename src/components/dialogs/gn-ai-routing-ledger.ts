@@ -122,6 +122,11 @@ export class GnAiRoutingLedger extends LitElement {
         display: flex;
         align-items: center;
         justify-content: space-between;
+        /* The pill row's intrinsic width (one button per provider) exceeds a
+           narrow settings dialog. Without wrapping, the label column (flex
+           basis 0) is squeezed to ~0 and the buttons paint over its
+           overflowing text; wrapping lets the pills drop below the label. */
+        flex-wrap: wrap;
         gap: var(--spacing-md);
         padding: var(--spacing-sm) 0;
         border-bottom: 1px solid var(--color-border);

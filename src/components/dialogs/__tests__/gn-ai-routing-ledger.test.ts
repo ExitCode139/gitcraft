@@ -110,6 +110,48 @@ describe('gn-ai-routing-ledger', () => {
     });
   });
 
+  it('keeps tier labels readable when provider buttons overflow the 500px settings dialog', async () => {
+    // The settings dialog is 500px wide; with the full provider set the pill
+    // row's intrinsic width exceeds the tier row, which used to squeeze the
+    // label column to ~0 and let the buttons paint over the overflowing text.
+    mockResponses.get_ai_providers = [
+      'ollama',
+      'lmstudio',
+      'openai',
+      'anthropic',
+      'github-models',
+      'google-gemini',
+    ].map((providerType) => ({
+      providerType,
+      name: providerType,
+      available: true,
+      probed: true,
+      requiresApiKey: true,
+      hasApiKey: false,
+      endpoint: '',
+      models: [],
+      selectedModel: '',
+    }));
+
+    const wrapper = await fixture(
+      html`<div style="width: 500px;"><gn-ai-routing-ledger></gn-ai-routing-ledger></div>`,
+    );
+    const el = wrapper.querySelector('gn-ai-routing-ledger') as GnAiRoutingLedger;
+    await el.refreshAll();
+    await el.updateComplete;
+
+    const row = el.shadowRoot!.querySelector('.tier-row') as HTMLElement;
+    const info = row.querySelector('.tier-info') as HTMLElement;
+    const controls = row.querySelector('.tier-controls') as HTMLElement;
+    const infoRect = info.getBoundingClientRect();
+    const controlsRect = controls.getBoundingClientRect();
+
+    // The label column must keep a readable width...
+    expect(infoRect.width).to.be.at.least(200);
+    // ...and the pill row must not paint over it (wraps below when cramped).
+    expect(controlsRect.top).to.be.at.least(infoRect.bottom - 1);
+  });
+
   it('clears the ledger when Clear Ledger button is clicked', async () => {
     const el = await fixture<GnAiRoutingLedger>(
       html`<gn-ai-routing-ledger></gn-ai-routing-ledger>`,
