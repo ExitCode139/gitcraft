@@ -1,0 +1,489 @@
+/**
+ * gn-file-tree — the Working Copy group (P1-S2).
+ *
+ * Tower behaviour: a tree of CHANGED files only (never the full repo tree),
+ * grouped into Staged Changes / Changes / Untracked Files, with collapsible
+ * directory nodes and a right-click context menu for stage/unstage/discard.
+ *
+ * Deliberately NOT coupled to gn-file-status (design §7): this component is
+ * read-mostly — mutations re-read status itself and emit a window-level
+ * `repository-refresh` tagged `source: 'sidebar-panel'` (guardrail 5) so the
+ * rest of the app reloads. It does not subscribe to the watcher service;
+ * gn-file-status already owns that refresh chain.
+ *
+ * Destructive operations (discard) join the shared ref-lock like every other
+ * working-tree mutation surface: claim BEFORE the confirm, release in finally.
+ */
+import { LitElement, html, css } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import { sharedStyles } from '../../styles/shared-styles.ts';
+import * as gitService from '../../services/git.service.ts';
+import { showConfirm } from '../../services/dialog.service.ts';
+import { showToast } from '../../services/notification.service.ts';
+import { tryAcquireRefOp, releaseRefOp } from '../../utils/ref-lock.ts';
+import type { StatusEntry } from '../../types/git.types.ts';
+
+interface ContextMenuState {
+  visible: boolean;
+  x: number;
+  y: number;
+  file: StatusEntry | null;
+}
+
+interface FileNode {
+  kind: 'file';
+  path: string;
+  entry: StatusEntry;
+}
+
+interface DirNode {
+  kind: 'dir';
+  /** Full directory prefix incl. trailing slash, e.g. 'src/a/'. */
+  name: string;
+  children: Array<FileNode | DirNode>;
+}
+
+/**
+ * Build a directory hierarchy from flat paths. Directories with a single
+ * child chain collapse into 'a/b' labels the way file explorers show them.
+ */
+function buildTree(entries: StatusEntry[]): DirNode {
+  const root: DirNode = { kind: 'dir', name: '', children: [] };
+  for (const entry of entries) {
+    const parts = entry.path.split('/');
+    let node = root;
+    let prefix = '';
+    for (let i = 0; i < parts.length - 1; i++) {
+      prefix += parts[i] + '/';
+      let next = node.children.find(
+        (c): c is DirNode => c.kind === 'dir' && c.name === prefix
+      );
+      if (!next) {
+        next = { kind: 'dir', name: prefix, children: [] };
+        node.children.push(next);
+      }
+      node = next;
+    }
+    node.children.push({ kind: 'file', path: entry.path, entry });
+  }
+  return root;
+}
+
+function sortNodes(nodes: Array<FileNode | DirNode>): Array<FileNode | DirNode> {
+  return [...nodes].sort((a, b) => {
+    if (a.kind !== b.kind) return a.kind === 'dir' ? -1 : 1;
+    return a.name.localeCompare(b.name);
+  });
+}
+
+@customElement('gn-file-tree')
+export class GnFileTree extends LitElement {
+  static override styles = [
+    sharedStyles,
+    css`
+      :host {
+        display: block;
+      }
+      .group {
+        margin-bottom: var(--spacing-sm, 8px);
+      }
+      .group-header {
+        display: flex;
+        align-items: center;
+        gap: var(--spacing-xs, 4px);
+        padding: var(--spacing-xs, 4px) var(--spacing-sm, 8px);
+        font-size: var(--font-size-sm, 12px);
+        font-weight: 600;
+        color: var(--color-text-secondary);
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        user-select: none;
+      }
+      .group-count {
+        font-weight: 400;
+        color: var(--color-text-muted, #888);
+      }
+      .dir-row,
+      .file-row {
+        display: flex;
+        align-items: center;
+        gap: var(--spacing-xs, 4px);
+        padding: 2px var(--spacing-sm, 8px);
+        font-size: var(--font-size-sm, 12px);
+        cursor: pointer;
+        user-select: none;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .dir-row:hover,
+      .file-row:hover {
+        background: var(--color-surface-hover, rgba(255, 255, 255, 0.06));
+      }
+      .dir-row .caret {
+        display: inline-block;
+        width: 10px;
+        flex: none;
+        color: var(--color-text-muted, #888);
+      }
+      .file-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .status-letter {
+        flex: none;
+        width: 14px;
+        text-align: center;
+        font-family: var(--font-mono, monospace);
+        font-size: 11px;
+        color: var(--color-text-secondary);
+      }
+      .status-letter.staged {
+        color: var(--color-success, #4a4);
+      }
+      .badge-conflict {
+        flex: none;
+        font-size: 10px;
+        padding: 0 4px;
+        border-radius: 3px;
+        background: var(--color-danger, #c44);
+        color: #fff;
+      }
+      .empty-hint {
+        padding: 2px var(--spacing-sm, 8px) 6px 22px;
+        font-size: var(--font-size-sm, 12px);
+        color: var(--color-text-muted, #888);
+      }
+      .error-hint {
+        padding: var(--spacing-sm, 8px);
+        font-size: var(--font-size-sm, 12px);
+        color: var(--color-danger, #c44);
+      }
+      .context-menu {
+        position: fixed;
+        z-index: 1000;
+        min-width: 160px;
+        padding: 4px;
+        border-radius: 6px;
+        border: 1px solid var(--color-border);
+        background: var(--color-surface-raised, #2b2b2e);
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+      }
+      .context-menu-item {
+        display: block;
+        width: 100%;
+        padding: 6px 10px;
+        border: none;
+        border-radius: 4px;
+        background: transparent;
+        color: var(--color-text-primary);
+        font-size: var(--font-size-sm, 12px);
+        text-align: left;
+        cursor: pointer;
+      }
+      .context-menu-item:hover {
+        background: var(--color-surface-hover, rgba(255, 255, 255, 0.08));
+      }
+      .context-menu-item.danger {
+        color: var(--color-danger, #e55);
+      }
+    `,
+  ];
+
+  @property({ attribute: 'repository-path' })
+  repositoryPath: string | null = null;
+
+  @state() private entries: StatusEntry[] = [];
+  @state() private loadError: string | null = null;
+  @state() private collapsedDirs = new Set<string>();
+  @state() private contextMenu: ContextMenuState = {
+    visible: false,
+    x: 0,
+    y: 0,
+    file: null,
+  };
+  private busy = false;
+
+  private onDocClick = (): void => {
+    if (this.contextMenu.visible) {
+      this.contextMenu = { ...this.contextMenu, visible: false };
+    }
+  };
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    document.addEventListener('click', this.onDocClick);
+    void this.load();
+  }
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    document.removeEventListener('click', this.onDocClick);
+  }
+
+  override willUpdate(changed: Map<string, unknown>): void {
+    if (changed.has('repositoryPath') && this.repositoryPath) {
+      void this.load();
+    }
+  }
+
+  private async load(): Promise<void> {
+    if (!this.repositoryPath) return;
+    const result = await gitService.getStatus(this.repositoryPath);
+    if (result.success) {
+      this.entries = result.data ?? [];
+      this.loadError = null;
+    } else {
+      this.entries = [];
+      this.loadError = result.error?.message ?? 'Failed to load working copy';
+    }
+  }
+
+  private announceRefresh(): void {
+    if (!this.repositoryPath) return;
+    window.dispatchEvent(
+      new CustomEvent('repository-refresh', {
+        detail: { source: 'sidebar-panel', repoPath: this.repositoryPath },
+      })
+    );
+  }
+
+  private toggleDir(name: string): void {
+    const next = new Set(this.collapsedDirs);
+    if (next.has(name)) next.delete(name);
+    else next.add(name);
+    this.collapsedDirs = next;
+  }
+
+  private isDirVisible(dir: string): boolean {
+    // A dir is hidden if it or any ancestor is collapsed. Keys are stored
+    // without the trailing slash ('src/a'), so compare on that shape.
+    const parts = dir.replace(/\/$/, '').split('/');
+    for (let i = 1; i <= parts.length; i++) {
+      if (this.collapsedDirs.has(parts.slice(0, i).join('/'))) return false;
+    }
+    return true;
+  }
+
+  private classify(entries: StatusEntry[]): {
+    staged: StatusEntry[];
+    changes: StatusEntry[];
+    untracked: StatusEntry[];
+  } {
+    const staged: StatusEntry[] = [];
+    const changes: StatusEntry[] = [];
+    const untracked: StatusEntry[] = [];
+    for (const e of entries) {
+      if (e.isStaged && !e.isConflicted) staged.push(e);
+      else if (!e.isStaged && e.status === 'untracked') untracked.push(e);
+      else changes.push(e);
+    }
+    return { staged, changes, untracked };
+  }
+
+  private handleFileClick(entry: StatusEntry): void {
+    this.dispatchEvent(
+      new CustomEvent('file-selected', {
+        detail: { file: entry },
+        bubbles: true,
+        composed: true,
+      })
+    );
+  }
+
+  private handleContextMenu(e: MouseEvent, entry: StatusEntry): void {
+    e.preventDefault();
+    e.stopPropagation();
+    this.contextMenu = {
+      visible: true,
+      x: e.clientX,
+      y: e.clientY,
+      file: entry,
+    };
+  }
+
+  private async runMutation(
+    fn: () => Promise<{ success: boolean; error?: { message?: string } }>,
+    failureLabel: string
+  ): Promise<void> {
+    if (this.busy || !this.repositoryPath) return;
+    this.busy = true;
+    try {
+      const result = await fn();
+      if (result.success) {
+        await this.load();
+        this.announceRefresh();
+      } else {
+        showToast(result.error?.message ?? `Failed to ${failureLabel}`, 'error');
+      }
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private async handleStage(): Promise<void> {
+    const file = this.contextMenu.file;
+    this.contextMenu = { ...this.contextMenu, visible: false };
+    if (!file || !this.repositoryPath) return;
+    await this.runMutation(
+      () => gitService.stageFiles(this.repositoryPath!, { paths: [file.path] }),
+      'stage changes'
+    );
+  }
+
+  private async handleUnstage(): Promise<void> {
+    const file = this.contextMenu.file;
+    this.contextMenu = { ...this.contextMenu, visible: false };
+    if (!file || !this.repositoryPath) return;
+    await this.runMutation(
+      () => gitService.unstageFiles(this.repositoryPath!, { paths: [file.path] }),
+      'unstage changes'
+    );
+  }
+
+  private async handleDiscard(): Promise<void> {
+    const file = this.contextMenu.file;
+    this.contextMenu = { ...this.contextMenu, visible: false };
+    if (!file || !this.repositoryPath) return;
+    const repoPath = this.repositoryPath;
+    if (this.busy) {
+      showToast('Another operation is already running in this repository.', 'warning');
+      return;
+    }
+    // Claimed before the confirm, like every sibling destructive surface.
+    if (!tryAcquireRefOp(repoPath)) {
+      showToast('Another operation is already running in this repository.', 'warning');
+      return;
+    }
+    this.busy = true;
+    try {
+      const ok = await showConfirm(
+        'Discard Changes',
+        `Discard changes in "${file.path}"? This cannot be undone.`
+      );
+      if (!ok) return;
+      const result = await gitService.discardChanges(repoPath, [file.path]);
+      if (result.success) {
+        await this.load();
+        this.announceRefresh();
+      } else {
+        showToast(result.error?.message ?? 'Failed to discard changes', 'error');
+      }
+    } finally {
+      this.busy = false;
+      releaseRefOp(repoPath);
+    }
+  }
+
+  private renderNodes(nodes: Array<FileNode | DirNode>) {
+    return sortNodes(nodes).map((node) => {
+      if (node.kind === 'dir') {
+        if (!this.isDirVisible(node.name)) return null;
+        const collapsed = this.collapsedDirs.has(node.name.replace(/\/$/, ''));
+        const leafName = node.name.replace(/\/$/, '').split('/').pop();
+        return html`
+          <div
+            class="dir-row"
+            style="padding-left:${this.indentFor(node.name)}px"
+            @click=${() => this.toggleDir(node.name.replace(/\/$/, ''))}
+          >
+            <span class="caret">${collapsed ? '▸' : '▾'}</span>
+            <span class="file-name">${leafName}/</span>
+          </div>
+          ${collapsed ? '' : this.renderNodes(node.children)}
+        `;
+      }
+      const entry = node.entry;
+      return html`
+        <div
+          class="file-row"
+          @click=${() => this.handleFileClick(entry)}
+          @contextmenu=${(e: MouseEvent) => this.handleContextMenu(e, entry)}
+        >
+          <span class="status-letter ${entry.isStaged && !entry.isConflicted ? 'staged' : ''}">
+            ${this.statusLetter(entry)}
+          </span>
+          <span class="file-name">${node.path.split('/').pop()}</span>
+          ${entry.isConflicted
+            ? html`<span class="badge-conflict">C</span>`
+            : ''}
+        </div>
+      `;
+    });
+  }
+
+  private indentFor(dir: string): number {
+    const depth = dir.split('/').filter(Boolean).length - 1;
+    return 10 + depth * 12;
+  }
+
+  private statusLetter(entry: StatusEntry): string {
+    if (entry.isConflicted) return 'C';
+    if (entry.isStaged) return 'M';
+    switch (entry.status) {
+      case 'untracked':
+        return 'U';
+      case 'modified':
+        return 'M';
+      case 'added':
+        return 'A';
+      case 'deleted':
+        return 'D';
+      case 'renamed':
+        return 'R';
+      default:
+        return 'M';
+    }
+  }
+
+  private renderGroup(title: string, entries: StatusEntry[]) {
+    return html`
+      <div class="group">
+        <div class="group-header">
+          ${title}
+          <span class="group-count">(${entries.length})</span>
+        </div>
+        ${entries.length === 0
+          ? html`<div class="empty-hint">No changes</div>`
+          : this.renderNodes(buildTree(entries).children)}
+      </div>
+    `;
+  }
+
+  override render() {
+    if (this.loadError) {
+      return html`<div class="error-hint">${this.loadError}</div>`;
+    }
+    const { staged, changes, untracked } = this.classify(this.entries);
+    return html`
+      ${this.renderGroup('Staged Changes', staged)}
+      ${this.renderGroup('Changes', changes)}
+      ${this.renderGroup('Untracked Files', untracked)}
+      ${this.contextMenu.visible && this.contextMenu.file
+        ? html`
+            <div
+              class="context-menu"
+              style="left:${this.contextMenu.x}px; top:${this.contextMenu.y}px"
+              @click=${(e: MouseEvent) => e.stopPropagation()}
+            >
+              ${this.contextMenu.file.isStaged
+                ? html`<button class="context-menu-item" @click=${this.handleUnstage}>Unstage</button>`
+                : html`<button class="context-menu-item" @click=${this.handleStage}>Stage</button>`}
+              <button
+                class="context-menu-item danger"
+                @click=${this.handleDiscard}
+              >
+                Discard Changes…
+              </button>
+            </div>
+          `
+        : ''}
+    `;
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'gn-file-tree': GnFileTree;
+  }
+}
