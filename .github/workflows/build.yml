@@ -1,0 +1,232 @@
+name: Build & Release
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Create the vX.Y.Z tag and draft release from the version in tauri.conf.json'
+        type: boolean
+        default: false
+
+# Builds of the same ref supersede each other, but a release build (a manual
+# dispatch with the release input) must not be cancelled by a later push to
+# main (that is what happened to the first v0.9.1 build), so a release run
+# gets its own group.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}${{ ((github.event_name == 'workflow_dispatch' && inputs.release)) && '-release' || '' }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test-e2e:
+    name: E2E Tests
+    if: (github.event_name == 'workflow_dispatch' && inputs.release)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright browsers
+        # --with-deps runs its own apt-get update; strip the same third-party
+        # sources the Linux dependency steps strip, or a broken mirror kills it.
+        # Third-party apt sources on the runner image (Microsoft, Google Chrome)
+        # break apt-get update whenever their mirror is inconsistent, and none
+        # is used here. Match by host: the file names differ between images.
+        run: |
+          (sudo grep -rlE 'packages\.microsoft\.com|dl\.google\.com' /etc/apt/sources.list.d/ || true) | xargs -r sudo rm -f
+          npx playwright install --with-deps chromium
+
+      - name: Run E2E tests
+        run: npm run test:e2e
+
+      - name: Upload Playwright report
+        uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-report
+          path: e2e/playwright-report/
+          retention-days: 14
+
+  build:
+    needs: [test-e2e]
+    if: ${{ always() && (needs.test-e2e.result == 'success' || needs.test-e2e.result == 'skipped') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            target: aarch64-apple-darwin
+            name: macOS-ARM64
+            bundles: app
+          - platform: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            name: Linux-x64
+            bundles: deb,appimage,rpm
+          - platform: windows-latest
+            target: x86_64-pc-windows-msvc
+            name: Windows-x64
+            bundles: msi,nsis
+
+    runs-on: ${{ matrix.platform }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      # llama-cpp-sys-2 builds a native library via CMake and caches its CMake
+      # build directory inside target/. That directory hard-codes the runner's
+      # CMake module paths (…/share/cmake-X.Y/…), so when GitHub bumps CMake in
+      # place on a runner image, a restored cache points at the old version's
+      # modules and the incremental reconfigure fails ("… cmake-4.3/Modules/…
+      # does not exist"). Fold the CMake version into the rust-cache key so any
+      # CMake bump invalidates the cache instead of poisoning the build.
+      - name: Capture CMake version for cache key
+        shell: bash
+        run: echo "CMAKE_VERSION=$(cmake --version | head -n1)" >> "$GITHUB_ENV"
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          cache-on-failure: true
+          env-vars: ImageOS CMAKE_VERSION
+
+      - name: Install Linux dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          (sudo grep -rlE 'packages\.microsoft\.com|dl\.google\.com' /etc/apt/sources.list.d/ || true) | xargs -r sudo rm -f
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libssl-dev \
+            libgtk-3-dev \
+            libglib2.0-dev \
+            libdbus-1-dev
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build frontend
+        run: npm run build
+
+      # Build without release for ordinary pushes and pull requests (skip signing, use specific bundles)
+      - name: Build Tauri app
+        if: ${{ !((github.event_name == 'workflow_dispatch' && inputs.release)) }}
+        run: npm run tauri build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --no-sign
+
+      # Build with release for a manual dispatch with the release input —
+      # tauri-action creates the draft release named after the version in
+      # tauri.conf.json, and publishing that draft creates the tag. A tag push
+      # deliberately does not trigger a build: a second build after publishing
+      # replaced the v0.9.0 assets that the package channels had already
+      # hashed, and opened a duplicate draft for v0.9.1.
+      - name: Build Tauri app (Release)
+        if: (github.event_name == 'workflow_dispatch' && inputs.release)
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # macOS signing and notarization
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        with:
+          tagName: v__VERSION__
+          releaseName: 'Gitnado v__VERSION__'
+          releaseBody: 'See the assets below to download and install this version.'
+          releaseDraft: true
+          prerelease: false
+          args: --target ${{ matrix.target }}
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: gitnado-${{ matrix.name }}
+          path: |
+            src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app
+            src-tauri/target/${{ matrix.target }}/release/bundle/deb/*.deb
+            src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.AppImage
+            src-tauri/target/${{ matrix.target }}/release/bundle/rpm/*.rpm
+            src-tauri/target/${{ matrix.target }}/release/bundle/msi/*.msi
+            src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*.exe
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # tauri-action writes api.github.com/repos/.../releases/assets/<id> URLs into
+  # latest.json when releaseDraft is true. Rewrite them to direct
+  # /releases/download/vX.Y.Z/<name> URLs once all matrix builds finish so
+  # publishing the draft release from the GitHub UI works immediately.
+  finalize-release:
+    name: Normalize updater manifest
+    needs: [build]
+    if: (github.event_name == 'workflow_dispatch' && inputs.release)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            .github/scripts
+            src-tauri/tauri.conf.json
+          sparse-checkout-cone-mode: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+
+      - name: Rewrite latest.json asset URLs to direct download URLs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="v$(jq -r .version src-tauri/tauri.conf.json)"
+          gh api "repos/${{ github.repository }}/releases?per_page=20" \
+            | jq -e --arg tag "$tag" 'map(select(.tag_name == $tag)) | first' > release.json
+          gh release download "$tag" -p latest.json --clobber
+          status=$(node .github/scripts/normalize-latest-json.mjs \
+            --latest latest.json \
+            --release release.json \
+            --repo "${{ github.repository }}")
+          if [ "$status" = "updated" ]; then
+            gh release upload "$tag" latest.json --clobber
+          fi
+          cat latest.json

@@ -1,0 +1,46 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+target/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Tauri
+src-tauri/target/
+
+# Test
+coverage/
+.nyc_output/
+
+# Playwright
+e2e/test-results/
+playwright-report/
+playwright/.cache/
+
+# Misc
+*.tsbuildinfo
+
+# Claude Code transient agent worktrees
+.claude/worktrees/
+
+# SDD execution workspace (plan ledgers, briefs, review packages)
+.superpowers/
