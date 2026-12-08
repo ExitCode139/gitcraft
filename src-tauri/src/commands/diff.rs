@@ -419,7 +419,7 @@ pub async fn get_file_diff(
         } else {
             String::new()
         };
-        Err(crate::error::GitnadoError::OperationFailed(format!(
+        Err(crate::error::GitCraftError::OperationFailed(format!(
             "File '{}' not found in diff. Staged: {}. Found {} files: [{}{}]",
             normalized_file_path,
             is_staged,
@@ -434,7 +434,7 @@ pub async fn get_file_diff(
 /// Generate a diff for a new/untracked file (entire content as additions)
 fn generate_new_file_diff(full_path: &Path, file_path: &str) -> Result<DiffFile> {
     let bytes = std::fs::read(full_path).map_err(|e| {
-        crate::error::GitnadoError::OperationFailed(format!("Failed to read file: {}", e))
+        crate::error::GitCraftError::OperationFailed(format!("Failed to read file: {}", e))
     })?;
 
     let is_image = is_image_file(file_path);
@@ -1043,7 +1043,7 @@ pub async fn get_commit_file_diff(
         filtered
             .map(|f| maybe_truncate_diff(f, max_lines))
             .ok_or_else(|| {
-                crate::error::GitnadoError::OperationFailed("File not found in commit".to_string())
+                crate::error::GitCraftError::OperationFailed("File not found in commit".to_string())
             })
     })
     .await

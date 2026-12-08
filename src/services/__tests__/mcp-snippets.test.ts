@@ -17,19 +17,19 @@ describe('mcp-snippets', () => {
 
   it('builds the Claude Code command with a quoted header', () => {
     expect(claudeCodeSnippet(4000, token)).to.equal(
-      "claude mcp add --transport http gitnado http://127.0.0.1:4000/mcp --header 'Authorization: Bearer gnc_abc123'",
+      "claude mcp add --transport http gitcraft http://127.0.0.1:4000/mcp --header 'Authorization: Bearer gnc_abc123'",
     );
     expect(claudeCodeSnippet(1, "it's")).to.contain(`'Authorization: Bearer it'\\''s'`);
   });
 
   it('builds Cursor and VS Code JSON with the bearer header', () => {
     const cursor = JSON.parse(cursorSnippet(3001, token));
-    expect(cursor.mcpServers.gitnado).to.deep.equal({
+    expect(cursor.mcpServers.gitcraft).to.deep.equal({
       url: 'http://127.0.0.1:3001/mcp',
       headers: { Authorization: 'Bearer gnc_abc123' },
     });
     const vscode = JSON.parse(vscodeSnippet(3001, token));
-    expect(vscode.servers.gitnado).to.deep.equal({
+    expect(vscode.servers.gitcraft).to.deep.equal({
       type: 'http',
       url: 'http://127.0.0.1:3001/mcp',
       headers: { Authorization: 'Bearer gnc_abc123' },
@@ -37,11 +37,11 @@ describe('mcp-snippets', () => {
   });
 
   it('builds a stdio launcher passing the token through the environment', () => {
-    const stdio = JSON.parse(stdioSnippet(3001, token, '/Applications/Gitnado.app/Contents/MacOS/gitnado', ['--mcp-stdio']));
-    expect(stdio.mcpServers.gitnado).to.deep.equal({
-      command: '/Applications/Gitnado.app/Contents/MacOS/gitnado',
+    const stdio = JSON.parse(stdioSnippet(3001, token, '/Applications/GitCraft.app/Contents/MacOS/gitcraft', ['--mcp-stdio']));
+    expect(stdio.mcpServers.gitcraft).to.deep.equal({
+      command: '/Applications/GitCraft.app/Contents/MacOS/gitcraft',
       args: ['--mcp-stdio'],
-      env: { GITNADO_MCP_TOKEN: 'gnc_abc123', GITNADO_MCP_URL: 'http://127.0.0.1:3001/mcp' },
+      env: { GITCRAFT_MCP_TOKEN: 'gnc_abc123', GITCRAFT_MCP_URL: 'http://127.0.0.1:3001/mcp' },
     });
   });
 

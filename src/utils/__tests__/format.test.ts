@@ -63,8 +63,10 @@ describe('format', () => {
     it('should handle timestamp 0 (epoch)', () => {
       const result = formatDate(0);
       expect(result).to.be.a('string');
-      // Should be some date string for Jan 1 1970
-      expect(result).to.include('1970');
+      // formatDate renders in the viewer's local timezone, so epoch 0 is
+      // Jan 1 1970 in UTC but Dec 31 1969 east of Greenwich. Assert against
+      // the same local rendering instead of a timezone-bound year literal.
+      expect(result).to.equal(new Date(0).toLocaleDateString());
     });
   });
 

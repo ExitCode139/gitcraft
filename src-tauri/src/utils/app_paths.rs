@@ -1,4 +1,4 @@
-//! Application directory paths for Gitnado.
+//! Application directory paths for GitCraft.
 //!
 //! Every on-disk location that embeds the app name — the user-level config and
 //! data directories and the per-repository `<gitdir>/<app>` folder — resolves
@@ -6,38 +6,38 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::error::{GitnadoError, Result};
+use crate::error::{GitCraftError, Result};
 
 /// Directory name under the platform config/data roots and inside a git dir.
-pub const APP_DIR_NAME: &str = "gitnado";
+pub const APP_DIR_NAME: &str = "gitcraft";
 
 /// The bundle identifier the app ships with.
-pub const APP_IDENTIFIER: &str = "io.github.hegsie.gitnado";
+pub const APP_IDENTIFIER: &str = "io.github.hegsie.gitcraft";
 
-/// `base/gitnado`. Does not create the directory.
+/// `base/gitcraft`. Does not create the directory.
 pub fn app_subdir(base: &Path) -> PathBuf {
     base.join(APP_DIR_NAME)
 }
 
-/// The app's private directory inside a repository's git dir (`<gitdir>/gitnado`).
+/// The app's private directory inside a repository's git dir (`<gitdir>/gitcraft`).
 /// Pass the *common* dir for state that should be shared by every worktree of
 /// the repository. Does not create the directory.
 pub fn repo_dir(git_dir: &Path) -> PathBuf {
     app_subdir(git_dir)
 }
 
-/// The user-level config directory (`<config root>/gitnado`), created if missing.
+/// The user-level config directory (`<config root>/gitcraft`), created if missing.
 pub fn config_dir() -> Result<PathBuf> {
     let root = dirs::config_dir().ok_or_else(|| {
-        GitnadoError::OperationFailed("Could not find config directory".to_string())
+        GitCraftError::OperationFailed("Could not find config directory".to_string())
     })?;
     ensure_app_subdir(&root, "config")
 }
 
-/// The user-level data directory (`<data root>/gitnado`), created if missing.
+/// The user-level data directory (`<data root>/gitcraft`), created if missing.
 pub fn data_dir() -> Result<PathBuf> {
     let root = dirs::data_dir().ok_or_else(|| {
-        GitnadoError::OperationFailed("Could not find data directory".to_string())
+        GitCraftError::OperationFailed("Could not find data directory".to_string())
     })?;
     ensure_app_subdir(&root, "app")
 }
@@ -45,7 +45,7 @@ pub fn data_dir() -> Result<PathBuf> {
 fn ensure_app_subdir(root: &Path, what: &str) -> Result<PathBuf> {
     let dir = app_subdir(root);
     std::fs::create_dir_all(&dir).map_err(|e| {
-        GitnadoError::OperationFailed(format!("Failed to create {} directory: {}", what, e))
+        GitCraftError::OperationFailed(format!("Failed to create {} directory: {}", what, e))
     })?;
     Ok(dir)
 }
@@ -66,26 +66,26 @@ mod tests {
     }
 
     #[test]
-    fn app_subdir_returns_gitnado_path_without_creating_it() {
+    fn app_subdir_returns_gitcraft_path_without_creating_it() {
         let base = TempDir::new().unwrap();
         let dir = app_subdir(base.path());
-        assert_eq!(dir, base.path().join("gitnado"));
+        assert_eq!(dir, base.path().join("gitcraft"));
         assert!(!dir.exists(), "resolving a path must not create it");
     }
 
     #[test]
-    fn repo_dir_returns_gitnado_folder_inside_git_dir() {
+    fn repo_dir_returns_gitcraft_folder_inside_git_dir() {
         let repo = crate::test_utils::TestRepo::new();
         let git_dir = repo.repo().path().to_path_buf();
         let dir = repo_dir(&git_dir);
-        assert_eq!(dir, git_dir.join("gitnado"));
+        assert_eq!(dir, git_dir.join("gitcraft"));
     }
 
     #[test]
     fn ensure_app_subdir_creates_directory() {
         let fresh = TempDir::new().unwrap();
         let dir = ensure_app_subdir(fresh.path(), "app").unwrap();
-        assert_eq!(dir, fresh.path().join("gitnado"));
+        assert_eq!(dir, fresh.path().join("gitcraft"));
         assert!(dir.is_dir());
     }
 }

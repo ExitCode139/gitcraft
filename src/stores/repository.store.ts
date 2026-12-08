@@ -359,7 +359,7 @@ export const repositoryStore = createStore<RepositoryState>()(
       },
     }),
     {
-      name: 'gitnado-repositories',
+      name: 'gitcraft-repositories',
       partialize: (state) => ({
         recentRepositories: state.recentRepositories,
         persistedOpenRepos: state.persistedOpenRepos,

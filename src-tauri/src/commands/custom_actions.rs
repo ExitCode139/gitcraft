@@ -5,7 +5,7 @@ use std::path::Path;
 use std::process::Command;
 use tauri::command;
 
-use crate::error::{GitnadoError, Result};
+use crate::error::{GitCraftError, Result};
 
 /// A user-defined custom action
 #[derive(Debug, serde::Serialize, serde::Deserialize, Clone)]
@@ -116,7 +116,7 @@ fn shell_quote_windows(value: &str) -> Result<String> {
         } else {
             format!("metacharacter '{}'", c)
         };
-        return Err(GitnadoError::OperationFailed(format!(
+        return Err(GitCraftError::OperationFailed(format!(
             "Refusing to substitute value containing shell {} on Windows",
             label
         )));
@@ -157,7 +157,7 @@ fn substitute_variables(
 pub async fn get_custom_actions(path: String) -> Result<Vec<CustomAction>> {
     let repo_path = Path::new(&path);
     if git2::Repository::open(repo_path).is_err() {
-        return Err(GitnadoError::RepositoryNotFound(path));
+        return Err(GitCraftError::RepositoryNotFound(path));
     }
     read_actions(repo_path)
 }
@@ -167,7 +167,7 @@ pub async fn get_custom_actions(path: String) -> Result<Vec<CustomAction>> {
 pub async fn save_custom_action(path: String, action: CustomAction) -> Result<Vec<CustomAction>> {
     let repo_path = Path::new(&path);
     if git2::Repository::open(repo_path).is_err() {
-        return Err(GitnadoError::RepositoryNotFound(path));
+        return Err(GitCraftError::RepositoryNotFound(path));
     }
 
     let mut actions = read_actions(repo_path)?;
@@ -188,7 +188,7 @@ pub async fn save_custom_action(path: String, action: CustomAction) -> Result<Ve
 pub async fn delete_custom_action(path: String, action_id: String) -> Result<Vec<CustomAction>> {
     let repo_path = Path::new(&path);
     if git2::Repository::open(repo_path).is_err() {
-        return Err(GitnadoError::RepositoryNotFound(path));
+        return Err(GitCraftError::RepositoryNotFound(path));
     }
 
     let mut actions = read_actions(repo_path)?;
@@ -202,7 +202,7 @@ pub async fn delete_custom_action(path: String, action_id: String) -> Result<Vec
 /// # Security
 ///
 /// This command executes arbitrary shell commands defined by the user in
-/// `.git/gitnado/custom_actions.json`. Because the action definitions live
+/// `.git/gitcraft/custom_actions.json`. Because the action definitions live
 /// inside the repository's `.git/` directory (not tracked by Git) and the
 /// user must explicitly create them through the UI, the trust boundary is
 /// equivalent to the user running commands in their own terminal.
@@ -219,14 +219,14 @@ pub async fn delete_custom_action(path: String, action_id: String) -> Result<Vec
 pub async fn run_custom_action(path: String, action_id: String) -> Result<ActionResult> {
     let repo_path = Path::new(&path);
     if git2::Repository::open(repo_path).is_err() {
-        return Err(GitnadoError::RepositoryNotFound(path));
+        return Err(GitCraftError::RepositoryNotFound(path));
     }
 
     let actions = read_actions(repo_path)?;
     let action = actions
         .iter()
         .find(|a| a.id == action_id)
-        .ok_or_else(|| GitnadoError::OperationFailed(format!("Action not found: {}", action_id)))?
+        .ok_or_else(|| GitCraftError::OperationFailed(format!("Action not found: {}", action_id)))?
         .clone();
 
     let branch = get_current_branch(repo_path);
@@ -290,7 +290,7 @@ pub async fn run_custom_action(path: String, action_id: String) -> Result<Action
                 success: output.status.success(),
             })
         }
-        Err(e) => Err(GitnadoError::OperationFailed(format!(
+        Err(e) => Err(GitCraftError::OperationFailed(format!(
             "Failed to execute command: {}",
             e
         ))),
@@ -661,7 +661,7 @@ mod tests {
         let repo = TestRepo::with_initial_commit();
 
         // Write malformed JSON to the actions file
-        let actions_dir = repo.path.join(".git").join("gitnado");
+        let actions_dir = repo.path.join(".git").join("gitcraft");
         std::fs::create_dir_all(&actions_dir).unwrap();
         std::fs::write(actions_dir.join("custom_actions.json"), "not valid json").unwrap();
 
@@ -675,7 +675,7 @@ mod tests {
         let result = actions_file_path(path);
         assert_eq!(
             result,
-            Path::new("/my/repo/.git/gitnado/custom_actions.json")
+            Path::new("/my/repo/.git/gitcraft/custom_actions.json")
         );
     }
 

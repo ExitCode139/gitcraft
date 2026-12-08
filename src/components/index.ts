@@ -1,6 +1,6 @@
 /**
  * Component exports
- * All Gitnado web components are registered here
+ * All GitCraft web components are registered here
  */
 
 // Common components

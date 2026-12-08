@@ -41,7 +41,7 @@
 **Interfaces:**
 - Produces: `C:\Users\Edmond\Documents\默认项目\gitcraft` 内一个 `git init` 完成的仓库，含首个提交"import gitnado v1.1.5 snapshot"。
 
-- [ ] **Step 1: 检查工具链版本**
+- [x] **Step 1: 检查工具链版本**
 
 Run（PowerShell）:
 ```powershell
@@ -49,7 +49,7 @@ rustc --version; cargo --version; node --version; npm --version
 ```
 Expected: rustc ≥ 1.95、node ≥ 20。若 rustc 过旧：`rustup update stable`。若缺失：报告用户，等待安装，不得跳过。
 
-- [ ] **Step 2: 检查 C 工具链与 openssl 前置**
+- [x] **Step 2: 检查 C 工具链与 openssl 前置**
 
 Run:
 ```powershell
@@ -58,14 +58,14 @@ where.exe nasm; where.exe perl
 ```
 Expected: vswhere 输出 VS 路径；nasm、perl 存在（git2 的 vendored-openssl 编译需要）。缺 nasm：`winget install nasm`；缺 perl：Git for Windows 自带（`C:\Program Files\Git\usr\bin`），加入 PATH 或用完整路径。**此步失败必须先解决，Task 2 的 cargo build 会因此失败。**
 
-- [ ] **Step 3: 复制 gitnado → gitcraft（排除清单）**
+- [x] **Step 3: 复制 gitnado → gitcraft（排除清单）**
 
 用 node 脚本（避免 PowerShell 编码/性能问题）复制，排除：
 `.git`、`node_modules`、`dist`、`test-results`、`src-tauri\target`、`src-tauri\gen`、`.claude`。
 **保留** `gitcraft\docs\DESIGN.md`（已存在，不得覆盖）；gitnado 的 `plan\`、`site\`、`.github\` 先复制进来，Task 3 删除。
 Run 后验证：`gitcraft\package.json`、`gitcraft\src-tauri\Cargo.toml`、`gitcraft\src\app-shell.ts` 存在。
 
-- [ ] **Step 4: git init + 基线提交**
+- [x] **Step 4: git init + 基线提交**
 
 ```powershell
 cd C:\Users\Edmond\Documents\默认项目\gitcraft
@@ -86,7 +86,7 @@ Expected: 提交成功；`git status` 干净（.gitignore 已随复制带入，n
 - Consumes: Task 1 的仓库快照。
 - Produces: 已验证"gitnado 原样能构建"的基线；`node_modules` 与 `src-tauri\target` 就位（后续任务的增量编译基础）。
 
-- [ ] **Step 1: 前端依赖安装 + 构建**
+- [x] **Step 1: 前端依赖安装 + 构建**
 
 ```powershell
 cd C:\Users\Edmond\Documents\默认项目\gitcraft
@@ -95,7 +95,7 @@ npm run build
 ```
 Expected: tsc + vite 构建零错误。失败则记录错误全文并修复（只允许环境性修复，如 node 版本）。
 
-- [ ] **Step 2: 后端基线编译（长耗时，后台跑）**
+- [x] **Step 2: 后端基线编译（长耗时，后台跑）**
 
 ```powershell
 cd C:\Users\Edmond\Documents\默认项目\gitcraft\src-tauri
@@ -103,7 +103,7 @@ cargo build 2>&1 | Tee-Object -FilePath ..\baseline-build.log
 ```
 Expected: 编译成功（首次约 15–40 分钟）。若 vendored-openssl 报缺 nasm/perl → 回到 Task 1 Step 2。若报其他错误 → 记录全文报告用户。
 
-- [ ] **Step 3: 契约测试基线**
+- [x] **Step 3: 契约测试基线**
 
 ```powershell
 cd C:\Users\Edmond\Documents\默认项目\gitcraft
@@ -125,7 +125,7 @@ Expected: 全部通过（记录通过数，作为 Task 3 改名后的对照基�
 - Consumes: Task 2 基线（改名后所有契约测试必须仍绿）。
 - Produces: 全库 `src\` 与 `src-tauri\src\` 内零 "gitnado" 残留（白名单除外）；`scripts/branding.test.mjs` 挂入 `npm run test:contract`，供 Task 5 终检复用。
 
-- [ ] **Step 1: 先写失败的品牌守卫测试**
+- [x] **Step 1: 先写失败的品牌守卫测试**
 
 Create `scripts/branding.test.mjs`（node:test 风格，对照同目录既有 `security-lock.test.mjs` 的写法）：
 - 递归扫描 `src/` 与 `src-tauri/src/` 下所有 `.ts/.rs/.json/.html/.css` 文件；
@@ -133,12 +133,12 @@ Create `scripts/branding.test.mjs`（node:test 风格，对照同目录既有 `s
 - 白名单：无（这两个目录不应有任何残留）；
 - 另断言 `README.md` 与 `NOTICE` 含 "gitnado"（致谢必须存在）与 "gitcraft"。
 
-- [ ] **Step 2: 运行测试验证其失败**
+- [x] **Step 2: 运行测试验证其失败**
 
 Run: `node --test scripts/branding.test.mjs`
 Expected: FAIL（当前大量文件含 gitnado）。
 
-- [ ] **Step 3: 全库机械改名（node 脚本）**
+- [x] **Step 3: 全库机械改名（node 脚本）**
 
 写一次性脚本 `scripts/rename-sweep.mjs`（跑完即删，不入库）：
 - 遍历仓库文本文件（扩展名 `.ts .tsx .js .mjs .cjs .json .html .css .rs .toml .md .yml .yaml .plist`），跳过 `node_modules`、`target`、`dist`、`test-results`、`package-lock.json`、`Cargo.lock`、`docs/`；
@@ -147,23 +147,23 @@ Expected: FAIL（当前大量文件含 gitnado）。
 - 输出每个被改文件清单备查。
 - 特例人工处理（脚本跳过、手工改）：`LICENSE`（原文保留，仅在末尾追加一段 gitcraft 衍生声明与上游链接）；`README.md`（整体重写为 gitcraft 简介 + 上游致谢，不机械替换）。
 
-- [ ] **Step 4: 手工配置项**
+- [x] **Step 4: 手工配置项**
 
 - `src-tauri/Cargo.toml`：确认 `[package] name = "gitcraft"`、`[lib] name = "gitcraft_lib"`（sweep 后应已如此，核对即可）。
 - `src-tauri/tauri.conf.json`：核对 productName/identifier/窗口标题；**禁用自动更新**（updater 端点置空或移除 `tauri-plugin-updater` 的端点配置；P4 再定 gitcraft 自己的更新通道）。
 - `package.json`：确认 name/scripts 无 gitnado 残留；`homepage`/`repository` 字段删除或置空。
 - 创建 `NOTICE`：一段文字注明本项目 derived from gitnado (Copyright (c) 2025 Ben Hegarty, MIT)，链接上游仓库。
 
-- [ ] **Step 5: 删除 gitnado 专属目录**
+- [x] **Step 5: 删除 gitnado 专属目录**
 
 删除 `plan\`、`site\`、`.github\`（CI/营销/规划文档与 gitcraft 无关；上游同步策略见 DESIGN §2）。
 
-- [ ] **Step 6: 运行品牌守卫测试验证通过**
+- [x] **Step 6: 运行品牌守卫测试验证通过**
 
 Run: `node --test scripts/branding.test.mjs`
 Expected: PASS。若 FAIL，按报告文件清单逐个处理（多为生成物或漏网扩展名）。
 
-- [ ] **Step 7: 全量验证**
+- [x] **Step 7: 全量验证**
 
 ```powershell
 npm run test:contract   # 含新 branding 测试 + i18n 覆盖等，须全绿且数量 ≥ Task 2 基线
@@ -173,7 +173,9 @@ cd src-tauri; cargo check; cd ..
 ```
 Expected: 全部零错误。`Cargo.lock`/`package-lock.json` 随构建自动更新。
 
-- [ ] **Step 8: Commit**
+> 执行注记：`cargo check` 被 llama-cpp-sys-2 的 libclang 缺失阻塞（该依赖 Task 4 移除），按裁决移至 Task 4 关卡执行；前端三项（contract/typecheck/build）已当场全绿。
+
+- [x] **Step 8: Commit**
 
 ```bash
 git add -A

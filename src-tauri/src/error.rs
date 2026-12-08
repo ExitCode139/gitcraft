@@ -1,11 +1,11 @@
-//! Error types for Gitnado
+//! Error types for GitCraft
 
 use serde::Serialize;
 use thiserror::Error;
 
 /// Application error types
 #[derive(Error, Debug)]
-pub enum GitnadoError {
+pub enum GitCraftError {
     #[error("Git error: {0}")]
     Git(#[from] git2::Error),
 
@@ -148,42 +148,42 @@ pub struct ErrorResponse {
     pub details: Option<String>,
 }
 
-impl From<GitnadoError> for ErrorResponse {
-    fn from(error: GitnadoError) -> Self {
+impl From<GitCraftError> for ErrorResponse {
+    fn from(error: GitCraftError) -> Self {
         let code = match &error {
-            GitnadoError::Git(_) => "GIT_ERROR",
-            GitnadoError::Io(_) => "IO_ERROR",
-            GitnadoError::Database(_) => "DB_ERROR",
-            GitnadoError::Serialization(_) => "SERIALIZATION_ERROR",
-            GitnadoError::RepositoryNotFound(_) => "REPO_NOT_FOUND",
-            GitnadoError::RepositoryNotOpen => "REPO_NOT_OPEN",
-            GitnadoError::InvalidPath(_) => "INVALID_PATH",
-            GitnadoError::FileNotFound(_) => "FILE_NOT_FOUND",
-            GitnadoError::BranchNotFound(_) => "BRANCH_NOT_FOUND",
-            GitnadoError::CommitNotFound(_) => "COMMIT_NOT_FOUND",
-            GitnadoError::TagNotFound(_) => "TAG_NOT_FOUND",
-            GitnadoError::RemoteNotFound(_) => "REMOTE_NOT_FOUND",
-            GitnadoError::OperationFailed(_) => "OPERATION_FAILED",
-            GitnadoError::AuthenticationRequired => "AUTH_REQUIRED",
-            GitnadoError::MergeConflict => "MERGE_CONFLICT",
-            GitnadoError::RebaseInProgress => "REBASE_IN_PROGRESS",
-            GitnadoError::RebaseConflict => "REBASE_CONFLICT",
-            GitnadoError::RebasePaused => "REBASE_PAUSED",
-            GitnadoError::CherryPickConflict => "CHERRY_PICK_CONFLICT",
-            GitnadoError::CherryPickInProgress => "CHERRY_PICK_IN_PROGRESS",
-            GitnadoError::RevertConflict => "REVERT_CONFLICT",
-            GitnadoError::RevertInProgress => "REVERT_IN_PROGRESS",
-            GitnadoError::InvalidReference => "INVALID_REFERENCE",
-            GitnadoError::NoTagsReachable(_) => "NO_TAGS_REACHABLE",
-            GitnadoError::Custom(_) => "CUSTOM_ERROR",
-            GitnadoError::OAuth(_) => "OAUTH_ERROR",
-            GitnadoError::OperationTimeout(_) => "OPERATION_TIMEOUT",
+            GitCraftError::Git(_) => "GIT_ERROR",
+            GitCraftError::Io(_) => "IO_ERROR",
+            GitCraftError::Database(_) => "DB_ERROR",
+            GitCraftError::Serialization(_) => "SERIALIZATION_ERROR",
+            GitCraftError::RepositoryNotFound(_) => "REPO_NOT_FOUND",
+            GitCraftError::RepositoryNotOpen => "REPO_NOT_OPEN",
+            GitCraftError::InvalidPath(_) => "INVALID_PATH",
+            GitCraftError::FileNotFound(_) => "FILE_NOT_FOUND",
+            GitCraftError::BranchNotFound(_) => "BRANCH_NOT_FOUND",
+            GitCraftError::CommitNotFound(_) => "COMMIT_NOT_FOUND",
+            GitCraftError::TagNotFound(_) => "TAG_NOT_FOUND",
+            GitCraftError::RemoteNotFound(_) => "REMOTE_NOT_FOUND",
+            GitCraftError::OperationFailed(_) => "OPERATION_FAILED",
+            GitCraftError::AuthenticationRequired => "AUTH_REQUIRED",
+            GitCraftError::MergeConflict => "MERGE_CONFLICT",
+            GitCraftError::RebaseInProgress => "REBASE_IN_PROGRESS",
+            GitCraftError::RebaseConflict => "REBASE_CONFLICT",
+            GitCraftError::RebasePaused => "REBASE_PAUSED",
+            GitCraftError::CherryPickConflict => "CHERRY_PICK_CONFLICT",
+            GitCraftError::CherryPickInProgress => "CHERRY_PICK_IN_PROGRESS",
+            GitCraftError::RevertConflict => "REVERT_CONFLICT",
+            GitCraftError::RevertInProgress => "REVERT_IN_PROGRESS",
+            GitCraftError::InvalidReference => "INVALID_REFERENCE",
+            GitCraftError::NoTagsReachable(_) => "NO_TAGS_REACHABLE",
+            GitCraftError::Custom(_) => "CUSTOM_ERROR",
+            GitCraftError::OAuth(_) => "OAUTH_ERROR",
+            GitCraftError::OperationTimeout(_) => "OPERATION_TIMEOUT",
             // Deliberately the SAME code: to the frontend this is a timeout
             // like any other. The distinction is internal to await_remote_task.
-            GitnadoError::OperationTimeoutAfterChange(_) => "OPERATION_TIMEOUT",
-            GitnadoError::OperationCancelled => "OPERATION_CANCELLED",
-            GitnadoError::NetworkBlocked(_) => "BLOCKED",
-            GitnadoError::RemoteOperationInFlight(_) => "REMOTE_OPERATION_IN_FLIGHT",
+            GitCraftError::OperationTimeoutAfterChange(_) => "OPERATION_TIMEOUT",
+            GitCraftError::OperationCancelled => "OPERATION_CANCELLED",
+            GitCraftError::NetworkBlocked(_) => "BLOCKED",
+            GitCraftError::RemoteOperationInFlight(_) => "REMOTE_OPERATION_IN_FLIGHT",
         };
 
         ErrorResponse {
@@ -195,44 +195,44 @@ impl From<GitnadoError> for ErrorResponse {
 }
 
 // Implement conversion to make errors work with Tauri commands
-impl serde::Serialize for GitnadoError {
+impl serde::Serialize for GitCraftError {
     fn serialize<S>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error>
     where
         S: serde::Serializer,
     {
         let response = ErrorResponse {
             code: match self {
-                GitnadoError::Git(_) => "GIT_ERROR",
-                GitnadoError::Io(_) => "IO_ERROR",
-                GitnadoError::Database(_) => "DB_ERROR",
-                GitnadoError::Serialization(_) => "SERIALIZATION_ERROR",
-                GitnadoError::RepositoryNotFound(_) => "REPO_NOT_FOUND",
-                GitnadoError::RepositoryNotOpen => "REPO_NOT_OPEN",
-                GitnadoError::InvalidPath(_) => "INVALID_PATH",
-                GitnadoError::FileNotFound(_) => "FILE_NOT_FOUND",
-                GitnadoError::BranchNotFound(_) => "BRANCH_NOT_FOUND",
-                GitnadoError::CommitNotFound(_) => "COMMIT_NOT_FOUND",
-                GitnadoError::TagNotFound(_) => "TAG_NOT_FOUND",
-                GitnadoError::RemoteNotFound(_) => "REMOTE_NOT_FOUND",
-                GitnadoError::OperationFailed(_) => "OPERATION_FAILED",
-                GitnadoError::AuthenticationRequired => "AUTH_REQUIRED",
-                GitnadoError::MergeConflict => "MERGE_CONFLICT",
-                GitnadoError::RebaseInProgress => "REBASE_IN_PROGRESS",
-                GitnadoError::RebaseConflict => "REBASE_CONFLICT",
-                GitnadoError::RebasePaused => "REBASE_PAUSED",
-                GitnadoError::CherryPickConflict => "CHERRY_PICK_CONFLICT",
-                GitnadoError::CherryPickInProgress => "CHERRY_PICK_IN_PROGRESS",
-                GitnadoError::RevertConflict => "REVERT_CONFLICT",
-                GitnadoError::RevertInProgress => "REVERT_IN_PROGRESS",
-                GitnadoError::InvalidReference => "INVALID_REFERENCE",
-                GitnadoError::NoTagsReachable(_) => "NO_TAGS_REACHABLE",
-                GitnadoError::Custom(_) => "CUSTOM_ERROR",
-                GitnadoError::OAuth(_) => "OAUTH_ERROR",
-                GitnadoError::OperationTimeout(_) => "OPERATION_TIMEOUT",
-                GitnadoError::OperationTimeoutAfterChange(_) => "OPERATION_TIMEOUT",
-                GitnadoError::OperationCancelled => "OPERATION_CANCELLED",
-                GitnadoError::NetworkBlocked(_) => "BLOCKED",
-                GitnadoError::RemoteOperationInFlight(_) => "REMOTE_OPERATION_IN_FLIGHT",
+                GitCraftError::Git(_) => "GIT_ERROR",
+                GitCraftError::Io(_) => "IO_ERROR",
+                GitCraftError::Database(_) => "DB_ERROR",
+                GitCraftError::Serialization(_) => "SERIALIZATION_ERROR",
+                GitCraftError::RepositoryNotFound(_) => "REPO_NOT_FOUND",
+                GitCraftError::RepositoryNotOpen => "REPO_NOT_OPEN",
+                GitCraftError::InvalidPath(_) => "INVALID_PATH",
+                GitCraftError::FileNotFound(_) => "FILE_NOT_FOUND",
+                GitCraftError::BranchNotFound(_) => "BRANCH_NOT_FOUND",
+                GitCraftError::CommitNotFound(_) => "COMMIT_NOT_FOUND",
+                GitCraftError::TagNotFound(_) => "TAG_NOT_FOUND",
+                GitCraftError::RemoteNotFound(_) => "REMOTE_NOT_FOUND",
+                GitCraftError::OperationFailed(_) => "OPERATION_FAILED",
+                GitCraftError::AuthenticationRequired => "AUTH_REQUIRED",
+                GitCraftError::MergeConflict => "MERGE_CONFLICT",
+                GitCraftError::RebaseInProgress => "REBASE_IN_PROGRESS",
+                GitCraftError::RebaseConflict => "REBASE_CONFLICT",
+                GitCraftError::RebasePaused => "REBASE_PAUSED",
+                GitCraftError::CherryPickConflict => "CHERRY_PICK_CONFLICT",
+                GitCraftError::CherryPickInProgress => "CHERRY_PICK_IN_PROGRESS",
+                GitCraftError::RevertConflict => "REVERT_CONFLICT",
+                GitCraftError::RevertInProgress => "REVERT_IN_PROGRESS",
+                GitCraftError::InvalidReference => "INVALID_REFERENCE",
+                GitCraftError::NoTagsReachable(_) => "NO_TAGS_REACHABLE",
+                GitCraftError::Custom(_) => "CUSTOM_ERROR",
+                GitCraftError::OAuth(_) => "OAUTH_ERROR",
+                GitCraftError::OperationTimeout(_) => "OPERATION_TIMEOUT",
+                GitCraftError::OperationTimeoutAfterChange(_) => "OPERATION_TIMEOUT",
+                GitCraftError::OperationCancelled => "OPERATION_CANCELLED",
+                GitCraftError::NetworkBlocked(_) => "BLOCKED",
+                GitCraftError::RemoteOperationInFlight(_) => "REMOTE_OPERATION_IN_FLIGHT",
             }
             .to_string(),
             message: self.to_string(),
@@ -242,5 +242,5 @@ impl serde::Serialize for GitnadoError {
     }
 }
 
-/// Result type alias for Gitnado operations
-pub type Result<T> = std::result::Result<T, GitnadoError>;
+/// Result type alias for GitCraft operations
+pub type Result<T> = std::result::Result<T, GitCraftError>;

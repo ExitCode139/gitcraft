@@ -40,7 +40,7 @@ export function formatDuration(ms: number): string {
 }
 
 /**
- * Marker on a line Gitnado DERIVED rather than executed.
+ * Marker on a line GitCraft DERIVED rather than executed.
  *
  * Most operations run through libgit2, so no `git` process exists to quote.
  * The panel shows the equivalent command line so the user can see what git was
@@ -370,7 +370,7 @@ export class GnOutputPanel extends LitElement {
     const duration =
       entry.durationMs === undefined ? '' : formatDuration(entry.durationMs);
     const tooltip = synthesized
-      ? `${line}\n\nEquivalent command — Gitnado performed this with libgit2 (IPC: ${entry.command})`
+      ? `${line}\n\nEquivalent command — GitCraft performed this with libgit2 (IPC: ${entry.command})`
       : line;
 
     return html`
@@ -486,7 +486,7 @@ export class GnOutputPanel extends LitElement {
       </div>
       ${hasSynthesized
         ? html`<div class="legend">
-            ${SYNTHESIZED_MARK} Gitnado runs these operations with libgit2 —
+            ${SYNTHESIZED_MARK} GitCraft runs these operations with libgit2 —
             the line shown is the equivalent <code>git</code> command, not one
             that was executed.
           </div>`

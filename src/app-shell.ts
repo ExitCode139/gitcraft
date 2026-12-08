@@ -4040,7 +4040,7 @@ export class AppShell extends LitElement {
 
   /**
    * "Force Push Tag" from a rejected tag-push suggestion toast. The previous
-   * suggestion said to delete the remote tag first, which Gitnado cannot do.
+   * suggestion said to delete the remote tag first, which GitCraft cannot do.
    */
   private handleForcePushTag = (e: Event): void => {
     const detail = (e as CustomEvent<{ tagName?: string; repoPath?: string; remote?: string }>)
@@ -5402,8 +5402,8 @@ export class AppShell extends LitElement {
     try {
       const version = await updateService.getAppVersion();
       await showMessage(
-        'About Gitnado',
-        `Gitnado ${version}\n\nA fully-featured, open-source, cross-platform Git GUI client.`
+        'About GitCraft',
+        `GitCraft ${version}\n\nA fully-featured, open-source, cross-platform Git GUI client.`
       );
     } catch (error) {
       log.warn('Failed to show the About dialog:', error);

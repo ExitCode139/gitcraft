@@ -19,30 +19,30 @@ if (typeof import.meta === 'object' && !import.meta.env) {
 import { OAUTH_DEEP_LINK_PREFIXES, oauthDeepLinkProvider } from '../oauth.service.ts';
 
 describe('oauthDeepLinkProvider', () => {
-  it('declares the gitnado://oauth/ scheme prefix', () => {
-    expect(OAUTH_DEEP_LINK_PREFIXES).to.deep.equal(['gitnado://oauth/']);
+  it('declares the gitcraft://oauth/ scheme prefix', () => {
+    expect(OAUTH_DEEP_LINK_PREFIXES).to.deep.equal(['gitcraft://oauth/']);
   });
 
-  it('extracts the provider from a gitnado:// callback', () => {
-    expect(oauthDeepLinkProvider('gitnado://oauth/gitlab/callback?code=abc&state=xyz')).to.equal(
+  it('extracts the provider from a gitcraft:// callback', () => {
+    expect(oauthDeepLinkProvider('gitcraft://oauth/gitlab/callback?code=abc&state=xyz')).to.equal(
       'gitlab'
     );
   });
 
   it('handles a provider segment with no trailing path', () => {
-    expect(oauthDeepLinkProvider('gitnado://oauth/github?code=1')).to.equal('github');
-    expect(oauthDeepLinkProvider('gitnado://oauth/github')).to.equal('github');
+    expect(oauthDeepLinkProvider('gitcraft://oauth/github?code=1')).to.equal('github');
+    expect(oauthDeepLinkProvider('gitcraft://oauth/github')).to.equal('github');
   });
 
   it('rejects non-OAuth and foreign-scheme links', () => {
-    expect(oauthDeepLinkProvider('gitnado://open?repo=x')).to.be.null;
+    expect(oauthDeepLinkProvider('gitcraft://open?repo=x')).to.be.null;
     expect(oauthDeepLinkProvider('https://example.com/oauth/gitlab/callback')).to.be.null;
     expect(oauthDeepLinkProvider('other://oauth/gitlab/callback')).to.be.null;
     expect(oauthDeepLinkProvider('')).to.be.null;
   });
 
   it('rejects an OAuth link with an empty provider segment', () => {
-    expect(oauthDeepLinkProvider('gitnado://oauth/')).to.be.null;
-    expect(oauthDeepLinkProvider('gitnado://oauth//callback')).to.be.null;
+    expect(oauthDeepLinkProvider('gitcraft://oauth/')).to.be.null;
+    expect(oauthDeepLinkProvider('gitcraft://oauth//callback')).to.be.null;
   });
 });

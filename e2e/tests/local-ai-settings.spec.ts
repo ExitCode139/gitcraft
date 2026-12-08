@@ -124,7 +124,7 @@ function localAiMocks(overrides: Record<string, unknown> = {}) {
 
 /** Open the settings dialog via keyboard shortcut */
 interface SettingsStoreWindow {
-  __GITNADO_STORES__?: {
+  __GITCRAFT_STORES__?: {
     settingsStore?: {
       getState: () => {
         setOfflineMode: (on: boolean) => void;
@@ -141,13 +141,13 @@ async function setSecurity(
 ): Promise<void> {
   await page.waitForFunction(
     () =>
-      typeof (window as unknown as SettingsStoreWindow).__GITNADO_STORES__?.settingsStore !==
+      typeof (window as unknown as SettingsStoreWindow).__GITCRAFT_STORES__?.settingsStore !==
       'undefined',
   );
   await page.evaluate((s) => {
     const store = (
       window as unknown as SettingsStoreWindow
-    ).__GITNADO_STORES__!.settingsStore!.getState();
+    ).__GITCRAFT_STORES__!.settingsStore!.getState();
     if (s.offlineMode !== undefined) store.setOfflineMode(s.offlineMode);
     if (s.remoteAllowlist !== undefined) store.setRemoteAllowlist(s.remoteAllowlist);
   }, security);

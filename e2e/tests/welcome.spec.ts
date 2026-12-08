@@ -25,7 +25,7 @@ test.describe('Welcome Screen', () => {
 
   test('should display welcome screen when no repository is open', async () => {
     await expect(app.welcomeScreen).toBeVisible();
-    await expect(app.welcomeLogo).toHaveText('Gitnado');
+    await expect(app.welcomeLogo).toHaveText('GitCraft');
     await expect(app.welcomeTagline).toContainText('Git client');
   });
 
@@ -133,7 +133,7 @@ test.describe('Welcome Screen with Recent Repositories', () => {
     // The recent list is restored from the persisted store, not from a command,
     // so seed it directly to guarantee an entry to click.
     await page.evaluate(() => {
-      const stores = (window as unknown as Record<string, unknown>).__GITNADO_STORES__ as {
+      const stores = (window as unknown as Record<string, unknown>).__GITCRAFT_STORES__ as {
         repositoryStore: { setState: (s: Record<string, unknown>) => void };
       };
       stores.repositoryStore.setState({
@@ -430,11 +430,11 @@ test.describe('Init Dialog - Command Verification', () => {
     await page.evaluate(() => {
       (
         window as unknown as {
-          __GITNADO_STORES__: {
+          __GITCRAFT_STORES__: {
             settingsStore: { getState: () => { setDefaultBranchName: (name: string) => void } };
           };
         }
-      ).__GITNADO_STORES__.settingsStore
+      ).__GITCRAFT_STORES__.settingsStore
         .getState()
         .setDefaultBranchName('trunk');
     });
@@ -664,13 +664,13 @@ test.describe('Welcome Screen - recent repository rows', () => {
     await app.goto();
 
     await page.waitForFunction(
-      () => typeof (window as unknown as Record<string, unknown>).__GITNADO_STORES__ !== 'undefined',
+      () => typeof (window as unknown as Record<string, unknown>).__GITCRAFT_STORES__ !== 'undefined',
       { timeout: 10000 }
     );
 
     // Seed recents through the store: most recent first ⇒ rows are repo1, repo2.
     await page.evaluate(() => {
-      const stores = (window as unknown as Record<string, unknown>).__GITNADO_STORES__ as {
+      const stores = (window as unknown as Record<string, unknown>).__GITCRAFT_STORES__ as {
         repositoryStore: {
           getState: () => {
             clearRecentRepositories: () => void;
@@ -755,9 +755,9 @@ test.describe('Session restore', () => {
   async function seedSession(page: Page, openLastRepository: boolean): Promise<void> {
     await page.addInitScript(
       ({ openLastRepository, path }) => {
-        if (!localStorage.getItem('gitnado-repositories')) {
+        if (!localStorage.getItem('gitcraft-repositories')) {
           localStorage.setItem(
-            'gitnado-repositories',
+            'gitcraft-repositories',
             JSON.stringify({
               state: {
                 recentRepositories: [],
@@ -769,9 +769,9 @@ test.describe('Session restore', () => {
             })
           );
         }
-        if (!localStorage.getItem('gitnado-settings')) {
+        if (!localStorage.getItem('gitcraft-settings')) {
           localStorage.setItem(
-            'gitnado-settings',
+            'gitcraft-settings',
             JSON.stringify({ state: { openLastRepository }, version: 7 })
           );
         }
@@ -782,7 +782,7 @@ test.describe('Session restore', () => {
 
   async function persistedPaths(page: Page): Promise<string[]> {
     return page.evaluate(() => {
-      const raw = localStorage.getItem('gitnado-repositories');
+      const raw = localStorage.getItem('gitcraft-repositories');
       if (!raw) return [];
       const parsed = JSON.parse(raw) as { state?: { persistedOpenRepos?: { path: string }[] } };
       return (parsed.state?.persistedOpenRepos ?? []).map((r) => r.path);
@@ -823,7 +823,7 @@ test.describe('Session restore', () => {
     await expect(app.welcomeScreen).toBeVisible();
 
     await page.evaluate(() => {
-      const stores = (window as unknown as Record<string, unknown>).__GITNADO_STORES__ as {
+      const stores = (window as unknown as Record<string, unknown>).__GITCRAFT_STORES__ as {
         settingsStore: { getState: () => { setOpenLastRepository: (v: boolean) => void } };
       };
       stores.settingsStore.getState().setOpenLastRepository(true);
@@ -1400,7 +1400,7 @@ test.describe('Language setting with an unsupported persisted locale', () => {
     // language that was dropped.
     await page.addInitScript(() => {
       localStorage.setItem(
-        'gitnado-settings',
+        'gitcraft-settings',
         JSON.stringify({ state: { language: 'xx-YY' }, version: 7 })
       );
     });
@@ -1509,7 +1509,7 @@ test.describe('Language on a French-locale machine', () => {
     // `language` key at all, and that install has only ever rendered English.
     await page.addInitScript(() => {
       localStorage.setItem(
-        'gitnado-settings',
+        'gitcraft-settings',
         JSON.stringify({ state: { theme: 'dark' }, version: 7 })
       );
     });

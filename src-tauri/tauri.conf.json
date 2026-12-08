@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Gitnado",
-  "version": "1.1.5",
-  "identifier": "io.github.hegsie.gitnado",
+  "productName": "GitCraft",
+  "version": "0.1.0",
+  "identifier": "dev.gitcraft.desktop",
   "build": {
     "beforeBuildCommand": "npm run build",
     "beforeDevCommand": "npm run dev",
@@ -13,7 +13,7 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "Gitnado",
+        "title": "GitCraft",
         "width": 1280,
         "height": 800,
         "minWidth": 800,
@@ -31,9 +31,8 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "publisher": "Gitnado Contributors",
-    "homepage": "https://gitnado.dev",
-    "copyright": "Copyright © 2024 Gitnado Contributors",
+    "publisher": "GitCraft Contributors",
+    "copyright": "Copyright © 2026 GitCraft Contributors. Derived from Gitnado (c) 2025 Ben Hegarty, MIT.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -52,7 +51,7 @@
     },
     "windows": {
       "wix": {
-        "upgradeCode": "84c95aff-09d5-5959-be4d-927b1cc7fc1b"
+        "upgradeCode": "3f8a1c2e-9b4d-4e7f-a6c5-d2e8f0a1b3c7"
       },
       "nsis": {
         "displayLanguageSelector": false,
@@ -70,14 +69,11 @@
       "open": true
     },
     "updater": {
-      "endpoints": [
-        "https://github.com/hegsie/gitnado/releases/latest/download/latest.json"
-      ],
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDI3MTNGRTQ2NTVGRUI5QzMKUldURHVmNVZSdjRUSnlkZHlCRWRtR0lxRVdMeFByU3JHRFlXNlQ4VmY2RUx2OUhGUFBmWW1ReUYK"
+      "endpoints": []
     },
     "deep-link": {
       "desktop": {
-        "schemes": ["gitnado"]
+        "schemes": ["gitcraft"]
       }
     }
   }

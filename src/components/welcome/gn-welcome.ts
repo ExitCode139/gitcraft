@@ -22,7 +22,7 @@ import '../dialogs/gn-clone-dialog.ts';
 import '../dialogs/gn-init-dialog.ts';
 import type { GnCloneDialog } from '../dialogs/gn-clone-dialog.ts';
 import type { GnInitDialog } from '../dialogs/gn-init-dialog.ts';
-import mascotImage from '../../assets/mascot/gitnado-400.png';
+import mascotImage from '../../assets/mascot/gitcraft-400.png';
 
 @customElement('gn-welcome')
 @localized()
@@ -594,8 +594,8 @@ export class GnWelcome extends LitElement {
         : ''}
 
       <div class="welcome-content">
-        <img class="mascot" src="${mascotImage}" alt=${msg('Gitnado - a tornado of git branches')} />
-        <div class="logo">Gitnado</div>
+        <img class="mascot" src="${mascotImage}" alt=${msg('GitCraft - a tornado of git branches')} />
+        <div class="logo">GitCraft</div>
         <p class="tagline">${msg('A powerful, open-source Git client')}</p>
 
         <div class="actions">

@@ -1,4 +1,4 @@
-//! Data models for Gitnado
+//! Data models for GitCraft
 
 pub mod branch;
 pub mod commit;

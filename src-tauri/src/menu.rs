@@ -1,6 +1,6 @@
 //! Native application menu bar.
 //!
-//! Most of Gitnado's feature set (clean, bisect, worktrees, submodules, LFS,
+//! Most of GitCraft's feature set (clean, bisect, worktrees, submodules, LFS,
 //! hooks, remotes, git configuration, repository health,
 //! .gitignore/.gitattributes) was
 //! reachable only by typing into the command palette. A desktop app is expected
@@ -23,7 +23,7 @@ use serde::Deserialize;
 use tauri::menu::{MenuBuilder, MenuItem, SubmenuBuilder};
 use tauri::{AppHandle, Emitter, Manager, Wry};
 
-use crate::error::{GitnadoError, Result};
+use crate::error::{GitCraftError, Result};
 
 /// Event emitted to the frontend with the id of the chosen menu item.
 pub const MENU_ACTION_EVENT: &str = "app-menu-action";
@@ -151,7 +151,7 @@ pub const APP_MENU: &[MenuSection] = &[
         label: "Help",
         entries: &[
             item("keyboard-shortcuts", "Keyboard Shortcuts"),
-            item("about", "About Gitnado"),
+            item("about", "About GitCraft"),
         ],
     },
 ];
@@ -208,7 +208,7 @@ impl AppMenuState {
         let items = self
             .items
             .lock()
-            .map_err(|_| GitnadoError::OperationFailed("app menu state is poisoned".into()))?;
+            .map_err(|_| GitCraftError::OperationFailed("app menu state is poisoned".into()))?;
 
         let mut failures: Vec<String> = Vec::new();
 
@@ -234,7 +234,7 @@ impl AppMenuState {
         if failures.is_empty() {
             Ok(())
         } else {
-            Err(GitnadoError::OperationFailed(format!(
+            Err(GitCraftError::OperationFailed(format!(
                 "failed to update {} menu item(s): {}",
                 failures.len(),
                 failures.join("; ")
@@ -259,11 +259,11 @@ pub fn init_app_menu(app: &AppHandle) -> tauri::Result<()> {
     #[cfg(target_os = "macos")]
     {
         let about_metadata = tauri::menu::AboutMetadata {
-            name: Some("Gitnado".into()),
+            name: Some("GitCraft".into()),
             version: Some(env!("CARGO_PKG_VERSION").into()),
             ..Default::default()
         };
-        let app_menu = SubmenuBuilder::new(app, "Gitnado")
+        let app_menu = SubmenuBuilder::new(app, "GitCraft")
             .about(Some(about_metadata))
             .separator()
             .services()

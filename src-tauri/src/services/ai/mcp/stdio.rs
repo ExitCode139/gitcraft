@@ -1,13 +1,13 @@
 //! stdio transport for MCP clients that cannot speak HTTP (roadmap 4.2, #612).
 //!
-//! `gitnado --mcp-stdio` reads newline-delimited JSON-RPC messages on stdin,
-//! forwards each to the running Gitnado MCP server over HTTP, and writes the
+//! `gitcraft --mcp-stdio` reads newline-delimited JSON-RPC messages on stdin,
+//! forwards each to the running GitCraft MCP server over HTTP, and writes the
 //! responses to stdout, one per line. Notifications (answered with 202) produce
 //! no output. The bridge only ever talks to a loopback address.
 //!
 //! Configuration comes from the environment so client config files can set it:
-//! - `GITNADO_MCP_TOKEN` (required): a client token from Settings > MCP Server
-//! - `GITNADO_MCP_URL` (optional): defaults to `http://127.0.0.1:3001/mcp`
+//! - `GITCRAFT_MCP_TOKEN` (required): a client token from Settings > MCP Server
+//! - `GITCRAFT_MCP_URL` (optional): defaults to `http://127.0.0.1:3001/mcp`
 
 use std::io::{BufRead, Write};
 
@@ -18,16 +18,16 @@ pub const DEFAULT_URL: &str = "http://127.0.0.1:3001/mcp";
 /// Accept only loopback HTTP URLs: the bridge must never send the token, or
 /// repository contents, anywhere but this machine.
 pub fn validate_local_url(url: &str) -> Result<(), String> {
-    let parsed = url::Url::parse(url).map_err(|e| format!("Invalid GITNADO_MCP_URL: {e}"))?;
+    let parsed = url::Url::parse(url).map_err(|e| format!("Invalid GITCRAFT_MCP_URL: {e}"))?;
     if parsed.scheme() != "http" {
-        return Err("GITNADO_MCP_URL must be an http:// loopback address".to_string());
+        return Err("GITCRAFT_MCP_URL must be an http:// loopback address".to_string());
     }
     match parsed.host() {
         Some(url::Host::Domain("localhost")) => Ok(()),
         Some(url::Host::Ipv4(ip)) if ip.is_loopback() => Ok(()),
         Some(url::Host::Ipv6(ip)) if ip.is_loopback() => Ok(()),
         _ => Err(
-            "GITNADO_MCP_URL must point at this machine (127.0.0.1, ::1 or localhost)".to_string(),
+            "GITCRAFT_MCP_URL must point at this machine (127.0.0.1, ::1 or localhost)".to_string(),
         ),
     }
 }
@@ -72,7 +72,7 @@ pub async fn bridge<R: BufRead, W: Write>(
                 let status = resp.status();
                 let body = resp.text().await.unwrap_or_default();
                 if body.trim().is_empty() {
-                    Some(error_line(id, -32603, &format!("Gitnado answered HTTP {status} with no body")))
+                    Some(error_line(id, -32603, &format!("GitCraft answered HTTP {status} with no body")))
                 } else {
                     // Error bodies are JSON-RPC errors already; make sure the
                     // client's id is carried so it can match the reply.
@@ -83,14 +83,14 @@ pub async fn bridge<R: BufRead, W: Write>(
                             }
                             Some(v.to_string())
                         }
-                        Err(_) => Some(error_line(id, -32603, "Gitnado returned an invalid response")),
+                        Err(_) => Some(error_line(id, -32603, "GitCraft returned an invalid response")),
                     }
                 }
             }
             Err(e) => Some(error_line(
                 id,
                 -32603,
-                &format!("Cannot reach Gitnado's MCP server at {url}: is Gitnado running with the MCP server started? ({e})"),
+                &format!("Cannot reach GitCraft's MCP server at {url}: is GitCraft running with the MCP server started? ({e})"),
             )),
         };
         if let Some(reply) = reply {
@@ -101,23 +101,23 @@ pub async fn bridge<R: BufRead, W: Write>(
     Ok(())
 }
 
-/// Entry point for `gitnado --mcp-stdio`. Returns the process exit code.
+/// Entry point for `gitcraft --mcp-stdio`. Returns the process exit code.
 pub fn run_from_env() -> i32 {
-    let token = match std::env::var("GITNADO_MCP_TOKEN") {
+    let token = match std::env::var("GITCRAFT_MCP_TOKEN") {
         Ok(t) if !t.trim().is_empty() => t,
         _ => {
-            eprintln!("gitnado --mcp-stdio: set GITNADO_MCP_TOKEN to a client token from Gitnado (Settings > MCP Server)");
+            eprintln!("gitcraft --mcp-stdio: set GITCRAFT_MCP_TOKEN to a client token from GitCraft (Settings > MCP Server)");
             return 2;
         }
     };
-    let url = std::env::var("GITNADO_MCP_URL").unwrap_or_else(|_| DEFAULT_URL.to_string());
+    let url = std::env::var("GITCRAFT_MCP_URL").unwrap_or_else(|_| DEFAULT_URL.to_string());
     let runtime = match tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
     {
         Ok(rt) => rt,
         Err(e) => {
-            eprintln!("gitnado --mcp-stdio: {e}");
+            eprintln!("gitcraft --mcp-stdio: {e}");
             return 1;
         }
     };
@@ -126,7 +126,7 @@ pub fn run_from_env() -> i32 {
     match runtime.block_on(bridge(stdin.lock(), stdout.lock(), &url, token.trim())) {
         Ok(()) => 0,
         Err(e) => {
-            eprintln!("gitnado --mcp-stdio: {e}");
+            eprintln!("gitcraft --mcp-stdio: {e}");
             1
         }
     }

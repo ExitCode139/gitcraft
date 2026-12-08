@@ -309,7 +309,7 @@ export class GnAgentSessionsDialog extends GnRepoScopedDialogBase {
           ? html`
               <button
                 class="btn btn-secondary open-tab-btn"
-                title="Open this worktree in a Gitnado tab"
+                title="Open this worktree in a GitCraft tab"
                 @click=${() => void this.openWorktreeTab(s)}
               >Open Tab</button>
             `
@@ -339,7 +339,7 @@ export class GnAgentSessionsDialog extends GnRepoScopedDialogBase {
           ? html`
               <button
                 class="btn btn-secondary open-tab-btn"
-                title="Open this worktree in a Gitnado tab to review the agent's changes"
+                title="Open this worktree in a GitCraft tab to review the agent's changes"
                 @click=${() => void this.openWorktreeTab(s)}
               >Open Tab</button>
             `

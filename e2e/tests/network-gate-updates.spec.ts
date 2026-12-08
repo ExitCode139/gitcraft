@@ -31,7 +31,7 @@ const updateMocks = {
 };
 
 interface SettingsStoreWindow {
-  __GITNADO_STORES__?: {
+  __GITCRAFT_STORES__?: {
     settingsStore?: {
       getState: () => {
         setOfflineMode: (on: boolean) => void;
@@ -48,13 +48,13 @@ async function setSecurity(
 ): Promise<void> {
   await page.waitForFunction(
     () =>
-      typeof (window as unknown as SettingsStoreWindow).__GITNADO_STORES__?.settingsStore !==
+      typeof (window as unknown as SettingsStoreWindow).__GITCRAFT_STORES__?.settingsStore !==
       'undefined',
   );
   await page.evaluate((s) => {
     const store = (
       window as unknown as SettingsStoreWindow
-    ).__GITNADO_STORES__!.settingsStore!.getState();
+    ).__GITCRAFT_STORES__!.settingsStore!.getState();
     if (s.offlineMode !== undefined) store.setOfflineMode(s.offlineMode);
     if (s.remoteAllowlist !== undefined) store.setRemoteAllowlist(s.remoteAllowlist);
   }, security);
@@ -167,7 +167,7 @@ test.describe('Settings Dialog — the updater respects the network gate', () =>
     await injectCommandError(
       page,
       'check_for_update',
-      'Remote "https://cdn.example.net/Gitnado.AppImage" is not in your allowlist',
+      'Remote "https://cdn.example.net/GitCraft.AppImage" is not in your allowlist',
       'BLOCKED',
     );
     await setSecurity(page, { remoteAllowlist: ['github.com'] });
