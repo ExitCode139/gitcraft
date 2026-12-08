@@ -66,6 +66,90 @@ beforeEach(() => {
   emptyStatusPaths = new Set();
 });
 
+describe('gn-detail-dock detail views (Task 4)', () => {
+  it("view='none' shows the selection placeholder beside the file list", async () => {
+    const el = makeDock();
+    el.repositoryPath = '/repo';
+    el.mode = 'working';
+    el.view = 'none';
+    document.body.appendChild(el);
+    await el.updateComplete;
+    const placeholder = el.shadowRoot!.querySelector('.dock-placeholder');
+    expect(placeholder, 'placeholder shown').to.exist;
+    expect(placeholder!.textContent).to.include('Select a file');
+    el.remove();
+  });
+
+  it("view='diff' renders gn-diff-view with the shell's diff state bound", async () => {
+    const file: StatusEntry = { path: 'a.ts', status: 'modified', isStaged: false, isConflicted: false };
+    const el = makeDock();
+    el.repositoryPath = '/repo';
+    el.view = 'diff';
+    el.diffFile = file;
+    el.title = 'Working Changes';
+    el.path = 'a.ts';
+    document.body.appendChild(el);
+    await el.updateComplete;
+    const diffView = el.shadowRoot!.querySelector('gn-diff-view') as unknown as {
+      file: StatusEntry;
+      repositoryPath: string;
+    };
+    expect(diffView, 'gn-diff-view mounted inside the dock').to.exist;
+    expect(diffView.file).to.equal(file);
+    expect(diffView.repositoryPath).to.equal('/repo');
+    // The header carries the title/path and a close button (Task 4 contract).
+    expect(el.shadowRoot!.querySelector('.dock-header')!.textContent).to.include('Working Changes');
+    expect(el.shadowRoot!.querySelector('.dock-close-btn')).to.exist;
+    el.remove();
+  });
+
+  it("view='blame' renders gn-blame-view", async () => {
+    const el = makeDock();
+    el.repositoryPath = '/repo';
+    el.view = 'blame';
+    el.blameFilePath = 'a.ts';
+    el.blameCommitOid = 'abc123';
+    document.body.appendChild(el);
+    await el.updateComplete;
+    const blame = el.shadowRoot!.querySelector('gn-blame-view') as unknown as {
+      filePath: string;
+      commitOid: string;
+    };
+    expect(blame, 'gn-blame-view mounted').to.exist;
+    expect(blame.filePath).to.equal('a.ts');
+    expect(blame.commitOid).to.equal('abc123');
+    el.remove();
+  });
+
+  it("view='fileHistory' renders gn-file-history", async () => {
+    const el = makeDock();
+    el.repositoryPath = '/repo';
+    el.view = 'fileHistory';
+    el.fileHistoryPath = 'a.ts';
+    document.body.appendChild(el);
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelector('gn-file-history'), 'gn-file-history mounted').to.exist;
+    el.remove();
+  });
+
+  it('the header close button dispatches a composed close event', async () => {
+    const el = makeDock();
+    el.repositoryPath = '/repo';
+    el.view = 'diff';
+    document.body.appendChild(el);
+    await el.updateComplete;
+    let closed = false;
+    el.addEventListener('close', () => {
+      closed = true;
+    });
+    el.shadowRoot!.querySelector('.dock-close-btn')!.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, composed: true })
+    );
+    expect(closed, 'close event dispatched').to.be.true;
+    el.remove();
+  });
+});
+
 describe('gn-detail-dock', () => {
   it('working mode groups status entries into Staged/Unstaged/Untracked with counts', async () => {
     statusEntries = [

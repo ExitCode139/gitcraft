@@ -1,11 +1,15 @@
 /**
  * Detail dock — the Tower-style pane docked under the commit graph.
  *
- * Task 3 slice: a READ-ONLY file list with two modes.
- * - 'working': git status of the working tree, grouped into
- *   Staged / Unstaged / Untracked (same grouping the right-panel file list
- *   uses, minus the staging actions — those arrive in P2).
- * - 'commit': the file list of a single commit (get_commit_files).
+ * Two responsibilities:
+ * 1. A READ-ONLY file list with two modes ('working' = git status grouped
+ *    into Staged/Unstaged/Untracked; 'commit' = one commit's file list).
+ *    Staging actions arrive in P2.
+ * 2. Hosting the detail views (diff / blame / file history) that used to be
+ *    absolute overlays over the center panel. The shell keeps the dialogStore
+ *    flags as the source of truth and maps them onto `view`; close/refresh
+ *    events pass through the dock's shadow boundary (composed) and the shell
+ *    branches on `view` in one handler.
  *
  * The dock is mounted permanently inside the shell (never conditionally
  * unmounted — a hidden-then-unmounted panel dead-letters its keyboard
@@ -20,9 +24,13 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { sharedStyles } from '../../styles/shared-styles.ts';
-import { getStatus } from '../../services/git.service.ts';
-import { getCommitFiles } from '../../services/git.service.ts';
+import { getStatus, getCommitFiles } from '../../services/git.service.ts';
 import type { StatusEntry, CommitFileEntry } from '../../types/git.types.ts';
+// The detail views are hosted INSIDE the dock (Task 4): the shell no longer
+// renders them as absolute overlays.
+import './gn-diff-view.ts';
+import './gn-blame-view.ts';
+import './gn-file-history.ts';
 
 @customElement('gn-detail-dock')
 export class GnDetailDock extends LitElement {
@@ -37,10 +45,103 @@ export class GnDetailDock extends LitElement {
         border-top: 1px solid var(--color-border, #e2e2e5);
       }
 
-      .dock-scroll {
+      .dock-body {
+        display: flex;
         flex: 1;
+        min-height: 0;
+      }
+
+      .dock-files {
+        flex-shrink: 0;
         overflow-y: auto;
         min-height: 0;
+        border-right: 1px solid var(--color-border, #e2e2e5);
+      }
+
+      .dock-content {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        min-height: 0;
+        overflow: hidden;
+        background: var(--color-bg-primary, #ffffff);
+      }
+
+      .dock-placeholder {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 12px;
+        color: var(--color-text-tertiary, #9a9aa0);
+      }
+
+      .dock-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 4px 8px 4px 12px;
+        background: var(--color-bg-tertiary, #ececee);
+        border-bottom: 1px solid var(--color-border, #e2e2e5);
+        flex-shrink: 0;
+      }
+
+      .dock-header-left {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        flex: 1;
+      }
+
+      .dock-title {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--color-text-primary, #24242a);
+        white-space: nowrap;
+      }
+
+      .dock-path {
+        font-size: 11px;
+        color: var(--color-text-secondary, #6b6b70);
+        font-family: var(--font-mono, monospace);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .dock-close-btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        border: none;
+        border-radius: 4px;
+        background: transparent;
+        color: var(--color-text-secondary, #6b6b70);
+        cursor: pointer;
+        flex-shrink: 0;
+      }
+
+      .dock-close-btn:hover {
+        background: var(--color-bg-hover, #ebebee);
+        color: var(--color-text-primary, #24242a);
+      }
+
+      .dock-close-btn svg {
+        width: 14px;
+        height: 14px;
+      }
+
+      .dock-view-host {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
       }
 
       .group-header {
@@ -136,6 +237,22 @@ export class GnDetailDock extends LitElement {
    * renders the marker and forwards the flag on selection.
    */
   @property({ type: Array }) partialStagedPaths: string[] = [];
+
+  // ── Detail view hosting (Task 4) ─────────────────────────────────────────
+  // The shell keeps the dialogStore flags ('diff'/'blame'/'fileHistory') as
+  // the source of truth and maps them onto this property; the dock never
+  // opens or closes dialogs itself.
+  @property() view: 'diff' | 'blame' | 'fileHistory' | 'none' = 'none';
+
+  @property({ attribute: false }) diffFile: StatusEntry | null = null;
+  @property({ attribute: false }) diffCommitFile: { commitOid: string; filePath: string } | null =
+    null;
+  @property({ type: Boolean }) hasPartialStaging = false;
+  @property() title = '';
+  @property() path = '';
+  @property() blameFilePath: string | null = null;
+  @property() blameCommitOid: string | null = null;
+  @property() fileHistoryPath: string | null = null;
 
   @state() private workingEntries: StatusEntry[] = [];
   @state() private commitEntries: CommitFileEntry[] = [];
@@ -338,10 +455,63 @@ export class GnDetailDock extends LitElement {
     `;
   }
 
+  private renderDetailContent() {
+    switch (this.view) {
+      case 'diff':
+        return html`
+          <div class="dock-header">
+            <div class="dock-header-left">
+              <span class="dock-title">${this.title}</span>
+              <span class="dock-path" title="${this.path}">${this.path}</span>
+            </div>
+            <button
+              class="dock-close-btn"
+              @click=${() => this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }))}
+              title="Close diff (Esc)"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+              </svg>
+            </button>
+          </div>
+          <gn-diff-view
+            class="dock-view-host"
+            .repositoryPath=${this.repositoryPath}
+            .file=${this.diffFile}
+            .commitFile=${this.diffCommitFile}
+            .hasPartialStaging=${this.hasPartialStaging}
+          ></gn-diff-view>
+        `;
+      case 'blame':
+        return html`
+          <gn-blame-view
+            class="dock-view-host"
+            .repositoryPath=${this.repositoryPath}
+            .filePath=${this.blameFilePath}
+            .commitOid=${this.blameCommitOid}
+          ></gn-blame-view>
+        `;
+      case 'fileHistory':
+        return html`
+          <gn-file-history
+            class="dock-view-host"
+            .repositoryPath=${this.repositoryPath}
+            .filePath=${this.fileHistoryPath}
+          ></gn-file-history>
+        `;
+      default:
+        return html`<div class="dock-placeholder">Select a file to view its diff</div>`;
+    }
+  }
+
   render() {
     return html`
-      <div class="dock-scroll" style="width: ${this.fileColumnWidth}px">
-        ${this.mode === 'commit' ? this.renderCommitList() : this.renderWorkingGroups()}
+      <div class="dock-body">
+        <div class="dock-files" style="width: ${this.fileColumnWidth}px">
+          ${this.mode === 'commit' ? this.renderCommitList() : this.renderWorkingGroups()}
+        </div>
+        <div class="dock-content">${this.renderDetailContent()}</div>
       </div>
     `;
   }

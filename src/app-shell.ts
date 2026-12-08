@@ -86,6 +86,7 @@ import './components/welcome/gn-welcome.ts';
 import './components/graph/gn-graph-canvas.ts';
 import './components/panels/gn-diff-view.ts';
 import type { GnDiffView } from './components/panels/gn-diff-view.ts';
+import './components/panels/gn-detail-dock.ts';
 import './components/panels/gn-blame-view.ts';
 import './components/panels/gn-output-panel.ts';
 import './components/panels/gn-terminal-panel.ts';
@@ -518,81 +519,6 @@ export class AppShell extends LitElement {
         gap: var(--spacing-xs);
       }
 
-      .diff-area {
-        position: absolute;
-        top: 0;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        display: flex;
-        flex-direction: column;
-        background: var(--color-bg-primary);
-        z-index: 10;
-      }
-
-      .diff-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: var(--spacing-xs) var(--spacing-sm);
-        background: var(--color-bg-tertiary);
-        border-bottom: 1px solid var(--color-border);
-        flex-shrink: 0;
-      }
-
-      .diff-header-left {
-        display: flex;
-        align-items: center;
-        gap: var(--spacing-sm);
-        min-width: 0;
-        flex: 1;
-      }
-
-      .diff-title {
-        font-size: var(--font-size-sm);
-        font-weight: var(--font-weight-semibold);
-        color: var(--color-text-primary);
-      }
-
-      .diff-path {
-        font-size: var(--font-size-xs);
-        color: var(--color-text-secondary);
-        font-family: var(--font-family-mono);
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-
-      .diff-close-btn {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        width: 28px;
-        height: 28px;
-        border: none;
-        border-radius: var(--radius-sm);
-        background: transparent;
-        color: var(--color-text-secondary);
-        cursor: pointer;
-        transition: all var(--transition-fast);
-        flex-shrink: 0;
-      }
-
-      .diff-close-btn:hover {
-        background: var(--color-bg-hover);
-        color: var(--color-text-primary);
-      }
-
-      .diff-close-btn svg {
-        width: 16px;
-        height: 16px;
-      }
-
-      .diff-content {
-        flex: 1;
-        overflow: hidden;
-      }
-
       .right-panel {
         display: flex;
         flex-direction: column;
@@ -733,8 +659,6 @@ export class AppShell extends LitElement {
         color: var(--color-text-muted);
         font-weight: var(--font-weight-medium);
       }
-
-      /* Blame view uses the same diff-area styling */
     `,
   ];
 
@@ -928,7 +852,16 @@ export class AppShell extends LitElement {
   private resizeRafId: number | null = null;
 
   @query('gn-graph-canvas') graphCanvas?: GnGraphCanvas;
-  @query('gn-diff-view') private diffView?: GnDiffView;
+  /**
+   * The diff view lives INSIDE the detail dock's shadow root now (it used to
+   * be a direct child found by `@query('gn-diff-view')`). A shell-level query
+   * would silently find nothing and kill the unsaved-edits warning — this
+   * getter pierces the dock instead.
+   */
+  private get diffView(): GnDiffView | undefined {
+    const dock = this.shadowRoot?.querySelector('gn-detail-dock');
+    return dock?.shadowRoot?.querySelector('gn-diff-view') ?? undefined;
+  }
   @query('gn-create-tag-dialog') createTagDialog?: GnCreateTagDialog;
   @query('gn-create-branch-dialog') createBranchDialog?: GnCreateBranchDialog;
   @query('gn-cherry-pick-dialog') private cherryPickDialog?: GnCherryPickDialog;
@@ -4841,6 +4774,32 @@ export class AppShell extends LitElement {
     this.diffCommitFile = null;
   }
 
+  /**
+   * Single close entry point for the detail dock. Three surfaces emit
+   * composed 'close' events that bubble out of the dock's shadow root — the
+   * diff header's ✕ button, gn-blame-view's own header, and gn-file-history's
+   * own header — so the dock's `view` decides which handler runs. Same
+   * priority as the old template ternary (diff > blame > fileHistory).
+   */
+  private handleDockClose(): void {
+    const view = this.getDockView();
+    if (view === 'blame') {
+      this.handleCloseBlame();
+    } else if (view === 'fileHistory') {
+      this.handleCloseFileHistory();
+    } else {
+      this.handleCloseDiff();
+    }
+  }
+
+  /** Maps the dialogStore flags onto the dock's `view` property. */
+  private getDockView(): 'diff' | 'blame' | 'fileHistory' | 'none' {
+    if (dialogs.isOpen('diff')) return 'diff';
+    if (dialogs.isOpen('blame') && this.blameFile) return 'blame';
+    if (dialogs.isOpen('fileHistory') && this.fileHistoryPath) return 'fileHistory';
+    return 'none';
+  }
+
   private handleTagSelected(e: CustomEvent<{ tag: Tag }>): void {
     const tag = e.detail.tag;
     if (tag.targetOid) {
@@ -6347,64 +6306,38 @@ export class AppShell extends LitElement {
                   ></gn-graph-canvas>
                 </div>
 
-                ${dialogs.isOpen('diff')
-                  ? html`
-                      <div class="diff-area">
-                        <div class="diff-header">
-                          <div class="diff-header-left">
-                            <span class="diff-title">${this.getDiffTitle()}</span>
-                            <span class="diff-path" title="${this.getDiffPath()}">${this.getDiffPath()}</span>
-                          </div>
-                          <button
-                            class="diff-close-btn"
-                            @click=${this.handleCloseDiff}
-                            title="Close diff (Esc)"
-                          >
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                              <line x1="18" y1="6" x2="6" y2="18"></line>
-                              <line x1="6" y1="6" x2="18" y2="18"></line>
-                            </svg>
-                          </button>
-                        </div>
-                        <div class="diff-content">
-                          <gn-diff-view
-                            .repositoryPath=${this.activeRepository.repository.path}
-                            .file=${this.diffFile}
-                            .commitFile=${this.diffCommitFile}
-                            .hasPartialStaging=${this.diffFilePartiallyStaged}
-                            @file-edited=${() => this.handleRefresh()}
-                            @status-changed=${() => this.handleRefresh()}
-                            @file-cleared=${this.handleCloseDiff}
-                          ></gn-diff-view>
-                        </div>
-                      </div>
-                    `
-                  : dialogs.isOpen('blame') && this.blameFile
-                    ? html`
-                        <div class="diff-area">
-                          <gn-blame-view
-                            .repositoryPath=${this.activeRepository.repository.path}
-                            .filePath=${this.blameFile}
-                            .commitOid=${this.blameCommitOid}
-                            @close=${this.handleCloseBlame}
-                            @commit-click=${this.handleBlameCommitClick}
-                          ></gn-blame-view>
-                        </div>
-                      `
-                    : dialogs.isOpen('fileHistory') && this.fileHistoryPath
-                      ? html`
-                          <div class="diff-area">
-                            <gn-file-history
-                              .repositoryPath=${this.activeRepository.repository.path}
-                              .filePath=${this.fileHistoryPath}
-                              @close=${this.handleCloseFileHistory}
-                              @commit-selected=${this.handleFileHistoryCommitSelected}
-                              @view-diff=${this.handleFileHistoryViewDiff}
-                              @show-blame=${this.handleShowBlame}
-                            ></gn-file-history>
-                          </div>
-                        `
-                      : ''}
+                <!--
+                  Detail dock: file list + diff/blame/file-history, docked
+                  under the graph (replaces the old absolute .diff-area
+                  overlays). Mounted permanently — conditional unmounting
+                  dead-letters the dock's keyboard dispatches (guardrail).
+                  The dialogStore flags keep their semantics; this template
+                  only maps them onto the dock's "view" property.
+                -->
+                <gn-detail-dock
+                  .repositoryPath=${this.activeRepository.repository.path}
+                  .mode=${this.diffCommitFile ? 'commit' : 'working'}
+                  .commitOid=${this.diffCommitFile?.commitOid ?? null}
+                  .view=${this.getDockView()}
+                  .diffFile=${this.diffFile}
+                  .diffCommitFile=${this.diffCommitFile}
+                  .hasPartialStaging=${this.diffFilePartiallyStaged}
+                  .blameFilePath=${this.blameFile}
+                  .blameCommitOid=${this.blameCommitOid}
+                  .fileHistoryPath=${this.fileHistoryPath}
+                  .title=${this.getDiffTitle()}
+                  .path=${this.getDiffPath()}
+                  @close=${this.handleDockClose}
+                  @file-edited=${() => this.handleRefresh()}
+                  @status-changed=${() => this.handleRefresh()}
+                  @file-cleared=${this.handleCloseDiff}
+                  @file-selected=${this.handleFileSelected}
+                  @commit-file-selected=${this.handleCommitFileSelected}
+                  @commit-click=${this.handleBlameCommitClick}
+                  @commit-selected=${this.handleFileHistoryCommitSelected}
+                  @view-diff=${this.handleFileHistoryViewDiff}
+                  @show-blame=${this.handleShowBlame}
+                ></gn-detail-dock>
                 ${dialogs.isOpen('terminalPanel')
                   ? html`
                       <div class="terminal-panel-container">
