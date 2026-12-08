@@ -14,7 +14,10 @@ import { LitElement, html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
-import type { Submodule } from '../../types/git.types.ts';
+// The service's own Submodule shape (headOid/branch/initialized) — the one
+// get_submodules actually returns; the git.types variant is a UI convenience
+// type with a different field set.
+import type { Submodule } from '../../services/git/remotes.ts';
 
 @customElement('gn-submodule-list')
 export class GnSubmoduleList extends LitElement {

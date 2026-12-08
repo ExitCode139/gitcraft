@@ -15,6 +15,7 @@
  * working-tree mutation surface: claim BEFORE the confirm, release in finally.
  */
 import { LitElement, html, css } from 'lit';
+import type { TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
@@ -72,7 +73,11 @@ function buildTree(entries: StatusEntry[]): DirNode {
 function sortNodes(nodes: Array<FileNode | DirNode>): Array<FileNode | DirNode> {
   return [...nodes].sort((a, b) => {
     if (a.kind !== b.kind) return a.kind === 'dir' ? -1 : 1;
-    return a.name.localeCompare(b.name);
+    // Both same kind, but TS cannot narrow two independent variables at
+    // once — pick the display label per branch instead.
+    const an = a.kind === 'dir' ? a.name : a.path;
+    const bn = b.kind === 'dir' ? b.name : b.path;
+    return an.localeCompare(bn);
   });
 }
 
@@ -375,7 +380,9 @@ export class GnFileTree extends LitElement {
     }
   }
 
-  private renderNodes(nodes: Array<FileNode | DirNode>) {
+  private renderNodes(
+    nodes: Array<FileNode | DirNode>
+  ): Array<TemplateResult | null> {
     return sortNodes(nodes).map((node) => {
       if (node.kind === 'dir') {
         if (!this.isDirVisible(node.name)) return null;
@@ -425,7 +432,7 @@ export class GnFileTree extends LitElement {
         return 'U';
       case 'modified':
         return 'M';
-      case 'added':
+      case 'new':
         return 'A';
       case 'deleted':
         return 'D';

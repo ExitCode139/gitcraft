@@ -4,16 +4,21 @@ import { sharedStyles } from '../../styles/shared-styles.ts';
 import { loadJson, saveJson } from '../../utils/panel-persistence.ts';
 import { repositoryStore } from '../../stores/index.ts';
 import './gn-branch-list.ts';
+import './gn-file-tree.ts';
 import './gn-worktree-list.ts';
 import './gn-stash-list.ts';
 import './gn-tag-list.ts';
+import './gn-remote-list.ts';
+import './gn-submodule-list.ts';
 import './gn-pull-request-list.ts';
 import './gn-gitflow-panel.ts';
 import type { GnPullRequestList } from './gn-pull-request-list.ts';
 
 /**
- * Left panel container component
- * Contains branch list, stashes, and tags
+ * Left panel container component.
+ *
+ * Group order is pinned (P1-S2): Working Copy → Branches → Tags → Stashes →
+ * Remotes → Submodules (conditional) → Worktrees → Pull Requests → Git Flow.
  */
 @customElement('gn-left-panel')
 export class GnLeftPanel extends LitElement {
@@ -120,6 +125,14 @@ export class GnLeftPanel extends LitElement {
         min-height: 120px;
       }
 
+      /* Working Copy shares the flexible space with Branches (Tower shows
+         both prominent); it sits above Branches in the pinned group order. */
+      .working-copy-section {
+        flex: 1 1 auto;
+        min-height: 100px;
+        border-bottom: 1px solid var(--color-border);
+      }
+
       .refs-section {
         flex: 0 0 auto;
         max-height: 42%;
@@ -159,6 +172,7 @@ export class GnLeftPanel extends LitElement {
   @state() private stashCount: number = 0;
   @state() private tagCount: number = 0;
   @state() private pullRequestCount: number = 0;
+  @state() private submoduleCount: number = 0;
   @state() private expandedSections = new Set<string>(['branches']);
 
   private unsubscribe?: () => void;
@@ -170,7 +184,7 @@ export class GnLeftPanel extends LitElement {
    * add/remove and every change is written back.
    */
   private static readonly EXPANDED_KEY = 'gn-sidebar-expanded';
-  private static readonly DEFAULT_SECTIONS = ['branches'];
+  private static readonly DEFAULT_SECTIONS = ['working-copy', 'branches'];
 
   private loadExpansionFor(repoPath: string): Set<string> {
     const map = loadJson<Record<string, string[]>>(
@@ -213,6 +227,7 @@ export class GnLeftPanel extends LitElement {
         this.stashCount = 0;
         this.tagCount = 0;
         this.pullRequestCount = 0;
+        this.submoduleCount = 0;
         // Expansion memory is per repo: switching tabs swaps the set,
         // never carries repo A's sections onto repo B.
         this.expandedSections = nextPath
@@ -233,14 +248,32 @@ export class GnLeftPanel extends LitElement {
       return html`<div class="placeholder">No repository open</div>`;
     }
 
+    const workingCopyExpanded = this.expandedSections.has('working-copy');
     const branchesExpanded = this.expandedSections.has('branches');
-    const worktreesExpanded = this.expandedSections.has('worktrees');
-    const stashesExpanded = this.expandedSections.has('stashes');
     const tagsExpanded = this.expandedSections.has('tags');
+    const stashesExpanded = this.expandedSections.has('stashes');
+    const remotesExpanded = this.expandedSections.has('remotes');
+    const submodulesExpanded = this.expandedSections.has('submodules');
+    const worktreesExpanded = this.expandedSections.has('worktrees');
     const pullRequestsExpanded = this.expandedSections.has('pull-requests');
     const gitflowExpanded = this.expandedSections.has('gitflow');
 
     return html`
+      <!-- Working Copy Section (P1-S2) - the changed-file tree, first group.
+           file-selected bubbles composed from gn-file-tree straight up to the
+           app-shell <aside>, so no intermediate forwarding is needed here. -->
+      <section class="section working-copy-section ${workingCopyExpanded ? '' : 'collapsed'}">
+        <header class="section-header" @click=${() => this.toggleSection('working-copy')}>
+          ${this.renderChevron(workingCopyExpanded)}
+          <span class="title">Working Copy</span>
+        </header>
+        <div class="section-content">
+          <gn-file-tree
+            .repositoryPath=${this.repositoryPath}
+          ></gn-file-tree>
+        </div>
+      </section>
+
       <!-- Branches Section -->
       <section class="section branches-section ${branchesExpanded ? '' : 'collapsed'}">
         <header class="section-header" @click=${() => this.toggleSection('branches')}>
@@ -253,57 +286,6 @@ export class GnLeftPanel extends LitElement {
             @branch-checkout=${this.handleBranchCheckout}
             @branches-changed=${this.handleBranchesChanged}
           ></gn-branch-list>
-        </div>
-      </section>
-
-      <!-- Worktrees Section -->
-      <section class="section refs-section ${worktreesExpanded ? '' : 'collapsed'}">
-        <header class="section-header" @click=${() => this.toggleSection('worktrees')}>
-          ${this.renderChevron(worktreesExpanded)}
-          <span class="title">Worktrees</span>
-          ${this.worktreeCount > 0 ? html`<span class="count">${this.worktreeCount}</span>` : ''}
-          <button
-            class="section-action"
-            title="Manage worktrees"
-            @click=${this.handleManageWorktrees}
-          >
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <line x1="12" y1="5" x2="12" y2="19"></line>
-              <line x1="5" y1="12" x2="19" y2="12"></line>
-            </svg>
-          </button>
-        </header>
-        <div class="section-content">
-          <gn-worktree-list
-            .repositoryPath=${this.repositoryPath}
-            @worktrees-changed=${this.handleWorktreesChanged}
-            @worktree-count-changed=${this.handleWorktreeCountChanged}
-          ></gn-worktree-list>
-        </div>
-      </section>
-
-      <!-- Stashes Section - header always visible, like Tags.
-           Hiding the whole SECTION at count 0 hid it in exactly the state
-           where a user goes looking for it: a dirty tree with nothing stashed
-           yet. That also made gn-stash-list's "Stash Changes" button and its
-           "No stashes" empty state unreachable, so stashing was keyboard-only
-           for anyone who had never stashed before. Only the body is hidden;
-           ONE template position, as above, because swapping literals on the
-           count rebuilt <gn-stash-list> and anything stateful inside it. -->
-      <section class="section refs-section ${stashesExpanded ? '' : 'collapsed'}">
-        <header class="section-header" @click=${() => this.toggleSection('stashes')}>
-          ${this.renderChevron(stashesExpanded)}
-          <span class="title">Stashes</span>
-          ${this.stashCount > 0 ? html`<span class="count">${this.stashCount}</span>` : ''}
-        </header>
-        <div class="section-content">
-          <gn-stash-list
-            .repositoryPath=${this.repositoryPath}
-            @stash-applied=${this.handleStashApplied}
-            @stash-created=${this.handleStashCreated}
-            @stash-dropped=${this.handleStashDropped}
-            @stash-count-changed=${this.handleStashCountChanged}
-          ></gn-stash-list>
         </div>
       </section>
 
@@ -341,6 +323,91 @@ export class GnLeftPanel extends LitElement {
             @tag-checkout=${this.handleTagCheckout}
             @tag-count-changed=${this.handleTagCountChanged}
           ></gn-tag-list>
+        </div>
+      </section>
+
+      <!-- Stashes Section - header always visible, like Tags.
+           Hiding the whole SECTION at count 0 hid it in exactly the state
+           where a user goes looking for it: a dirty tree with nothing stashed
+           yet. That also made gn-stash-list's "Stash Changes" button and its
+           "No stashes" empty state unreachable, so stashing was keyboard-only
+           for anyone who had never stashed before. Only the body is hidden;
+           ONE template position, as above, because swapping literals on the
+           count rebuilt <gn-stash-list> and anything stateful inside it. -->
+      <section class="section refs-section ${stashesExpanded ? '' : 'collapsed'}">
+        <header class="section-header" @click=${() => this.toggleSection('stashes')}>
+          ${this.renderChevron(stashesExpanded)}
+          <span class="title">Stashes</span>
+          ${this.stashCount > 0 ? html`<span class="count">${this.stashCount}</span>` : ''}
+        </header>
+        <div class="section-content">
+          <gn-stash-list
+            .repositoryPath=${this.repositoryPath}
+            @stash-applied=${this.handleStashApplied}
+            @stash-created=${this.handleStashCreated}
+            @stash-dropped=${this.handleStashDropped}
+            @stash-count-changed=${this.handleStashCountChanged}
+          ></gn-stash-list>
+        </div>
+      </section>
+
+      <!-- Remotes Section (P1-S2) - header always visible for discoverability,
+           like Stashes/Tags; the list itself renders its own empty state. -->
+      <section class="section refs-section ${remotesExpanded ? '' : 'collapsed'}">
+        <header class="section-header" @click=${() => this.toggleSection('remotes')}>
+          ${this.renderChevron(remotesExpanded)}
+          <span class="title">Remotes</span>
+        </header>
+        <div class="section-content">
+          <gn-remote-list
+            .repositoryPath=${this.repositoryPath}
+          ></gn-remote-list>
+        </div>
+      </section>
+
+      <!-- Submodules Section (P1-S2) - CONDITIONAL group: the header stays but
+           the body hides at count 0 (single-template-position rule, same as
+           Tags above). gn-submodule-list reports its count upward via
+           submodule-count-changed; failures report 0 too, which hides the
+           group — the safe state when the data could not be read. -->
+      <section class="section refs-section ${submodulesExpanded ? '' : 'collapsed'}"
+        style=${this.submoduleCount > 0 ? '' : 'display: none;'}>
+        <header class="section-header" @click=${() => this.toggleSection('submodules')}>
+          ${this.renderChevron(submodulesExpanded)}
+          <span class="title">Submodules</span>
+          ${this.submoduleCount > 0 ? html`<span class="count">${this.submoduleCount}</span>` : ''}
+        </header>
+        <div class="section-content">
+          <gn-submodule-list
+            .repositoryPath=${this.repositoryPath}
+            @submodule-count-changed=${this.handleSubmoduleCountChanged}
+          ></gn-submodule-list>
+        </div>
+      </section>
+
+      <!-- Worktrees Section -->
+      <section class="section refs-section ${worktreesExpanded ? '' : 'collapsed'}">
+        <header class="section-header" @click=${() => this.toggleSection('worktrees')}>
+          ${this.renderChevron(worktreesExpanded)}
+          <span class="title">Worktrees</span>
+          ${this.worktreeCount > 0 ? html`<span class="count">${this.worktreeCount}</span>` : ''}
+          <button
+            class="section-action"
+            title="Manage worktrees"
+            @click=${this.handleManageWorktrees}
+          >
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+          </button>
+        </header>
+        <div class="section-content">
+          <gn-worktree-list
+            .repositoryPath=${this.repositoryPath}
+            @worktrees-changed=${this.handleWorktreesChanged}
+            @worktree-count-changed=${this.handleWorktreeCountChanged}
+          ></gn-worktree-list>
         </div>
       </section>
 
@@ -478,6 +545,10 @@ export class GnLeftPanel extends LitElement {
 
   private handlePullRequestCountChanged(e: CustomEvent<{ count: number }>): void {
     this.pullRequestCount = e.detail.count;
+  }
+
+  private handleSubmoduleCountChanged(e: CustomEvent<{ count: number }>): void {
+    this.submoduleCount = e.detail.count;
   }
 
   /**

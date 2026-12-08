@@ -245,15 +245,21 @@ describe('gn-left-panel', () => {
       localStorage.setItem('gn-sidebar-expanded', '{oops');
       const el = await renderPanel();
       const internal = el as unknown as { expandedSections: Set<string> };
+      // P1-S2 default: Working Copy + Branches open out of the box.
+      expect(internal.expandedSections.has('working-copy')).to.be.true;
       expect(internal.expandedSections.has('branches')).to.be.true;
-      expect(internal.expandedSections.size).to.equal(1);
+      expect(internal.expandedSections.size).to.equal(2);
     });
 
     it('toggles section on header click', async () => {
       const el = await renderPanel();
 
-      // Click the branches header to collapse it
-      const branchesHeader = el.shadowRoot!.querySelectorAll('.section-header')[0] as HTMLElement;
+      // Click the branches header to collapse it (located by title — P1-S2
+      // put Working Copy first, so positional indexing is no longer safe).
+      const branchesHeader = Array.from(
+        el.shadowRoot!.querySelectorAll('.section-header')
+      ).find((h) => (h.querySelector('.title')?.textContent ?? '').trim() === 'Branches') as HTMLElement;
+      expect(branchesHeader, 'branches header').to.exist;
       branchesHeader.click();
       await el.updateComplete;
 
@@ -293,6 +299,125 @@ describe('gn-left-panel', () => {
       const sections = el.shadowRoot!.querySelectorAll('.section');
       const collapsedSections = Array.from(sections).filter(s => s.classList.contains('collapsed'));
       expect(collapsedSections.length).to.be.greaterThan(0);
+    });
+  });
+
+  // ── P1-S2 sidebar groups (Working Copy / Remotes / Submodules) ─────────
+  describe('P1-S2 sidebar groups', () => {
+    function headerTexts(el: GnLeftPanel): string[] {
+      return Array.from(el.shadowRoot!.querySelectorAll('.section-header')).map(
+        (h) => (h.querySelector('.title')?.textContent ?? h.textContent ?? '').trim()
+      );
+    }
+
+    it('renders a Working Copy section above Branches with gn-file-tree', async () => {
+      const el = await renderPanel();
+      const titles = headerTexts(el);
+      expect(titles[0], 'Working Copy is the first section').to.equal('Working Copy');
+      expect(titles).to.include('Branches');
+      expect(titles.indexOf('Working Copy')).to.be.lessThan(titles.indexOf('Branches'));
+
+      const fileTree = el.shadowRoot!.querySelector('gn-file-tree') as
+        | HTMLElement & { repositoryPath: string }
+        | null;
+      expect(fileTree, 'gn-file-tree rendered').to.exist;
+      expect(fileTree!.repositoryPath).to.equal(REPO_PATH);
+    });
+
+    it('renders a Remotes section with gn-remote-list', async () => {
+      const el = await renderPanel();
+      expect(headerTexts(el)).to.include('Remotes');
+      const remoteList = el.shadowRoot!.querySelector('gn-remote-list') as
+        | HTMLElement & { repositoryPath: string }
+        | null;
+      expect(remoteList, 'gn-remote-list rendered').to.exist;
+      expect(remoteList!.repositoryPath).to.equal(REPO_PATH);
+    });
+
+    it('pins the group order: Working Copy → Branches → Tags → Stashes → Remotes → Submodules → Worktrees → Pull Requests → Git Flow', async () => {
+      const el = await renderPanel();
+      // Submodules may be hidden at count 0 but its HEADER must exist in the
+      // pinned order (the body, not the section, is what hides).
+      expect(headerTexts(el)).to.deep.equal([
+        'Working Copy',
+        'Branches',
+        'Tags',
+        'Stashes',
+        'Remotes',
+        'Submodules',
+        'Worktrees',
+        'Pull Requests',
+        'Git Flow',
+      ]);
+    });
+
+    it('orders components: gn-stash-list before gn-remote-list, gn-worktree-list before the PR section', async () => {
+      const el = await renderPanel();
+      const order = Array.from(
+        el.shadowRoot!.querySelectorAll(
+          'gn-file-tree, gn-branch-list, gn-tag-list, gn-stash-list, gn-remote-list, gn-submodule-list, gn-worktree-list, gn-pull-request-list, gn-gitflow-panel'
+        )
+      ).map((n) => n.tagName.toLowerCase());
+      expect(order.indexOf('gn-stash-list')).to.be.lessThan(order.indexOf('gn-remote-list'));
+      expect(order.indexOf('gn-worktree-list')).to.be.lessThan(
+        order.indexOf('gn-pull-request-list')
+      );
+    });
+
+    it('hides the Submodules body at count 0 and shows it at count > 0', async () => {
+      // Default mocks return no submodules → count 0 → body hidden.
+      const el = await renderPanel();
+      const subList = el.shadowRoot!.querySelector('gn-submodule-list');
+      expect(subList, 'gn-submodule-list rendered').to.exist;
+
+      const submoduleSection = Array.from(
+        el.shadowRoot!.querySelectorAll('.section')
+      ).find((s) =>
+        (s.querySelector('.title')?.textContent ?? '').trim() === 'Submodules'
+      ) as HTMLElement;
+      expect(submoduleSection, 'Submodules section rendered').to.exist;
+      expect(
+        submoduleSection.style.display,
+        'whole group hidden at count 0'
+      ).to.equal('none');
+
+      // Count rises → the SAME section becomes visible (single template
+      // position: the child must not be rebuilt).
+      subList!.dispatchEvent(
+        new CustomEvent('submodule-count-changed', { detail: { count: 2 } })
+      );
+      await el.updateComplete;
+      const body1 = submoduleSection.querySelector('.section-content') as HTMLElement;
+      expect(
+        submoduleSection.style.display,
+        'group visible at count > 0'
+      ).to.not.equal('none');
+      expect(body1, 'same template position').to.exist;
+    });
+
+    it('forwards manage-remotes and manage-submodules out (bubbles, composed)', async () => {
+      const el = await renderPanel();
+      let remotes = false;
+      let submodules = false;
+      el.addEventListener('manage-remotes', () => { remotes = true; });
+      el.addEventListener('manage-submodules', () => { submodules = true; });
+
+      (el.shadowRoot!.querySelector('gn-remote-list') as HTMLElement).dispatchEvent(
+        new CustomEvent('manage-remotes', { bubbles: true, composed: true })
+      );
+      (el.shadowRoot!.querySelector('gn-submodule-list') as HTMLElement).dispatchEvent(
+        new CustomEvent('manage-submodules', { bubbles: true, composed: true })
+      );
+      expect(remotes, 'manage-remotes forwarded').to.be.true;
+      expect(submodules, 'manage-submodules forwarded').to.be.true;
+    });
+
+    it('defaults to Working Copy + Branches expanded when no stored record', async () => {
+      const el = await renderPanel();
+      const internal = el as unknown as { expandedSections: Set<string> };
+      expect(internal.expandedSections.has('working-copy')).to.be.true;
+      expect(internal.expandedSections.has('branches')).to.be.true;
+      expect(internal.expandedSections.size).to.equal(2);
     });
   });
 

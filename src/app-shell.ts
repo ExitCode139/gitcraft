@@ -6296,6 +6296,13 @@ export class AppShell extends LitElement {
                   this.worktreeDialogInitialBranch = e.detail?.branch ?? '';
                   dialogs.open('worktrees');
                 }}
+                @manage-remotes=${() => {
+                  dialogs.open('remotes');
+                }}
+                @manage-submodules=${() => {
+                  dialogs.open('submodules');
+                }}
+                @file-selected=${this.handleFileSelected}
                 @start-agent-worktree=${() => {
                   dialogs.open('startAgent');
                 }}
