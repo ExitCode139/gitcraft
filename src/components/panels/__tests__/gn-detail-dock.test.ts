@@ -1,0 +1,221 @@
+/**
+ * Detail dock tests (P1-S1 Task 3) — the read-only file list that will dock
+ * under the commit graph. Two modes:
+ *
+ * - 'working': git status grouped into Staged / Unstaged / Untracked.
+ * - 'commit': the file list of one commit (get_commit_files).
+ *
+ * The dock is mounted permanently inside the shell, so it must NEVER dispatch
+ * window events of its own — the shell's refresh fan-out is request/response
+ * and a stray 'repository-refresh' from a dock re-render would re-enter it
+ * (guardrail: refresh-loop). These tests pin that too.
+ */
+
+import { expect, waitUntil } from '@open-wc/testing';
+import type { StatusEntry, CommitFileEntry } from '../../../types/git.types.ts';
+
+let cbId = 0;
+const invokeHistory: Array<{ command: string; args?: unknown }> = [];
+
+let statusEntries: StatusEntry[] = [];
+let commitFiles: CommitFileEntry[] = [];
+/** Paths whose get_status should return an EMPTY list (for switch tests). */
+let emptyStatusPaths: Set<string> = new Set();
+
+type MockInvoke = (command: string, args?: unknown) => Promise<unknown>;
+
+const mockInvoke: MockInvoke = (command: string, args?: unknown) => {
+  if (command === 'get_status') {
+    const p = (args as { path?: string })?.path ?? '';
+    return Promise.resolve(emptyStatusPaths.has(p) ? [] : statusEntries);
+  }
+  if (command === 'get_commit_files') {
+    return Promise.resolve(commitFiles);
+  }
+  return Promise.resolve(null);
+};
+
+(globalThis as Record<string, unknown>).__TAURI_INTERNALS__ = {
+  invoke: (command: string, args?: unknown) => {
+    invokeHistory.push({ command, args });
+    return mockInvoke(command, args);
+  },
+  transformCallback: () => cbId++,
+};
+
+// Import AFTER setting up the mock
+import '../gn-detail-dock.ts';
+import type { GnDetailDock } from '../gn-detail-dock.ts';
+
+function makeDock(): GnDetailDock {
+  return document.createElement('gn-detail-dock') as GnDetailDock;
+}
+
+function groups(el: GnDetailDock): Map<string, Element[]> {
+  const map = new Map<string, Element[]>();
+  for (const section of el.shadowRoot!.querySelectorAll('[data-group]')) {
+    map.set(section.getAttribute('data-group')!, Array.from(section.querySelectorAll('.dock-entry')));
+  }
+  return map;
+}
+
+beforeEach(() => {
+  invokeHistory.length = 0;
+  statusEntries = [];
+  commitFiles = [];
+  emptyStatusPaths = new Set();
+});
+
+describe('gn-detail-dock', () => {
+  it('working mode groups status entries into Staged/Unstaged/Untracked with counts', async () => {
+    statusEntries = [
+      { path: 'src/a.ts', status: 'modified', isStaged: true, isConflicted: false },
+      { path: 'src/b.ts', status: 'modified', isStaged: false, isConflicted: false },
+      { path: 'src/c.ts', status: 'untracked', isStaged: false, isConflicted: false },
+      { path: 'src/d.ts', status: 'untracked', isStaged: false, isConflicted: false },
+    ];
+    const el = makeDock();
+    el.repositoryPath = '/repo';
+    el.mode = 'working';
+    document.body.appendChild(el);
+    await el.updateComplete;
+    await waitUntil(() => el.shadowRoot!.querySelectorAll('.dock-entry').length === 4);
+
+    const g = groups(el);
+    expect(g.get('staged')?.length, 'staged count').to.equal(1);
+    expect(g.get('unstaged')?.length, 'unstaged count').to.equal(1);
+    expect(g.get('untracked')?.length, 'untracked count').to.equal(2);
+    const headers = Array.from(el.shadowRoot!.querySelectorAll('.group-header'));
+    expect(headers.map((h) => h.textContent).join(' ')).to.include('Staged');
+    el.remove();
+  });
+
+  it('working mode shows the empty placeholder when status is clean', async () => {
+    const el = makeDock();
+    el.repositoryPath = '/repo';
+    el.mode = 'working';
+    document.body.appendChild(el);
+    await el.updateComplete;
+    await waitUntil(() => el.shadowRoot!.querySelector('.dock-empty') !== null);
+    expect(el.shadowRoot!.querySelector('.dock-empty')!.textContent).to.include('No changes');
+    el.remove();
+  });
+
+  it('commit mode loads get_commit_files for the commit and lists them', async () => {
+    commitFiles = [
+      { path: 'x.ts', oldPath: null, status: 'modified', additions: 3, deletions: 1 },
+      { path: 'y.ts', oldPath: null, status: 'new', additions: 9, deletions: 0 },
+    ];
+    const el = makeDock();
+    el.repositoryPath = '/repo';
+    el.mode = 'commit';
+    el.commitOid = 'abc123';
+    document.body.appendChild(el);
+    await el.updateComplete;
+    await waitUntil(() => el.shadowRoot!.querySelectorAll('.dock-entry').length === 2);
+
+    const call = invokeHistory.find((c) => c.command === 'get_commit_files');
+    expect(call, 'get_commit_files was invoked').to.exist;
+    expect((call!.args as Record<string, unknown>).path).to.equal('/repo');
+    expect((call!.args as Record<string, unknown>).commitOid).to.equal('abc123');
+    const paths = Array.from(el.shadowRoot!.querySelectorAll('.dock-entry')).map(
+      (e) => e.textContent
+    );
+    expect(paths.join('|')).to.include('x.ts');
+    expect(paths.join('|')).to.include('y.ts');
+    el.remove();
+  });
+
+  it('clicking a working entry emits file-selected with the status entry', async () => {
+    statusEntries = [{ path: 'src/a.ts', status: 'modified', isStaged: true, isConflicted: false }];
+    const el = makeDock();
+    el.repositoryPath = '/repo';
+    el.mode = 'working';
+    document.body.appendChild(el);
+    await el.updateComplete;
+    await waitUntil(() => el.shadowRoot!.querySelectorAll('.dock-entry').length === 1);
+
+    let payload: unknown = null;
+    el.addEventListener('file-selected', (e) => {
+      payload = (e as CustomEvent).detail;
+    });
+    el.shadowRoot!.querySelector('.dock-entry')!.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, composed: true })
+    );
+    expect(payload).to.exist;
+    expect((payload as { file: StatusEntry }).file.path).to.equal('src/a.ts');
+    el.remove();
+  });
+
+  it('clicking a commit entry emits commit-file-selected with oid and path', async () => {
+    commitFiles = [{ path: 'x.ts', oldPath: null, status: 'modified', additions: 1, deletions: 0 }];
+    const el = makeDock();
+    el.repositoryPath = '/repo';
+    el.mode = 'commit';
+    el.commitOid = 'abc123';
+    document.body.appendChild(el);
+    await el.updateComplete;
+    await waitUntil(() => el.shadowRoot!.querySelectorAll('.dock-entry').length === 1);
+
+    let payload: unknown = null;
+    el.addEventListener('commit-file-selected', (e) => {
+      payload = (e as CustomEvent).detail;
+    });
+    el.shadowRoot!.querySelector('.dock-entry')!.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, composed: true })
+    );
+    expect(payload).to.deep.equal({ commitOid: 'abc123', filePath: 'x.ts' });
+    el.remove();
+  });
+
+  it('changing repositoryPath clears the list and refetches (no stale entries)', async () => {
+    statusEntries = [{ path: 'old.ts', status: 'modified', isStaged: false, isConflicted: false }];
+    emptyStatusPaths = new Set(['/repo-b']);
+    const el = makeDock();
+    el.repositoryPath = '/repo-a';
+    el.mode = 'working';
+    document.body.appendChild(el);
+    await el.updateComplete;
+    await waitUntil(() => el.shadowRoot!.querySelectorAll('.dock-entry').length === 1);
+
+    el.repositoryPath = '/repo-b';
+    el.mode = el.mode; // no-op; the path change alone must reset
+    await el.updateComplete;
+    // List must be cleared synchronously with the change, not left showing
+    // repo-a's file while repo-b loads.
+    expect(
+      el.shadowRoot!.querySelectorAll('.dock-entry').length,
+      'stale entries cleared on repo switch'
+    ).to.equal(0);
+    el.remove();
+  });
+
+  it('dispatches no window events (refresh-loop guard)', async () => {
+    statusEntries = [{ path: 'a.ts', status: 'modified', isStaged: false, isConflicted: false }];
+    const seen: string[] = [];
+    const spyRefresh = () => seen.push('repository-refresh');
+    const spyChanged = () => seen.push('repository-changed');
+    const spyStatus = () => seen.push('status-changed');
+    window.addEventListener('repository-refresh', spyRefresh);
+    window.addEventListener('repository-changed', spyChanged);
+    window.addEventListener('status-changed', spyStatus);
+    try {
+      const el = makeDock();
+      el.repositoryPath = '/repo';
+      el.mode = 'working';
+      document.body.appendChild(el);
+      await el.updateComplete;
+      await waitUntil(() => el.shadowRoot!.querySelectorAll('.dock-entry').length === 1);
+      el.shadowRoot!.querySelector('.dock-entry')!.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, composed: true })
+      );
+      await el.updateComplete;
+      expect(seen, 'the dock must not drive shell refresh events').to.deep.equal([]);
+      el.remove();
+    } finally {
+      window.removeEventListener('repository-refresh', spyRefresh);
+      window.removeEventListener('repository-changed', spyChanged);
+      window.removeEventListener('status-changed', spyStatus);
+    }
+  });
+});
