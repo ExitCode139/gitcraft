@@ -1,6 +1,6 @@
 # GitCraft P1 设计文档：布局 Tower 化
 
-> 版本 v1.0 · 2026-12-08 · 上游：`docs/DESIGN.md` v1.1 §7.1/§8 · 状态：待用户审批
+> 版本 v1.0 · 2026-12-08 · 上游：`docs/DESIGN.md` v1.1 §7.1/§8 · 状态：已批准；S1 实施完成待目验（见 §7）
 > 前置侦察：组件依赖测绘（已完成）、IPC 调用面审计（报告回来后并入 S5 细节）
 
 ## 0. 用户痛点 → 切片映射（已确认）
@@ -124,6 +124,13 @@ S1 Task 4 把 diff 迁入 dock 时，`@file-edited`/`@status-changed` 的绑定�
 | S5 | IPC/乐观 UI（视审计定范围） | 性能指标前后对比 |
 
 每片独立提交、独立打包、独立验收；任何一片发现回归立即回滚该片提交，不影响其他片。
+
+### S1 实施状态（2026-12-08）
+
+- **实现完成，待打包目验**。Task 1–7 全绿：typecheck 0 错、全量测试 7051/7051（338 文件）、e2e 1688 passed / 3 skipped。
+- 提交：`2aaef3a`（持久化原语）→ `37c22de`（左右栏宽/可见性）→ `88c9cd1`（gn-detail-dock）→ `0687728`（diff/blame/history 迁 dock）→ `6ab866a`（dock 拖拽/可见性）→ `a35b214`（输出窄栏）→ `cc594ca`（e2e 选择器随迁）。
+- 记录在案的偏差：输出面板 `outputPanel` dialogStore flag 保留为「展开态」开关（承载 repoScoped 清扫与 palette 联动），常驻的是窄栏 `gn-output-bar`——见 S1 计划 Task 6。
+- e2e 修复：diff 头部选择器随迁详情区（`.diff-path` → `.dock-path`）。
 
 ## 8. 法律红线（延续）
 
