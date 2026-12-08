@@ -290,7 +290,7 @@ test.describe('File History - Renamed Files', () => {
     await page.locator('gn-file-history .view-diff-btn').nth(2).click();
 
     // The diff pane header shows the historical path the diff was taken for.
-    await expect(page.locator('.diff-path')).toHaveText('src/old-main.ts');
+    await expect(page.locator('.dock-path')).toHaveText('src/old-main.ts');
 
     await waitForCommand(page, 'get_commit_file_diff');
     const commands = await findCommand(page, 'get_commit_file_diff');
@@ -303,7 +303,7 @@ test.describe('File History - Renamed Files', () => {
   test('View on a post-rename entry still diffs the current path', async ({ page }) => {
     await page.locator('gn-file-history .view-diff-btn').first().click();
 
-    await expect(page.locator('.diff-path')).toHaveText('src/main.ts');
+    await expect(page.locator('.dock-path')).toHaveText('src/main.ts');
     await waitForCommand(page, 'get_commit_file_diff');
     const commands = await findCommand(page, 'get_commit_file_diff');
     expect(commands.length).toBeGreaterThan(0);

@@ -75,7 +75,8 @@ test.describe('Diff View Content', () => {
     await expect(graph.diffOverlay).toBeVisible({ timeout: 5000 });
 
     // Verify the diff view shows the file path
-    const diffPath = page.locator('.diff-path');
+    // (Task 4 moved the header into the detail dock: .dock-path)
+    const diffPath = page.locator('.dock-path');
     await expect(diffPath).toContainText('main.ts');
 
     // Verify diff view contains actual diff content (the mock returns hunks with lines)
@@ -461,8 +462,8 @@ test.describe('Diff View - Text Content Verification', () => {
 
     await expect(graph.diffOverlay).toBeVisible({ timeout: 5000 });
 
-    // The file path is shown in the diff area header (app-shell's .diff-path span)
-    const diffPath = page.locator('.diff-path');
+    // The file path is shown in the dock header (gn-detail-dock's .dock-path span)
+    const diffPath = page.locator('.dock-path');
     await expect(diffPath).toContainText('app.ts');
   });
 
