@@ -158,7 +158,7 @@ export interface GraphPerfSnapshot {
 
   组件内在 `processLayout` 完成处把 `metrics.computeTimeMs` push 进 `computeSamplesMs`（封顶 500，环形语义：超限时丢最旧）。
 
-- [ ] **Step 1: 写失败单测** `gn-graph-canvas-perf-snapshot.test.ts`（参考现有 `gn-graph-canvas.test.ts` 的 mock invoke 骨架）：
+- [x] **Step 1: 写失败单测** `gn-graph-canvas-perf-snapshot.test.ts`（参考现有 `gn-graph-canvas.test.ts` 的 mock invoke 骨架）：
 
 ```ts
 // 用例 1：mock 返回 5 条 commits + get_commit_total → 5；挂载后
@@ -167,13 +167,17 @@ export interface GraphPerfSnapshot {
 // 增加（逐批重算被计数）。
 ```
 
-- [ ] **Step 2: 跑单测确认失败** — `npx.cmd web-test-runner 'src/components/graph/__tests__/gn-graph-canvas-perf-snapshot.test.ts'`，Expected: FAIL（方法不存在）。
+- [x] **Step 2: 跑单测确认失败** — `npx.cmd web-test-runner 'src/components/graph/__tests__/gn-graph-canvas-perf-snapshot.test.ts'`，Expected: FAIL（方法不存在）。
 
-- [ ] **Step 3: 实现快照 getter + 计数器**（按 Interfaces；`fps/avgFrameMs` 透传 `this.renderer?.getPerformanceStats()`，renderer 未就绪时给 0）。跑单测 → PASS。
+- [x] **Step 3: 实现快照 getter + 计数器**（按 Interfaces；`fps/avgFrameMs` 透传 `this.renderer?.getPerformanceStats()`，renderer 未就绪时给 0）。跑单测 → PASS。
 
-- [ ] **Step 4: 写 dataset 模块自检测试** `e2e/tests/perf/dataset.test.ts`（node --test 跑不了 TS——改用 web-test-runner 跑 `e2e/tests/perf/__tests__/dataset.test.ts`，或直接在该测试里以 vitest 风格；跟随仓库现有 e2e fixture 不跑单测的惯例：**改为在 Task 3 Step 6 的 e2e 场景里断言**，dataset.ts 头部注释声明不变量）。最终落点：`e2e/tests/perf/graph.spec.ts` T1 场景内断言注入数据满足「唯一作者数 ≥ 900、含长度 > 200 字符的消息」——多样性不被无声退化。
+> **实施偏差记录**：load-more 常规路径走 `appendLanes`（增量，不经 `processLayout`），
+> 故增量分支也计时并记入样本（否则「逐批重算被计数」不成立）；样本语义=
+> 全量重算 + 增量追加两种布局通道的耗时。
 
-- [ ] **Step 5: 实现 T1 场景** `e2e/tests/perf/graph.spec.ts`：
+- [x] **Step 4: 写 dataset 模块自检测试** `e2e/tests/perf/dataset.test.ts`（node --test 跑不了 TS——改用 web-test-runner 跑 `e2e/tests/perf/__tests__/dataset.test.ts`，或直接在该测试里以 vitest 风格；跟随仓库现有 e2e fixture 不跑单测的惯例：**改为在 Task 3 Step 6 的 e2e 场景里断言**，dataset.ts 头部注释声明不变量）。最终落点：`e2e/tests/perf/graph.spec.ts` T1 场景内断言注入数据满足「唯一作者数 ≥ 900、含长度 > 200 字符的消息」——多样性不被无声退化。
+
+- [x] **Step 5: 实现 T1 场景** `e2e/tests/perf/graph.spec.ts`：
 
 ```ts
 // setupTauriMocks(page, { commits: buildPerfDataset({count: 50000}).commits,
@@ -187,11 +191,11 @@ export interface GraphPerfSnapshot {
 // 输出暂存 console.log(JSON)（Task 4 收拢为落盘）。
 ```
 
-- [ ] **Step 6: 跑 perf 场景** — `npx.cmd playwright test --config=e2e/playwright.perf.config.ts` → PASS；记录 T1 数字量级合理性（应远大于小仓库场景）。
+- [x] **Step 6: 跑 perf 场景** — `npx.cmd playwright test --config=e2e/playwright.perf.config.ts` → PASS；记录 T1 数字量级合理性（应远大于小仓库场景）。实测：t1Ms=122.3、lastComputeMs=2.9、totalLoaded=1000、commitTotal=50999、fps=66。
 
-- [ ] **Step 7: 回归** — `npm.cmd test`（单测只增：+2）；`npx.cmd playwright test --config=e2e/playwright.config.ts e2e/tests/graph.spec.ts`（组件改动回归）。
+- [x] **Step 7: 回归** — `npm.cmd test`（单测只增：+2 → 7148 全绿）；`npx.cmd playwright test --config=e2e/playwright.config.ts e2e/tests/graph.spec.ts`（57 passed）。
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add src/components/graph/gn-graph-canvas.ts src/components/graph/__tests__/gn-graph-canvas-perf-snapshot.test.ts e2e/tests/perf/
