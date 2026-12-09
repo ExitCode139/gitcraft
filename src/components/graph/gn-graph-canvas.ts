@@ -2655,6 +2655,7 @@ export class GnGraphCanvas extends LitElement {
   }
 
   private onScroll(_scrollTop: number, _scrollLeft: number): void {
+    const scrollStart = this.dragDiag ? performance.now() : 0;
     // The spatial index lives in graph coordinates and needs no rebuild here
     // Mark renderer dirty so it actually redraws
     this.renderer?.markDirty();
@@ -2662,6 +2663,10 @@ export class GnGraphCanvas extends LitElement {
     this.checkLoadMore();
     // Newly revealed rows may need their stats/signatures fetched
     this.scheduleVisibleDataFetch();
+    if (this.dragDiag) {
+      this.dragDiag.scrolls += 1;
+      this.dragDiag.scrollMs += performance.now() - scrollStart;
+    }
   }
 
   private handleWheel = (e: WheelEvent): void => {
@@ -2729,6 +2734,61 @@ export class GnGraphCanvas extends LitElement {
 
   /** Active drag on the graph column's horizontal scrollbar, if any */
   private hscrollDrag: { startMouseX: number; startScrollLeft: number } | null = null;
+
+  /**
+   * TEMPORARY drag-jank diagnostics (bug report 2026-12-09, "hscroll drag is
+   * not smooth"): accumulates per-gesture counters — mousemove cadence,
+   * onScroll cadence, renderGraph frame times — and writes them to
+   * %APPDATA%\diagnostic-hscroll-jank.log on pointer-up. Removed once the
+   * jank root cause is settled.
+   */
+  private dragDiag: {
+    startMs: number;
+    moves: number;
+    moveMs: number;
+    scrolls: number;
+    scrollMs: number;
+    renders: number;
+    renderMs: number;
+    renderMaxMs: number;
+    lastMoveTs: number;
+    maxMoveGapMs: number;
+  } | null = null;
+
+  private flushDragDiag(): void {
+    const d = this.dragDiag;
+    this.dragDiag = null;
+    if (!d) return;
+    const durMs = performance.now() - d.startMs;
+    const lines = [
+      `# gitcraft hscroll jank diagnostics, build 8263219+diag, ${new Date().toISOString()}`,
+      `drag durationMs=${durMs.toFixed(0)} moves=${d.moves} moveAvgMs=${(d.moveMs / Math.max(1, d.moves)).toFixed(2)} moveMaxGapMs=${d.maxMoveGapMs.toFixed(0)}`,
+      `onScroll calls=${d.scrolls} avgMs=${(d.scrollMs / Math.max(1, d.scrolls)).toFixed(2)}`,
+      `renders=${d.renders} avgMs=${(d.renderMs / Math.max(1, d.renders)).toFixed(2)} maxMs=${d.renderMaxMs.toFixed(2)}`,
+      `context maxLane=${this.layout?.maxLane ?? -1} loaded=${this.totalLoadedCommits} total=${this.commitTotal ?? -1} canvas=${this.renderer ? `${Math.round(this.renderer['lastCssWidth'] ?? 0)}x${Math.round(this.renderer['lastCssHeight'] ?? 0)}` : 'n/a'} dpr=${window.devicePixelRatio}`,
+      '',
+    ].join('\n');
+    void import('@tauri-apps/plugin-fs')
+      .then(async ({ writeTextFile, mkdir, readTextFile, exists }) => {
+        const { appDataDir, join } = await import('@tauri-apps/api/path');
+        const dir = await appDataDir();
+        const file = await join(dir, 'diagnostic-hscroll-jank.log');
+        await mkdir(dir, { recursive: true });
+        let prev = '';
+        try {
+          if (await exists(file)) prev = await readTextFile(file);
+        } catch {
+          /* start fresh */
+        }
+        // Keep the log bounded: newest 40 gestures
+        const gestures = (prev + '\n' + lines).split('\n\n');
+        const kept = gestures.slice(-41).join('\n\n');
+        await writeTextFile(file, kept);
+      })
+      .catch(() => {
+        /* diagnostics must never break the app */
+      });
+  }
 
   /**
    * Thumb geometry for the drawn graph-column scrollbar: the native ratio
@@ -2815,6 +2875,18 @@ export class GnGraphCanvas extends LitElement {
     }
 
     this.hscrollDrag = { startMouseX: e.clientX, startScrollLeft };
+    this.dragDiag = {
+      startMs: performance.now(),
+      moves: 0,
+      moveMs: 0,
+      scrolls: 0,
+      scrollMs: 0,
+      renders: 0,
+      renderMs: 0,
+      renderMaxMs: 0,
+      lastMoveTs: performance.now(),
+      maxMoveGapMs: 0,
+    };
     container.classList.add('dragging');
     document.addEventListener('mousemove', this.handleHScrollPointerMove);
     document.addEventListener('mouseup', this.handleHScrollPointerUp);
@@ -2822,6 +2894,7 @@ export class GnGraphCanvas extends LitElement {
 
   private handleHScrollPointerMove = (e: MouseEvent): void => {
     if (!this.hscrollDrag || !this.scrollState) return;
+    const moveStart = performance.now();
     const column = this.getGraphColumn();
     if (!column || column.maxScrollLeft === 0) return;
 
@@ -2840,6 +2913,14 @@ export class GnGraphCanvas extends LitElement {
     const { scrollTop } = this.scrollState.getScroll();
     this.scrollState.setScroll(scrollTop, next);
     this.syncScrollbarPosition();
+    if (this.dragDiag) {
+      const now = performance.now();
+      const gap = now - this.dragDiag.lastMoveTs;
+      this.dragDiag.lastMoveTs = now;
+      if (gap > this.dragDiag.maxMoveGapMs) this.dragDiag.maxMoveGapMs = gap;
+      this.dragDiag.moves += 1;
+      this.dragDiag.moveMs += now - moveStart;
+    }
   };
 
   private handleHScrollPointerUp = (): void => {
@@ -2848,6 +2929,8 @@ export class GnGraphCanvas extends LitElement {
     this.hscrollEl?.classList.remove('dragging');
     document.removeEventListener('mousemove', this.handleHScrollPointerMove);
     document.removeEventListener('mouseup', this.handleHScrollPointerUp);
+    // Let the trailing renders of the last move land before summarising
+    setTimeout(() => this.flushDragDiag(), 300);
   };
 
   private isSyncingScroll = false;
@@ -4149,6 +4232,13 @@ export class GnGraphCanvas extends LitElement {
     const stats = this.renderer.getPerformanceStats();
     this.fps = stats.fps;
     this.renderTimeMs = performance.now() - startTime;
+    if (this.dragDiag) {
+      this.dragDiag.renders += 1;
+      this.dragDiag.renderMs += this.renderTimeMs;
+      if (this.renderTimeMs > this.dragDiag.renderMaxMs) {
+        this.dragDiag.renderMaxMs = this.renderTimeMs;
+      }
+    }
   }
 
   private renderBranchPanel() {
