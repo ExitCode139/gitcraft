@@ -19,6 +19,9 @@ call site is here, and nothing else in `src/` has one.
 - `src/components/dialogs/gn-settings-dialog.ts` — everything the dialog
   renders (section titles, setting names and descriptions, options, buttons,
   status text) plus the language picker's own error toast.
+- `src/components/graph/gn-graph-canvas.ts` — the toolbar's density button and
+  its menu (Compact/Standard/Rich) plus the Author column's "forced by Rich
+  density" hint.
 - `src/components/welcome/gn-welcome.ts` — the whole component, including its
   toast messages and accessible labels.
 - `src/stores/settings.store.ts` — the whitespace-mode menu and the graph

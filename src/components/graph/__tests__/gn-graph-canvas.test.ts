@@ -225,11 +225,12 @@ describe('gn-graph-canvas', () => {
       expect(toolbar).to.not.be.null;
 
       const buttons = toolbar!.querySelectorAll('.toolbar-btn');
-      expect(buttons.length).to.equal(5); // HEAD, Map, Columns, Branches, Export
+      expect(buttons.length).to.equal(6); // HEAD, Map, Columns, Branches, Export, Density
 
       const buttonTexts = Array.from(buttons).map((b) => b.textContent?.trim());
       expect(buttonTexts).to.include('Branches');
       expect(buttonTexts).to.include('Export');
+      expect(buttonTexts).to.include('Density');
     });
 
     it('shows error panel when no repository path is set', async () => {

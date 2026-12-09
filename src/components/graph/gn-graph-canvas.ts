@@ -1,5 +1,12 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, property, state, query } from 'lit/decorators.js';
+import { localized, msg } from '@lit/localize';
+import {
+  DENSITY_ROW_HEIGHT,
+  loadGraphDensity,
+  saveGraphDensity,
+  type GraphDensity,
+} from '../../graph/graph-density.ts';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { loggers, openExternalUrl } from '../../utils/index.ts';
 
@@ -116,6 +123,7 @@ function commitToGraphCommit(commit: Commit): GraphCommit {
  * - Smooth momentum scrolling
  */
 @customElement('gn-graph-canvas')
+@localized()
 export class GnGraphCanvas extends LitElement {
   static styles = [
     sharedStyles,
@@ -717,6 +725,10 @@ export class GnGraphCanvas extends LitElement {
   // Export
   @state() private showExportMenu = false;
 
+  // Density menu (toolbar)
+  @state() private showDensityMenu = false;
+  @state() private densityMenuRight: number | null = null;
+
   // Dropdown menus anchor to the toolbar button that opened them. Measured
   // at open time (not hardcoded) so adding/reordering toolbar buttons can't
   // silently detach a menu from its trigger.
@@ -835,7 +847,6 @@ export class GnGraphCanvas extends LitElement {
   private signaturesFetchedOids: Set<string> = new Set();
 
   // Config - base metrics at zoom 1.0 (compact size)
-  private static readonly BASE_ROW_HEIGHT = 22;
   private static readonly BASE_LANE_WIDTH = 16;
   private static readonly BASE_NODE_RADIUS = 6;
   private static readonly MIN_ZOOM = 0.6;
@@ -843,6 +854,12 @@ export class GnGraphCanvas extends LitElement {
   private readonly ZOOM_STORAGE_KEY = 'gitcraft-graph-zoom';
   /** Density factor applied to row height / lane width / node radius */
   private zoomLevel = 1;
+  /**
+   * Display density tier (plain field, like zoomLevel — changes call
+   * requestUpdate() manually). Drives the base row height and which columns
+   * the renderer draws; persisted under `gitcraft-graph-density`.
+   */
+  private density: GraphDensity = loadGraphDensity();
   // Wheel-zoom ticks accumulate here and apply once per animation frame
   private pendingZoomTarget: number | null = null;
   private zoomFrame = 0;
@@ -854,7 +871,7 @@ export class GnGraphCanvas extends LitElement {
   private readonly DATA_FETCH_OVERSCAN_ROWS = 100;
 
   private get ROW_HEIGHT(): number {
-    return Math.round(GnGraphCanvas.BASE_ROW_HEIGHT * this.zoomLevel);
+    return Math.round(DENSITY_ROW_HEIGHT[this.density] * this.zoomLevel);
   }
   private get LANE_WIDTH(): number {
     return Math.round(GnGraphCanvas.BASE_LANE_WIDTH * this.zoomLevel);
@@ -1025,6 +1042,53 @@ export class GnGraphCanvas extends LitElement {
     this.requestUpdate();
   }
 
+  /**
+   * Switch the display density tier (compact / standard / rich). Changes the
+   * base row height and the derived column set, persists the choice, and
+   * keeps the viewport anchored on the same rows (same pattern as setZoom).
+   * Never touches the user's Author/Date column switches — rich density only
+   * overrides the rendering, it does not rewrite stored preferences.
+   */
+  public setDensity(density: GraphDensity): void {
+    if (density === this.density) return;
+
+    const previousScroll = this.scrollState?.getScroll();
+    const previousRowHeight = this.ROW_HEIGHT;
+
+    this.density = density;
+    saveGraphDensity(density);
+
+    // Reconfigure every subsystem that bakes the row height in
+    this.virtualScroll?.setConfig({
+      rowHeight: this.ROW_HEIGHT,
+    });
+    this.renderer?.setConfig({
+      rowHeight: this.ROW_HEIGHT,
+      density,
+    });
+    this.buildSpatialIndex();
+    this.updateScrollContentSize();
+
+    // Keep the viewport anchored on the same rows across the height change
+    if (previousScroll && this.scrollState && this.virtualScroll) {
+      const ratioY = this.ROW_HEIGHT / previousRowHeight;
+      const size = this.virtualScroll.getContentSize();
+      const viewport = this.getViewport();
+      const maxScrollY = Math.max(0, size.height - viewport.height);
+      this.scrollState.setScroll(
+        Math.min(previousScroll.scrollTop * ratioY, maxScrollY),
+        previousScroll.scrollLeft
+      );
+      this.reconcileHorizontalScroll();
+    }
+
+    this.renderer?.markDirty();
+    this.scheduleRender();
+    // density is not reactive, but the toolbar menu marker and the Author
+    // override in the Columns menu are rendered from it — re-render
+    this.requestUpdate();
+  }
+
   async firstUpdated(): Promise<void> {
     await this.updateComplete;
     this.initializeSystems();
@@ -1173,6 +1237,7 @@ export class GnGraphCanvas extends LitElement {
         graphColumnWidth: this.graphColumnWidth,
         showAuthorColumn: this.showAuthorColumn,
         showDateColumn: this.showDateColumn,
+        density: this.density,
         // The "Show Avatars" app setting controls whether author avatars
         // are fetched from Gravatar (off = colored initials only). The
         // request is a plain image load, so it never reaches git.service's
@@ -3567,6 +3632,8 @@ export class GnGraphCanvas extends LitElement {
         statsColumnWidth: this.statsColumnWidth,
         showAuthorColumn: this.showAuthorColumn,
         showDateColumn: this.showDateColumn,
+        // The export inherits the on-screen density tier's visual
+        density: this.density,
         scaleNodesByCommitSize: settingsStore.getState().showCommitSize,
       },
       getThemeFromCSS()
@@ -3885,6 +3952,33 @@ export class GnGraphCanvas extends LitElement {
     `;
   }
 
+  private renderDensityMenu() {
+    const tiers: GraphDensity[] = ['compact', 'standard', 'rich'];
+    const label = (tier: GraphDensity): string =>
+      tier === 'compact' ? msg('Compact') : tier === 'standard' ? msg('Standard') : msg('Rich');
+    return html`
+      <div
+        class="export-menu density-menu"
+        style=${this.densityMenuRight !== null ? `right: ${this.densityMenuRight}px` : ''}
+      >
+        ${tiers.map(
+          (tier) => html`
+            <button
+              class="export-menu-item ${this.density === tier ? 'active' : ''}"
+              data-density=${tier}
+              @click=${() => {
+                this.setDensity(tier);
+                this.showDensityMenu = false;
+              }}
+            >
+              ${label(tier)}
+            </button>
+          `
+        )}
+      </div>
+    `;
+  }
+
   private renderColumnsMenu() {
     return html`
       <div
@@ -3894,7 +3988,9 @@ export class GnGraphCanvas extends LitElement {
         <label class="branch-item">
           <input
             type="checkbox"
-            .checked=${this.showAuthorColumn}
+            .checked=${this.density === 'rich' || this.showAuthorColumn}
+            ?disabled=${this.density === 'rich'}
+            title=${this.density === 'rich' ? msg('Forced by Rich density') : ''}
             @change=${() => this.toggleOptionalColumn('author')}
           />
           <span class="branch-name">Author</span>
@@ -4129,6 +4225,7 @@ export class GnGraphCanvas extends LitElement {
                 this.showColumnsMenu = !this.showColumnsMenu;
                 this.showBranchPanel = false;
                 this.showExportMenu = false;
+                this.showDensityMenu = false;
               }}
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -4141,7 +4238,7 @@ export class GnGraphCanvas extends LitElement {
             <button
               class="toolbar-btn ${this.showBranchPanel ? 'active' : ''}"
               title="Toggle branch visibility"
-              @click=${() => { this.showBranchPanel = !this.showBranchPanel; this.showExportMenu = false; this.showColumnsMenu = false; }}
+              @click=${() => { this.showBranchPanel = !this.showBranchPanel; this.showExportMenu = false; this.showColumnsMenu = false; this.showDensityMenu = false; }}
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <line x1="6" y1="3" x2="6" y2="15"></line>
@@ -4159,6 +4256,7 @@ export class GnGraphCanvas extends LitElement {
                 this.showExportMenu = !this.showExportMenu;
                 this.showBranchPanel = false;
                 this.showColumnsMenu = false;
+                this.showDensityMenu = false;
               }}
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -4168,11 +4266,31 @@ export class GnGraphCanvas extends LitElement {
               </svg>
               Export
             </button>
+            <button
+              class="toolbar-btn ${this.showDensityMenu ? 'active' : ''}"
+              title=${msg('Row density')}
+              @click=${(e: MouseEvent) => {
+                this.densityMenuRight = this.menuRightOffset(e);
+                this.showDensityMenu = !this.showDensityMenu;
+                this.showBranchPanel = false;
+                this.showExportMenu = false;
+                this.showColumnsMenu = false;
+              }}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="4" y1="5" x2="20" y2="5"></line>
+                <line x1="4" y1="10" x2="20" y2="10"></line>
+                <line x1="4" y1="15" x2="20" y2="15"></line>
+                <line x1="4" y1="20" x2="20" y2="20"></line>
+              </svg>
+              Density
+            </button>
           </div>
 
           ${this.showBranchPanel ? this.renderBranchPanel() : ''}
           ${this.showExportMenu ? this.renderExportMenu() : ''}
           ${this.showColumnsMenu ? this.renderColumnsMenu() : ''}
+          ${this.showDensityMenu ? this.renderDensityMenu() : ''}
 
           <div class="sr-only" role="listbox" aria-label="Commits" aria-multiselectable="true">
             ${this.mirrorNodes.map((node) => {

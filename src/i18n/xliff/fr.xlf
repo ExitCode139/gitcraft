@@ -671,6 +671,22 @@
   <source>Failed to install update. Try again later.</source>
   <target>Impossible d'installer la mise à jour. Réessayez plus tard.</target>
 </trans-unit>
+<trans-unit id="s53a526d5c80c3e28">
+  <source>Standard</source>
+  <target>Standard</target>
+</trans-unit>
+<trans-unit id="sdcdf682bfa07f547">
+  <source>Rich</source>
+  <target>Rich</target>
+</trans-unit>
+<trans-unit id="sdd0e262e3a3ddd7d">
+  <source>Forced by Rich density</source>
+  <target>Imposé par la densité Rich</target>
+</trans-unit>
+<trans-unit id="s041064f262cfb41f">
+  <source>Row density</source>
+  <target>Densité des lignes</target>
+</trans-unit>
 </body>
 </file>
 </xliff>
