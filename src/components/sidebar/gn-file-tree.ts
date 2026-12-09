@@ -8,8 +8,10 @@
  * Deliberately NOT coupled to gn-file-status (design §7): this component is
  * read-mostly — mutations re-read status itself and emit a window-level
  * `repository-refresh` tagged `source: 'sidebar-panel'` (guardrail 5) so the
- * rest of the app reloads. It does not subscribe to the watcher service;
- * gn-file-status already owns that refresh chain.
+ * rest of the app reloads. It subscribes to the watcher service DIRECTLY
+ * (own debounced reload): the group is visible while gn-file-status may be
+ * hidden (right panel collapsed), so it cannot lean on that panel's refresh
+ * chain for external-editor updates.
  *
  * Destructive operations (discard) join the shared ref-lock like every other
  * working-tree mutation surface: claim BEFORE the confirm, release in finally.
@@ -19,6 +21,7 @@ import type { TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
+import * as watcherService from '../../services/watcher.service.ts';
 import { showConfirm } from '../../services/dialog.service.ts';
 import { showToast } from '../../services/notification.service.ts';
 import { tryAcquireRefOp, releaseRefOp } from '../../utils/ref-lock.ts';
@@ -209,6 +212,32 @@ export class GnFileTree extends LitElement {
   };
   private busy = false;
 
+  // Watcher-driven refresh: files edited OUTSIDE GitCraft (VSCode & co.)
+  // arrive as watcher events that no other surface re-reads for this group —
+  // gn-file-status only refreshes its OWN panel, the dock only its list.
+  // Same shape and debounce as gn-file-status so a save burst collapses to
+  // one get_status.
+  private static readonly WATCHER_REFRESH_DEBOUNCE_MS = 300;
+  private unsubscribeWatcher: (() => void) | null = null;
+  private watcherRefreshTimeout: ReturnType<typeof setTimeout> | null = null;
+
+  private handleWatcherEvent = (event: watcherService.FileChangeEvent): void => {
+    if (event.repoPath !== this.repositoryPath) return;
+    if (
+      event.eventType !== 'workdir-changed' &&
+      event.eventType !== 'index-changed'
+    ) {
+      return;
+    }
+    if (this.watcherRefreshTimeout) {
+      clearTimeout(this.watcherRefreshTimeout);
+    }
+    this.watcherRefreshTimeout = setTimeout(() => {
+      this.watcherRefreshTimeout = null;
+      void this.load();
+    }, GnFileTree.WATCHER_REFRESH_DEBOUNCE_MS);
+  };
+
   private onDocClick = (): void => {
     if (this.contextMenu.visible) {
       this.contextMenu = { ...this.contextMenu, visible: false };
@@ -218,12 +247,19 @@ export class GnFileTree extends LitElement {
   connectedCallback(): void {
     super.connectedCallback();
     document.addEventListener('click', this.onDocClick);
+    this.unsubscribeWatcher = watcherService.onFileChange(this.handleWatcherEvent);
     void this.load();
   }
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
     document.removeEventListener('click', this.onDocClick);
+    this.unsubscribeWatcher?.();
+    this.unsubscribeWatcher = null;
+    if (this.watcherRefreshTimeout) {
+      clearTimeout(this.watcherRefreshTimeout);
+      this.watcherRefreshTimeout = null;
+    }
   }
 
   override willUpdate(changed: Map<string, unknown>): void {
@@ -233,8 +269,12 @@ export class GnFileTree extends LitElement {
   }
 
   private async load(): Promise<void> {
-    if (!this.repositoryPath) return;
-    const result = await gitService.getStatus(this.repositoryPath);
+    const repoPath = this.repositoryPath;
+    if (!repoPath) return;
+    const result = await gitService.getStatus(repoPath);
+    // A tab switch (or teardown) during the IPC round trip must not land the
+    // old repo's status into the tree now showing the new one.
+    if (repoPath !== this.repositoryPath) return;
     if (result.success) {
       this.entries = result.data ?? [];
       this.loadError = null;

@@ -133,6 +133,22 @@ export async function stopWatching(path?: string): Promise<void> {
 }
 
 /**
+ * Test-only: fan an event out to every registered handler, bypassing the
+ * Tauri channel (unit tests have no backend to emit 'file-change'). Keeps
+ * component tests honest about the REAL subscription wiring: a component
+ * that forgot to call onFileChange simply never sees the event.
+ */
+export function dispatchForTests(event: FileChangeEvent): void {
+  for (const handler of handlers) {
+    try {
+      handler(event);
+    } catch (err) {
+      console.error('Error in file change handler:', err);
+    }
+  }
+}
+
+/**
  * Register a handler for file change events
  * Returns an unsubscribe function
  */

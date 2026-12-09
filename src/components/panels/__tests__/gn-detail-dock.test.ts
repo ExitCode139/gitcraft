@@ -46,6 +46,7 @@ const mockInvoke: MockInvoke = (command: string, args?: unknown) => {
 // Import AFTER setting up the mock
 import '../gn-detail-dock.ts';
 import type { GnDetailDock } from '../gn-detail-dock.ts';
+import { dispatchForTests } from '../../../services/watcher.service.ts';
 
 function makeDock(): GnDetailDock {
   return document.createElement('gn-detail-dock') as GnDetailDock;
@@ -317,5 +318,107 @@ describe('gn-detail-dock', () => {
       window.removeEventListener('repository-changed', spyChanged);
       window.removeEventListener('status-changed', spyStatus);
     }
+  });
+});
+
+describe('gn-detail-dock watcher refresh (external editor changes)', () => {
+  // Regression: the dock's working list only reloaded on 'repository-refresh'
+  // (shell-driven) and path/mode changes. External edits fire only the
+  // watcher path, so "Unstaged (4)" stayed stale until the repo was reopened.
+  function statusCalls(): number {
+    return invokeHistory.filter((h) => h.command === 'get_status').length;
+  }
+
+  async function mountWorking(): Promise<GnDetailDock> {
+    const el = makeDock();
+    el.repositoryPath = '/repo';
+    el.mode = 'working';
+    document.body.appendChild(el);
+    await el.updateComplete;
+    return el;
+  }
+
+  afterEach(() => {
+    document.querySelectorAll('gn-detail-dock').forEach((el) => el.remove());
+  });
+
+  it('reloads the working list on workdir-changed for THIS repo', async () => {
+    statusEntries = [
+      { path: 'a.ts', status: 'modified', isStaged: false, isConflicted: false },
+    ];
+    const el = await mountWorking();
+    await waitUntil(() => el.shadowRoot!.querySelectorAll('.dock-entry').length === 1);
+
+    // External editor adds a second changed file.
+    statusEntries = [
+      ...statusEntries,
+      { path: 'b.ts', status: 'modified', isStaged: false, isConflicted: false },
+    ];
+
+    dispatchForTests({
+      repoPath: '/repo',
+      eventType: 'workdir-changed',
+      paths: ['/repo/b.ts'],
+    });
+    await waitUntil(
+      () => el.shadowRoot!.querySelectorAll('.dock-entry').length === 2
+    );
+
+    expect(el.shadowRoot!.textContent).to.contain('b.ts');
+  });
+
+  it('reloads on index-changed too', async () => {
+    statusEntries = [];
+    const el = await mountWorking();
+    const before = statusCalls();
+
+    dispatchForTests({ repoPath: '/repo', eventType: 'index-changed', paths: [] });
+    await new Promise((r) => setTimeout(r, 450));
+
+    expect(statusCalls(), 'index-changed triggers a reload').to.be.greaterThan(before);
+  });
+
+  it('ignores events for OTHER repos', async () => {
+    statusEntries = [];
+    await mountWorking();
+    const before = statusCalls();
+
+    dispatchForTests({
+      repoPath: '/other/repo',
+      eventType: 'workdir-changed',
+      paths: [],
+    });
+    await new Promise((r) => setTimeout(r, 450));
+
+    expect(statusCalls(), 'foreign repo event does not reload').to.equal(before);
+  });
+
+  it('ignores refs-changed', async () => {
+    statusEntries = [];
+    await mountWorking();
+    const before = statusCalls();
+
+    dispatchForTests({ repoPath: '/repo', eventType: 'refs-changed', paths: [] });
+    await new Promise((r) => setTimeout(r, 450));
+
+    expect(statusCalls(), 'refs-changed does not reload').to.equal(before);
+  });
+
+  it('does NOT reload working list while in commit mode', async () => {
+    commitFiles = [
+      { path: 'c.ts', oldPath: null, status: 'modified', additions: 1, deletions: 0 },
+    ];
+    const el = makeDock();
+    el.repositoryPath = '/repo';
+    el.mode = 'commit';
+    el.commitOid = 'abc';
+    document.body.appendChild(el);
+    await el.updateComplete;
+    const before = statusCalls();
+
+    dispatchForTests({ repoPath: '/repo', eventType: 'workdir-changed', paths: [] });
+    await new Promise((r) => setTimeout(r, 450));
+
+    expect(statusCalls(), 'commit mode does not re-pull status').to.equal(before);
   });
 });

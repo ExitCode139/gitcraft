@@ -25,6 +25,7 @@ import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { getStatus, getCommitFiles } from '../../services/git.service.ts';
+import * as watcherService from '../../services/watcher.service.ts';
 import type { StatusEntry, CommitFileEntry } from '../../types/git.types.ts';
 // The detail views are hosted INSIDE the dock (Task 4): the shell no longer
 // renders them as absolute overlays.
@@ -279,15 +280,49 @@ export class GnDetailDock extends LitElement {
     }
   };
 
+  // Watcher-driven refresh: files edited OUTSIDE GitCraft (VSCode & co.)
+  // only reach the app through the watcher — the shell deliberately does not
+  // fan those out as 'repository-refresh' (a full refresh would reload the
+  // graph), so the working list subscribed itself, debounced like
+  // gn-file-status / gn-file-tree. Commit mode never re-pulls status.
+  private static readonly WATCHER_REFRESH_DEBOUNCE_MS = 300;
+  private unsubscribeWatcher: (() => void) | null = null;
+  private watcherRefreshTimeout: ReturnType<typeof setTimeout> | null = null;
+
+  private handleWatcherEvent = (event: watcherService.FileChangeEvent): void => {
+    if (this.mode !== 'working') return;
+    if (event.repoPath !== this.repositoryPath) return;
+    if (
+      event.eventType !== 'workdir-changed' &&
+      event.eventType !== 'index-changed'
+    ) {
+      return;
+    }
+    if (this.watcherRefreshTimeout) {
+      clearTimeout(this.watcherRefreshTimeout);
+    }
+    this.watcherRefreshTimeout = setTimeout(() => {
+      this.watcherRefreshTimeout = null;
+      void this.loadWorking();
+    }, GnDetailDock.WATCHER_REFRESH_DEBOUNCE_MS);
+  };
+
   connectedCallback(): void {
     super.connectedCallback();
     window.addEventListener('repository-refresh', this.handleWindowRefresh);
+    this.unsubscribeWatcher = watcherService.onFileChange(this.handleWatcherEvent);
     void this.load();
   }
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
     window.removeEventListener('repository-refresh', this.handleWindowRefresh);
+    this.unsubscribeWatcher?.();
+    this.unsubscribeWatcher = null;
+    if (this.watcherRefreshTimeout) {
+      clearTimeout(this.watcherRefreshTimeout);
+      this.watcherRefreshTimeout = null;
+    }
   }
 
   /** Property-change watcher: any input change clears stale rows and reloads. */

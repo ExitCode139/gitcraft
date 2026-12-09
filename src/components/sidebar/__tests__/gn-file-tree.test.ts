@@ -26,6 +26,7 @@ import { expect, fixture, html } from '@open-wc/testing';
 import '../gn-file-tree.ts';
 import type { GnFileTree } from '../gn-file-tree.ts';
 import type { StatusEntry } from '../../../types/git.types.ts';
+import { dispatchForTests } from '../../../services/watcher.service.ts';
 
 const REPO = '/test/repo';
 
@@ -246,5 +247,94 @@ describe('gn-file-tree', () => {
     const hint = el.shadowRoot!.querySelector('.error-hint');
     expect(hint, 'error placeholder rendered').to.exist;
     expect(hint!.textContent).to.contain('boom');
+  });
+
+  describe('watcher refresh (external editor changes)', () => {
+    // Regression: editing files outside GitCraft (VSCode etc.) left the
+    // Working Copy group stale until the repo was reopened — the tree only
+    // loaded on connect and on repositoryPath changes, and nothing in the
+    // watcher path reached it.
+    function countStatusCalls(): number {
+      return invokeHistory.filter((h) => h.command === 'get_status').length;
+    }
+
+    it('reloads the tree when a workdir-changed event arrives for THIS repo', async () => {
+      const el = await renderTree();
+      expect(el.shadowRoot!.textContent).to.not.contain('external-edit.ts');
+
+      // The external editor saves a new file; the next status gains it.
+      mockInvoke = async (command: string) => {
+        if (command === 'get_status') {
+          return [
+            ...entries(),
+            { path: 'src/external-edit.ts', status: 'modified', isStaged: false, isConflicted: false },
+          ];
+        }
+        return null;
+      };
+
+      dispatchForTests({
+        repoPath: REPO,
+        eventType: 'workdir-changed',
+        paths: [`${REPO}/src/external-edit.ts`],
+      });
+      // Past the debounce (300ms) plus the IPC round trip.
+      await new Promise((r) => setTimeout(r, 450));
+      await el.updateComplete;
+
+      const changes = groupOf(el, 'Changes');
+      expect(changes!.textContent, 'new external edit appears').to.contain('external-edit.ts');
+    });
+
+    it('reloads on index-changed too (external staging)', async () => {
+      const el = await renderTree();
+      const before = countStatusCalls();
+
+      dispatchForTests({ repoPath: REPO, eventType: 'index-changed', paths: [] });
+      await new Promise((r) => setTimeout(r, 450));
+      await el.updateComplete;
+
+      expect(countStatusCalls(), 'index-changed triggers a reload').to.be.greaterThan(before);
+    });
+
+    it('ignores watcher events for OTHER repos', async () => {
+      await renderTree();
+      const before = countStatusCalls();
+
+      dispatchForTests({
+        repoPath: '/some/other/repo',
+        eventType: 'workdir-changed',
+        paths: [],
+      });
+      await new Promise((r) => setTimeout(r, 450));
+
+      expect(countStatusCalls(), 'foreign repo event does not reload').to.equal(before);
+    });
+
+    it('ignores refs-changed (no working-copy impact)', async () => {
+      await renderTree();
+      const before = countStatusCalls();
+
+      dispatchForTests({ repoPath: REPO, eventType: 'refs-changed', paths: [] });
+      await new Promise((r) => setTimeout(r, 450));
+
+      expect(countStatusCalls(), 'refs-changed does not reload').to.equal(before);
+    });
+
+    it('coalesces a burst of watcher events into ONE reload', async () => {
+      const el = await renderTree();
+      const before = countStatusCalls();
+
+      for (let i = 0; i < 5; i++) {
+        dispatchForTests({ repoPath: REPO, eventType: 'workdir-changed', paths: [] });
+      }
+      await new Promise((r) => setTimeout(r, 450));
+      await el.updateComplete;
+
+      expect(
+        countStatusCalls() - before,
+        'burst collapses to a single debounced reload'
+      ).to.equal(1);
+    });
   });
 });
