@@ -139,6 +139,14 @@ S1 Task 4 把 diff 迁入 dock 时，`@file-edited`/`@status-changed` 的绑定�
 - 记录在案的偏差：树组件定名 `gn-file-tree`（§2 草拟的 `gn-worktree-tree` 易与 git worktree 混淆）；Submodules 分区 header 常驻、count=0 时整 section 隐藏（条件分组）。
 - 修复在案：Working Copy 分区把 Branches 行下推后，`position:fixed` 右键菜单在视口底/右缘溢出（Delete 项点不到，branches.spec.ts 5 例超时）——TDD 红绿修复为渲染后视口钳制（`d9ca0b4`）。
 
+### S3a 实施状态（2026-12-08）
+
+- **实现完成，待打包目验**。S3 拆两片：S3a 视觉三项（本状态节）+ S3b 性能（待 profile 后单独出计划）。设计定稿见 `docs/superpowers/specs/2026-12-08-p1-s3-graph-optimization-design.md` v1.1，实施计划见 `docs/superpowers/plans/2026-12-08-gitcraft-p1-s3a-graph-visual.md`。
+- Task 1–7 全绿：typecheck 0 错、全量测试 7136/7136（347 文件）、test:contract 73/0、e2e 1688 passed / 3 skipped（与基线一致）。
+- 提交：`1bd9da4`（共享色解析器 branch-colors）→ `f79676d`（HEAD 边加粗 + 细环）→ `70ea711`（悬停泳道聚焦淡化，0.25 与搜索淡化可叠加）→ `d5cff27`（merge 边收窄 + 外环徽章 + 行内徽章）→ `954a06b`（密度模型 + 渲染器列推导：compact 18/standard 22/rich 32，独立持久化 `gitcraft-graph-density`）→ `403424a`（工具栏 Density 菜单 + rich 强制 Author 列 + i18n 法语）。
+- 记录在案的裁决：HEAD 环用 baseAlpha 模式；merge 环比 head 环优先；边线宽合成 `max(1, lineWidth - (isMerge?1:0)) + (isHeadEdge?1:0)`；切档不改写 showAuthorColumn 存储值（rich 仅渲染覆盖）；切档走 setZoom 同款锚定路径。
+- 目验要点：工具栏 Export 右侧新增 Density 按钮（Compact/Standard/Rich 三档）；切档后视口保持同一批行；rich 档下 Columns 菜单 Author 勾选且禁用（提示 "Forced by Rich density"）；大仓库滚动 + 悬停泳道聚焦 + merge 行徽章。
+
 ## 8. 法律红线（延续）
 
 - gitnado MIT LICENSE + Copyright (c) 2025 Ben Hegarty + NOTICE 保留。
