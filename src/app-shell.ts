@@ -26,6 +26,17 @@ import {
 } from './utils/panel-persistence.ts';
 import { sweepRepoScopedDialogs } from './utils/repo-scoped-dialogs.ts';
 import { rebasedOntoMessage } from './utils/rebase-messages.ts';
+import {
+  finishResizeDiag,
+  formatResizeDiag,
+  isResizeDiagActive,
+  recordResizeApply,
+  recordResizeFrame,
+  recordResizeInput,
+  recordResizeUpdate,
+  startResizeDiag,
+  type ResizeDiagRecord,
+} from './utils/resize-diag.ts';
 import * as watcherService from './services/watcher.service.ts';
 
 const log = loggers.app;
@@ -878,6 +889,12 @@ export class AppShell extends LitElement {
   private resizePendingClientX: number | null = null;
   private resizePendingClientY: number | null = null;
   private resizeRafId: number | null = null;
+  // Divider-drag jank diagnostics (see utils/resize-diag.ts): a rAF loop
+  // samples frame pacing while a divider is dragged, and the finished
+  // gesture's record is kept for getLastResizeDiagRecord() plus written to
+  // %APPDATA%\diagnostic-resize-drag.log. Removed once the root cause lands.
+  private diagFrameId: number | null = null;
+  private lastResizeDiagRecord: ResizeDiagRecord | null = null;
 
   @query('gn-graph-canvas') graphCanvas?: GnGraphCanvas;
   /**
@@ -4546,6 +4563,8 @@ export class AppShell extends LitElement {
     else this.resizeStartValue = this.outputPanelHeight;
     this.classList.add('resizing', type === 'dock' ? 'resizing-v' : 'resizing-h');
 
+    startResizeDiag(type);
+    this.startResizeDiagFrameLoop();
     document.addEventListener('mousemove', this.boundHandleMouseMove);
     document.addEventListener('mouseup', this.boundHandleMouseUp);
   }
@@ -4562,12 +4581,18 @@ export class AppShell extends LitElement {
     this.resizeStartPosY = 0;
     this.resizeStartValue = this.detailDockFileWidth;
     this.classList.add('resizing', 'resizing-h');
+    startResizeDiag('dockFile');
+    this.startResizeDiagFrameLoop();
     document.addEventListener('mousemove', this.boundHandleMouseMove);
     document.addEventListener('mouseup', this.boundHandleMouseUp);
   }
 
   private handleResizeMove(e: MouseEvent): void {
     if (!this.resizing) return;
+
+    // Diagnostics: event timestamp (input creation) vs handler execution —
+    // the delta is dispatch latency; consecutive stamps are the input pace.
+    recordResizeInput(e.timeStamp);
 
     // Only remember where the pointer is; the width is assigned once per
     // frame below. Writing it here re-rendered the whole shell at
@@ -4590,6 +4615,7 @@ export class AppShell extends LitElement {
     this.resizePendingClientX = null;
     this.resizePendingClientY = null;
 
+    const applyStart = performance.now();
     const deltaX = clientX - this.resizeStartPos;
     const deltaY = (clientY ?? this.resizeStartPosY) - this.resizeStartPosY;
     if (this.resizing === 'left') {
@@ -4609,6 +4635,17 @@ export class AppShell extends LitElement {
       // (negative deltaY) grows it.
       this.outputPanelHeight = Math.max(120, Math.min(600, this.resizeStartValue - deltaY));
     }
+    recordResizeApply(performance.now() - applyStart);
+
+    // Diagnostics: time from here until the shell's template re-render has
+    // completed (Lit resolves updateComplete after the update cycle). The
+    // recorder is a no-op once the gesture session has closed.
+    if (isResizeDiagActive()) {
+      const updateStart = performance.now();
+      this.updateComplete.then(() => {
+        recordResizeUpdate(performance.now() - updateStart);
+      });
+    }
   }
 
   private handleResizeEnd(): void {
@@ -4623,6 +4660,12 @@ export class AppShell extends LitElement {
     this.classList.remove('resizing', 'resizing-h', 'resizing-v');
     document.removeEventListener('mousemove', this.boundHandleMouseMove);
     document.removeEventListener('mouseup', this.boundHandleMouseUp);
+    this.stopResizeDiagFrameLoop();
+    const rec = finishResizeDiag();
+    if (rec) {
+      this.lastResizeDiagRecord = rec;
+      this.flushResizeDiagLog(rec);
+    }
     if (finishedSide === 'left') {
       saveNumber('gn-left-panel-width', this.leftPanelWidth);
     } else if (finishedSide === 'right') {
@@ -4641,6 +4684,65 @@ export class AppShell extends LitElement {
       cancelAnimationFrame(this.resizeRafId);
       this.resizeRafId = null;
     }
+  }
+
+  /**
+   * Sample frame pacing for the divider-drag diagnostics: one rAF stamp per
+   * animation frame while a divider is being dragged. The record's dropped
+   * -frame count (gaps above 1.5× the median) is the symptom measure; the
+   * per-stage recorders attribute it. Inert between gestures.
+   */
+  private startResizeDiagFrameLoop(): void {
+    this.stopResizeDiagFrameLoop();
+    const tick = (ts: number): void => {
+      recordResizeFrame(ts);
+      this.diagFrameId = requestAnimationFrame(tick);
+    };
+    this.diagFrameId = requestAnimationFrame(tick);
+  }
+
+  private stopResizeDiagFrameLoop(): void {
+    if (this.diagFrameId !== null) {
+      cancelAnimationFrame(this.diagFrameId);
+      this.diagFrameId = null;
+    }
+  }
+
+  /** The most recent finished divider-drag diagnostic record (dev access). */
+  getLastResizeDiagRecord(): ResizeDiagRecord | null {
+    return this.lastResizeDiagRecord;
+  }
+
+  /**
+   * Persist one finished gesture to %APPDATA%\diagnostic-resize-drag.log,
+   * bounded to the newest 40 gestures (same pattern as the graph's
+   * hscroll diagnostics). Diagnostics must never break the app: every
+   * failure is swallowed.
+   */
+  private flushResizeDiagLog(rec: ResizeDiagRecord): void {
+    const canvas = this.graphCanvas?.['renderer'];
+    const context =
+      `dpr=${window.devicePixelRatio} window=${window.innerWidth}x${window.innerHeight}` +
+      ` canvas=${canvas ? `${Math.round(canvas['lastCssWidth'] ?? 0)}x${Math.round(canvas['lastCssHeight'] ?? 0)}` : 'n/a'}`;
+    const block = formatResizeDiag(rec, context);
+    void import('@tauri-apps/plugin-fs')
+      .then(async ({ writeTextFile, mkdir, readTextFile, exists }) => {
+        const { appDataDir, join } = await import('@tauri-apps/api/path');
+        const dir = await appDataDir();
+        const file = await join(dir, 'diagnostic-resize-drag.log');
+        await mkdir(dir, { recursive: true });
+        let prev = '';
+        try {
+          if (await exists(file)) prev = await readTextFile(file);
+        } catch {
+          /* start fresh */
+        }
+        const gestures = (prev + '\n' + block).split('\n\n');
+        await writeTextFile(file, gestures.slice(-41).join('\n\n'));
+      })
+      .catch(() => {
+        /* diagnostics must never break the app */
+      });
   }
 
   private handleCommitSelected(e: CustomEvent<CommitSelectedEvent>): void {

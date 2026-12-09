@@ -1,0 +1,217 @@
+/**
+ * In-app instrumentation for divider-drag jank attribution.
+ *
+ * The synthetic Chromium repro (e2e/tests/perf/resize-drag.spec.ts) stays
+ * smooth while the real app stutters, so the remaining suspects live in
+ * environment differences (WebView2, the real 200k-commit repo, display
+ * scaling, background git work). This module records, per drag gesture,
+ * the cost of every stage of the per-frame pipeline:
+ *
+ *   input dispatch  -> event timestamp vs handler execution (input lag)
+ *   apply           -> coalesced pointer position -> panel-width state
+ *   Lit update      -> state assignment -> updateComplete (template render)
+ *   graph resize    -> ResizeObserver -> renderer.resize + renderGraph
+ *   frame pacing    -> rAF intervals (the symptom itself)
+ *
+ * A gesture is bracketed by startResizeDiag()/finishResizeDiag(); every
+ * recorder is a no-op outside a gesture, so the instrumentation is inert
+ * (and free) whenever no divider is being dragged.
+ */
+
+export interface ResizeDiagRecord {
+  kind: string;
+  durationMs: number;
+  moves: number;
+  /** Handler execution latency relative to the event timestamp. */
+  dispatchAvgMs: number;
+  dispatchMaxMs: number;
+  /** Pacing between consecutive mousemove handlers. */
+  inputGapAvgMs: number;
+  inputGapMaxMs: number;
+  applies: number;
+  applyAvgMs: number;
+  applyMaxMs: number;
+  updates: number;
+  updateAvgMs: number;
+  updateMaxMs: number;
+  graphResizes: number;
+  graphAvgMs: number;
+  graphMaxMs: number;
+  frameIntervals: number[];
+  frameP50Ms: number;
+  frameP95Ms: number;
+  frameMaxMs: number;
+  /** Gaps above 1.5x the median pacing (same rule as the e2e perf suite). */
+  droppedFrames: number;
+}
+
+interface ResizeDiagSession {
+  kind: string;
+  startMs: number;
+  moves: number;
+  dispatchTotalMs: number;
+  dispatchMaxMs: number;
+  lastHandlerTs: number | null;
+  gapTotalMs: number;
+  gapMaxMs: number;
+  applies: number;
+  applyTotalMs: number;
+  applyMaxMs: number;
+  updates: number;
+  updateTotalMs: number;
+  updateMaxMs: number;
+  graphResizes: number;
+  graphTotalMs: number;
+  graphMaxMs: number;
+  lastFrameTs: number | null;
+  frameIntervals: number[];
+}
+
+let active: ResizeDiagSession | null = null;
+
+export function isResizeDiagActive(): boolean {
+  return active !== null;
+}
+
+/** Open a gesture session. Replaces any session still open. */
+export function startResizeDiag(kind: string): void {
+  active = {
+    kind,
+    startMs: performance.now(),
+    moves: 0,
+    dispatchTotalMs: 0,
+    dispatchMaxMs: 0,
+    lastHandlerTs: null,
+    gapTotalMs: 0,
+    gapMaxMs: 0,
+    applies: 0,
+    applyTotalMs: 0,
+    applyMaxMs: 0,
+    updates: 0,
+    updateTotalMs: 0,
+    updateMaxMs: 0,
+    graphResizes: 0,
+    graphTotalMs: 0,
+    graphMaxMs: 0,
+    lastFrameTs: null,
+    frameIntervals: [],
+  };
+}
+
+/**
+ * Record one mousemove of the gesture. `eventTs` is the event's timestamp
+ * (input creation), `handlerTs` when the handler actually ran — the delta
+ * is dispatch latency. Defaults to "now" for the handler side.
+ */
+export function recordResizeInput(
+  eventTs: number,
+  handlerTs: number = performance.now()
+): void {
+  const s = active;
+  if (!s) return;
+  s.moves += 1;
+  const dispatch = Math.max(0, handlerTs - eventTs);
+  s.dispatchTotalMs += dispatch;
+  if (dispatch > s.dispatchMaxMs) s.dispatchMaxMs = dispatch;
+  if (s.lastHandlerTs !== null) {
+    const gap = handlerTs - s.lastHandlerTs;
+    s.gapTotalMs += gap;
+    if (gap > s.gapMaxMs) s.gapMaxMs = gap;
+  }
+  s.lastHandlerTs = handlerTs;
+}
+
+/** Time spent applying the coalesced pointer position to panel state. */
+export function recordResizeApply(ms: number): void {
+  const s = active;
+  if (!s) return;
+  s.applies += 1;
+  s.applyTotalMs += ms;
+  if (ms > s.applyMaxMs) s.applyMaxMs = ms;
+}
+
+/** Time from the rAF callback start until the Lit update completed. */
+export function recordResizeUpdate(ms: number): void {
+  const s = active;
+  if (!s) return;
+  s.updates += 1;
+  s.updateTotalMs += ms;
+  if (ms > s.updateMaxMs) s.updateMaxMs = ms;
+}
+
+/** Time spent in the graph's ResizeObserver handler (resize + redraw). */
+export function recordResizeGraph(ms: number): void {
+  const s = active;
+  if (!s) return;
+  s.graphResizes += 1;
+  s.graphTotalMs += ms;
+  if (ms > s.graphMaxMs) s.graphMaxMs = ms;
+}
+
+/** Feed a rAF timestamp; consecutive stamps become frame intervals. */
+export function recordResizeFrame(ts: number): void {
+  const s = active;
+  if (!s) return;
+  if (s.lastFrameTs !== null) s.frameIntervals.push(ts - s.lastFrameTs);
+  s.lastFrameTs = ts;
+}
+
+/** Nearest-rank percentile, matching e2e/tests/perf/perf-helpers.ts. */
+function percentile(sorted: number[], p: number): number {
+  if (sorted.length === 0) return 0;
+  const idx = Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1);
+  return sorted[Math.max(0, idx)];
+}
+
+/** Close the gesture session and return its record (null if none open). */
+export function finishResizeDiag(): ResizeDiagRecord | null {
+  const s = active;
+  active = null;
+  if (!s) return null;
+  const sorted = [...s.frameIntervals].sort((a, b) => a - b);
+  const median = percentile(sorted, 50);
+  const droppedFrames = s.frameIntervals.filter((gap) => gap > median * 1.5).length;
+  return {
+    kind: s.kind,
+    durationMs: performance.now() - s.startMs,
+    moves: s.moves,
+    dispatchAvgMs: s.moves > 0 ? s.dispatchTotalMs / s.moves : 0,
+    dispatchMaxMs: s.dispatchMaxMs,
+    inputGapAvgMs: s.moves > 1 ? s.gapTotalMs / (s.moves - 1) : 0,
+    inputGapMaxMs: s.gapMaxMs,
+    applies: s.applies,
+    applyAvgMs: s.applies > 0 ? s.applyTotalMs / s.applies : 0,
+    applyMaxMs: s.applyMaxMs,
+    updates: s.updates,
+    updateAvgMs: s.updates > 0 ? s.updateTotalMs / s.updates : 0,
+    updateMaxMs: s.updateMaxMs,
+    graphResizes: s.graphResizes,
+    graphAvgMs: s.graphResizes > 0 ? s.graphTotalMs / s.graphResizes : 0,
+    graphMaxMs: s.graphMaxMs,
+    frameIntervals: s.frameIntervals,
+    frameP50Ms: median,
+    frameP95Ms: percentile(sorted, 95),
+    frameMaxMs: sorted.length > 0 ? sorted[sorted.length - 1] : 0,
+    droppedFrames,
+  };
+}
+
+const round2 = (n: number): number => Math.round(n * 100) / 100;
+
+/** Render a finished record as one bounded log block plus a context line. */
+export function formatResizeDiag(rec: ResizeDiagRecord, context: string): string {
+  const dropRate =
+    rec.frameIntervals.length > 0
+      ? round2(rec.droppedFrames / rec.frameIntervals.length)
+      : 0;
+  return [
+    `kind=${rec.kind} durationMs=${round2(rec.durationMs)} moves=${rec.moves}`,
+    `inputGapAvgMs=${round2(rec.inputGapAvgMs)} inputGapMaxMs=${round2(rec.inputGapMaxMs)} dispatchAvgMs=${round2(rec.dispatchAvgMs)} dispatchMaxMs=${round2(rec.dispatchMaxMs)}`,
+    `applies=${rec.applies} applyAvgMs=${round2(rec.applyAvgMs)} applyMaxMs=${round2(rec.applyMaxMs)}`,
+    `updates=${rec.updates} updateAvgMs=${round2(rec.updateAvgMs)} updateMaxMs=${round2(rec.updateMaxMs)}`,
+    `graphResizes=${rec.graphResizes} graphAvgMs=${round2(rec.graphAvgMs)} graphMaxMs=${round2(rec.graphMaxMs)}`,
+    `frames=${rec.frameIntervals.length} p50=${round2(rec.frameP50Ms)} p95=${round2(rec.frameP95Ms)} max=${round2(rec.frameMaxMs)} dropped=${rec.droppedFrames} (rate ${dropRate})`,
+    `ctx ${context}`,
+    '',
+  ].join('\n');
+}

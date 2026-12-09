@@ -51,6 +51,7 @@ import { searchIndexService } from '../../services/search-index.service.ts';
 import { settingsStore } from '../../stores/settings.store.ts';
 import { commitsStore } from '../../stores/commits.store.ts';
 import { shouldFetchAvatars } from '../../utils/avatar-policy.ts';
+import { isResizeDiagActive, recordResizeGraph } from '../../utils/resize-diag.ts';
 
 /**
  * Per-repository cache of the last loaded commit page. Switching back to an
@@ -2636,6 +2637,11 @@ export class GnGraphCanvas extends LitElement {
   private onResize(): void {
     if (!this.containerEl || !this.renderer) return;
 
+    // Diagnostics: the graph's share of a divider drag — ResizeObserver ->
+    // renderer.resize + synchronous renderGraph. Inert outside gestures.
+    const diag = isResizeDiagActive();
+    const diagStart = diag ? performance.now() : 0;
+
     const scrollbarWidth = 12; // Match CSS scrollbar width
     const width = this.containerEl.clientWidth - scrollbarWidth;
     const height = this.containerEl.clientHeight;
@@ -2652,6 +2658,8 @@ export class GnGraphCanvas extends LitElement {
     // cleared (black) canvas on every ResizeObserver event of a fast divider
     // drag. Clear + repaint in the same task = no black frame is ever shown.
     this.renderGraph();
+
+    if (diag) recordResizeGraph(performance.now() - diagStart);
   }
 
   private onScroll(_scrollTop: number, _scrollLeft: number): void {
