@@ -789,6 +789,13 @@ export class GnGraphCanvas extends LitElement {
   @state() private showMinimap = true;
   private readonly MINIMAP_KEY = 'gitcraft-graph-minimap';
   private readonly MINIMAP_WIDTH = 56;
+  /**
+   * Fixed logical height of the offscreen dots layer. Decoupled from the
+   * container height so resizing (e.g. dragging the dock divider) never
+   * rebuilds the O(loaded commits) dots layer — renderMinimap() stretches
+   * the layer to the current size at composite time.
+   */
+  private readonly MINIMAP_DOTS_HEIGHT = 1024;
   /** Offscreen layer with one dot per commit, rebuilt on layout changes */
   private minimapDots: HTMLCanvasElement | null = null;
   private minimapDragging = false;
@@ -796,6 +803,10 @@ export class GnGraphCanvas extends LitElement {
   // Infinite scroll pagination
   @state() private isLoadingMore = false;
   @state() private hasMoreCommits = true;
+  // Set while a catch-up chain applied batches LIGHTLY (viewport parked on
+  // unloaded rows) and still owes ONE full applyLayout — sort, spatial index,
+  // minimap dots, selection validation — when the chain ends
+  private pendingFullLayout = false;
   // True total commit count across all refs (null until fetched)
   @state() private commitTotal: number | null = null;
   // @state so the empty-state panel and the canvas aria-label repaint when a
@@ -1482,6 +1493,8 @@ export class GnGraphCanvas extends LitElement {
     // This full reload supersedes any in-flight load-more; its (now stale)
     // finally block deliberately won't touch the flag, so reset it here
     this.isLoadingMore = false;
+    // ...and any full-layout debt from a superseded catch-up chain too
+    this.pendingFullLayout = false;
 
     // A background revalidation keeps showing the (cached) graph instead of
     // flashing the loading state — and its failure must not paint an error
@@ -1783,6 +1796,9 @@ export class GnGraphCanvas extends LitElement {
         this.hasMoreCommits = false;
         this.updateVirtualTotalRows();
         this.clampScrollOntoLoadedRows();
+        // History is exhausted — this is the end of the chain, so settle any
+        // full layout owed by lightly-applied catch-up batches
+        this.checkLoadMore();
         return;
       }
 
@@ -1808,7 +1824,24 @@ export class GnGraphCanvas extends LitElement {
         const appendStart = performance.now();
         this.layout = appendLanes(this.layout, newGraphCommits);
         this.recordComputeSample(performance.now() - appendStart);
-        this.applyLayout();
+        if (this.isViewportBeyondLoaded()) {
+          // Catch-up batch (viewport parked past the loaded rows, e.g. the
+          // scrollbar dragged deep into history): the visible window shows
+          // unloaded rows either way, and each newly appended page lands
+          // BELOW the viewport, so the stale virtual-scroll index cannot
+          // regress what is on screen. The FULL applyLayout is O(loaded
+          // commits) (sort + spatial index + minimap dots) — running it per
+          // batch made deep catch-up chains crawl. Apply lightly here and
+          // owe ONE full apply when the chain ends (checkLoadMore).
+          this.pendingFullLayout = true;
+          this.updateVirtualTotalRows();
+          this.renderer?.markDirty();
+          this.scheduleRender();
+        } else {
+          // Full apply ran — any debt from earlier light batches is settled
+          this.pendingFullLayout = false;
+          this.applyLayout();
+        }
       } else {
         this.processLayout();
       }
@@ -1836,14 +1869,23 @@ export class GnGraphCanvas extends LitElement {
   }
 
   private checkLoadMore(): void {
-    if (!this.virtualScroll || !this.hasMoreCommits || this.isLoadingMore) return;
-    const scrollTop = this.scrollState?.getScroll().scrollTop ?? 0;
-    const viewportHeight = this.containerEl?.clientHeight ?? 0;
-    // Distance from the bottom of the viewport to the end of the LOADED
-    // rows (the content height itself now spans the full history)
-    const loadedBottom = this.PADDING + (this.layout?.totalRows ?? 0) * this.ROW_HEIGHT;
-    if (loadedBottom - (scrollTop + viewportHeight) < 500) {
-      this.loadMoreCommits();
+    if (!this.virtualScroll) return;
+    if (this.hasMoreCommits && !this.isLoadingMore) {
+      const scrollTop = this.scrollState?.getScroll().scrollTop ?? 0;
+      const viewportHeight = this.containerEl?.clientHeight ?? 0;
+      // Distance from the bottom of the viewport to the end of the LOADED
+      // rows (the content height itself now spans the full history)
+      const loadedBottom = this.PADDING + (this.layout?.totalRows ?? 0) * this.ROW_HEIGHT;
+      if (loadedBottom - (scrollTop + viewportHeight) < 500) {
+        this.loadMoreCommits();
+        return;
+      }
+    }
+    // The chain stopped (viewport caught up, or history exhausted): pay the
+    // full layout rebuild owed by lightly-applied catch-up batches, once.
+    if (this.pendingFullLayout) {
+      this.pendingFullLayout = false;
+      this.applyLayout();
     }
   }
 
@@ -2386,8 +2428,13 @@ export class GnGraphCanvas extends LitElement {
     if (!this.showMinimap || !this.minimapEl || !this.layout) return;
 
     const dpr = window.devicePixelRatio || 1;
-    const { width, height } = this.getMinimapCssSize();
-    if (width === 0 || height === 0) return;
+    const { width } = this.getMinimapCssSize();
+    if (width === 0) return;
+
+    // Fixed logical height (see MINIMAP_DOTS_HEIGHT): the layer must NOT
+    // track the container height, or every dock-divider drag would rebuild
+    // this O(loaded commits) canvas mid-drag and starve the repaint.
+    const height = this.MINIMAP_DOTS_HEIGHT;
 
     const dots = document.createElement('canvas');
     dots.width = Math.round(width * dpr);
@@ -2582,8 +2629,14 @@ export class GnGraphCanvas extends LitElement {
     // The automatic column width follows the canvas width
     this.reconcileHorizontalScroll();
     this.resizeMinimap();
-    this.rebuildMinimapDots();
-    this.scheduleRender();
+    // NOTE: no rebuildMinimapDots() here — the dots layer is fixed-resolution
+    // (MINIMAP_DOTS_HEIGHT) and stretched at composite time, so resizing the
+    // container costs nothing beyond the cheap resizeMinimap() above.
+    // Render SYNCHRONOUSLY: renderer.resize() cleared the canvas bitmap, and
+    // deferring the repaint to the next frame let the compositor present the
+    // cleared (black) canvas on every ResizeObserver event of a fast divider
+    // drag. Clear + repaint in the same task = no black frame is ever shown.
+    this.renderGraph();
   }
 
   private onScroll(_scrollTop: number, _scrollLeft: number): void {
