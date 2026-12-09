@@ -134,6 +134,10 @@ describe('gn-graph-canvas perf snapshot', () => {
     expect(snapshot.commitTotal).to.equal(5);
     expect(snapshot.fps).to.be.at.least(0);
     expect(snapshot.avgFrameMs).to.be.at.least(0);
+    // Minimap redraw counters (S3b baseline needs them)
+    expect(snapshot.minimap).to.exist;
+    expect(snapshot.minimap.redraws).to.be.at.least(0);
+    expect(snapshot.minimap.avgMs).to.be.at.least(0);
   });
 
   it('counts load-more batches as compute samples', async () => {

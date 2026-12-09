@@ -122,6 +122,14 @@ export interface GraphPerfSnapshot {
   fps: number;
   /** Renderer average frame time in ms, 0 until the first frames */
   avgFrameMs: number;
+  /**
+   * Minimap redraw counters for the S3b baseline: how many times the minimap
+   * layer was actually painted this session, and the average paint cost.
+   */
+  minimap: {
+    redraws: number;
+    avgMs: number;
+  };
 }
 
 /** Cap for `computeSamplesMs` — a 50k repo loads ~100 batches, 500 leaves headroom. */
@@ -802,6 +810,10 @@ export class GnGraphCanvas extends LitElement {
   // Plain fields — snapshots are pull-based, no repaint depends on them.
   private lastComputeMs = 0;
   private computeSamplesMs: number[] = [];
+  // Minimap paint counters (S3b baseline): incremented only when a paint
+  // actually happens, so avgMs stays meaningful.
+  private minimapRedrawCount = 0;
+  private minimapTotalMs = 0;
 
   private recordComputeSample(ms: number): void {
     this.lastComputeMs = ms;
@@ -2032,6 +2044,10 @@ export class GnGraphCanvas extends LitElement {
       commitTotal: this.commitTotal,
       fps: stats?.fps ?? 0,
       avgFrameMs: stats?.avgMs ?? 0,
+      minimap: {
+        redraws: this.minimapRedrawCount,
+        avgMs: this.minimapRedrawCount > 0 ? this.minimapTotalMs / this.minimapRedrawCount : 0,
+      },
     };
   }
 
@@ -2394,6 +2410,7 @@ export class GnGraphCanvas extends LitElement {
     if (!this.showMinimap || !this.minimapEl || !this.virtualScroll) return;
     const ctx = this.minimapEl.getContext('2d');
     if (!ctx) return;
+    const perfStart = performance.now();
 
     const dpr = window.devicePixelRatio || 1;
     const { width, height } = this.getMinimapCssSize();
@@ -2406,20 +2423,24 @@ export class GnGraphCanvas extends LitElement {
 
     // Viewport indicator
     const contentHeight = this.virtualScroll.getContentSize().height;
-    if (contentHeight <= 0) return;
-    const viewport = this.getViewport();
-    const indicatorY = (viewport.scrollTop / contentHeight) * height;
-    const indicatorH = Math.max(8, (viewport.height / contentHeight) * height);
+    if (contentHeight > 0) {
+      const viewport = this.getViewport();
+      const indicatorY = (viewport.scrollTop / contentHeight) * height;
+      const indicatorH = Math.max(8, (viewport.height / contentHeight) * height);
 
-    const theme = getThemeFromCSS();
-    ctx.fillStyle = theme.textColor;
-    ctx.globalAlpha = 0.12;
-    ctx.fillRect(0, indicatorY, width, indicatorH);
-    ctx.globalAlpha = 0.5;
-    ctx.strokeStyle = theme.textColor;
-    ctx.lineWidth = 1;
-    ctx.strokeRect(0.5, indicatorY + 0.5, width - 1, indicatorH - 1);
-    ctx.globalAlpha = 1.0;
+      const theme = getThemeFromCSS();
+      ctx.fillStyle = theme.textColor;
+      ctx.globalAlpha = 0.12;
+      ctx.fillRect(0, indicatorY, width, indicatorH);
+      ctx.globalAlpha = 0.5;
+      ctx.strokeStyle = theme.textColor;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(0.5, indicatorY + 0.5, width - 1, indicatorH - 1);
+      ctx.globalAlpha = 1.0;
+    }
+
+    this.minimapRedrawCount += 1;
+    this.minimapTotalMs += performance.now() - perfStart;
   }
 
   /** Map a minimap Y coordinate (CSS px) to a scrollTop (viewport centered) */

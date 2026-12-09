@@ -1,0 +1,36 @@
+{
+  "capturedAt": "2026-12-09T08:40:30.774Z",
+  "machine": {
+    "hostname": "DESKTOP-HFNBDFD",
+    "platform": "win32 10.0.26300",
+    "cpuModel": "AMD Ryzen 9 5900XT 16-Core Processor           ",
+    "cpuCount": 32,
+    "totalMemGiB": 127.9
+  },
+  "dataset": {
+    "count": 50000,
+    "seed": 42
+  },
+  "t1FirstScreenMs": 137.2,
+  "t1ComputeMs": 2.7,
+  "t2FullLoadMs": 11877.8,
+  "t2ComputeSamples": {
+    "max": 10.6,
+    "p95": 8.6,
+    "sum": 168.3,
+    "count": 37
+  },
+  "scroll": {
+    "droppedFrameRate": 0.056,
+    "p95FrameMs": 33.3,
+    "frameSamples": 591
+  },
+  "minimap": {
+    "redraws": 567,
+    "avgMs": 0.24
+  },
+  "heap": {
+    "t1SteadyBytes": 109059340,
+    "afterT2Bytes": 200381832
+  }
+}
