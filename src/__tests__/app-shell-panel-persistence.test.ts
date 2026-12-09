@@ -145,16 +145,18 @@ describe('app-shell detail dock geometry (Task 5)', () => {
 
   it('dock height drag persists to gn-detail-dock-height and clamps to [120,600]', () => {
     const el = createAppShell();
-    dragVertical(el, 100, 460); // delta +360 from default 240 → 600
+    // Dragging UP grows the dock (the graph pane above keeps its height and
+    // the divider follows the pointer): delta -360 from default 240 → 600.
+    dragVertical(el, 460, 100);
     expect((el as any).detailDockHeight).to.equal(600);
     expect(localStorage.getItem('gn-detail-dock-height')).to.equal('600');
-    // Far overshoot clamps, never writes garbage.
-    dragVertical(el, 460, 100000);
-    expect((el as any).detailDockHeight).to.equal(600);
-    // Undershoot clamps at 120.
-    dragVertical(el, 100, -10000);
+    // Far overshoot downward clamps at 120, never writes garbage.
+    dragVertical(el, 100, 100000);
     expect((el as any).detailDockHeight).to.equal(120);
-    expect(localStorage.getItem('gn-detail-dock-height')).to.equal('120');
+    // Upward overshoot clamps at 600.
+    dragVertical(el, 460, -10000);
+    expect((el as any).detailDockHeight).to.equal(600);
+    expect(localStorage.getItem('gn-detail-dock-height')).to.equal('600');
   });
 
   it('stored out-of-range dock height falls back to 240', () => {

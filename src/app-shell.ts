@@ -4597,8 +4597,10 @@ export class AppShell extends LitElement {
     } else if (this.resizing === 'right') {
       this.rightPanelWidth = Math.max(280, Math.min(600, this.resizeStartValue - deltaX));
     } else if (this.resizing === 'dock') {
-      // Dragging the handle DOWN grows the dock (it sits under the graph).
-      this.detailDockHeight = Math.max(120, Math.min(600, this.resizeStartValue + deltaY));
+      // Dragging UP grows the dock (it sits under the graph): the pointer
+      // drives the divider, so moving it away from the dock (upward) hands
+      // that space to the dock.
+      this.detailDockHeight = Math.max(120, Math.min(600, this.resizeStartValue - deltaY));
     } else if (this.resizing === 'dockFile') {
       // Dragging RIGHT widens the dock's file column (content shrinks).
       this.detailDockFileWidth = Math.max(200, Math.min(400, this.resizeStartValue + deltaX));
