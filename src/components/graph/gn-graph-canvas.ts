@@ -3772,7 +3772,7 @@ export class GnGraphCanvas extends LitElement {
   private getResizeHandlePositions(): {
     graphEnd: number;
     refsEnd: number;
-    statsStart: number;
+    statsStart: number | null;
   } | null {
     if (!this.renderer || !this.layout) return null;
     return this.renderer.getColumnBoundaries(this.layout.maxLane, this.PADDING);
@@ -4005,11 +4005,15 @@ export class GnGraphCanvas extends LitElement {
                   style="left: ${handlePositions.refsEnd}px"
                   @mousedown=${(e: MouseEvent) => this.handleResizeStart(e, 'refs')}
                 ></div>
-                <div
-                  class="resize-handle ${this.resizing === 'stats' ? 'dragging' : ''}"
-                  style="left: ${handlePositions.statsStart}px"
-                  @mousedown=${(e: MouseEvent) => this.handleResizeStart(e, 'stats')}
-                ></div>
+                ${handlePositions.statsStart !== null
+                  ? html`
+                      <div
+                        class="resize-handle ${this.resizing === 'stats' ? 'dragging' : ''}"
+                        style="left: ${handlePositions.statsStart}px"
+                        @mousedown=${(e: MouseEvent) => this.handleResizeStart(e, 'stats')}
+                      ></div>
+                    `
+                  : ''}
               `
             : ''}
 

@@ -11,6 +11,7 @@ import type { RenderData, GraphPullRequest } from './virtual-scroll.ts';
 import type { RefInfo, RefType } from '../types/git.types.ts';
 import { md5 } from '../utils/md5.ts';
 import { resolveBranchColor } from './branch-colors.ts';
+import type { GraphDensity } from './graph-density.ts';
 import {
   AUTO_GRAPH_COLUMN_SHARE,
   clampScrollLeft,
@@ -74,6 +75,12 @@ export interface RenderConfig {
    * horizontally inside the column. See `graph-column.ts`.
    */
   graphColumnWidth: number | null;
+  /**
+   * Display density tier. Derives which right-hand columns are drawn:
+   * compact drops the avatar/stats/time columns, rich adds a SHA column and
+   * forces the author column on. Default 'standard' (all current behavior).
+   */
+  density: GraphDensity;
 }
 
 export interface RenderTheme {
@@ -157,6 +164,7 @@ const DEFAULT_CONFIG: RenderConfig = {
   graphColumnWidth: null,
   showAuthorColumn: false,
   showDateColumn: false,
+  density: 'standard',
 };
 
 /**
@@ -775,9 +783,9 @@ export class CanvasRenderer {
    * author/date columns yield rather than squeezing the message to nothing.
    */
   private getRightColumnLayout(messageColumnX?: number): {
-    timeColumnX: number;
+    timeColumnX: number | null;
     timeColumnWidth: number;
-    statsColumnX: number;
+    statsColumnX: number | null;
     dateColumnX: number | null;
     authorColumnX: number | null;
     messageRightEdge: number;
@@ -786,6 +794,19 @@ export class CanvasRenderer {
     const rightPadding = 16;
     const timeColumnWidth = 40;
     const statsColumnWidth = this.config.statsColumnWidth;
+
+    // Compact density drops the stats/time columns (and the avatar column
+    // upstream): the message column stretches to a fixed right padding.
+    if (this.config.density === 'compact') {
+      return {
+        timeColumnX: null,
+        timeColumnWidth,
+        statsColumnX: null,
+        dateColumnX: null,
+        authorColumnX: null,
+        messageRightEdge: canvasWidth - 24,
+      };
+    }
 
     const timeColumnX = canvasWidth - rightPadding - timeColumnWidth;
     const statsColumnX = timeColumnX - statsColumnWidth - 8;
@@ -804,7 +825,9 @@ export class CanvasRenderer {
       }
     }
     let authorColumnX: number | null = null;
-    if (this.config.showAuthorColumn) {
+    // Rich density forces the author column on; the user switch still
+    // controls it in standard density (the switch value itself is untouched).
+    if (this.config.density === 'rich' || this.config.showAuthorColumn) {
       const candidate = cursor - CanvasRenderer.AUTHOR_COLUMN_WIDTH - 8;
       if (fitsMessage(candidate)) {
         authorColumnX = candidate;
@@ -829,22 +852,54 @@ export class CanvasRenderer {
   private static readonly AVATAR_TO_REFS_GAP = 8;
   /** Gap between the refs column and the message column */
   private static readonly REFS_TO_MESSAGE_GAP = 12;
+  /** Width of the SHA column (rich density only, between graph and avatar) */
+  private static readonly SHA_COLUMN_WIDTH = 62;
+  /** Gap between the SHA column and the avatar column (rich density) */
+  private static readonly SHA_TO_AVATAR_GAP = 8;
+
+  /**
+   * X of the avatar column given the graph column's right edge, or null in
+   * compact density (no avatar column at all). Rich density inserts the SHA
+   * column between the graph and the avatar.
+   */
+  private getAvatarColumnX(graphEndX: number): number | null {
+    if (this.config.density === 'compact') return null;
+    if (this.config.density === 'rich') {
+      return (
+        graphEndX +
+        CanvasRenderer.GRAPH_TO_AVATAR_GAP +
+        CanvasRenderer.SHA_COLUMN_WIDTH +
+        CanvasRenderer.SHA_TO_AVATAR_GAP
+      );
+    }
+    return graphEndX + CanvasRenderer.GRAPH_TO_AVATAR_GAP;
+  }
 
   /**
    * Widest the graph column may be on this canvas before the text columns
    * (avatar, refs, a minimum-width message, stats, time) stop fitting.
    */
   private getMaxGraphColumnWidth(left: number): number {
+    const canvasWidth = this.canvas.width / this.dpr;
     const { statsColumnX } = this.getRightColumnLayout();
-    const textColumnsWidth =
+    // Compact has no stats column: fall back to the canvas right padding.
+    const rightEdge = statsColumnX ?? canvasWidth - 16;
+    let textColumnsWidth =
       CanvasRenderer.GRAPH_TO_AVATAR_GAP +
-      CanvasRenderer.AVATAR_SIZE +
-      CanvasRenderer.AVATAR_TO_REFS_GAP +
       this.config.refsColumnWidth +
       CanvasRenderer.REFS_TO_MESSAGE_GAP +
       CanvasRenderer.MIN_MESSAGE_WIDTH +
       8;
-    return statsColumnX - textColumnsWidth - left;
+    if (this.config.density === 'standard') {
+      textColumnsWidth += CanvasRenderer.AVATAR_SIZE + CanvasRenderer.AVATAR_TO_REFS_GAP;
+    } else if (this.config.density === 'rich') {
+      textColumnsWidth +=
+        CanvasRenderer.SHA_COLUMN_WIDTH +
+        CanvasRenderer.SHA_TO_AVATAR_GAP +
+        CanvasRenderer.AVATAR_SIZE +
+        CanvasRenderer.AVATAR_TO_REFS_GAP;
+    }
+    return rightEdge - textColumnsWidth - left;
   }
 
   /**
@@ -1116,18 +1171,23 @@ export class CanvasRenderer {
 
     // Calculate column positions from the graph column's right edge
     const graphEndX = column.right;
-    const avatarColumnX = graphEndX + CanvasRenderer.GRAPH_TO_AVATAR_GAP;
+    const avatarColumnX = this.getAvatarColumnX(graphEndX);
     const avatarSize = CanvasRenderer.AVATAR_SIZE;
-    const messageColumnX = avatarColumnX + avatarSize + 12;
     // Rows start the message AFTER the refs column — the optional-column
     // drop decision must use the same origin as renderRefLabels or headers
     // and cells could disagree about which columns exist
+    const refsColumnX =
+      avatarColumnX === null
+        ? graphEndX + CanvasRenderer.GRAPH_TO_AVATAR_GAP
+        : avatarColumnX + avatarSize + CanvasRenderer.AVATAR_TO_REFS_GAP;
     const rowMessageColumnX =
-      avatarColumnX +
-      avatarSize +
-      CanvasRenderer.AVATAR_TO_REFS_GAP +
-      config.refsColumnWidth +
-      CanvasRenderer.REFS_TO_MESSAGE_GAP;
+      refsColumnX + config.refsColumnWidth + CanvasRenderer.REFS_TO_MESSAGE_GAP;
+    // The COMMIT label sits after the avatar block; compact has no avatar,
+    // so the label moves to the refs column origin.
+    const messageColumnX =
+      avatarColumnX === null
+        ? refsColumnX
+        : avatarColumnX + avatarSize + 12;
     const hidden = hiddenLaneCounts(column, config.laneWidth, scrollLeft);
 
     // Right-aligned columns (use config values)
@@ -1165,6 +1225,12 @@ export class CanvasRenderer {
       ctx.font = 'bold 10px -apple-system, BlinkMacSystemFont, sans-serif';
     }
 
+    // SHA header (rich density) — left aligned over the SHA column
+    if (this.config.density === 'rich') {
+      ctx.textAlign = 'left';
+      ctx.fillText('SHA', graphEndX + CanvasRenderer.GRAPH_TO_AVATAR_GAP, headerY);
+    }
+
     // Commit message header
     ctx.textAlign = 'left';
     ctx.fillText('COMMIT', messageColumnX, headerY);
@@ -1177,12 +1243,17 @@ export class CanvasRenderer {
       ctx.fillText('DATE', dateColumnX, headerY);
     }
 
-    // Stats header - center aligned in its column
-    ctx.textAlign = 'center';
-    ctx.fillText('CHANGES', statsColumnX + statsColumnWidth / 2, headerY);
+    // Stats header - center aligned in its column (compact: no stats column)
+    if (statsColumnX !== null) {
+      ctx.textAlign = 'center';
+      ctx.fillText('CHANGES', statsColumnX + statsColumnWidth / 2, headerY);
+    }
 
-    // Time header - center aligned in its column
-    ctx.fillText('TIME', timeColumnX + timeColumnWidth / 2, headerY);
+    // Time header - center aligned in its column (compact: no time column)
+    if (timeColumnX !== null) {
+      ctx.textAlign = 'center';
+      ctx.fillText('TIME', timeColumnX + timeColumnWidth / 2, headerY);
+    }
 
     ctx.globalAlpha = 1.0;
 
@@ -1569,11 +1640,15 @@ export class CanvasRenderer {
     const canvasWidth = this.canvas.width / this.dpr;
 
     // Calculate column positions (left to right) from the graph column's
-    // right edge, so they stay on screen however many lanes the graph has
+    // right edge, so they stay on screen however many lanes the graph has.
+    // Compact drops the avatar column; rich inserts the SHA column.
     const graphEndX = column.right;
-    const avatarColumnX = graphEndX + CanvasRenderer.GRAPH_TO_AVATAR_GAP;
+    const avatarColumnX = this.getAvatarColumnX(graphEndX);
     const avatarSize = CanvasRenderer.AVATAR_SIZE;
-    const refsColumnX = avatarColumnX + avatarSize + CanvasRenderer.AVATAR_TO_REFS_GAP;
+    const refsColumnX =
+      avatarColumnX === null
+        ? graphEndX + CanvasRenderer.GRAPH_TO_AVATAR_GAP
+        : avatarColumnX + avatarSize + CanvasRenderer.AVATAR_TO_REFS_GAP;
     const refsColumnWidth = config.refsColumnWidth;
     const messageColumnX = refsColumnX + refsColumnWidth + CanvasRenderer.REFS_TO_MESSAGE_GAP;
 
@@ -1621,45 +1696,78 @@ export class CanvasRenderer {
         ctx.globalAlpha = 1.0;
       }
 
-      // Render avatar in avatar column
-      const authorEmail = data.authorEmails?.[node.oid];
-      const avatarRadius = avatarSize / 2;
-      const avatarCenterX = avatarColumnX + avatarRadius;
-
-      // Store avatar hitbox for tooltip detection
-      this.avatarHitboxes.push({
-        x: avatarCenterX,
-        y,
-        radius: avatarRadius,
-        authorName: node.commit.author,
-        authorEmail: authorEmail ?? '',
-        oid: node.oid,
-      });
-
-      const avatar = authorEmail && config.fetchAvatars
-        ? this.getCachedAvatar(authorEmail)
-        : undefined;
-      if (avatar) {
-        // Draw actual Gravatar image
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(avatarCenterX, y, avatarRadius - 1, 0, Math.PI * 2);
-        ctx.clip();
-        ctx.drawImage(avatar, avatarCenterX - avatarRadius + 1, y - avatarRadius + 1, avatarSize - 2, avatarSize - 2);
-        ctx.restore();
-      } else {
-        if (authorEmail) {
-          // Kick off a load; no-ops when fetching is disabled, already in
-          // flight, or a recent attempt failed
-          this.loadAvatar(authorEmail);
-        }
-        this.drawInitialsAvatar(avatarCenterX, y, avatarRadius, avatarSize, node.commit.author);
+      // SHA column (rich density): the short oid between graph and avatar.
+      // Alpha is relative to the row base so search dimming composes.
+      if (this.config.density === 'rich') {
+        const shaX = graphEndX + CanvasRenderer.GRAPH_TO_AVATAR_GAP;
+        const shaBaseAlpha = ctx.globalAlpha;
+        ctx.font = '11px ui-monospace, Consolas, monospace';
+        ctx.fillStyle = theme.textColor;
+        ctx.globalAlpha = shaBaseAlpha * 0.6;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(node.oid.slice(0, 7), shaX, y);
+        ctx.globalAlpha = shaBaseAlpha;
       }
 
-      // Draw signature badge if commit is signed
-      const signature = this.commitSignatures.get(node.oid);
-      if (signature?.signed) {
-        this.drawVerifiedBadge(avatarCenterX + avatarRadius - 2, y + avatarRadius - 2, signature.valid);
+      // Render avatar in avatar column (compact density has no avatar column)
+      const authorEmail = data.authorEmails?.[node.oid];
+      if (avatarColumnX !== null) {
+        const avatarRadius = avatarSize / 2;
+        const avatarCenterX = avatarColumnX + avatarRadius;
+
+        // Store avatar hitbox for tooltip detection
+        this.avatarHitboxes.push({
+          x: avatarCenterX,
+          y,
+          radius: avatarRadius,
+          authorName: node.commit.author,
+          authorEmail: authorEmail ?? '',
+          oid: node.oid,
+        });
+
+        const avatar =
+          authorEmail && config.fetchAvatars
+            ? this.getCachedAvatar(authorEmail)
+            : undefined;
+        if (avatar) {
+          // Draw actual Gravatar image
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(avatarCenterX, y, avatarRadius - 1, 0, Math.PI * 2);
+          ctx.clip();
+          ctx.drawImage(
+            avatar,
+            avatarCenterX - avatarRadius + 1,
+            y - avatarRadius + 1,
+            avatarSize - 2,
+            avatarSize - 2
+          );
+          ctx.restore();
+        } else {
+          if (authorEmail) {
+            // Kick off a load; no-ops when fetching is disabled, already in
+            // flight, or a recent attempt failed
+            this.loadAvatar(authorEmail);
+          }
+          this.drawInitialsAvatar(
+            avatarCenterX,
+            y,
+            avatarRadius,
+            avatarSize,
+            node.commit.author
+          );
+        }
+
+        // Draw signature badge if commit is signed
+        const signature = this.commitSignatures.get(node.oid);
+        if (signature?.signed) {
+          this.drawVerifiedBadge(
+            avatarCenterX + avatarRadius - 2,
+            y + avatarRadius - 2,
+            signature.valid
+          );
+        }
       }
 
       const prs = data.pullRequestsByCommit?.[node.oid] ?? [];
@@ -1915,9 +2023,9 @@ export class CanvasRenderer {
         ctx.globalAlpha = 1.0;
       }
 
-      // Render stats column (right-aligned)
-      const statsText = this.formatStats(node.oid);
-      if (statsText) {
+      // Render stats column (right-aligned; compact has no stats column)
+      const statsText = statsColumnX !== null ? this.formatStats(node.oid) : null;
+      if (statsText && statsColumnX !== null) {
         ctx.font = '11px -apple-system, BlinkMacSystemFont, sans-serif';
         ctx.textAlign = 'right';
         ctx.textBaseline = 'middle';
@@ -1947,15 +2055,17 @@ export class CanvasRenderer {
         }
       }
 
-      // Render timestamp column (right-aligned)
-      const relativeTime = this.formatRelativeTime(node.commit.timestamp);
-      ctx.font = '11px -apple-system, BlinkMacSystemFont, sans-serif';
-      ctx.fillStyle = theme.textColor;
-      ctx.globalAlpha = 0.6;
-      ctx.textAlign = 'right';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(relativeTime, timeColumnX + timeColumnWidth, y);
-      ctx.globalAlpha = 1.0;
+      // Render timestamp column (right-aligned; compact has no time column)
+      if (timeColumnX !== null) {
+        const relativeTime = this.formatRelativeTime(node.commit.timestamp);
+        ctx.font = '11px -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillStyle = theme.textColor;
+        ctx.globalAlpha = 0.6;
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(relativeTime, timeColumnX + timeColumnWidth, y);
+        ctx.globalAlpha = 1.0;
+      }
     }
   }
 
@@ -2518,15 +2628,17 @@ export class CanvasRenderer {
   getColumnBoundaries(maxLane: number, offsetX: number): {
     graphEnd: number;
     refsEnd: number;
-    statsStart: number;
+    statsStart: number | null;
   } {
     const { config } = this;
 
     // Calculate column positions (must match renderRefLabels logic)
     const graphEndX = this.getGraphColumnLayout(maxLane, offsetX).right;
-    const avatarColumnX = graphEndX + CanvasRenderer.GRAPH_TO_AVATAR_GAP;
+    const avatarColumnX = this.getAvatarColumnX(graphEndX);
     const refsColumnX =
-      avatarColumnX + CanvasRenderer.AVATAR_SIZE + CanvasRenderer.AVATAR_TO_REFS_GAP;
+      avatarColumnX === null
+        ? graphEndX + CanvasRenderer.GRAPH_TO_AVATAR_GAP
+        : avatarColumnX + CanvasRenderer.AVATAR_SIZE + CanvasRenderer.AVATAR_TO_REFS_GAP;
     const refsColumnWidth = config.refsColumnWidth;
 
     const { statsColumnX } = this.getRightColumnLayout();
@@ -2534,6 +2646,8 @@ export class CanvasRenderer {
     return {
       graphEnd: graphEndX,
       refsEnd: refsColumnX + refsColumnWidth,
+      // null in compact density — the stats resize handle has no boundary to
+      // drag (the component hides it)
       statsStart: statsColumnX,
     };
   }

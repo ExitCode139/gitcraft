@@ -973,6 +973,168 @@ describe('CanvasRenderer merge emphasis', () => {
   });
 });
 
+describe('CanvasRenderer density tiers', () => {
+  type DensityInternals = {
+    ctx: CanvasRenderingContext2D;
+    getRightColumnLayout(messageColumnX?: number): {
+      timeColumnX: number | null;
+      timeColumnWidth: number;
+      statsColumnX: number | null;
+      dateColumnX: number | null;
+      authorColumnX: number | null;
+      messageRightEdge: number;
+    };
+  };
+
+  const OID = 'abc1234567890def1234567890def1234567890';
+
+  // Wide canvas: the message column only renders when at least
+  // MIN_MESSAGE_WIDTH (160px) remains after the text columns.
+  function makeDensityRenderer(config: Record<string, unknown>): CanvasRenderer {
+    const canvas = document.createElement('canvas');
+    canvas.width = 900;
+    canvas.height = 120;
+    const renderer = new CanvasRenderer(canvas, config);
+    renderer.setTheme({ laneColors: ['#ff0000', '#00ff00'] });
+    return renderer;
+  }
+
+  const mkNode = (oid: string, row: number) => ({
+    oid,
+    row,
+    lane: 0,
+    commit: {
+      oid,
+      parentIds: [],
+      timestamp: 1,
+      message: `msg ${row}`,
+      author: 'Alice Example',
+    },
+    childLanes: [],
+    parentLanes: [],
+    colorIndex: 0,
+    hasMissingParents: false,
+  });
+
+  function renderOneRow(renderer: CanvasRenderer): void {
+    renderer.render({
+      nodes: [mkNode(OID, 0)],
+      edges: [],
+      range: { startRow: 0, endRow: 0, startLane: 0, endLane: 0 },
+      offsetX: 20,
+      scrollLeft: 0,
+      offsetY: 20,
+      refsByCommit: {},
+      authorEmails: { [OID]: 'alice@example.com' },
+      maxLane: 0,
+    });
+  }
+
+  /** Record every fillText call (text + x). */
+  function spyFillText(
+    internals: DensityInternals,
+  ): { texts: Array<{ text: string; x: number }> } {
+    const texts: Array<{ text: string; x: number }> = [];
+    const originalFillText = internals.ctx.fillText.bind(internals.ctx);
+    internals.ctx.fillText = (text: string, x: number, y: number) => {
+      texts.push({ text: String(text), x });
+      originalFillText(text, x, y);
+    };
+    return { texts };
+  }
+
+  it('compact drops the CHANGES/TIME/AUTHOR headers, the avatar column and stats/time cells', () => {
+    const renderer = makeDensityRenderer({
+      density: 'compact',
+      showAvatars: true,
+      showAuthorColumn: true,
+      showDateColumn: true,
+    });
+    const internals = renderer as unknown as DensityInternals;
+    const { texts } = spyFillText(internals);
+
+    renderOneRow(renderer);
+
+    // The only text a compact row may draw: the two headers that stay, and
+    // the message itself. Any CHANGES/TIME/AUTHOR/DATE header, avatar
+    // initials ('AE') or stats/time cell text shows up as unexpected.
+    const allowed = new Set(['GRAPH', 'COMMIT', 'msg 0']);
+    const unexpected = texts.filter((t) => !allowed.has(t.text));
+    expect(
+      unexpected.map((t) => t.text),
+      'compact renders nothing beyond GRAPH/COMMIT/message',
+    ).to.deep.equal([]);
+    renderer.destroy();
+  });
+
+  it('compact starts the COMMIT header left of the standard layout', () => {
+    const compactRenderer = makeDensityRenderer({ density: 'compact' });
+    const standardRenderer = makeDensityRenderer({ density: 'standard' });
+    const compactInternals = compactRenderer as unknown as DensityInternals;
+    const standardInternals = standardRenderer as unknown as DensityInternals;
+    const compactSpy = spyFillText(compactInternals);
+    const standardSpy = spyFillText(standardInternals);
+
+    renderOneRow(compactRenderer);
+    renderOneRow(standardRenderer);
+
+    const compactCommitX = compactSpy.texts.find((t) => t.text === 'COMMIT')?.x;
+    const standardCommitX = standardSpy.texts.find((t) => t.text === 'COMMIT')?.x;
+    expect(compactCommitX, 'compact draws a COMMIT header').to.be.a('number');
+    expect(standardCommitX, 'standard draws a COMMIT header').to.be.a('number');
+    expect(
+      compactCommitX!,
+      'the avatar block is gone, so COMMIT moves left',
+    ).to.be.lessThan(standardCommitX!);
+    compactRenderer.destroy();
+    standardRenderer.destroy();
+  });
+
+  it('rich adds the SHA column and forces the author column on', () => {
+    const renderer = makeDensityRenderer({
+      density: 'rich',
+      showAuthorColumn: false,
+    });
+    const internals = renderer as unknown as DensityInternals;
+    const { texts } = spyFillText(internals);
+
+    renderOneRow(renderer);
+
+    // Header gains SHA...
+    expect(texts.some((t) => t.text === 'SHA'), 'rich header has SHA').to.be.true;
+    // ...rows show the 7-char oid...
+    expect(
+      texts.some((t) => t.text === OID.slice(0, 7)),
+      'rich rows show the short oid',
+    ).to.be.true;
+    // ...and the author column is forced on despite the user switch being off.
+    expect(
+      texts.some((t) => t.text.startsWith('Alice')),
+      'rich draws the author even with showAuthorColumn off',
+    ).to.be.true;
+
+    const layout = internals.getRightColumnLayout(300);
+    expect(layout.authorColumnX, 'rich forces authorColumnX').to.not.be.null;
+    expect(layout.timeColumnX, 'rich keeps the time column').to.not.be.null;
+    expect(layout.statsColumnX, 'rich keeps the stats column').to.not.be.null;
+    renderer.destroy();
+  });
+
+  it('standard keeps every right column and honors the author switch', () => {
+    const renderer = makeDensityRenderer({});
+    const internals = renderer as unknown as DensityInternals;
+
+    const layout = internals.getRightColumnLayout(500);
+    expect(layout.timeColumnX, 'standard keeps time').to.not.be.null;
+    expect(layout.statsColumnX, 'standard keeps stats').to.not.be.null;
+    expect(
+      layout.authorColumnX,
+      'standard respects showAuthorColumn: false',
+    ).to.be.null;
+    renderer.destroy();
+  });
+});
+
 describe('CanvasRenderer avatar cache', () => {
   it('does not start avatar loads when fetchAvatars is false', () => {
     const renderer = makeRenderer({ fetchAvatars: false });
@@ -1219,7 +1381,7 @@ describe('CanvasRenderer graph column', () => {
 
     expect(bounds.graphEnd).to.equal(column.right);
     expect(bounds.refsEnd).to.equal(column.right + 20 + 22 + 8 + 200);
-    expect(bounds.refsEnd).to.be.lessThan(bounds.statsStart);
+    expect(bounds.refsEnd).to.be.lessThan(bounds.statsStart!);
     expect(bounds.statsStart).to.be.lessThan(1200);
     renderer.destroy();
   });
