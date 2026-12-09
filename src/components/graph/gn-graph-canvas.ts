@@ -238,37 +238,37 @@ export class GnGraphCanvas extends LitElement {
 
       /* Horizontal scrollbar for the graph column. Only rendered when the
          lanes overflow the column; positioned under the column so it is
-         obvious what it scrolls. */
+         obvious what it scrolls. The whole strip is grabbable: a drawn
+         thumb follows the pointer 1:1. A native 10px scrollbar could not
+         be reliably grabbed — its track-click page-jump read as "the bar
+         moves the wrong way" — so the strip owns its own thumb. */
       .hscroll-container {
         position: absolute;
         bottom: 0;
         height: 10px;
-        overflow-x: scroll;
-        overflow-y: hidden;
+        overflow: hidden;
         z-index: 3; /* Above canvas for scrollbar interaction */
-      }
-
-      .hscroll-container::-webkit-scrollbar {
-        height: 10px;
-      }
-
-      .hscroll-container::-webkit-scrollbar-track {
         background: var(--color-bg-secondary);
         border-top: 1px solid var(--color-border);
+        cursor: grab;
+        user-select: none;
+        touch-action: none;
       }
 
-      .hscroll-container::-webkit-scrollbar-thumb {
-        background: var(--color-text-muted);
+      .hscroll-container.dragging {
+        cursor: grabbing;
+      }
+
+      .hscroll-thumb {
+        position: absolute;
+        top: 0;
+        bottom: 0;
         border-radius: 5px;
-        border: 2px solid var(--color-bg-secondary);
+        background: var(--color-text-muted);
       }
 
-      .hscroll-container::-webkit-scrollbar-thumb:hover {
+      .hscroll-container:hover .hscroll-thumb {
         background: var(--color-text-secondary);
-      }
-
-      .hscroll-content {
-        height: 1px;
       }
 
       .overlay-canvas {
@@ -903,6 +903,8 @@ export class GnGraphCanvas extends LitElement {
   private static readonly BASE_NODE_RADIUS = 6;
   private static readonly MIN_ZOOM = 0.6;
   private static readonly MAX_ZOOM = 2;
+  /** Smallest the drawn graph-column scrollbar thumb is allowed to get */
+  private static readonly MIN_HSCROLL_THUMB_WIDTH = 24;
   private readonly ZOOM_STORAGE_KEY = 'gitcraft-graph-zoom';
   /** Density factor applied to row height / lane width / node radius */
   private zoomLevel = 1;
@@ -1410,6 +1412,9 @@ export class GnGraphCanvas extends LitElement {
     document.removeEventListener('mouseup', this.handleResizeEnd);
     document.removeEventListener('mousemove', this.handleMinimapPointerMove);
     document.removeEventListener('mouseup', this.handleMinimapPointerUp);
+    document.removeEventListener('mousemove', this.handleHScrollPointerMove);
+    document.removeEventListener('mouseup', this.handleHScrollPointerUp);
+    this.hscrollDrag = null;
     this.renderer?.destroy();
     this.scrollState?.destroy();
     this.resizeObserver?.disconnect();
@@ -2654,13 +2659,115 @@ export class GnGraphCanvas extends LitElement {
     this.checkLoadMore();
   }
 
-  /** The graph column's native horizontal scrollbar was dragged */
-  private handleNativeHScroll = (): void => {
-    if (!this.hscrollEl || !this.scrollState || this.isSyncingScroll) {
-      return;
+  /** Active drag on the graph column's horizontal scrollbar, if any */
+  private hscrollDrag: { startMouseX: number; startScrollLeft: number } | null = null;
+
+  /**
+   * Thumb geometry for the drawn graph-column scrollbar: the native ratio
+   * (track² / strip width) clamped to a grabbable minimum, and a left
+   * offset proportional to the current scroll position. At the home
+   * position (scrollLeft = maxScrollLeft) the thumb sits at the track's
+   * right edge, mirroring the lane-0-at-the-right layout.
+   */
+  private hscrollThumbMetrics(column: GraphColumnLayout): { width: number; left: number } {
+    const trackWidth = column.width;
+    const stripWidth = Math.max(column.fullLaneWidth, trackWidth);
+    const width = Math.max(
+      GnGraphCanvas.MIN_HSCROLL_THUMB_WIDTH,
+      Math.min(trackWidth, (trackWidth * trackWidth) / stripWidth)
+    );
+    const travel = Math.max(0, trackWidth - width);
+    const scrollLeft = this.scrollState?.getScroll().scrollLeft ?? 0;
+    const frac =
+      column.maxScrollLeft > 0
+        ? Math.min(1, Math.max(0, scrollLeft / column.maxScrollLeft))
+        : 0;
+    return { width, left: travel * frac };
+  }
+
+  /** Inline style for the thumb element, kept in sync by `positionHscrollThumb` */
+  private hscrollThumbStyle(column: GraphColumnLayout): string {
+    const { width, left } = this.hscrollThumbMetrics(column);
+    return `width: ${width}px; left: ${left}px`;
+  }
+
+  /** Move the drawn thumb to the current scroll position (idempotent) */
+  private positionHscrollThumb(): void {
+    const container = this.hscrollEl;
+    const column = this.getGraphColumn();
+    if (!container || !column || column.maxScrollLeft === 0 || !this.scrollState) return;
+    const thumb = container.querySelector<HTMLElement>('.hscroll-thumb');
+    if (!thumb) return;
+    const { width, left } = this.hscrollThumbMetrics(column);
+    thumb.style.width = `${width}px`;
+    thumb.style.left = `${left}px`;
+  }
+
+  /**
+   * The graph column's horizontal scrollbar. The whole strip is grabbable:
+   * pressing the thumb keeps the grab offset (no jump), pressing the track
+   * seeks the thumb to the press point, and from then on the thumb follows
+   * the pointer 1:1 until release. This replaces the native scrollbar,
+   * whose track-click page-jump read as inverted motion on a 10px strip.
+   */
+  private handleHScrollPointerDown = (e: MouseEvent): void => {
+    if (e.button !== 0) return;
+    const container = this.hscrollEl;
+    const column = this.getGraphColumn();
+    if (!container || !column || column.maxScrollLeft === 0 || !this.scrollState) return;
+
+    e.preventDefault(); // no text selection while dragging
+
+    const rect = container.getBoundingClientRect();
+    const { width: thumbWidth, left: thumbLeft } = this.hscrollThumbMetrics(column);
+    const pressX = e.clientX - rect.left;
+
+    let startScrollLeft = this.scrollState.getScroll().scrollLeft;
+    const onThumb = pressX >= thumbLeft - 1 && pressX <= thumbLeft + thumbWidth + 1;
+    if (!onThumb) {
+      // Pressed the track: seek so the thumb centres on the press point,
+      // then the drag continues 1:1 from there
+      const travel = Math.max(1, column.width - thumbWidth);
+      const target = clampScrollLeft(
+        column,
+        ((pressX - thumbWidth / 2) / travel) * column.maxScrollLeft
+      );
+      const { scrollTop } = this.scrollState.getScroll();
+      this.scrollState.setScroll(scrollTop, target);
+      startScrollLeft = target;
     }
+
+    this.hscrollDrag = { startMouseX: e.clientX, startScrollLeft };
+    container.classList.add('dragging');
+    document.addEventListener('mousemove', this.handleHScrollPointerMove);
+    document.addEventListener('mouseup', this.handleHScrollPointerUp);
+  };
+
+  private handleHScrollPointerMove = (e: MouseEvent): void => {
+    if (!this.hscrollDrag || !this.scrollState) return;
+    const column = this.getGraphColumn();
+    if (!column || column.maxScrollLeft === 0) return;
+
+    // Geometry is re-derived every move so a mid-drag column resize (or a
+    // lane count change) keeps the mapping correct
+    const { width: thumbWidth } = this.hscrollThumbMetrics(column);
+    const travel = Math.max(1, column.width - thumbWidth);
+    const dx = e.clientX - this.hscrollDrag.startMouseX;
+    const next = clampScrollLeft(
+      column,
+      this.hscrollDrag.startScrollLeft + (dx / travel) * column.maxScrollLeft
+    );
     const { scrollTop } = this.scrollState.getScroll();
-    this.scrollState.setScroll(scrollTop, this.hscrollEl.scrollLeft);
+    this.scrollState.setScroll(scrollTop, next);
+    this.syncScrollbarPosition();
+  };
+
+  private handleHScrollPointerUp = (): void => {
+    if (!this.hscrollDrag) return;
+    this.hscrollDrag = null;
+    this.hscrollEl?.classList.remove('dragging');
+    document.removeEventListener('mousemove', this.handleHScrollPointerMove);
+    document.removeEventListener('mouseup', this.handleHScrollPointerUp);
   };
 
   private isSyncingScroll = false;
@@ -2673,9 +2780,8 @@ export class GnGraphCanvas extends LitElement {
     // Prevent feedback loop
     this.isSyncingScroll = true;
     this.scrollEl.scrollTop = scroll.scrollTop;
-    if (this.hscrollEl) {
-      this.hscrollEl.scrollLeft = scroll.scrollLeft;
-    }
+    // The graph column's scrollbar is drawn, not native: move its thumb
+    this.positionHscrollThumb();
 
     // Reset flag after scroll event processes
     requestAnimationFrame(() => {
@@ -3930,16 +4036,13 @@ export class GnGraphCanvas extends LitElement {
   }
 
   /**
-   * The graph column's horizontal scrollbar is DOM; it exists only while
-   * lanes overflow the column, so a freshly rendered one starts at
-   * scrollLeft 0 and has to be moved to the current position.
+   * The graph column's horizontal scrollbar is drawn, not native; it only
+   * exists while lanes overflow the column, so after any render (fresh
+   * strip, resized column, new lanes) its thumb has to be moved to the
+   * current position.
    */
   protected updated(): void {
-    if (!this.hscrollEl || !this.scrollState) return;
-    const { scrollLeft } = this.scrollState.getScroll();
-    if (Math.abs(this.hscrollEl.scrollLeft - scrollLeft) > 0.5) {
-      this.syncScrollbarPosition();
-    }
+    this.positionHscrollThumb();
   }
 
   private renderGraph(): void {
@@ -4147,12 +4250,9 @@ export class GnGraphCanvas extends LitElement {
                   class="hscroll-container"
                   title="Scroll graph lanes"
                   style="left: ${graphColumn.left}px; width: ${graphColumn.width}px"
-                  @scroll=${this.handleNativeHScroll}
+                  @mousedown=${this.handleHScrollPointerDown}
                 >
-                  <div
-                    class="hscroll-content"
-                    style="width: ${graphColumn.fullLaneWidth}px"
-                  ></div>
+                  <div class="hscroll-thumb" style=${this.hscrollThumbStyle(graphColumn)}></div>
                 </div>
               `
             : ''}

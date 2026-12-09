@@ -145,6 +145,16 @@ function wheel(canvas: HTMLCanvasElement, init: WheelEventInit): void {
   canvas.dispatchEvent(new WheelEvent('wheel', { cancelable: true, bubbles: true, ...init }));
 }
 
+/** Read the drawn scrollbar thumb's geometry from its inline style */
+function thumbMetrics(hscroll: HTMLDivElement): { left: number; width: number } {
+  const thumb = hscroll.querySelector<HTMLDivElement>('.hscroll-thumb');
+  expect(thumb, 'hscroll thumb').to.not.be.null;
+  return {
+    left: parseFloat(thumb!.style.left),
+    width: parseFloat(thumb!.style.width),
+  };
+}
+
 describe('gn-graph-canvas graph column', () => {
   beforeEach(() => {
     clearGraphCacheForTests();
@@ -186,17 +196,23 @@ describe('gn-graph-canvas graph column', () => {
       expect(internals.scrollState.getScroll().scrollLeft).to.equal(column.maxScrollLeft);
     });
 
-    it('renders a horizontal scrollbar sized to the column and its lanes', () => {
+    it('renders a grabbable horizontal scrollbar with a drawn thumb', () => {
       const hscroll = el.shadowRoot!.querySelector<HTMLDivElement>('.hscroll-container');
       expect(hscroll).to.not.be.null;
       expect(hscroll!.style.left).to.equal(`${column.left}px`);
       expect(hscroll!.style.width).to.equal(`${column.width}px`);
 
-      const content = hscroll!.querySelector<HTMLDivElement>('.hscroll-content');
-      expect(content!.style.width).to.equal(`${column.fullLaneWidth}px`);
-      // Native scroll range matches the column's own
-      expect(hscroll!.scrollWidth - hscroll!.clientWidth).to.equal(column.maxScrollLeft);
-      expect(hscroll!.scrollLeft).to.equal(column.maxScrollLeft);
+      // The strip owns a drawn thumb and no native scrollbar: on a 10px
+      // strip the native track-click page-jump read as "the bar moves the
+      // wrong way", because users could not reliably hit the small native
+      // thumb (bug report, 2026-12-09)
+      const { width: thumbW, left: thumbLeft } = thumbMetrics(hscroll!);
+      expect(thumbW).to.be.greaterThan(0);
+      expect(thumbW).to.be.lessThan(column.width);
+      // Parked on the mainline → the thumb sits at the right edge of the track
+      expect(thumbLeft).to.be.closeTo(column.width - thumbW, 1);
+      // Nothing in the strip scrolls natively any more
+      expect(hscroll!.scrollWidth).to.equal(hscroll!.clientWidth);
     });
 
     it('scrolls the lanes with a sideways wheel and clamps at both ends', async () => {
@@ -209,9 +225,10 @@ describe('gn-graph-canvas graph column', () => {
       wheel(internals.canvasEl, { deltaX: 100000 });
       expect(internals.scrollState.getScroll().scrollLeft).to.equal(column.maxScrollLeft);
 
-      // The native scrollbar follows
+      // The drawn thumb follows
       await nextFrame();
-      expect(internals.hscrollEl!.scrollLeft).to.equal(column.maxScrollLeft);
+      const { width: thumbW, left: thumbLeft } = thumbMetrics(internals.hscrollEl!);
+      expect(thumbLeft).to.be.closeTo(column.width - thumbW, 1);
     });
 
     it('treats shift+wheel reported as a vertical delta as sideways', () => {
@@ -232,16 +249,73 @@ describe('gn-graph-canvas graph column', () => {
       expect(after.scrollTop).to.equal(before.scrollTop + 40);
     });
 
-    it('follows the native horizontal scrollbar', async () => {
+    it('seeks the thumb to a track press and drags the lanes 1:1 with it', async () => {
       const hscroll = internals.hscrollEl!;
-      // Let any programmatic sync settle so the scroll event is treated
-      // as the user's
       await nextFrame();
       await nextFrame();
 
-      hscroll.scrollLeft = 48;
-      hscroll.dispatchEvent(new Event('scroll'));
-      expect(internals.scrollState.getScroll().scrollLeft).to.equal(48);
+      const col = internals.getGraphColumn()!;
+      const rect = hscroll.getBoundingClientRect();
+      const { width: thumbW } = thumbMetrics(hscroll);
+      const travel = Math.max(1, col.width - thumbW);
+
+      // Press the middle of the track (away from the thumb parked at the
+      // right edge): the thumb seeks there — centred on the press point —
+      // so scrollLeft lands at the middle of the range
+      const midX = rect.left + col.width / 2;
+      hscroll.dispatchEvent(
+        new MouseEvent('mousedown', {
+          button: 0,
+          cancelable: true,
+          bubbles: true,
+          clientX: midX,
+          clientY: rect.top + 5,
+        })
+      );
+      const afterPress = internals.scrollState.getScroll().scrollLeft;
+      expect(afterPress).to.be.closeTo(col.maxScrollLeft / 2, 2);
+
+      // Drag 50px to the right: the thumb moves exactly with the pointer,
+      // so scrollLeft grows by 50 / travel * maxScrollLeft
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: midX + 50 }));
+      const afterDrag = internals.scrollState.getScroll().scrollLeft;
+      expect(afterDrag).to.be.closeTo(afterPress + (50 / travel) * col.maxScrollLeft, 2);
+      expect(afterDrag).to.be.lessThan(col.maxScrollLeft);
+
+      // Release: further pointer motion no longer scrolls
+      document.dispatchEvent(new MouseEvent('mouseup'));
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: midX + 300 }));
+      expect(internals.scrollState.getScroll().scrollLeft).to.equal(afterDrag);
+    });
+
+    it('grabbing the thumb itself moves the lanes without a jump', async () => {
+      const hscroll = internals.hscrollEl!;
+      await nextFrame();
+      await nextFrame();
+
+      const rect = hscroll.getBoundingClientRect();
+      const { width: thumbW, left: thumbLeft } = thumbMetrics(hscroll);
+
+      // Parked on the mainline, the thumb sits at the right edge; grab its
+      // centre — the offset must not jump (no seek)
+      const grabX = rect.left + thumbLeft + thumbW / 2;
+      const before = internals.scrollState.getScroll().scrollLeft;
+      hscroll.dispatchEvent(
+        new MouseEvent('mousedown', {
+          button: 0,
+          cancelable: true,
+          bubbles: true,
+          clientX: grabX,
+          clientY: rect.top + 5,
+        })
+      );
+      expect(internals.scrollState.getScroll().scrollLeft).to.equal(before);
+
+      // Drag left: scrollLeft decreases with the pointer
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: grabX - 40 }));
+      expect(internals.scrollState.getScroll().scrollLeft).to.be.lessThan(before);
+
+      document.dispatchEvent(new MouseEvent('mouseup'));
     });
 
     it('steps sideways by a few lanes with the arrow keys', () => {
