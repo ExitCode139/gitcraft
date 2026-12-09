@@ -148,6 +148,11 @@ export const defaultMockData = {
     },
   ] as MockCommit[],
 
+  // Total commits reachable from any ref (the all-branches walk the backend
+  // caches). null = unknown → the graph keeps its "len >= commitCount"
+  // heuristic for hasMoreCommits instead of an exact total.
+  commitTotal: null as number | null,
+
   // Status
   status: {
     staged: [] as MockStatusEntry[],
@@ -301,8 +306,20 @@ export async function setupTauriMocks(
             }
             return { ahead: 0, behind: 0 };
           }
-          case 'get_commit_history':
-            return state.commits;
+          case 'get_commit_history': {
+            // Contract with the backend: paginate when asked ({ limit, skip }
+            // over the full walk), otherwise return everything — legacy callers
+            // and small-repo tests rely on the unpaginated shape.
+            const historyArgs = (args ?? {}) as { limit?: number; skip?: number };
+            const limit = historyArgs.limit;
+            if (limit == null) return state.commits;
+            const skip = historyArgs.skip ?? 0;
+            return state.commits.slice(skip, skip + limit);
+          }
+          case 'get_commit_total':
+            // null = unknown total; the component's `typeof number` guard then
+            // leaves commitTotal/hasMoreCommits untouched (same as unmocked).
+            return state.commitTotal ?? null;
           case 'get_commit':
             return (
               state.commits.find((c: MockCommit) => c.oid === (args as { oid?: string })?.oid) ||
