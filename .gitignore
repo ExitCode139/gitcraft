@@ -33,7 +33,9 @@ coverage/
 
 # Playwright
 e2e/test-results/
+e2e/test-results-perf/
 playwright-report/
+e2e/playwright-report-perf/
 playwright/.cache/
 
 # Misc
