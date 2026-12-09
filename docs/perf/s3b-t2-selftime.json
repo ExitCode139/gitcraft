@@ -1,0 +1,437 @@
+{
+  "capturedAt": "2026-12-09T09:08:49.171Z",
+  "note": "self-time = event duration minus direct children (scan-line nesting reconstruction per tid)",
+  "t2FullLoadMs": 11792.5,
+  "topSelfHotspots": [
+    {
+      "name": "EventDispatch scroll",
+      "count": 546,
+      "selfTotalMs": 2486.6,
+      "selfMaxMs": 133.11
+    },
+    {
+      "name": "V8.GC_SCAVENGER_BACKGROUND_SCAVENGE_PARALLEL",
+      "count": 1731,
+      "selfTotalMs": 1666.1,
+      "selfMaxMs": 6.93
+    },
+    {
+      "name": "FunctionCall <unnamed>",
+      "count": 1606,
+      "selfTotalMs": 1076.8,
+      "selfMaxMs": 7.08
+    },
+    {
+      "name": "RunTask",
+      "count": 14703,
+      "selfTotalMs": 629.1,
+      "selfMaxMs": 5.1
+    },
+    {
+      "name": "Commit",
+      "count": 577,
+      "selfTotalMs": 288.6,
+      "selfMaxMs": 1.76
+    },
+    {
+      "name": "Layout",
+      "count": 621,
+      "selfTotalMs": 209.6,
+      "selfMaxMs": 0.65
+    },
+    {
+      "name": "V8.GC_MC_BACKGROUND_MARKING",
+      "count": 44,
+      "selfTotalMs": 187.6,
+      "selfMaxMs": 15.62
+    },
+    {
+      "name": "Paint",
+      "count": 1095,
+      "selfTotalMs": 161,
+      "selfMaxMs": 0.47
+    },
+    {
+      "name": "V8.GC_SCAVENGER_SCAVENGE_PARALLEL",
+      "count": 401,
+      "selfTotalMs": 157.7,
+      "selfMaxMs": 6.26
+    },
+    {
+      "name": "FireAnimationFrame",
+      "count": 1161,
+      "selfTotalMs": 142,
+      "selfMaxMs": 0.62
+    },
+    {
+      "name": "PrePaint",
+      "count": 577,
+      "selfTotalMs": 113.6,
+      "selfMaxMs": 0.36
+    },
+    {
+      "name": "Layerize",
+      "count": 576,
+      "selfTotalMs": 104.3,
+      "selfMaxMs": 0.35
+    },
+    {
+      "name": "V8.GC_SCAVENGER_SCAVENGE_PARALLEL_PHASE",
+      "count": 57,
+      "selfTotalMs": 96.1,
+      "selfMaxMs": 5.78
+    },
+    {
+      "name": "V8.GC_MC_BACKGROUND_SWEEPING",
+      "count": 19,
+      "selfTotalMs": 33.7,
+      "selfMaxMs": 3.82
+    },
+    {
+      "name": "TimerFire",
+      "count": 988,
+      "selfTotalMs": 32.1,
+      "selfMaxMs": 0.24
+    },
+    {
+      "name": "FunctionCall GnGraphCanvas.handleNativeScroll @gn-graph-canvas.ts",
+      "count": 546,
+      "selfTotalMs": 19.3,
+      "selfMaxMs": 0.3
+    },
+    {
+      "name": "V8.GC_MC_BACKGROUND_EVACUATE_COPY",
+      "count": 25,
+      "selfTotalMs": 17.2,
+      "selfMaxMs": 1.03
+    },
+    {
+      "name": "V8.GC_MC_INCREMENTAL",
+      "count": 441,
+      "selfTotalMs": 14.3,
+      "selfMaxMs": 0.31
+    },
+    {
+      "name": "UpdateLayoutTree",
+      "count": 305,
+      "selfTotalMs": 12.8,
+      "selfMaxMs": 0.19
+    },
+    {
+      "name": "V8.GC_SCAVENGER_BACKGROUND_TRACED_HANDLES_RESET_PARALLEL",
+      "count": 85,
+      "selfTotalMs": 10.8,
+      "selfMaxMs": 0.37
+    },
+    {
+      "name": "V8.GC_MC_FINISH",
+      "count": 2,
+      "selfTotalMs": 7.5,
+      "selfMaxMs": 5.62
+    },
+    {
+      "name": "V8.GC_SCAVENGER_BACKGROUND_TRACED_HANDLES_COMPUTE_WEAKNESS_PARALLEL",
+      "count": 80,
+      "selfTotalMs": 7.1,
+      "selfMaxMs": 0.24
+    },
+    {
+      "name": "V8.GC_MC_EVACUATE_UPDATE_POINTERS_TO_NEW_ROOTS",
+      "count": 2,
+      "selfTotalMs": 6.6,
+      "selfMaxMs": 3.35
+    },
+    {
+      "name": "ScrollLayer",
+      "count": 986,
+      "selfTotalMs": 6.1,
+      "selfMaxMs": 0.12
+    },
+    {
+      "name": "V8.GC_SCAVENGER_TRACED_HANDLES_RESET_PARALLEL",
+      "count": 57,
+      "selfTotalMs": 5.9,
+      "selfMaxMs": 0.37
+    },
+    {
+      "name": "V8.GC_SCAVENGER_SCAVENGE_COLLECT_OLD_TO_NEW_PAGES",
+      "count": 57,
+      "selfTotalMs": 5.7,
+      "selfMaxMs": 0.2
+    },
+    {
+      "name": "V8.GC_MC_CLEAR_STRING_TABLE",
+      "count": 16,
+      "selfTotalMs": 4.4,
+      "selfMaxMs": 0.32
+    },
+    {
+      "name": "V8.GC_BACKGROUND_UNPARK",
+      "count": 1,
+      "selfTotalMs": 4.3,
+      "selfMaxMs": 4.32
+    },
+    {
+      "name": "V8.GC_SCAVENGER_SCAVENGE",
+      "count": 57,
+      "selfTotalMs": 4.2,
+      "selfMaxMs": 0.1
+    },
+    {
+      "name": "V8.GC_SCAVENGER_TRACED_HANDLES_COMPUTE_WEAKNESS_PARALLEL",
+      "count": 57,
+      "selfTotalMs": 4.1,
+      "selfMaxMs": 0.25
+    },
+    {
+      "name": "V8.GC_SCAVENGER_SCAVENGE_FINALIZE",
+      "count": 57,
+      "selfTotalMs": 4.1,
+      "selfMaxMs": 0.26
+    },
+    {
+      "name": "V8.GC_HEAP_EMBEDDER_TRACING_EPILOGUE",
+      "count": 2,
+      "selfTotalMs": 3.9,
+      "selfMaxMs": 2.14
+    },
+    {
+      "name": "FunctionCall tick",
+      "count": 577,
+      "selfTotalMs": 3.8,
+      "selfMaxMs": 0.03
+    },
+    {
+      "name": "V8.GC_BACKGROUND_SAFEPOINT",
+      "count": 1,
+      "selfTotalMs": 3.7,
+      "selfMaxMs": 3.68
+    },
+    {
+      "name": "V8.GC_SCAVENGER_FREE_REMEMBERED_SET",
+      "count": 57,
+      "selfTotalMs": 3.3,
+      "selfMaxMs": 0.13
+    },
+    {
+      "name": "V8.GC_MC_INCREMENTAL_EMBEDDER_TRACING",
+      "count": 349,
+      "selfTotalMs": 2.9,
+      "selfMaxMs": 0.32
+    },
+    {
+      "name": "EventDispatch graph-commits-changed",
+      "count": 36,
+      "selfTotalMs": 2.8,
+      "selfMaxMs": 0.16
+    },
+    {
+      "name": "V8.GC_SCAVENGER_SCAVENGE_ROOTS",
+      "count": 57,
+      "selfTotalMs": 2.8,
+      "selfMaxMs": 0.18
+    },
+    {
+      "name": "V8.GC_MC_MARK_WEAK_CLOSURE_EPHEMERON_MARKING",
+      "count": 23,
+      "selfTotalMs": 2.1,
+      "selfMaxMs": 2.12
+    },
+    {
+      "name": "MinorGC",
+      "count": 57,
+      "selfTotalMs": 1.9,
+      "selfMaxMs": 0.05
+    }
+  ],
+  "scrollDispatchPercentiles": {
+    "count": 546,
+    "p50": 0.04,
+    "p90": 0.08,
+    "p95": 34.88,
+    "p99": 128.6,
+    "max": 152.14,
+    "totalMs": 2760.4
+  },
+  "nestedInScrollDispatch": [
+    {
+      "name": "FunctionCall GnGraphCanvas.handleNativeScroll @gn-graph-canvas.ts",
+      "count": 546,
+      "totalMs": 20
+    },
+    {
+      "name": "FunctionCall <unnamed>",
+      "count": 36,
+      "totalMs": 3.7
+    },
+    {
+      "name": "FunctionCall createHTML @lit-html-XsPryDZX.js?v=43c94b80",
+      "count": 1,
+      "totalMs": 0
+    }
+  ],
+  "slowDispatchAnatomy": [
+    {
+      "durMs": 152.14,
+      "ts": 455739620944,
+      "overlapping": [
+        {
+          "name": "RunTask",
+          "durMs": 158.04
+        },
+        {
+          "name": "MinorGC",
+          "durMs": 6.94
+        },
+        {
+          "name": "V8.GC_SCAVENGER",
+          "durMs": 6.89
+        },
+        {
+          "name": "V8.GC_SCAVENGER_SCAVENGE",
+          "durMs": 6.88
+        },
+        {
+          "name": "MinorGC",
+          "durMs": 6.15
+        },
+        {
+          "name": "V8.GC_SCAVENGER",
+          "durMs": 6.11
+        },
+        {
+          "name": "V8.GC_SCAVENGER_SCAVENGE",
+          "durMs": 6.1
+        },
+        {
+          "name": "V8.GC_SCAVENGER_SCAVENGE_PARALLEL_PHASE",
+          "durMs": 6.02
+        },
+        {
+          "name": "V8.GC_SCAVENGER_SCAVENGE_PARALLEL_PHASE",
+          "durMs": 5.6
+        },
+        {
+          "name": "V8.GC_SCAVENGER_SCAVENGE_PARALLEL",
+          "durMs": 5.48
+        },
+        {
+          "name": "MinorGC",
+          "durMs": 5.04
+        },
+        {
+          "name": "V8.GC_SCAVENGER",
+          "durMs": 5
+        }
+      ]
+    },
+    {
+      "durMs": 144.65,
+      "ts": 455739103667,
+      "overlapping": [
+        {
+          "name": "RunTask",
+          "durMs": 150.08
+        },
+        {
+          "name": "MinorGC",
+          "durMs": 6.58
+        },
+        {
+          "name": "V8.GC_SCAVENGER",
+          "durMs": 6.54
+        },
+        {
+          "name": "V8.GC_SCAVENGER_SCAVENGE",
+          "durMs": 6.53
+        },
+        {
+          "name": "V8.GC_SCAVENGER_SCAVENGE_PARALLEL_PHASE",
+          "durMs": 6.15
+        },
+        {
+          "name": "MinorGC",
+          "durMs": 5.81
+        },
+        {
+          "name": "V8.GC_SCAVENGER",
+          "durMs": 5.77
+        },
+        {
+          "name": "V8.GC_SCAVENGER_SCAVENGE",
+          "durMs": 5.76
+        },
+        {
+          "name": "V8.GC_SCAVENGER_SCAVENGE_PARALLEL_PHASE",
+          "durMs": 5.3
+        },
+        {
+          "name": "V8.GC_SCAVENGER_SCAVENGE_PARALLEL",
+          "durMs": 4.93
+        },
+        {
+          "name": "MinorGC",
+          "durMs": 3.95
+        },
+        {
+          "name": "V8.GC_SCAVENGER",
+          "durMs": 3.9
+        }
+      ]
+    },
+    {
+      "durMs": 143.14,
+      "ts": 455738637217,
+      "overlapping": [
+        {
+          "name": "RunTask",
+          "durMs": 148.36
+        },
+        {
+          "name": "MinorGC",
+          "durMs": 6.42
+        },
+        {
+          "name": "V8.GC_SCAVENGER",
+          "durMs": 6.37
+        },
+        {
+          "name": "V8.GC_SCAVENGER_SCAVENGE",
+          "durMs": 6.36
+        },
+        {
+          "name": "V8.GC_SCAVENGER_SCAVENGE_PARALLEL_PHASE",
+          "durMs": 5.86
+        },
+        {
+          "name": "V8.GC_SCAVENGER_SCAVENGE_PARALLEL",
+          "durMs": 5.01
+        },
+        {
+          "name": "MinorGC",
+          "durMs": 4.97
+        },
+        {
+          "name": "V8.GC_SCAVENGER",
+          "durMs": 4.92
+        },
+        {
+          "name": "V8.GC_SCAVENGER_SCAVENGE",
+          "durMs": 4.91
+        },
+        {
+          "name": "V8.GC_SCAVENGER_SCAVENGE_PARALLEL_PHASE",
+          "durMs": 4.4
+        },
+        {
+          "name": "V8.GC_SCAVENGER_SCAVENGE_PARALLEL",
+          "durMs": 4.35
+        },
+        {
+          "name": "V8.GC_SCAVENGER_SCAVENGE_PARALLEL",
+          "durMs": 0.22
+        }
+      ]
+    }
+  ]
+}

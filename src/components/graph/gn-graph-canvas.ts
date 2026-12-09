@@ -1364,8 +1364,10 @@ export class GnGraphCanvas extends LitElement {
     // Wheel scrolling on canvas
     this.canvasEl.addEventListener('wheel', this.handleWheel, { passive: false });
 
-    // Native scroll on scrollbar container - sync with internal state
-    this.scrollEl.addEventListener('scroll', this.handleNativeScroll);
+    // Native scroll on scrollbar container - sync with internal state.
+    // Passive: the handler never blocks the scroll, and a passive listener
+    // lets the compositor scroll without waiting on the main thread.
+    this.scrollEl.addEventListener('scroll', this.handleNativeScroll, { passive: true });
 
     // Mouse interactions
     this.canvasEl.addEventListener('mousemove', this.handleMouseMove);

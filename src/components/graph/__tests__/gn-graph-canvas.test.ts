@@ -1815,6 +1815,40 @@ describe('gn-graph-canvas', () => {
     });
   });
 
+  describe('scroll listener registration', () => {
+    // The native scroll handlers never call preventDefault, so they must be
+    // registered passive — a non-passive scroll listener forces the compositor
+    // to wait for the main thread on every scroll frame (S3b T2 attribution:
+    // scroll dispatch is the top main-thread cost during full history load).
+    it('registers every scroll listener with { passive: true }', async () => {
+      const registrations: Array<{ passive: boolean }> = [];
+      const originalAdd = EventTarget.prototype.addEventListener;
+      EventTarget.prototype.addEventListener = function (
+        type: string,
+        listener: EventListenerOrEventListenerObject,
+        options?: boolean | AddEventListenerOptions
+      ) {
+        if (type === 'scroll') {
+          const passive =
+            typeof options === 'object' && options !== null
+              ? options.passive === true
+              : options === true;
+          registrations.push({ passive });
+        }
+        return originalAdd.call(this, type, listener, options);
+      };
+      try {
+        await renderCanvas(3);
+      } finally {
+        EventTarget.prototype.addEventListener = originalAdd;
+      }
+
+      expect(registrations.length).to.be.greaterThan(0);
+      const nonPassive = registrations.filter((r) => !r.passive);
+      expect(nonPassive.length, `${nonPassive.length} non-passive scroll listeners`).to.equal(0);
+    });
+  });
+
   describe('commit total', () => {
     it('marks pagination complete when all commits are loaded', async () => {
       setupDefaultMocks({ total: 3 });

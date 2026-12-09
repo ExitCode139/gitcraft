@@ -255,6 +255,41 @@ git commit -m "perf(graph): S3b baseline profiling harness with T1/T2 metrics"
 
 ---
 
-### 门控（本计划到此为止）
+### 门控（已回报，用户已选定）
 
-基线交付后：向用户回报 `s3b-baseline.md` 数字 → 从候选池（渲染分块 / 脏区重绘 / LRU / minimap 降频 / 基线揭示的新热点）选定 1–3 项 → **另行增补任务条目到本计划**（逐项 TDD + 前后指标 + `GITCRAFT_PERF_OUT=docs/perf/s3b-after.json` 对比）→ 用户用真实 vscode 仓库（`~/Documents/默认项目/vscode`，173k commits）目验流畅度后收尾。
+基线交付后：向用户回报 `s3b-baseline.md` 数字 → 从候选池选定 1–3 项 → 增补任务条目（Task 5）→ 用户用真实 vscode 仓库目验后收尾。
+**用户选定：滚动路径优化**（归因第一大项 EventDispatch scroll 2.3s/569 次）。
+
+---
+
+### Task 5（增补）: 滚动路径优化
+
+**Files:**
+- Modify: `e2e/tests/perf/t2-attribution.spec.ts`（self-time 归因）
+- Modify: 滚动路径相关组件（具体文件由 Step 1 归因结果定）
+- Create: `docs/perf/s3b-t2-selftime.json`、`docs/perf/s3b-after.json`（对比运行产物）
+
+> **前提澄清**：现有归因是包络口径——`EventDispatch scroll`（2.3s）包含其子事件，
+> 而 `handleNativeScroll` 本体仅 19.5ms。优化前必须先做 **self-time**（扣除子事件）
+> 归因，找到滚动派发链里真正的自身耗时函数，否则可能优化错对象。
+
+- [x] **Step 1: self-time 归因** — 完成（`docs/perf/s3b-t2-selftime.json`）。
+  关键发现：scroll 派发 p50 仅 0.04ms，成本全在长尾（p95 34.9ms / p99 128.6ms）；
+  JS 处理器 `handleNativeScroll` 合计仅 20ms/546 次（~36µs）——派发链 JS 已近最优
+  （渲染走 rAF、stats 抓取 300ms 去抖、load-more 有 isLoadingMore 守卫）。
+  长尾与 GC scavenge 暂停强相关（慢派发窗口内可见多次 6-7ms MinorGC）。
+
+- [x] **Step 2: 定策略并实现** — 选定：**scroll 监听器改 passive**。
+  红：`gn-graph-canvas.test.ts` 新增「scroll listener registration」用例
+  （spy `addEventListener`，断言所有 scroll 监听 `{passive:true}`）→ 失败确认。
+  绿：`gn-graph-canvas.ts` setupEventListeners 中 `.scroll-container` 的 scroll
+  监听加 `{ passive: true }`（处理器从不 preventDefault，安全）。
+  收益：合成器线程不再等主线程监听器即可滚动——改善真实滚动手感与派发延迟，
+  但不改变程序化滚动 harness 的数字（诚实记录，不夸大）。
+
+- [x] **Step 3: 前后对比** — `GITCRAFT_PERF_OUT=docs/perf/s3b-after.json`：
+  T1 128.0ms、T2 11,322.9ms、掉帧率 5.1%、p95 帧 33.3ms、保留堆 +49.6MB
+  ——与基线（121.4 / 11,742.1 / 5.1% / 33.2 / +49.7MB）在噪声内，无回归。
+
+- [x] **Step 4: 回归 + Commit** — 单测 7149 全绿（+1 新用例）、typecheck 0 错、
+  perf 套件通过。真实仓库目验由用户在便携 exe 上执行（下一动作）。
