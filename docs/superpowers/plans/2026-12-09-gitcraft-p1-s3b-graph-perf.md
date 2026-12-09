@@ -228,19 +228,25 @@ git commit -m "perf(graph): layout timing snapshot and first-screen perf scenari
 
   输出路径 = `process.env.GITCRAFT_PERF_OUT ?? 'docs/perf/s3b-baseline.json'`（优化后重跑用 `GITCRAFT_PERF_OUT=docs/perf/s3b-after.json`）。
 
-- [ ] **Step 1: 实现 T2 场景** — T1 之后程序化滚动：每步 `viewport × 3` px 触发 load-more，轮询 `totalLoadedCommits === commitTotal`（上限 240s，超时记 FAIL 并输出部分指标）；记录 T2 墙钟与快照 computeSamples 分布（max/p95/sum）。
+- [x] **Step 1: 实现 T2 场景** — T1 之后程序化滚动：每步 `viewport × 3` px 触发 load-more，轮询 `totalLoadedCommits === commitTotal`（上限 240s，超时记 FAIL 并输出部分指标）；记录 T2 墙钟与快照 computeSamples 分布（max/p95/sum）。
 
-- [ ] **Step 2: CDP 采集** — T2 滚动期 `CDPSession`：`Tracing.start`（categories 含 `disabled-by-default-devtools.timeline.frame`）/`stop` → 解析帧事件得掉帧率与 p95 帧时间；`Performance.enable` + `getMetrics` 在 T1 稳态与 T2 结束后各采一次 `JSHeapUsedSize`。minimap：滚动期经快照透传的 renderer minimap 计数（若 CanvasRenderer 无现成计数，加两个常驻字段 `minimapRedrawCount/minimapTotalMs`，在 `renderMinimap` 首尾计时，随快照输出——轻量常驻，符合设计「缺口指标埋点」条款）。
+- [x] **Step 2: CDP 采集** — T2 滚动期 `CDPSession`：`Tracing.start`（categories 含 `disabled-by-default-devtools.timeline.frame`）/`stop` → 解析帧事件得掉帧率与 p95 帧时间；`Performance.enable` + `getMetrics` 在 T1 稳态与 T2 结束后各采一次 `JSHeapUsedSize`。minimap：滚动期经快照透传的 renderer minimap 计数（若 CanvasRenderer 无现成计数，加两个常驻字段 `minimapRedrawCount/minimapTotalMs`，在 `renderMinimap` 首尾计时，随快照输出——轻量常驻，符合设计「缺口指标埋点」条款）。
 
-- [ ] **Step 3: 落盘** — spec 末尾 `fs.writeFileSync(outPath, JSON.stringify(metrics, null, 2))`。
+> **实施偏差记录**：① 帧数据改用页内自调度 rAF 环采帧间隔（掉帧率 = 间隔 > 1.5×中位数占比），
+> 未用 CDP Tracing——headless 下 DrawFrame 事件不可靠，rAF 数据更真实且零解析成本；
+> 堆采样仍按计划用 CDP `Performance.getMetrics`。② minimap 埋点落在组件 `renderMinimap`
+> （实际绘制方）而非 CanvasRenderer，`GraphPerfSnapshot` 增 `minimap: {redraws, avgMs}`。
+> ③ T1+T2 合并为单测试（同一 page 顺序两阶段，T1 经 `window.__perfFindInDeep` 共享给 T2）。
 
-- [ ] **Step 4: 跑基线** — `npx.cmd playwright test --config=e2e/playwright.perf.config.ts`；确认 `docs/perf/s3b-baseline.json` 生成且各字段非零合理。若 T2 超时：先按 harness bug 修（mock 分页/滚动编排），修不动（真实性能悬崖）则把悬崖本身作为头号发现回报。
+- [x] **Step 3: 落盘** — spec 末尾 `fs.writeFileSync(outPath, JSON.stringify(metrics, null, 2))`。
 
-- [ ] **Step 5: 写 `docs/perf/s3b-baseline.md`** — 基线数字表 + 采集方法一句话 + 「优化后同命令重跑对比」说明。
+- [x] **Step 4: 跑基线** — `npx.cmd playwright test --config=e2e/playwright.perf.config.ts` → PASS（32.7s）。实测：T1=137.2ms/布局 2.7ms；T2=11,877.8ms（37 批，sum 168.3ms）；掉帧率 5.6%/p95 帧 33.3ms；minimap 567 次/0.24ms；堆 109→200MB。**头号发现：布局仅占 T2 墙钟 ~1.4%，瓶颈在 IPC 大页/可见区数据抓取/渲染编排，优化前需火焰图归因。**
 
-- [ ] **Step 6: 回归** — `npm.cmd test` 全绿；默认 e2e 抽测 `graph.spec.ts` 绿（CanvasRenderer 若有改动）。
+- [x] **Step 5: 写 `docs/perf/s3b-baseline.md`** — 基线数字表 + 采集方法一句话 + 「优化后同命令重跑对比」说明。
 
-- [ ] **Step 7: Commit**
+- [x] **Step 6: 回归** — `npm.cmd test` 7148 全绿；`graph.spec.ts` 57 passed（组件 renderMinimap 改动回归）。
+
+- [x] **Step 7: Commit** — `38e4bb1 perf(graph): S3b baseline profiling harness with T1/T2 metrics`
 
 ```bash
 git add e2e/tests/perf/graph.spec.ts src/graph/canvas-renderer.ts docs/perf/
