@@ -846,6 +846,8 @@ export class GnGraphCanvas extends LitElement {
   // Wheel-zoom ticks accumulate here and apply once per animation frame
   private pendingZoomTarget: number | null = null;
   private zoomFrame = 0;
+  /** Lane focused by hover (plain field; drives the renderer's focus dim) */
+  private focusColorIndex: number | null = null;
   private readonly PADDING = 20;
   private readonly HEADER_HEIGHT = 28; // Must match canvas-renderer.ts
   // Rows beyond the viewport whose stats/signatures are prefetched
@@ -2548,7 +2550,24 @@ export class GnGraphCanvas extends LitElement {
   }
 
   private handleMouseMove = (e: MouseEvent): void => {
+    const rect = this.canvasEl.getBoundingClientRect();
     const result = this.hitTest(e);
+
+    // Hover lane focus: while the pointer is inside the graph column, the
+    // lane under the cursor stays fully opaque and every other lane's graph
+    // shapes are dimmed (row text is unaffected).
+    const column = this.getGraphColumn();
+    const screenX = e.clientX - rect.left;
+    const insideColumn = column !== null && isInsideGraphColumn(column, screenX);
+    const focus = insideColumn && result.type === 'node' && result.node
+      ? result.node.colorIndex
+      : null;
+    if (focus !== this.focusColorIndex) {
+      this.focusColorIndex = focus;
+      this.renderer?.setFocusColorIndex(focus);
+      this.renderer?.markDirty();
+      this.scheduleRender();
+    }
 
     if (result.type === 'node' && result.node) {
       this.hoveredNode = result.node;
@@ -2560,8 +2579,6 @@ export class GnGraphCanvas extends LitElement {
 
     // Check for avatar or ref label hover for tooltip
     if (this.renderer) {
-      const rect = this.canvasEl.getBoundingClientRect();
-
       // Convert screen coords to canvas coords (hitboxes are in canvas space)
       const canvasX = e.clientX - rect.left;
       const canvasY = e.clientY - rect.top;
@@ -2720,6 +2737,8 @@ export class GnGraphCanvas extends LitElement {
     this.hoveredNode = null;
     this.tooltipVisible = false;
     this.canvasEl.classList.remove('pointer');
+    this.focusColorIndex = null;
+    this.renderer?.setFocusColorIndex(null);
     this.renderer?.setMultiSelection(this.selectedNodes, null);
     this.renderer?.markDirty();
     this.scheduleRender();

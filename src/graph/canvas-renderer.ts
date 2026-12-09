@@ -369,6 +369,7 @@ export class CanvasRenderer {
   private selectedOids: Set<string> = new Set(); // Multi-selection
   private hoveredOid: string | null = null;
   private headColorIndex: number | null = null; // HEAD lane emphasis (null = off)
+  private focusColorIndex: number | null = null; // Hover lane focus (null = off)
 
   // Dirty tracking
   private isDirty = true;
@@ -528,6 +529,18 @@ export class CanvasRenderer {
   setHeadColorIndex(index: number | null): void {
     if (this.headColorIndex !== index) {
       this.headColorIndex = index;
+      this.markDirty();
+    }
+  }
+
+  /**
+   * Set the color index of the lane to focus on hover. Graph shapes (edges,
+   * nodes, continuation stubs) whose colorIndex differs are drawn at reduced
+   * alpha; row text is unaffected. `null` disables the focus dimming.
+   */
+  setFocusColorIndex(index: number | null): void {
+    if (this.focusColorIndex !== index) {
+      this.focusColorIndex = index;
       this.markDirty();
     }
   }
@@ -1203,6 +1216,13 @@ export class CanvasRenderer {
       const toY = offsetY + edge.toRow * config.rowHeight + this.HEADER_HEIGHT;
 
       ctx.strokeStyle = this.getBranchColor(edge.colorIndex);
+      // Hover focus: dim edges outside the focused lane (graph shapes only —
+      // row text is unaffected). Set per edge so a dimmed edge can never leak
+      // into the next draw pass.
+      ctx.globalAlpha =
+        this.focusColorIndex !== null && edge.colorIndex !== this.focusColorIndex
+          ? 0.25
+          : 1.0;
       // HEAD lane edges are 1px thicker — a subtle mainline cue
       ctx.lineWidth =
         edge.colorIndex === this.headColorIndex ? config.lineWidth + 1 : config.lineWidth;
@@ -1264,8 +1284,9 @@ export class CanvasRenderer {
       ctx.stroke();
     }
 
-    // Restore solid strokes for everything drawn after the edges
+    // Restore solid strokes and full opacity for everything drawn after the edges
     ctx.setLineDash([]);
+    ctx.globalAlpha = 1.0;
   }
 
   /**
@@ -1291,6 +1312,13 @@ export class CanvasRenderer {
 
       // Dim non-matching commits during search (but don't dim selected/hovered)
       if (hasHighlighting && !isHighlighted && !isSelected && !isHovered) {
+        ctx.globalAlpha = 0.25;
+      }
+
+      // Hover focus: dim graph shapes outside the focused lane (edges, nodes,
+      // continuation stubs — row text is drawn elsewhere and unaffected).
+      // Same 0.25 as search dimming, so the two compose without multiplying.
+      if (this.focusColorIndex !== null && node.colorIndex !== this.focusColorIndex) {
         ctx.globalAlpha = 0.25;
       }
 
@@ -1377,15 +1405,18 @@ export class CanvasRenderer {
         }
       }
 
-      // HEAD lane emphasis: thin translucent ring around head-lane nodes
+      // HEAD lane emphasis: thin translucent ring around head-lane nodes.
+      // Relative to the current base alpha so a dimmed (search/focus) node
+      // keeps its ring dimmed and the dimming survives past the ring.
       if (this.headColorIndex !== null && node.colorIndex === this.headColorIndex) {
+        const baseAlpha = ctx.globalAlpha;
         ctx.beginPath();
         ctx.arc(x, y, radius + 2, 0, Math.PI * 2);
         ctx.strokeStyle = color;
         ctx.lineWidth = 1;
-        ctx.globalAlpha = 0.5;
+        ctx.globalAlpha = baseAlpha * 0.5;
         ctx.stroke();
-        ctx.globalAlpha = 1.0;
+        ctx.globalAlpha = baseAlpha;
       }
 
       // Draw initials if no avatar and node is large enough

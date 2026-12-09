@@ -636,6 +636,152 @@ describe('CanvasRenderer HEAD lane emphasis', () => {
   });
 });
 
+describe('CanvasRenderer hover lane focus', () => {
+  type FocusTestInternals = {
+    ctx: CanvasRenderingContext2D;
+  };
+
+  function makeFocusFixture() {
+    // 3 nodes / 2 edges: c0 and p1 on lane 0 (colorIndex 0), p2 on lane 1
+    // (colorIndex 1). p1 has unloaded parents, so a fading stub is drawn for
+    // it too — stubs must follow the focus dimming as well.
+    const mkCommit = (oid: string, parents: string[]) => ({
+      oid,
+      parentIds: parents,
+      timestamp: 1,
+      message: 'msg',
+      author: 'a',
+    });
+    const mkNode = (
+      oid: string,
+      row: number,
+      lane: number,
+      colorIndex: number,
+      parents: string[],
+      hasMissingParents = false,
+    ) => ({
+      oid,
+      row,
+      lane,
+      commit: mkCommit(oid, parents),
+      childLanes: [],
+      parentLanes: [],
+      colorIndex,
+      hasMissingParents,
+    });
+    return {
+      nodes: [
+        mkNode('c0', 0, 0, 0, ['p1']),
+        mkNode('p1', 1, 0, 0, ['p2'], true),
+        mkNode('p2', 2, 1, 1, ['root']),
+      ],
+      edges: [
+        {
+          fromOid: 'p1', toOid: 'c0', fromRow: 1, toRow: 0,
+          fromLane: 0, toLane: 0, isMerge: false, colorIndex: 0,
+        },
+        {
+          fromOid: 'p2', toOid: 'p1', fromRow: 2, toRow: 1,
+          fromLane: 1, toLane: 0, isMerge: false, colorIndex: 1,
+        },
+      ],
+    };
+  }
+
+  /** Record the globalAlpha and style of every fill/stroke call. */
+  function spyAlpha(internals: FocusTestInternals) {
+    const calls: Array<{ kind: 'fill' | 'stroke'; alpha: number; style: string }> = [];
+
+    const originalFill = internals.ctx.fill.bind(internals.ctx);
+    internals.ctx.fill = () => {
+      calls.push({
+        kind: 'fill',
+        alpha: internals.ctx.globalAlpha,
+        style: String(internals.ctx.fillStyle),
+      });
+      originalFill();
+    };
+    const originalStroke = internals.ctx.stroke.bind(internals.ctx);
+    internals.ctx.stroke = () => {
+      calls.push({
+        kind: 'stroke',
+        alpha: internals.ctx.globalAlpha,
+        style: String(internals.ctx.strokeStyle),
+      });
+      originalStroke();
+    };
+
+    return { calls };
+  }
+
+  function renderFixture(renderer: CanvasRenderer): void {
+    const fixture = makeFocusFixture();
+    renderer.render({
+      nodes: fixture.nodes,
+      edges: fixture.edges,
+      range: { startRow: 0, endRow: 2, startLane: 0, endLane: 1 },
+      offsetX: 20,
+      scrollLeft: 0,
+      offsetY: 20,
+      refsByCommit: {},
+      authorEmails: {},
+      maxLane: 1,
+    });
+  }
+
+  it('dims edges, nodes and stubs outside the focused lane to alpha 0.25', () => {
+    const renderer = makeRenderer();
+    renderer.setTheme({ laneColors: ['#ff0000', '#00ff00'] });
+    const internals = renderer as unknown as FocusTestInternals;
+    const { calls } = spyAlpha(internals);
+
+    renderer.setFocusColorIndex(1);
+    renderFixture(renderer);
+
+    // Edge p1->c0 (colorIndex 0 -> #ff0000) is dimmed...
+    expect(
+      calls.filter((c) => c.kind === 'stroke' && c.style === '#ff0000').map((c) => c.alpha),
+    ).to.deep.equal([0.25]);
+    // ...while the focused edge (colorIndex 1 -> #00ff00) stays opaque.
+    expect(
+      calls.filter((c) => c.kind === 'stroke' && c.style === '#00ff00').map((c) => c.alpha),
+    ).to.deep.equal([1]);
+    // Nodes c0/p1 (colorIndex 0) are dimmed fills...
+    expect(
+      calls.filter((c) => c.kind === 'fill' && c.style === '#ff0000').map((c) => c.alpha),
+    ).to.deep.equal([0.25, 0.25]);
+    // ...while node p2 (colorIndex 1) stays opaque.
+    expect(
+      calls.filter((c) => c.kind === 'fill' && c.style === '#00ff00').map((c) => c.alpha),
+    ).to.deep.equal([1]);
+    // The fading stub under p1 (colorIndex 0, gradient stroke) is dimmed too.
+    const stubs = calls.filter((c) => c.kind === 'stroke' && c.style.startsWith('[object'));
+    expect(stubs.map((c) => c.alpha)).to.deep.equal([0.25]);
+
+    renderer.destroy();
+  });
+
+  it('keeps every graph shape fully opaque when focus is off', () => {
+    const renderer = makeRenderer();
+    renderer.setTheme({ laneColors: ['#ff0000', '#00ff00'] });
+    const internals = renderer as unknown as FocusTestInternals;
+    const { calls } = spyAlpha(internals);
+
+    renderer.setFocusColorIndex(null);
+    renderFixture(renderer);
+
+    // Only branch-colored shapes and stub gradients — header text and the
+    // column separator legitimately draw at other alphas.
+    const branchCalls = calls.filter(
+      (c) => c.style === '#ff0000' || c.style === '#00ff00' || c.style.startsWith('[object'),
+    );
+    expect(branchCalls.length, 'the fixture must draw branch shapes').to.be.greaterThan(0);
+    expect(branchCalls.every((c) => c.alpha === 1)).to.be.true;
+
+    renderer.destroy();
+  });
+});
+
 describe('CanvasRenderer avatar cache', () => {
   it('does not start avatar loads when fetchAvatars is false', () => {
     const renderer = makeRenderer({ fetchAvatars: false });
