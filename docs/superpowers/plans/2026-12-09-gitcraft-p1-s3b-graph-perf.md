@@ -1,0 +1,249 @@
+# P1-S3b 图谱性能 harness + 基线 实施计划
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** 交付可重复的大仓库 profile 能力（合成脚本 + 自动化 harness + 基线指标表），为后续按数据选定的优化点提供前后对比基准。
+
+**Architecture:** git plumbing 脚本生成 ~5 万提交的确定性合成仓库；tauri-mock 如实实现分页契约（limit/skip/get_commit_total）；独立 Playwright perf 配置驱动 T1（首屏稳态）/T2（全量加载）两场景，CDP 采 FPS 与内存，指标落盘 `docs/perf/`。本计划到基线交付为止——优化点在基线数字回报用户后另增任务（设计门控）。
+
+**Tech Stack:** Node (.mjs, node --test)、git plumbing、Playwright + CDP (`CDPSession`)、现有 web-test-runner 单测。
+
+**Spec:** `docs/superpowers/specs/2026-12-09-p1-s3b-graph-perf-design.md`
+
+## Global Constraints
+
+- Windows PowerShell：用 `npm.cmd` / `npx.cmd`，禁 .ps1 脚本。
+- 提交身份 `GitCraft Dev <dev@gitcraft.local>`，约定式前缀，信息英文。
+- **零新 npm 依赖**（CDP 走 Playwright 自带 API）。
+- 默认单测基线只增不减（当前 7146）；默认 e2e 基线 1688 passed / 3 skipped 不得变慢或变 flaky。
+- 默认 e2e 套件**不得**包含 perf spec（重渲染会拖垮常规套件稳定性）。
+- 图谱可观测行为（命中/键盘/选择/minimap 交互）不得改变。
+- 提交身份与 i18n 规则不变（本片无新 UI 文案，不触发 i18n 流程）。
+
+## Review Focus
+
+- mock 的 `get_commit_history` 改为尊重 limit/skip 后，默认套件里数据集小于 limit 的既有测试行为必须不变 —— Task 2 契约 spec + 默认套件全量回归钉死。
+- 新增 `get_commit_total` 臂在默认数据下必须返回 null（保持 `commitTotal` 不被误设、`hasMoreCommits` 语义不变）—— Task 2 契约 spec 钉死。
+- perf spec 若泄入默认套件，常规 e2e 会超时/flaky —— Task 2 用 `--list` 断言默认配置不含 perf。
+- 合成数据集若作者少/消息短，头像缓存（上限 500）与截断缓存（上限 4000）恒热，LRU 候选被误判 —— Task 1/3 各自断言多样性参数。
+- 生成脚本若不确定（同种子不同 HEAD），基线不可复现 —— Task 1 确定性测试钉死。
+- perf harness 若真实抓头像（网络面），FPS 数据被网络噪声污染 —— Task 3 关闭 showAvatars 钉死。
+
+---
+
+### Task 1: 合成大仓库生成脚本
+
+**Files:**
+- Create: `scripts/gen-large-repo.mjs`
+- Create: `scripts/gen-large-repo.test.mjs`
+- Modify: `package.json`（`test:contract` 列表追加 `scripts/gen-large-repo.test.mjs`）
+
+**Interfaces:**
+- Produces: CLI `node scripts/gen-large-repo.mjs --count N [--seed S] [--out DIR]`，默认 count=50000、seed=42、out=临时目录；stdout 末行 `GEN_OK commits=<n> merges=<m> branches=<b> head=<oid>`；退出码非 0 表示失败。
+
+- [ ] **Step 1: 写失败测试** `scripts/gen-large-repo.test.mjs`（node:test + child_process.execFile）：
+
+```js
+// 断言（小 count 保证秒级）：
+// 1. 确定性：同 --count 600 --seed 7 跑两次到不同目录 → head oid 相同
+// 2. 计数：rev-list --count HEAD --all ≥ count（HEAD 链即 count 附近）
+// 3. 形态：rev-list --merges > 0；branch 数 ≈ 20（git branch | wc 落在 [15,25]）
+// 4. 多样性：git log --format='%an' | sort -u | wc -l ≥ min(count, 200)
+//    （count=600 时按比例缩：≥ 200 即可，公式 min(count/3, 1000) 向下取整到 ≥ 100）
+```
+
+- [ ] **Step 2: 跑测试确认失败** — `node --test scripts/gen-large-repo.test.mjs`，Expected: FAIL（脚本不存在）。
+
+- [ ] **Step 3: 实现 `scripts/gen-large-repo.mjs`**：
+
+纯对象库构造（无工作区）：`git hash-object -w --stdin`（文件内容）→ `git mktree` →
+`git commit-tree`（树 + 父 + 作者/提交者 + 日期）→ `git update-ref`。要点：
+
+- 参数：`--count`（默认 50000）、`--seed`（默认 42，xorshift/ mulberry32 即可）、`--out`（默认 `os.tmpdir()/gitcraft-large-repo-<seed>-<count>`）。
+- 先 `git init`（`--bare` 或普通均可，图谱只读历史；用普通仓库 + 空工作区避免 checkout）。
+- 形态（设计钉死）：~20 条分支并行推进；每 ~50 提交一次 merge（第二父指向另一分支头）；
+  日期跨度 ~2 年、时间戳单调递增、每日多提交；固定种子 → 逐字节确定。
+- 多样性（设计钉死）：作者 ~1000（Zipf 长尾：`freq ∝ 1/rank`，rank 由种子洗牌），
+  常规 subject ≤72 字符；每 10 个提交混入 1 条数百字符长 merge 消息。
+- 批量性能：每 ~500 个对象一批用 `git fast-import --batch` 或 `hash-object --stdin-paths`
+  减少进程开销；目标 50k 提交 < 3 分钟。
+- 结束打印 `GEN_OK` 自检行（含 rev-list 计数）。
+
+- [ ] **Step 4: 跑测试确认通过** — `node --test scripts/gen-large-repo.test.mjs` → PASS；
+  再跑 `node scripts/gen-large-repo.mjs --count 2000 --out <临时>` 手动冒烟（<30s）。
+
+- [ ] **Step 5: 回归** — `npm.cmd run test:contract` 全绿（含新测试）。
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add scripts/gen-large-repo.mjs scripts/gen-large-repo.test.mjs package.json
+git commit -m "perf(graph): synthetic large-repo generator for S3b profiling"
+```
+
+---
+
+### Task 2: tauri-mock 分页契约 + perf 配置隔离
+
+**Files:**
+- Modify: `e2e/fixtures/tauri-mock.ts`（`get_commit_history` 分支 L304-305；新增 `get_commit_total` 分支；`defaultMockData` 增 `commitTotal: null`）
+- Modify: `e2e/playwright.config.ts`（增 `testIgnore: ['**/perf/**']`）
+- Create: `e2e/playwright.perf.config.ts`
+- Create: `e2e/tests/graph-pagination-contract.spec.ts`（默认套件内，轻量）
+
+**Interfaces:**
+- Consumes: 无（首任务之后的基础层）。
+- Produces: mock 契约——`get_commit_history` 尊重 `{limit, skip}`（`state.commits.slice(skip, skip+limit)`；两参数都缺省时返回全量，兼容旧行为）；`get_commit_total` 返回 `state.commitTotal ?? null`（默认 null → 组件 `typeof number` 检查失败 → 与今日未 mock 行为等价）。perf 配置：`testDir` 同 `e2e/tests`，`testMatch: '**/perf/*.spec.ts'`，`timeout: 300_000`，`workers: 1`，webServer 同默认。
+
+- [ ] **Step 1: 写失败测试** `e2e/tests/graph-pagination-contract.spec.ts`：
+
+```ts
+// 用例 1（limit 生效）：注入 10 条 commits；打开 repo 后把 canvas 元素
+// commitCount 设为 3 并 refresh()（参考 e2e/tests/graph.spec.ts:1028 的
+// evaluate 手法）；断言图谱数据源 commitsStore/元素读到 3 条而非 10 条。
+// 用例 2（get_commit_total null 兼容）：默认 mock 数据下打开 repo，
+// 断言不出现分页续拉（graph 元素 totalLoadedCommits ≤ commits 总数，
+// 无 graph-notice 错误）。
+```
+
+- [ ] **Step 2: 跑测试确认失败** — `npx.cmd playwright test --config=e2e/playwright.config.ts e2e/tests/graph-pagination-contract.spec.ts`，Expected: 用例 1 FAIL（mock 忽略 limit 返回全量 10 条）。
+
+- [ ] **Step 3: 实现 mock 两分支 + `commitTotal: null` 默认值**（按 Interfaces 描述）。
+
+- [ ] **Step 4: 跑契约测试确认通过**。
+
+- [ ] **Step 5: perf 配置隔离** — 默认配置加 `testIgnore: ['**/perf/**']`；创建 `e2e/playwright.perf.config.ts`。验证：
+  - `npx.cmd playwright test --config=e2e/playwright.config.ts --list 2>&1 | Select-String perf` → 无输出；
+  - `npx.cmd playwright test --config=e2e/playwright.perf.config.ts --list` → 0 tests（perf 目录还没 spec，正常）。
+
+- [ ] **Step 6: 回归** — `npx.cmd playwright test --config=e2e/playwright.config.ts e2e/tests/graph.spec.ts e2e/tests/commit.spec.ts e2e/tests/repo-tabs.spec.ts` 全绿（分页改动最可能波及的三个 spec）。
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add e2e/fixtures/tauri-mock.ts e2e/playwright.config.ts e2e/playwright.perf.config.ts e2e/tests/graph-pagination-contract.spec.ts
+git commit -m "test(e2e): honor commit pagination contract in tauri mock; isolate perf config"
+```
+
+---
+
+### Task 3: perf 数据集模块 + 布局计时快照 + T1 场景
+
+**Files:**
+- Create: `e2e/tests/perf/dataset.ts`
+- Modify: `src/components/graph/gn-graph-canvas.ts`（常驻轻量计时计数器 + 公开快照 getter）
+- Create: `src/components/graph/__tests__/gn-graph-canvas-perf-snapshot.test.ts`
+- Create: `e2e/tests/perf/graph.spec.ts`（T1 场景）
+
+**Interfaces:**
+- Consumes: Task 2 的 mock 分页契约与 perf 配置。
+- Produces:
+  - `buildPerfDataset(options: { count: number; seed?: number }): { commits: MockCommit[]; commitTotal: number }` — 确定性生成，形态对齐设计：~20 分支、每 ~50 提交 merge、~1000 作者 Zipf、subject ≤72 字符、每 10 提交 1 条数百字符 merge 长消息、时间戳单调、oid 为种子化 40-hex。
+  - `GnGraphCanvas.getGraphPerfSnapshot(): GraphPerfSnapshot`（新公开方法）：
+
+```ts
+export interface GraphPerfSnapshot {
+  /** 最近一次布局计算耗时（ms） */
+  lastComputeMs: number;
+  /** 本页会话内全部布局计算耗时（含 load-more 逐批重算），上限 500 个样本 */
+  computeSamplesMs: number[];
+  totalLoadedCommits: number;
+  commitTotal: number | null;
+  /** renderer perfMonitor 透传 */
+  fps: number;
+  avgFrameMs: number;
+}
+```
+
+  组件内在 `processLayout` 完成处把 `metrics.computeTimeMs` push 进 `computeSamplesMs`（封顶 500，环形语义：超限时丢最旧）。
+
+- [ ] **Step 1: 写失败单测** `gn-graph-canvas-perf-snapshot.test.ts`（参考现有 `gn-graph-canvas.test.ts` 的 mock invoke 骨架）：
+
+```ts
+// 用例 1：mock 返回 5 条 commits + get_commit_total → 5；挂载后
+// getGraphPerfSnapshot() 的 computeSamplesMs.length ≥ 1 且 lastComputeMs ≥ 0。
+// 用例 2：scroll 触发 load-more（mock 分页返回增量）后 computeSamplesMs
+// 增加（逐批重算被计数）。
+```
+
+- [ ] **Step 2: 跑单测确认失败** — `npx.cmd web-test-runner 'src/components/graph/__tests__/gn-graph-canvas-perf-snapshot.test.ts'`，Expected: FAIL（方法不存在）。
+
+- [ ] **Step 3: 实现快照 getter + 计数器**（按 Interfaces；`fps/avgFrameMs` 透传 `this.renderer?.getPerformanceStats()`，renderer 未就绪时给 0）。跑单测 → PASS。
+
+- [ ] **Step 4: 写 dataset 模块自检测试** `e2e/tests/perf/dataset.test.ts`（node --test 跑不了 TS——改用 web-test-runner 跑 `e2e/tests/perf/__tests__/dataset.test.ts`，或直接在该测试里以 vitest 风格；跟随仓库现有 e2e fixture 不跑单测的惯例：**改为在 Task 3 Step 6 的 e2e 场景里断言**，dataset.ts 头部注释声明不变量）。最终落点：`e2e/tests/perf/graph.spec.ts` T1 场景内断言注入数据满足「唯一作者数 ≥ 900、含长度 > 200 字符的消息」——多样性不被无声退化。
+
+- [ ] **Step 5: 实现 T1 场景** `e2e/tests/perf/graph.spec.ts`：
+
+```ts
+// setupTauriMocks(page, { commits: buildPerfDataset({count: 50000}).commits,
+//   commitTotal: 50000, settings: { ...showAvatars: false } })
+// T1 定义（钉死）：page.evaluate 里打 performance.mark('t1-start') 后触发
+// open_repository 流程（沿用 test-helpers.ts 现有打开仓库手法）；
+// 稳态判定 = canvas 元素 isLoading === false 且再等 2 个 rAF；
+// 记录墙钟 T1ms + getGraphPerfSnapshot()。
+// 断言：T1ms > 0；快照 totalLoadedCommits === 1000（首批 commitCount）；
+// 数据集多样性断言（Step 4）。
+// 输出暂存 console.log(JSON)（Task 4 收拢为落盘）。
+```
+
+- [ ] **Step 6: 跑 perf 场景** — `npx.cmd playwright test --config=e2e/playwright.perf.config.ts` → PASS；记录 T1 数字量级合理性（应远大于小仓库场景）。
+
+- [ ] **Step 7: 回归** — `npm.cmd test`（单测只增：+2）；`npx.cmd playwright test --config=e2e/playwright.config.ts e2e/tests/graph.spec.ts`（组件改动回归）。
+
+- [ ] **Step 8: Commit**
+
+```bash
+git add src/components/graph/gn-graph-canvas.ts src/components/graph/__tests__/gn-graph-canvas-perf-snapshot.test.ts e2e/tests/perf/
+git commit -m "perf(graph): layout timing snapshot and first-screen perf scenario"
+```
+
+---
+
+### Task 4: 全指标采集 + 基线落盘
+
+**Files:**
+- Modify: `e2e/tests/perf/graph.spec.ts`（T2 场景 + CDP 采集 + 落盘）
+- Create: `docs/perf/s3b-baseline.json`（运行产物，随片提交）
+- Create: `docs/perf/s3b-baseline.md`（人读对比表模板 + 基线数字）
+
+**Interfaces:**
+- Consumes: Task 3 的 T1 与快照。
+- Produces: `docs/perf/s3b-baseline.json` 结构（Task 4 后优化对比复用）：
+
+```json
+{
+  "capturedAt": "ISO", "machine": "…", "dataset": { "count": 50000, "seed": 42 },
+  "t1FirstScreenMs": 0, "t1ComputeMs": 0,
+  "t2FullLoadMs": 0, "t2ComputeSamples": { "max": 0, "p95": 0, "sum": 0 },
+  "scroll": { "droppedFrameRate": 0, "p95FrameMs": 0 },
+  "minimap": { "redraws": 0, "avgMs": 0 },
+  "heap": { "t1SteadyBytes": 0, "afterT2Bytes": 0 }
+}
+```
+
+  输出路径 = `process.env.GITCRAFT_PERF_OUT ?? 'docs/perf/s3b-baseline.json'`（优化后重跑用 `GITCRAFT_PERF_OUT=docs/perf/s3b-after.json`）。
+
+- [ ] **Step 1: 实现 T2 场景** — T1 之后程序化滚动：每步 `viewport × 3` px 触发 load-more，轮询 `totalLoadedCommits === commitTotal`（上限 240s，超时记 FAIL 并输出部分指标）；记录 T2 墙钟与快照 computeSamples 分布（max/p95/sum）。
+
+- [ ] **Step 2: CDP 采集** — T2 滚动期 `CDPSession`：`Tracing.start`（categories 含 `disabled-by-default-devtools.timeline.frame`）/`stop` → 解析帧事件得掉帧率与 p95 帧时间；`Performance.enable` + `getMetrics` 在 T1 稳态与 T2 结束后各采一次 `JSHeapUsedSize`。minimap：滚动期经快照透传的 renderer minimap 计数（若 CanvasRenderer 无现成计数，加两个常驻字段 `minimapRedrawCount/minimapTotalMs`，在 `renderMinimap` 首尾计时，随快照输出——轻量常驻，符合设计「缺口指标埋点」条款）。
+
+- [ ] **Step 3: 落盘** — spec 末尾 `fs.writeFileSync(outPath, JSON.stringify(metrics, null, 2))`。
+
+- [ ] **Step 4: 跑基线** — `npx.cmd playwright test --config=e2e/playwright.perf.config.ts`；确认 `docs/perf/s3b-baseline.json` 生成且各字段非零合理。若 T2 超时：先按 harness bug 修（mock 分页/滚动编排），修不动（真实性能悬崖）则把悬崖本身作为头号发现回报。
+
+- [ ] **Step 5: 写 `docs/perf/s3b-baseline.md`** — 基线数字表 + 采集方法一句话 + 「优化后同命令重跑对比」说明。
+
+- [ ] **Step 6: 回归** — `npm.cmd test` 全绿；默认 e2e 抽测 `graph.spec.ts` 绿（CanvasRenderer 若有改动）。
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add e2e/tests/perf/graph.spec.ts src/graph/canvas-renderer.ts docs/perf/
+git commit -m "perf(graph): S3b baseline profiling harness with T1/T2 metrics"
+```
+
+---
+
+### 门控（本计划到此为止）
+
+基线交付后：向用户回报 `s3b-baseline.md` 数字 → 从候选池（渲染分块 / 脏区重绘 / LRU / minimap 降频 / 基线揭示的新热点）选定 1–3 项 → **另行增补任务条目到本计划**（逐项 TDD + 前后指标 + `GITCRAFT_PERF_OUT=docs/perf/s3b-after.json` 对比）→ 用户用真实 vscode 仓库（`~/Documents/默认项目/vscode`，173k commits）目验流畅度后收尾。
