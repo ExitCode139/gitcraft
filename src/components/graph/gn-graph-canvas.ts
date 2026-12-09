@@ -2663,6 +2663,47 @@ export class GnGraphCanvas extends LitElement {
   private hscrollDrag: { startMouseX: number; startScrollLeft: number } | null = null;
 
   /**
+   * TEMPORARY drag diagnostics (bug report 2026-12-09, "direction still
+   * wrong"): records every hscroll pointer event with the live scroll and
+   * thumb geometry so the real drag mapping can be reconstructed from the
+   * log. Removed once the direction question is settled.
+   */
+  private hscrollDiagLines: string[] = [];
+
+  private hscrollDiag(event: string, detail: Record<string, unknown>): void {
+    const scroll = this.scrollState?.getScroll();
+    const column = this.getGraphColumn();
+    const metrics = column ? this.hscrollThumbMetrics(column) : null;
+    if (this.hscrollDiagLines.length === 0) {
+      this.hscrollDiagLines.push(
+        `# gitcraft hscroll diagnostics, build ee7e841+diag, started ${new Date().toISOString()}`
+      );
+    }
+    const line =
+      `[${new Date().toISOString()}] ${event} ` +
+      JSON.stringify({
+        clientX: detail.clientX,
+        scrollLeft: scroll?.scrollLeft,
+        maxScrollLeft: column?.maxScrollLeft,
+        thumbLeft: metrics?.left,
+        thumbWidth: metrics?.width,
+        columnWidth: column?.width,
+      });
+    this.hscrollDiagLines.push(line);
+    void import('@tauri-apps/plugin-fs')
+      .then(async ({ writeTextFile, mkdir }) => {
+        const { appDataDir, join } = await import('@tauri-apps/api/path');
+        const dir = await appDataDir();
+        const file = await join(dir, 'diagnostic-hscroll.log');
+        await mkdir(dir, { recursive: true });
+        await writeTextFile(file, this.hscrollDiagLines.join('\n') + '\n');
+      })
+      .catch(() => {
+        /* diagnostics must never break the app */
+      });
+  }
+
+  /**
    * Thumb geometry for the drawn graph-column scrollbar: the native ratio
    * (track² / strip width) clamped to a grabbable minimum, and a left
    * offset mirrored against the scroll position (Tower's drag direction).
@@ -2729,6 +2770,7 @@ export class GnGraphCanvas extends LitElement {
 
     let startScrollLeft = this.scrollState.getScroll().scrollLeft;
     const onThumb = pressX >= thumbLeft - 1 && pressX <= thumbLeft + thumbWidth + 1;
+    this.hscrollDiag('down', { clientX: e.clientX });
     if (!onThumb) {
       // Pressed the track: seek so the thumb centres on the press point,
       // then the drag continues 1:1 from there. The thumb mapping is
@@ -2744,6 +2786,7 @@ export class GnGraphCanvas extends LitElement {
       const { scrollTop } = this.scrollState.getScroll();
       this.scrollState.setScroll(scrollTop, target);
       startScrollLeft = target;
+      this.hscrollDiag('seek', { clientX: e.clientX });
     }
 
     this.hscrollDrag = { startMouseX: e.clientX, startScrollLeft };
@@ -2772,6 +2815,7 @@ export class GnGraphCanvas extends LitElement {
     const { scrollTop } = this.scrollState.getScroll();
     this.scrollState.setScroll(scrollTop, next);
     this.syncScrollbarPosition();
+    this.hscrollDiag('move', { clientX: e.clientX });
   };
 
   private handleHScrollPointerUp = (): void => {
@@ -2780,6 +2824,7 @@ export class GnGraphCanvas extends LitElement {
     this.hscrollEl?.classList.remove('dragging');
     document.removeEventListener('mousemove', this.handleHScrollPointerMove);
     document.removeEventListener('mouseup', this.handleHScrollPointerUp);
+    this.hscrollDiag('up', { clientX: undefined });
   };
 
   private isSyncingScroll = false;
