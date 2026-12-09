@@ -807,6 +807,12 @@ export class GnGraphCanvas extends LitElement {
   // unloaded rows) and still owes ONE full applyLayout — sort, spatial index,
   // minimap dots, selection validation — when the chain ends
   private pendingFullLayout = false;
+  // Catch-up batch size: doubles with every consecutive light-applied batch
+  // while the viewport stays past the loaded rows (each round trip is the
+  // dominant cost, so fewer/bigger pages catch up much faster), capped so a
+  // single IPC payload stays bounded. Reset once the chain ends.
+  private catchUpBatchSize = 2000;
+  private readonly MAX_CATCH_UP_BATCH_SIZE = 16_000;
   // True total commit count across all refs (null until fetched)
   @state() private commitTotal: number | null = null;
   // @state so the empty-state panel and the canvas aria-label repaint when a
@@ -1495,6 +1501,7 @@ export class GnGraphCanvas extends LitElement {
     this.isLoadingMore = false;
     // ...and any full-layout debt from a superseded catch-up chain too
     this.pendingFullLayout = false;
+    this.catchUpBatchSize = 2000;
 
     // A background revalidation keeps showing the (cached) graph instead of
     // flashing the loading state — and its failure must not paint an error
@@ -1751,8 +1758,9 @@ export class GnGraphCanvas extends LitElement {
     this.isLoadingMore = true;
     // Larger batches while catching up to a distant scrollbar/minimap
     // position: each batch pays a layout/index rebuild over ALL loaded
-    // commits, so fewer, bigger batches keep deep drags responsive
-    const batchSize = this.isViewportBeyondLoaded() ? 2000 : 500;
+    // commits, so fewer, bigger batches keep deep drags responsive. The
+    // size grows with every consecutive catch-up batch (see catchUpBatchSize)
+    const batchSize = this.isViewportBeyondLoaded() ? this.catchUpBatchSize : 500;
     const currentVersion = this.loadVersion;
     let failed = false;
 
@@ -1834,12 +1842,19 @@ export class GnGraphCanvas extends LitElement {
           // batch made deep catch-up chains crawl. Apply lightly here and
           // owe ONE full apply when the chain ends (checkLoadMore).
           this.pendingFullLayout = true;
+          // Next catch-up round trip: double the batch (capped)
+          this.catchUpBatchSize = Math.min(
+            this.MAX_CATCH_UP_BATCH_SIZE,
+            this.catchUpBatchSize * 2
+          );
           this.updateVirtualTotalRows();
           this.renderer?.markDirty();
           this.scheduleRender();
         } else {
-          // Full apply ran — any debt from earlier light batches is settled
+          // Full apply ran — any debt from earlier light batches is settled,
+          // and the next catch-up chain starts from the base batch size again
           this.pendingFullLayout = false;
+          this.catchUpBatchSize = 2000;
           this.applyLayout();
         }
       } else {

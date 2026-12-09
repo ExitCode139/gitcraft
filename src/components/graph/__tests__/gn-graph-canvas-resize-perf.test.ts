@@ -268,5 +268,76 @@ describe('gn-graph-canvas resize performance contracts', () => {
         'the final full apply leaves keyboard-nav state consistent'
       ).to.have.length(TOTAL);
     });
+
+    it('doubles the batch size while the viewport stays beyond the loaded rows, up to a cap', async () => {
+      // Deep catch-up over 19k commits: with a FIXED 2000 batch that is 10
+      // round trips; with adaptive growth (2000 → 4000 → 8000 → 16000 cap)
+      // it is 4. The mock honors the requested limit, so the requested
+      // limits are directly observable in the invoke history.
+      const TOTAL = 19_000;
+      mockInvoke = async (command: string, args?: unknown) => {
+        switch (command) {
+          case 'get_commit_history': {
+            const typed = args as { skip?: number; limit?: number } | undefined;
+            const skip = typed?.skip ?? 0;
+            const limit = typed?.limit ?? 1000;
+            const remaining = TOTAL - skip;
+            if (remaining <= 0) return [];
+            const count = Math.min(limit, remaining);
+            const batch: Commit[] = [];
+            for (let i = 0; i < count; i++) {
+              const idx = skip + i;
+              batch.push(
+                makeCommit({
+                  oid: hexOid(idx),
+                  shortId: hexOid(idx).substring(0, 7),
+                  summary: `Commit ${idx}`,
+                  message: `Commit ${idx}`,
+                  timestamp: 1700000000 - idx * 1000,
+                  parentIds: idx > 0 ? [hexOid(idx - 1)] : [],
+                })
+              );
+            }
+            return batch;
+          }
+          case 'get_commit_total':
+            return TOTAL;
+          case 'get_refs_by_commit':
+            return {};
+          default:
+            return null;
+        }
+      };
+
+      const el = await renderCanvasAtHeight('400px');
+      const internals = el as unknown as {
+        totalLoadedCommits: number;
+        hasMoreCommits: boolean;
+        isLoadingMore: boolean;
+        scrollState: { setScroll(top: number, left: number): void; getScroll(): { scrollTop: number } };
+      };
+
+      // Park the viewport past the loaded rows to trigger the catch-up chain
+      internals.scrollState.setScroll(420_000, 0);
+
+      await waitFor(
+        () => !internals.isLoadingMore && !internals.hasMoreCommits,
+        20_000
+      );
+      await sleep(100);
+
+      expect(internals.totalLoadedCommits, 'every page was fetched').to.equal(TOTAL);
+
+      const paged = invokeHistory
+        .filter((h) => h.command === 'get_commit_history')
+        .map((h) => h.args as { skip?: number; limit?: number })
+        .filter((a) => (a.skip ?? 0) > 0);
+      const limits = paged.map((a) => a.limit);
+
+      expect(
+        limits,
+        'consecutive catch-up batches must grow (2000 → 4000 → 8000) and stop at the 16000 cap'
+      ).to.deep.equal([2000, 4000, 8000, 16000]);
+    });
   });
 });
