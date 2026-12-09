@@ -509,6 +509,133 @@ describe('CanvasRenderer branch color extension', () => {
   });
 });
 
+describe('CanvasRenderer HEAD lane emphasis', () => {
+  type HeadTestInternals = {
+    ctx: CanvasRenderingContext2D;
+  };
+
+  function makeHeadFixture() {
+    // 3 nodes / 2 edges: c0 and p1 on lane 0 (colorIndex 0), p2 on lane 1.
+    // Edge p1->c0 is the head-lane edge; p2->p1 is a normal edge.
+    const mkCommit = (oid: string, parents: string[]) => ({
+      oid,
+      parentIds: parents,
+      timestamp: 1,
+      message: 'msg',
+      author: 'a',
+    });
+    const mkNode = (oid: string, row: number, lane: number, colorIndex: number, parents: string[]) => ({
+      oid,
+      row,
+      lane,
+      commit: mkCommit(oid, parents),
+      childLanes: [],
+      parentLanes: [],
+      colorIndex,
+      hasMissingParents: false,
+    });
+    return {
+      nodes: [
+        mkNode('c0', 0, 0, 0, ['p1']),
+        mkNode('p1', 1, 0, 0, ['p2']),
+        mkNode('p2', 2, 1, 1, ['root']),
+      ],
+      edges: [
+        {
+          fromOid: 'p1', toOid: 'c0', fromRow: 1, toRow: 0,
+          fromLane: 0, toLane: 0, isMerge: false, colorIndex: 0,
+        },
+        {
+          fromOid: 'p2', toOid: 'p1', fromRow: 2, toRow: 1,
+          fromLane: 1, toLane: 0, isMerge: false, colorIndex: 1,
+        },
+      ],
+    };
+  }
+
+  function spyCanvas(internals: HeadTestInternals) {
+    const strokes: Array<{ style: string; width: number }> = [];
+    const arcs: Array<{ x: number; y: number; r: number }> = [];
+
+    const originalStroke = internals.ctx.stroke.bind(internals.ctx);
+    internals.ctx.stroke = () => {
+      strokes.push({ style: String(internals.ctx.strokeStyle), width: internals.ctx.lineWidth });
+      originalStroke();
+    };
+    const originalArc = internals.ctx.arc.bind(internals.ctx);
+    internals.ctx.arc = (x: number, y: number, r: number, start?: number, end?: number) => {
+      arcs.push({ x, y, r });
+      originalArc(x, y, r, start ?? 0, end ?? Math.PI * 2);
+    };
+
+    return { strokes, arcs };
+  }
+
+  it('thickens head-lane edges by 1px and rings head-lane nodes', () => {
+    const renderer = makeRenderer();
+    renderer.setTheme({ laneColors: ['#ff0000', '#00ff00'] });
+    const internals = renderer as unknown as HeadTestInternals;
+    const { strokes, arcs } = spyCanvas(internals);
+
+    renderer.setHeadColorIndex(0);
+    const fixture = makeHeadFixture();
+    renderer.render({
+      nodes: fixture.nodes,
+      edges: fixture.edges,
+      range: { startRow: 0, endRow: 2, startLane: 0, endLane: 1 },
+      offsetX: 20,
+      scrollLeft: 0,
+      offsetY: 20,
+      refsByCommit: {},
+      authorEmails: {},
+      maxLane: 1,
+    });
+
+    const baseWidth = 2; // DEFAULT_CONFIG.lineWidth
+    const radius = renderer.getNodeRadius('c0');
+
+    // Head-lane edge (colorIndex 0 -> #ff0000) is 1px thicker...
+    expect(
+      strokes.filter((s) => s.style === '#ff0000' && s.width === baseWidth + 1),
+    ).to.have.length(1);
+    // ...the other edge keeps the base width...
+    expect(
+      strokes.filter((s) => s.style === '#00ff00' && s.width === baseWidth),
+    ).to.have.length(1);
+    // ...and head-lane nodes (c0, p1) get a thin ring at radius + 2.
+    expect(arcs.filter((a) => a.r === radius + 2)).to.have.length(2);
+
+    renderer.destroy();
+  });
+
+  it('draws no emphasis when headColorIndex is null', () => {
+    const renderer = makeRenderer();
+    renderer.setTheme({ laneColors: ['#ff0000', '#00ff00'] });
+    const internals = renderer as unknown as HeadTestInternals;
+    const { strokes, arcs } = spyCanvas(internals);
+
+    renderer.setHeadColorIndex(null);
+    const fixture = makeHeadFixture();
+    renderer.render({
+      nodes: fixture.nodes,
+      edges: fixture.edges,
+      range: { startRow: 0, endRow: 2, startLane: 0, endLane: 1 },
+      offsetX: 20,
+      scrollLeft: 0,
+      offsetY: 20,
+      refsByCommit: {},
+      authorEmails: {},
+      maxLane: 1,
+    });
+
+    const radius = renderer.getNodeRadius('c0');
+    expect(strokes.filter((s) => s.width === 3)).to.have.length(0);
+    expect(arcs.filter((a) => a.r === radius + 2)).to.have.length(0);
+
+    renderer.destroy();
+  });
+});
+
 describe('CanvasRenderer avatar cache', () => {
   it('does not start avatar loads when fetchAvatars is false', () => {
     const renderer = makeRenderer({ fetchAvatars: false });

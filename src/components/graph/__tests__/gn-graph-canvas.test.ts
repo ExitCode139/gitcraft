@@ -33,6 +33,7 @@ import type { Commit, RefsByCommit } from '../../../types/git.types.ts';
 import '../gn-graph-canvas.ts';
 import type { GnGraphCanvas } from '../gn-graph-canvas.ts';
 import { clearGraphCacheForTests, evictGraphCache } from '../gn-graph-canvas.ts';
+import { CanvasRenderer } from '../../../graph/canvas-renderer.ts';
 import { searchIndexService } from '../../../services/search-index.service.ts';
 import { settingsStore } from '../../../stores/settings.store.ts';
 
@@ -2980,5 +2981,47 @@ describe('gn-graph-canvas SVG export node sizing', () => {
       expect(notices[0].type).to.equal('error');
       expect(notices[0].message).to.include('Failed to copy SHA');
     });
+  });
+});
+
+// ── HEAD lane wiring (S3a Task 2) ──────────────────────────────────────────
+describe('gn-graph-canvas HEAD lane wiring', () => {
+  let headCalls: Array<number | null>;
+  let originalSetHeadColorIndex: CanvasRenderer['setHeadColorIndex'];
+
+  beforeEach(() => {
+    clearHistory();
+    headCalls = [];
+    originalSetHeadColorIndex = CanvasRenderer.prototype.setHeadColorIndex;
+    CanvasRenderer.prototype.setHeadColorIndex = function (
+      this: CanvasRenderer,
+      index: number | null,
+    ) {
+      headCalls.push(index);
+      originalSetHeadColorIndex.call(this, index);
+    };
+  });
+
+  afterEach(() => {
+    CanvasRenderer.prototype.setHeadColorIndex = originalSetHeadColorIndex;
+  });
+
+  it('pushes the head node colorIndex to the renderer', async () => {
+    setupDefaultMocks(); // defaultRefs pins isHead on commit3
+    const el = await renderCanvas();
+
+    const layout = (el as unknown as { layout: { nodes: Map<string, { colorIndex: number }> } }).layout;
+    const headOid = el.getHeadOid();
+    expect(headOid, 'fixture must have a HEAD commit').to.equal(commit3.oid);
+    const expectedColorIndex = layout.nodes.get(commit3.oid)!.colorIndex;
+
+    expect(headCalls).to.include(expectedColorIndex);
+  });
+
+  it('pushes null when detached (no isHead ref)', async () => {
+    setupDefaultMocks({ refs: {} });
+    await renderCanvas();
+
+    expect(headCalls).to.include(null);
   });
 });

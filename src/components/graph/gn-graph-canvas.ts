@@ -1956,6 +1956,13 @@ export class GnGraphCanvas extends LitElement {
     // Set highlighted commits for search results
     this.renderer?.setHighlightedCommits(this.matchedCommitOids);
 
+    // HEAD lane emphasis: resolve the head commit's lane color index
+    const headOid = this.getHeadOid();
+    const headColorIndex = headOid !== undefined
+      ? (this.layout.nodes.get(headOid)?.colorIndex ?? null)
+      : null;
+    this.renderer?.setHeadColorIndex(headColorIndex);
+
     // Mark dirty and render
     this.renderer?.markDirty();
     this.scheduleRender();

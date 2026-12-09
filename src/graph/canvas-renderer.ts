@@ -368,6 +368,7 @@ export class CanvasRenderer {
   private selectedOid: string | null = null; // Single selection (for backward compat)
   private selectedOids: Set<string> = new Set(); // Multi-selection
   private hoveredOid: string | null = null;
+  private headColorIndex: number | null = null; // HEAD lane emphasis (null = off)
 
   // Dirty tracking
   private isDirty = true;
@@ -517,6 +518,18 @@ export class CanvasRenderer {
   setTheme(theme: Partial<RenderTheme>): void {
     this.theme = { ...this.theme, ...theme };
     this.markDirty();
+  }
+
+  /**
+   * Set the color index of the HEAD lane. Edges and nodes on that lane get a
+   * subtle emphasis (thicker edge + thin node ring). `null` disables the
+   * emphasis (detached HEAD, or the head commit is not in the loaded window).
+   */
+  setHeadColorIndex(index: number | null): void {
+    if (this.headColorIndex !== index) {
+      this.headColorIndex = index;
+      this.markDirty();
+    }
   }
 
   /**
@@ -1190,6 +1203,9 @@ export class CanvasRenderer {
       const toY = offsetY + edge.toRow * config.rowHeight + this.HEADER_HEIGHT;
 
       ctx.strokeStyle = this.getBranchColor(edge.colorIndex);
+      // HEAD lane edges are 1px thicker — a subtle mainline cue
+      ctx.lineWidth =
+        edge.colorIndex === this.headColorIndex ? config.lineWidth + 1 : config.lineWidth;
       // Merge edges are dashed — a non-color cue distinguishing the merged
       // branch's edge for color-blind users
       ctx.setLineDash(edge.isMerge ? [5, 4] : []);
@@ -1359,6 +1375,17 @@ export class CanvasRenderer {
           ctx.fillStyle = color;
           ctx.fill();
         }
+      }
+
+      // HEAD lane emphasis: thin translucent ring around head-lane nodes
+      if (this.headColorIndex !== null && node.colorIndex === this.headColorIndex) {
+        ctx.beginPath();
+        ctx.arc(x, y, radius + 2, 0, Math.PI * 2);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1;
+        ctx.globalAlpha = 0.5;
+        ctx.stroke();
+        ctx.globalAlpha = 1.0;
       }
 
       // Draw initials if no avatar and node is large enough
