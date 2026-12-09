@@ -1223,9 +1223,11 @@ export class CanvasRenderer {
         this.focusColorIndex !== null && edge.colorIndex !== this.focusColorIndex
           ? 0.25
           : 1.0;
-      // HEAD lane edges are 1px thicker — a subtle mainline cue
+      // Merge edges are drawn 1px thinner (the merged branch is a side
+      // detail); head-lane edges get 1px back on top — the cues compose.
+      const isHeadEdge = edge.colorIndex === this.headColorIndex;
       ctx.lineWidth =
-        edge.colorIndex === this.headColorIndex ? config.lineWidth + 1 : config.lineWidth;
+        Math.max(1, config.lineWidth - (edge.isMerge ? 1 : 0)) + (isHeadEdge ? 1 : 0);
       // Merge edges are dashed — a non-color cue distinguishing the merged
       // branch's edge for color-blind users
       ctx.setLineDash(edge.isMerge ? [5, 4] : []);
@@ -1405,10 +1407,29 @@ export class CanvasRenderer {
         }
       }
 
+      // Merge outer ring: a thin lane-colored ring outside the hollow circle
+      // that makes merge commits explicit. Takes priority over the head ring —
+      // a merge node on the head lane shows the merge ring only.
+      if (isMergeCommit) {
+        const ringBaseAlpha = ctx.globalAlpha;
+        ctx.beginPath();
+        ctx.arc(x, y, radius + 2, 0, Math.PI * 2);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1;
+        ctx.globalAlpha = ringBaseAlpha * 0.9;
+        ctx.stroke();
+        ctx.globalAlpha = ringBaseAlpha;
+      }
+
       // HEAD lane emphasis: thin translucent ring around head-lane nodes.
       // Relative to the current base alpha so a dimmed (search/focus) node
       // keeps its ring dimmed and the dimming survives past the ring.
-      if (this.headColorIndex !== null && node.colorIndex === this.headColorIndex) {
+      // Skipped on merge nodes — the merge ring above wins.
+      if (
+        !isMergeCommit &&
+        this.headColorIndex !== null &&
+        node.colorIndex === this.headColorIndex
+      ) {
         const baseAlpha = ctx.globalAlpha;
         ctx.beginPath();
         ctx.arc(x, y, radius + 2, 0, Math.PI * 2);
@@ -1507,6 +1528,33 @@ export class CanvasRenderer {
     // Fallback: first two letters of original name
     const letters = name.replace(/[^a-zA-Z]/g, '');
     return letters.substring(0, 2).toUpperCase() || '??';
+  }
+
+  /**
+   * Draw the inline merge badge: a small merge symbol (a trunk line plus a
+   * branch curving in from the right) that fits within `size` pixels, centered
+   * vertically on `y`. The caller sets strokeStyle first.
+   */
+  private drawMergeBadge(x: number, y: number, size: number): void {
+    const { ctx } = this;
+    const trunkX = x + size / 3;
+    const branchX = x + size - 2;
+    const top = y - 5;
+    const bottom = y + 5;
+
+    ctx.lineWidth = 1.5;
+    ctx.lineCap = 'round';
+    // Trunk: the merged-into line
+    ctx.beginPath();
+    ctx.moveTo(trunkX, top);
+    ctx.lineTo(trunkX, bottom);
+    ctx.stroke();
+    // Branch: curves in from the top right and joins the trunk
+    ctx.beginPath();
+    ctx.moveTo(branchX, top);
+    ctx.quadraticCurveTo(branchX, y + 1, trunkX, y + 2);
+    ctx.stroke();
+    ctx.lineCap = 'butt';
   }
 
   /**
@@ -1623,9 +1671,22 @@ export class CanvasRenderer {
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
 
+      // Merge badge: a small merge symbol (trunk line + a branch curving in)
+      // in the 16px gap before the message; the text shifts right by 16px and
+      // loses 16px of truncation width to make room. Non-merge rows unchanged.
+      const isMergeRow = node.commit.parentIds.length > 1;
+      let textX = messageColumnX;
+      let textWidth = availableMessageWidth;
+      if (isMergeRow) {
+        textX = messageColumnX + 16;
+        textWidth = availableMessageWidth - 16;
+        ctx.strokeStyle = laneColor;
+        this.drawMergeBadge(messageColumnX, y, 12);
+      }
+
       // Truncate message to fit available space (cached)
-      const displayMessage = this.truncateToWidth(message, availableMessageWidth);
-      ctx.fillText(displayMessage, messageColumnX, y);
+      const displayMessage = this.truncateToWidth(message, textWidth);
+      ctx.fillText(displayMessage, textX, y);
 
       // Render refs in refs column - show as many as fit
       // Sort refs so the most important ones render first when space is limited:

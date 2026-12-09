@@ -782,6 +782,197 @@ describe('CanvasRenderer hover lane focus', () => {
   });
 });
 
+describe('CanvasRenderer merge emphasis', () => {
+  type MergeTestInternals = {
+    ctx: CanvasRenderingContext2D;
+  };
+
+  const mkCommit = (oid: string, parents: string[], message = 'msg') => ({
+    oid,
+    parentIds: parents,
+    timestamp: 1,
+    message,
+    author: 'a',
+  });
+
+  const mkNode = (
+    oid: string,
+    row: number,
+    lane: number,
+    colorIndex: number,
+    parents: string[],
+    message = 'msg',
+  ) => ({
+    oid,
+    row,
+    lane,
+    commit: mkCommit(oid, parents, message),
+    childLanes: [],
+    parentLanes: [],
+    colorIndex,
+    hasMissingParents: false,
+  });
+
+  it('narrows merge edges and keeps the head-edge bump composable', () => {
+    const renderer = makeRenderer();
+    renderer.setTheme({ laneColors: ['#ff0000', '#00ff00'] });
+    const internals = renderer as unknown as MergeTestInternals;
+
+    const strokes: Array<{ lineWidth: number; dash: number[]; style: string }> = [];
+    const originalStroke = internals.ctx.stroke.bind(internals.ctx);
+    internals.ctx.stroke = () => {
+      strokes.push({
+        lineWidth: internals.ctx.lineWidth,
+        dash: internals.ctx.getLineDash(),
+        style: String(internals.ctx.strokeStyle),
+      });
+      originalStroke();
+    };
+
+    // config.lineWidth defaults to 2, head lane = colorIndex 0:
+    // 1. head + normal      -> max(1, 2-0) + 1 = 3
+    // 2. head + merge       -> max(1, 2-1) + 1 = 2
+    // 3. non-head + normal  -> max(1, 2-0) + 0 = 2
+    // 4. non-head + merge   -> max(1, 2-1) + 0 = 1
+    renderer.setHeadColorIndex(0);
+    renderer.render({
+      nodes: [],
+      edges: [
+        {
+          fromOid: 'p1', toOid: 'c0', fromRow: 1, toRow: 0,
+          fromLane: 0, toLane: 0, isMerge: false, colorIndex: 0,
+        },
+        {
+          fromOid: 'p2', toOid: 'c0', fromRow: 2, toRow: 0,
+          fromLane: 1, toLane: 0, isMerge: true, colorIndex: 0,
+        },
+        {
+          fromOid: 'q1', toOid: 'c1', fromRow: 1, toRow: 0,
+          fromLane: 1, toLane: 1, isMerge: false, colorIndex: 1,
+        },
+        {
+          fromOid: 'q2', toOid: 'c1', fromRow: 2, toRow: 0,
+          fromLane: 0, toLane: 1, isMerge: true, colorIndex: 1,
+        },
+      ],
+      range: { startRow: 0, endRow: 2, startLane: 0, endLane: 1 },
+      offsetX: 20,
+      scrollLeft: 0,
+      offsetY: 20,
+      refsByCommit: {},
+      authorEmails: {},
+      maxLane: 1,
+    });
+
+    // Only branch-colored strokes are edges (header/separator strokes use
+    // theme colors), in edge order.
+    const edgeStrokes = strokes.filter(
+      (s) => s.style === '#ff0000' || s.style === '#00ff00',
+    );
+    expect(edgeStrokes.length, 'fixture sanity: all four edges drawn').to.equal(4);
+    expect(edgeStrokes.map((s) => s.lineWidth)).to.deep.equal([3, 2, 2, 1]);
+    expect(edgeStrokes.map((s) => s.dash)).to.deep.equal([[], [5, 4], [], [5, 4]]);
+    renderer.destroy();
+  });
+
+  it('draws the merge outer ring and skips the head ring on merge nodes', () => {
+    const renderer = makeRenderer();
+    renderer.setTheme({ laneColors: ['#ff0000', '#00ff00'] });
+    const internals = renderer as unknown as MergeTestInternals;
+
+    const strokes: Array<{ alpha: number; lineWidth: number; style: string }> = [];
+    const originalStroke = internals.ctx.stroke.bind(internals.ctx);
+    internals.ctx.stroke = () => {
+      strokes.push({
+        alpha: internals.ctx.globalAlpha,
+        lineWidth: internals.ctx.lineWidth,
+        style: String(internals.ctx.strokeStyle),
+      });
+      originalStroke();
+    };
+
+    // A merge commit on the head lane: the merge ring wins, so the head ring
+    // (alpha 0.5, lineWidth 1) must NOT be drawn on top of it.
+    renderer.setHeadColorIndex(0);
+    renderer.render({
+      nodes: [mkNode('m0', 0, 0, 0, ['p1', 'p2'])],
+      edges: [],
+      range: { startRow: 0, endRow: 0, startLane: 0, endLane: 0 },
+      offsetX: 20,
+      scrollLeft: 0,
+      offsetY: 20,
+      refsByCommit: {},
+      authorEmails: {},
+      maxLane: 0,
+    });
+
+    // The hollow-circle body keeps its thick border...
+    expect(
+      strokes.some((s) => s.style === '#ff0000' && s.lineWidth === 2.5),
+      'merge node keeps its thick-bordered circle',
+    ).to.be.true;
+    // ...and exactly one thin lane-colored outer ring, at alpha 0.9.
+    const rings = strokes.filter((s) => s.style === '#ff0000' && s.lineWidth === 1);
+    expect(rings.length, 'merge ring replaces the head ring on merge nodes').to.equal(1);
+    expect(rings[0].alpha).to.equal(0.9);
+    renderer.destroy();
+  });
+
+  it('draws a merge badge and shifts the merge message right by 16px', () => {
+    // Wide canvas: the message column only renders when at least
+    // MIN_MESSAGE_WIDTH (160px) remains after the graph/avatar/refs columns.
+    const canvas = document.createElement('canvas');
+    canvas.width = 800;
+    canvas.height = 100;
+    const renderer = new CanvasRenderer(canvas, {});
+    renderer.setTheme({ laneColors: ['#ff0000', '#00ff00'] });
+    const internals = renderer as unknown as MergeTestInternals;
+
+    const texts: Array<{ text: string; x: number }> = [];
+    const originalFillText = internals.ctx.fillText.bind(internals.ctx);
+    internals.ctx.fillText = (text: string, x: number, y: number) => {
+      texts.push({ text: String(text), x });
+      originalFillText(text, x, y);
+    };
+
+    const badgeStrokes: number[] = [];
+    const originalStroke = internals.ctx.stroke.bind(internals.ctx);
+    internals.ctx.stroke = () => {
+      if (internals.ctx.lineWidth === 1.5) {
+        badgeStrokes.push(internals.ctx.globalAlpha);
+      }
+      originalStroke();
+    };
+
+    renderer.render({
+      nodes: [
+        mkNode('m0', 0, 0, 0, ['p1', 'p2'], 'merge msg'),
+        mkNode('p1', 1, 1, 1, [], 'plain msg'),
+      ],
+      edges: [],
+      range: { startRow: 0, endRow: 1, startLane: 0, endLane: 1 },
+      offsetX: 20,
+      scrollLeft: 0,
+      offsetY: 20,
+      refsByCommit: {},
+      authorEmails: {},
+      maxLane: 1,
+    });
+
+    const mergeText = texts.find((t) => t.text === 'merge msg');
+    const plainText = texts.find((t) => t.text === 'plain msg');
+    expect(mergeText, 'merge row message is drawn').to.not.be.undefined;
+    expect(plainText, 'plain row message is drawn').to.not.be.undefined;
+    expect(
+      mergeText!.x - plainText!.x,
+      'the merge message starts 16px right of the plain message',
+    ).to.equal(16);
+    // The badge symbol is the only thing drawn at lineWidth 1.5.
+    expect(badgeStrokes.length, 'merge badge paths are drawn').to.be.greaterThan(0);
+    renderer.destroy();
+  });
+});
+
 describe('CanvasRenderer avatar cache', () => {
   it('does not start avatar loads when fetchAvatars is false', () => {
     const renderer = makeRenderer({ fetchAvatars: false });
