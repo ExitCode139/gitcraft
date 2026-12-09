@@ -41,7 +41,7 @@
 **Interfaces:**
 - Produces: CLI `node scripts/gen-large-repo.mjs --count N [--seed S] [--out DIR]`，默认 count=50000、seed=42、out=临时目录；stdout 末行 `GEN_OK commits=<n> merges=<m> branches=<b> head=<oid>`；退出码非 0 表示失败。
 
-- [ ] **Step 1: 写失败测试** `scripts/gen-large-repo.test.mjs`（node:test + child_process.execFile）：
+- [x] **Step 1: 写失败测试** `scripts/gen-large-repo.test.mjs`（node:test + child_process.execFile）：
 
 ```js
 // 断言（小 count 保证秒级）：
@@ -52,9 +52,15 @@
 //    （count=600 时按比例缩：≥ 200 即可，公式 min(count/3, 1000) 向下取整到 ≥ 100）
 ```
 
-- [ ] **Step 2: 跑测试确认失败** — `node --test scripts/gen-large-repo.test.mjs`，Expected: FAIL（脚本不存在）。
+- [x] **Step 2: 跑测试确认失败** — `node --test scripts/gen-large-repo.test.mjs`，Expected: FAIL（脚本不存在）。
 
-- [ ] **Step 3: 实现 `scripts/gen-large-repo.mjs`**：
+- [x] **Step 3: 实现 `scripts/gen-large-repo.mjs`**：
+
+> **实施偏差记录**：本环境 `git fast-import`（2.56.1.windows.1）不支持显式父命令
+> （`from`/`merge` 均报 unsupported/expected-data 错误），无法表达 merge 提交；
+> 且逐提交 `commit-tree` 子进程在 50k 量级过慢。改为**直接写 loose 对象**
+> （进程内 sha1+zlib 写 blob/tree/commit + loose refs），已用 `git fsck`/`rev-list`
+> 验证正确性与确定性，2000 提交 1.6s（50k 预计 ~40s，优于 <3min 目标）。
 
 纯对象库构造（无工作区）：`git hash-object -w --stdin`（文件内容）→ `git mktree` →
 `git commit-tree`（树 + 父 + 作者/提交者 + 日期）→ `git update-ref`。要点：
@@ -69,12 +75,12 @@
   减少进程开销；目标 50k 提交 < 3 分钟。
 - 结束打印 `GEN_OK` 自检行（含 rev-list 计数）。
 
-- [ ] **Step 4: 跑测试确认通过** — `node --test scripts/gen-large-repo.test.mjs` → PASS；
+- [x] **Step 4: 跑测试确认通过** — `node --test scripts/gen-large-repo.test.mjs` → PASS；
   再跑 `node scripts/gen-large-repo.mjs --count 2000 --out <临时>` 手动冒烟（<30s）。
 
-- [ ] **Step 5: 回归** — `npm.cmd run test:contract` 全绿（含新测试）。
+- [x] **Step 5: 回归** — `npm.cmd run test:contract` 全绿（含新测试）。
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add scripts/gen-large-repo.mjs scripts/gen-large-repo.test.mjs package.json
