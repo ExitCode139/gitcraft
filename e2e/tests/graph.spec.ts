@@ -1513,12 +1513,13 @@ test.describe('Graph with more lanes than fit', () => {
 
     const after = await readColumn(page);
     expect(after.handles).toEqual(before.handles);
-    // The drawn thumb follows the wheel: its offset is proportional to the
-    // scroll position across the thumb's travel
+    // The drawn thumb mirrors the scroll position (Tower's drag direction):
+    // its offset runs opposite scrollLeft, proportional across the travel
     const thumb = page.locator('gn-graph-canvas .hscroll-thumb');
     const thumbW = await thumb.evaluate((el) => parseFloat(el.style.width));
     const expectedThumbLeft =
-      ((after.width - thumbW) * after.scrollLeft) / after.maxScrollLeft;
+      ((after.width - thumbW) * (after.maxScrollLeft - after.scrollLeft)) /
+      after.maxScrollLeft;
     const actualThumbLeft = await thumb.evaluate((el) => parseFloat(el.style.left));
     expect(actualThumbLeft).toBeCloseTo(expectedThumbLeft, 0);
 
@@ -1548,15 +1549,18 @@ test.describe('Graph with more lanes than fit', () => {
     const midX = box.x + column.width / 2;
     const midY = box.y + box.height / 2;
 
-    // The thumb is parked at the right edge (home). Press the middle of the
-    // strip: the thumb seeks there, so scrollLeft lands at the middle of the
-    // range — the bar moves toward the press, never away from it
+    // The thumb is parked at the LEFT edge (home = mainline, Tower's
+    // direction). Press the middle of the strip: the thumb seeks there, so
+    // scrollLeft lands at the middle of the range — the thumb moves toward
+    // the press, never away from it
     await page.mouse.move(midX, midY);
     await page.mouse.down();
     await waitForScrollLeft(page, column.maxScrollLeft / 2);
 
-    // Drag past the far left: the thumb follows the pointer and clamps at 0
-    await page.mouse.move(box.x - 200, midY, { steps: 5 });
+    // Drag past the far right: the lanes follow the pointer (scrollLeft
+    // shrinks toward 0, outer branches slide in from the left) and clamp
+    // there
+    await page.mouse.move(box.x + column.width + 200, midY, { steps: 5 });
     await waitForScrollLeft(page, 0);
 
     // Scrolled fully to the far lanes: the text columns did not move

@@ -2665,9 +2665,9 @@ export class GnGraphCanvas extends LitElement {
   /**
    * Thumb geometry for the drawn graph-column scrollbar: the native ratio
    * (track² / strip width) clamped to a grabbable minimum, and a left
-   * offset proportional to the current scroll position. At the home
-   * position (scrollLeft = maxScrollLeft) the thumb sits at the track's
-   * right edge, mirroring the lane-0-at-the-right layout.
+   * offset mirrored against the scroll position (Tower's drag direction).
+   * At the home position (scrollLeft = maxScrollLeft) the thumb sits at
+   * the track's left edge.
    */
   private hscrollThumbMetrics(column: GraphColumnLayout): { width: number; left: number } {
     const trackWidth = column.width;
@@ -2678,9 +2678,14 @@ export class GnGraphCanvas extends LitElement {
     );
     const travel = Math.max(0, trackWidth - width);
     const scrollLeft = this.scrollState?.getScroll().scrollLeft ?? 0;
+    // Mirrored mapping (Tower's direction, bug report 2026-12-09): dragging
+    // the strip moves the lanes WITH the pointer, and the lanes move with
+    // decreasing scrollLeft — so the thumb's offset runs opposite the scroll
+    // position. At home (scrollLeft = max, mainline parked) the thumb sits
+    // at the LEFT edge of the track.
     const frac =
       column.maxScrollLeft > 0
-        ? Math.min(1, Math.max(0, scrollLeft / column.maxScrollLeft))
+        ? Math.min(1, Math.max(0, 1 - scrollLeft / column.maxScrollLeft))
         : 0;
     return { width, left: travel * frac };
   }
@@ -2726,11 +2731,15 @@ export class GnGraphCanvas extends LitElement {
     const onThumb = pressX >= thumbLeft - 1 && pressX <= thumbLeft + thumbWidth + 1;
     if (!onThumb) {
       // Pressed the track: seek so the thumb centres on the press point,
-      // then the drag continues 1:1 from there
+      // then the drag continues 1:1 from there. The thumb mapping is
+      // mirrored (Tower's direction), so invert the press point back to a
+      // scroll position: frac = (pressX - thumbWidth/2) / travel maps to
+      // scrollLeft = (1 - frac) * maxScrollLeft.
       const travel = Math.max(1, column.width - thumbWidth);
+      const frac = Math.min(1, Math.max(0, (pressX - thumbWidth / 2) / travel));
       const target = clampScrollLeft(
         column,
-        ((pressX - thumbWidth / 2) / travel) * column.maxScrollLeft
+        (1 - frac) * column.maxScrollLeft
       );
       const { scrollTop } = this.scrollState.getScroll();
       this.scrollState.setScroll(scrollTop, target);
@@ -2753,9 +2762,12 @@ export class GnGraphCanvas extends LitElement {
     const { width: thumbWidth } = this.hscrollThumbMetrics(column);
     const travel = Math.max(1, column.width - thumbWidth);
     const dx = e.clientX - this.hscrollDrag.startMouseX;
+    // Tower's direction: the lanes follow the pointer, so a rightward drag
+    // (dx > 0) decreases scrollLeft — the thumb moves with the pointer and
+    // the outer branches slide in from the left.
     const next = clampScrollLeft(
       column,
-      this.hscrollDrag.startScrollLeft + (dx / travel) * column.maxScrollLeft
+      this.hscrollDrag.startScrollLeft - (dx / travel) * column.maxScrollLeft
     );
     const { scrollTop } = this.scrollState.getScroll();
     this.scrollState.setScroll(scrollTop, next);

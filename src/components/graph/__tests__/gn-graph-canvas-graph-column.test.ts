@@ -202,15 +202,14 @@ describe('gn-graph-canvas graph column', () => {
       expect(hscroll!.style.left).to.equal(`${column.left}px`);
       expect(hscroll!.style.width).to.equal(`${column.width}px`);
 
-      // The strip owns a drawn thumb and no native scrollbar: on a 10px
-      // strip the native track-click page-jump read as "the bar moves the
-      // wrong way", because users could not reliably hit the small native
-      // thumb (bug report, 2026-12-09)
+      // The strip owns a drawn thumb and no native scrollbar. Dragging it
+      // moves the lanes WITH the pointer (Tower's direction, bug report
+      // 2026-12-09): the thumb's offset mirrors the scroll position, so at
+      // the mainline home (scrollLeft = max) the thumb sits at the LEFT edge
       const { width: thumbW, left: thumbLeft } = thumbMetrics(hscroll!);
       expect(thumbW).to.be.greaterThan(0);
       expect(thumbW).to.be.lessThan(column.width);
-      // Parked on the mainline → the thumb sits at the right edge of the track
-      expect(thumbLeft).to.be.closeTo(column.width - thumbW, 1);
+      expect(thumbLeft).to.be.closeTo(0, 1);
       // Nothing in the strip scrolls natively any more
       expect(hscroll!.scrollWidth).to.equal(hscroll!.clientWidth);
     });
@@ -225,10 +224,10 @@ describe('gn-graph-canvas graph column', () => {
       wheel(internals.canvasEl, { deltaX: 100000 });
       expect(internals.scrollState.getScroll().scrollLeft).to.equal(column.maxScrollLeft);
 
-      // The drawn thumb follows
+      // The drawn thumb follows (mirrored: home = thumb at the left edge)
       await nextFrame();
       const { width: thumbW, left: thumbLeft } = thumbMetrics(internals.hscrollEl!);
-      expect(thumbLeft).to.be.closeTo(column.width - thumbW, 1);
+      expect(thumbLeft).to.be.closeTo(0, 1);
     });
 
     it('treats shift+wheel reported as a vertical delta as sideways', () => {
@@ -260,7 +259,7 @@ describe('gn-graph-canvas graph column', () => {
       const travel = Math.max(1, col.width - thumbW);
 
       // Press the middle of the track (away from the thumb parked at the
-      // right edge): the thumb seeks there — centred on the press point —
+      // left edge): the thumb seeks there — centred on the press point —
       // so scrollLeft lands at the middle of the range
       const midX = rect.left + col.width / 2;
       hscroll.dispatchEvent(
@@ -275,12 +274,12 @@ describe('gn-graph-canvas graph column', () => {
       const afterPress = internals.scrollState.getScroll().scrollLeft;
       expect(afterPress).to.be.closeTo(col.maxScrollLeft / 2, 2);
 
-      // Drag 50px to the right: the thumb moves exactly with the pointer,
-      // so scrollLeft grows by 50 / travel * maxScrollLeft
+      // Drag 50px to the right: the lanes follow the pointer (Tower's
+      // direction), so scrollLeft shrinks by 50 / travel * maxScrollLeft
       document.dispatchEvent(new MouseEvent('mousemove', { clientX: midX + 50 }));
       const afterDrag = internals.scrollState.getScroll().scrollLeft;
-      expect(afterDrag).to.be.closeTo(afterPress + (50 / travel) * col.maxScrollLeft, 2);
-      expect(afterDrag).to.be.lessThan(col.maxScrollLeft);
+      expect(afterDrag).to.be.closeTo(afterPress - (50 / travel) * col.maxScrollLeft, 2);
+      expect(afterDrag).to.be.greaterThan(0);
 
       // Release: further pointer motion no longer scrolls
       document.dispatchEvent(new MouseEvent('mouseup'));
@@ -296,7 +295,7 @@ describe('gn-graph-canvas graph column', () => {
       const rect = hscroll.getBoundingClientRect();
       const { width: thumbW, left: thumbLeft } = thumbMetrics(hscroll);
 
-      // Parked on the mainline, the thumb sits at the right edge; grab its
+      // Parked on the mainline, the thumb sits at the left edge; grab its
       // centre — the offset must not jump (no seek)
       const grabX = rect.left + thumbLeft + thumbW / 2;
       const before = internals.scrollState.getScroll().scrollLeft;
@@ -311,8 +310,9 @@ describe('gn-graph-canvas graph column', () => {
       );
       expect(internals.scrollState.getScroll().scrollLeft).to.equal(before);
 
-      // Drag left: scrollLeft decreases with the pointer
-      document.dispatchEvent(new MouseEvent('mousemove', { clientX: grabX - 40 }));
+      // Drag right: the lanes follow the pointer (Tower's direction), so
+      // scrollLeft shrinks and the outer branches slide in from the left
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: grabX + 40 }));
       expect(internals.scrollState.getScroll().scrollLeft).to.be.lessThan(before);
 
       document.dispatchEvent(new MouseEvent('mouseup'));
