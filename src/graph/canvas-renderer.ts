@@ -10,6 +10,7 @@
 import type { RenderData, GraphPullRequest } from './virtual-scroll.ts';
 import type { RefInfo, RefType } from '../types/git.types.ts';
 import { md5 } from '../utils/md5.ts';
+import { resolveBranchColor } from './branch-colors.ts';
 import {
   AUTO_GRAPH_COLUMN_SHARE,
   clampScrollLeft,
@@ -2274,10 +2275,13 @@ export class CanvasRenderer {
   }
 
   /**
-   * Get color for a branch line by its stable color index
+   * Get color for a branch line by its stable color index.
+   * Delegates to the shared resolver so canvas, minimap, and export agree —
+   * indices beyond the core palette extend via golden-angle hue instead of
+   * wrapping around.
    */
   private getBranchColor(colorIndex: number): string {
-    return this.theme.laneColors[colorIndex % this.theme.laneColors.length];
+    return resolveBranchColor(colorIndex, this.theme.laneColors);
   }
 
   /**

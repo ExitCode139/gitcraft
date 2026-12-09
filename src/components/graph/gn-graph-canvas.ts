@@ -18,6 +18,7 @@ import {
   type RenderData,
 } from '../../graph/virtual-scroll.ts';
 import { CanvasRenderer, getThemeFromCSS } from '../../graph/canvas-renderer.ts';
+import { resolveBranchColor } from '../../graph/branch-colors.ts';
 import {
   MIN_VISIBLE_LANES,
   clampScrollLeft,
@@ -2246,7 +2247,7 @@ export class GnGraphCanvas extends LitElement {
       const y = ((node.row + 0.5) / totalRows) * height;
       // Mirrored like the graph: lane 0 on the right
       const x = width - 5 - ((node.lane + 0.5) / laneCount) * usableWidth;
-      ctx.fillStyle = theme.laneColors[node.colorIndex % theme.laneColors.length];
+      ctx.fillStyle = resolveBranchColor(node.colorIndex, theme.laneColors);
       ctx.fillRect(x - 1, y - 1, 2, 2);
     }
 
@@ -3605,7 +3606,7 @@ export class GnGraphCanvas extends LitElement {
       const fromY = offsetY + edge.fromRow * this.ROW_HEIGHT;
       const toX = offsetX + (maxLane - edge.toLane) * this.LANE_WIDTH;
       const toY = offsetY + edge.toRow * this.ROW_HEIGHT;
-      const color = theme.laneColors[edge.colorIndex % theme.laneColors.length];
+      const color = resolveBranchColor(edge.colorIndex, theme.laneColors);
 
       if (edge.fromLane === edge.toLane) {
         svgParts.push(`<line x1="${fromX}" y1="${fromY}" x2="${toX}" y2="${toY}" stroke="${color}" stroke-width="2" stroke-linecap="round"/>`);
@@ -3619,7 +3620,7 @@ export class GnGraphCanvas extends LitElement {
     for (const node of this.layout.nodes.values()) {
       const x = offsetX + (maxLane - node.lane) * this.LANE_WIDTH;
       const y = offsetY + node.row * this.ROW_HEIGHT;
-      const color = theme.laneColors[node.colorIndex % theme.laneColors.length];
+      const color = resolveBranchColor(node.colorIndex, theme.laneColors);
       const commit = this.realCommits.get(node.oid);
       const isMerge = commit && commit.parentIds.length > 1;
       // Reuse the renderer's radius so the export matches what is on screen,

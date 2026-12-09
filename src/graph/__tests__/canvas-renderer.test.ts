@@ -456,6 +456,59 @@ describe('CanvasRenderer merge edge dashing', () => {
   });
 });
 
+describe('CanvasRenderer branch color extension', () => {
+  it('renders out-of-range colorIndex with a generated hsl() color', () => {
+    const renderer = makeRenderer();
+    renderer.setTheme({ laneColors: ['#ff0000', '#00ff00'] });
+    const internals = renderer as unknown as { ctx: CanvasRenderingContext2D };
+
+    const fillStyles: string[] = [];
+    internals.ctx.fill = function () {
+      fillStyles.push(String(this.fillStyle));
+    };
+
+    const commit = {
+      oid: 'c0',
+      parentIds: ['p1'],
+      timestamp: 1,
+      message: 'msg',
+      author: 'a',
+    };
+    renderer.render({
+      nodes: [
+        {
+          oid: 'c0',
+          row: 0,
+          lane: 0,
+          commit: { ...commit },
+          childLanes: [],
+          parentLanes: [],
+          colorIndex: 2,
+          hasMissingParents: false,
+        },
+      ],
+      edges: [],
+      range: { startRow: 0, endRow: 0, startLane: 0, endLane: 0 },
+      offsetX: 20,
+      scrollLeft: 0,
+      offsetY: 20,
+      refsByCommit: {},
+      authorEmails: {},
+      maxLane: 0,
+    });
+
+    // Chrome normalizes fillStyle readback to hex, so compare against the
+    // palette entries: the out-of-range node must NOT be painted with either
+    // palette color (wrap-around) nor an empty/undefined value.
+    const paletteEntries = ['#ff0000', '#00ff00'];
+    expect(
+      fillStyles.some((s) => s !== '' && s !== 'undefined' && !paletteEntries.includes(s)),
+      `no generated color fill among: ${fillStyles.join(', ')}`,
+    ).to.be.true;
+    renderer.destroy();
+  });
+});
+
 describe('CanvasRenderer avatar cache', () => {
   it('does not start avatar loads when fetchAvatars is false', () => {
     const renderer = makeRenderer({ fetchAvatars: false });
