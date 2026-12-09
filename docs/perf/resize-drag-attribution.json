@@ -1,0 +1,382 @@
+{
+  "capturedAt": "2026-12-09T23:34:33.937Z",
+  "dataset": {
+    "count": 50000,
+    "seed": 42
+  },
+  "t1FirstScreenMs": 254.1,
+  "movesPerDrag": 61,
+  "drags": [
+    {
+      "handle": "resize-handle-h @(282,356)",
+      "moves": 61,
+      "frames": 235,
+      "intervalStats": {
+        "droppedFrameRate": 0.021,
+        "p95FrameMs": 16.8
+      },
+      "intervalP50Ms": 16.7,
+      "intervalMaxMs": 33.4,
+      "hotspots": [
+        {
+          "name": "RunTask",
+          "count": 7845,
+          "totalMs": 2346.4,
+          "maxMs": 27.64
+        },
+        {
+          "name": "Commit",
+          "count": 193,
+          "totalMs": 462.8,
+          "maxMs": 17.13
+        },
+        {
+          "name": "FunctionCall <unnamed>",
+          "count": 305,
+          "totalMs": 334.1,
+          "maxMs": 11.56
+        },
+        {
+          "name": "RasterTask",
+          "count": 803,
+          "totalMs": 206.2,
+          "maxMs": 1.5
+        },
+        {
+          "name": "FireAnimationFrame",
+          "count": 379,
+          "totalMs": 202.8,
+          "maxMs": 6.96
+        },
+        {
+          "name": "Paint",
+          "count": 182,
+          "totalMs": 129.3,
+          "maxMs": 3.6
+        },
+        {
+          "name": "Layout",
+          "count": 186,
+          "totalMs": 97,
+          "maxMs": 2.8
+        },
+        {
+          "name": "PrePaint",
+          "count": 402,
+          "totalMs": 79.7,
+          "maxMs": 2.18
+        },
+        {
+          "name": "UpdateLayoutTree",
+          "count": 364,
+          "totalMs": 60.4,
+          "maxMs": 8.07
+        },
+        {
+          "name": "EventDispatch mousemove",
+          "count": 62,
+          "totalMs": 52.7,
+          "maxMs": 3.58
+        },
+        {
+          "name": "Layerize",
+          "count": 193,
+          "totalMs": 50,
+          "maxMs": 2.38
+        },
+        {
+          "name": "HitTest",
+          "count": 155,
+          "totalMs": 20.4,
+          "maxMs": 0.89
+        },
+        {
+          "name": "EventDispatch mouseleave",
+          "count": 28,
+          "totalMs": 19.6,
+          "maxMs": 1.47
+        },
+        {
+          "name": "FunctionCall GnGraphCanvas.handleMouseMove @gn-graph-canvas.ts",
+          "count": 28,
+          "totalMs": 16.8,
+          "maxMs": 2.07
+        },
+        {
+          "name": "FunctionCall tick",
+          "count": 193,
+          "totalMs": 10.8,
+          "maxMs": 0.28
+        },
+        {
+          "name": "TimerFire",
+          "count": 63,
+          "totalMs": 10,
+          "maxMs": 5.35
+        },
+        {
+          "name": "FunctionCall mouseListener",
+          "count": 61,
+          "totalMs": 9.4,
+          "maxMs": 0.59
+        },
+        {
+          "name": "FunctionCall GnGraphCanvas.handleMouseLeave @gn-graph-canvas.ts",
+          "count": 28,
+          "totalMs": 4.9,
+          "maxMs": 0.46
+        },
+        {
+          "name": "MinorGC",
+          "count": 3,
+          "totalMs": 4,
+          "maxMs": 2.45
+        },
+        {
+          "name": "FunctionCall handleResizeMove @app-shell.ts",
+          "count": 61,
+          "totalMs": 3.6,
+          "maxMs": 0.22
+        },
+        {
+          "name": "V8.GC_SCAVENGER",
+          "count": 3,
+          "totalMs": 3.5,
+          "maxMs": 2.37
+        },
+        {
+          "name": "V8.GC_SCAVENGER_SCAVENGE",
+          "count": 3,
+          "totalMs": 3.5,
+          "maxMs": 2.35
+        },
+        {
+          "name": "V8.GC_SCAVENGER_BACKGROUND_SCAVENGE_PARALLEL",
+          "count": 16,
+          "totalMs": 3.1,
+          "maxMs": 0.68
+        },
+        {
+          "name": "EvaluateScript",
+          "count": 1,
+          "totalMs": 1.6,
+          "maxMs": 1.57
+        },
+        {
+          "name": "EventDispatch mouseout",
+          "count": 104,
+          "totalMs": 1.6,
+          "maxMs": 0.09
+        }
+      ],
+      "topSelf": [
+        {
+          "name": "RunTask",
+          "count": 7845,
+          "selfTotalMs": 1048.2,
+          "selfMaxMs": 9.83
+        },
+        {
+          "name": "Commit",
+          "count": 193,
+          "selfTotalMs": 461.1,
+          "selfMaxMs": 17.12
+        },
+        {
+          "name": "FunctionCall <unnamed>",
+          "count": 305,
+          "selfTotalMs": 301.4,
+          "selfMaxMs": 11.03
+        },
+        {
+          "name": "RasterTask",
+          "count": 803,
+          "selfTotalMs": 206.2,
+          "selfMaxMs": 1.5
+        },
+        {
+          "name": "Layout",
+          "count": 186,
+          "selfTotalMs": 97,
+          "selfMaxMs": 2.8
+        },
+        {
+          "name": "PrePaint",
+          "count": 402,
+          "selfTotalMs": 79.7,
+          "selfMaxMs": 2.18
+        },
+        {
+          "name": "Paint",
+          "count": 182,
+          "selfTotalMs": 67.6,
+          "selfMaxMs": 3.43
+        },
+        {
+          "name": "FireAnimationFrame",
+          "count": 379,
+          "selfTotalMs": 63.2,
+          "selfMaxMs": 1.21
+        },
+        {
+          "name": "UpdateLayoutTree",
+          "count": 364,
+          "selfTotalMs": 60.4,
+          "selfMaxMs": 8.07
+        },
+        {
+          "name": "Layerize",
+          "count": 193,
+          "selfTotalMs": 50,
+          "selfMaxMs": 2.38
+        },
+        {
+          "name": "EventDispatch mousemove",
+          "count": 62,
+          "selfTotalMs": 22.9,
+          "selfMaxMs": 1.36
+        },
+        {
+          "name": "HitTest",
+          "count": 155,
+          "selfTotalMs": 20.4,
+          "selfMaxMs": 0.89
+        },
+        {
+          "name": "EventDispatch mouseleave",
+          "count": 28,
+          "selfTotalMs": 14.7,
+          "selfMaxMs": 1.04
+        },
+        {
+          "name": "FunctionCall GnGraphCanvas.handleMouseMove @gn-graph-canvas.ts",
+          "count": 28,
+          "selfTotalMs": 12.4,
+          "selfMaxMs": 1.71
+        },
+        {
+          "name": "FunctionCall tick",
+          "count": 193,
+          "selfTotalMs": 10.8,
+          "selfMaxMs": 0.28
+        },
+        {
+          "name": "FunctionCall mouseListener",
+          "count": 61,
+          "selfTotalMs": 9.4,
+          "selfMaxMs": 0.59
+        },
+        {
+          "name": "TimerFire",
+          "count": 63,
+          "selfTotalMs": 7.1,
+          "selfMaxMs": 4.76
+        },
+        {
+          "name": "FunctionCall GnGraphCanvas.handleMouseLeave @gn-graph-canvas.ts",
+          "count": 28,
+          "selfTotalMs": 4.9,
+          "selfMaxMs": 0.46
+        },
+        {
+          "name": "FunctionCall handleResizeMove @app-shell.ts",
+          "count": 61,
+          "selfTotalMs": 3.6,
+          "selfMaxMs": 0.22
+        },
+        {
+          "name": "V8.GC_SCAVENGER_BACKGROUND_SCAVENGE_PARALLEL",
+          "count": 16,
+          "selfTotalMs": 3.1,
+          "selfMaxMs": 0.68
+        },
+        {
+          "name": "EvaluateScript",
+          "count": 1,
+          "selfTotalMs": 1.6,
+          "selfMaxMs": 1.57
+        },
+        {
+          "name": "EventDispatch mouseout",
+          "count": 104,
+          "selfTotalMs": 1.6,
+          "selfMaxMs": 0.09
+        },
+        {
+          "name": "UpdateLayer",
+          "count": 486,
+          "selfTotalMs": 1.5,
+          "selfMaxMs": 0.08
+        },
+        {
+          "name": "V8.GC_SCAVENGER_BACKGROUND_TRACED_HANDLES_COMPUTE_WEAKNESS_PARALLEL",
+          "count": 6,
+          "selfTotalMs": 1,
+          "selfMaxMs": 0.27
+        },
+        {
+          "name": "V8.GC_SCAVENGER_BACKGROUND_TRACED_HANDLES_RESET_PARALLEL",
+          "count": 6,
+          "selfTotalMs": 0.9,
+          "selfMaxMs": 0.36
+        },
+        {
+          "name": "FunctionCall handleEvent @lit-html-XsPryDZX.js?v=43c94b80",
+          "count": 1,
+          "selfTotalMs": 0.8,
+          "selfMaxMs": 0.83
+        },
+        {
+          "name": "V8.GC_SCAVENGER_SCAVENGE_ROOTS",
+          "count": 3,
+          "selfTotalMs": 0.7,
+          "selfMaxMs": 0.6
+        },
+        {
+          "name": "V8.GC_SCAVENGER_TRACED_HANDLES_COMPUTE_WEAKNESS_PARALLEL",
+          "count": 3,
+          "selfTotalMs": 0.6,
+          "selfMaxMs": 0.3
+        },
+        {
+          "name": "EventDispatch mouseover",
+          "count": 105,
+          "selfTotalMs": 0.5,
+          "selfMaxMs": 0.04
+        },
+        {
+          "name": "V8.GC_SCAVENGER_TRACED_HANDLES_RESET_PARALLEL",
+          "count": 3,
+          "selfTotalMs": 0.5,
+          "selfMaxMs": 0.36
+        }
+      ]
+    },
+    {
+      "handle": "resize-handle-v @(605,422)",
+      "moves": 61,
+      "frames": 143,
+      "intervalStats": {
+        "droppedFrameRate": 0,
+        "p95FrameMs": 16.7
+      },
+      "intervalP50Ms": 16.7,
+      "intervalMaxMs": 16.8,
+      "hotspots": [],
+      "topSelf": []
+    },
+    {
+      "handle": "resize-handle-h @(928,356)",
+      "moves": 61,
+      "frames": 199,
+      "intervalStats": {
+        "droppedFrameRate": 0,
+        "p95FrameMs": 16.7
+      },
+      "intervalP50Ms": 16.7,
+      "intervalMaxMs": 16.8,
+      "hotspots": [],
+      "topSelf": []
+    }
+  ]
+}

@@ -824,6 +824,20 @@ export async function setupTauriMocks(
           case 'get_agent_attribution':
             return null;
 
+          // Graph visible-data batches, watcher and message rules. These run
+          // continuously in the background (visible-window fetches retry on
+          // failure); leaving them unmocked floods the console with huge
+          // arg dumps and retries that pollute perf traces. Empty arrays are
+          // the same shape the unit-test mocks use ("no data found").
+          case 'get_commits_stats':
+          case 'get_commits_signatures':
+          case 'get_submodules':
+          case 'get_commit_message_rules':
+            return [];
+          case 'start_watching':
+          case 'stop_watching':
+            return null;
+
           default:
             console.warn(`[Tauri Mock] Unmocked command: ${command}`, args);
             return null;
