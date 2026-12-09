@@ -101,7 +101,7 @@ git commit -m "perf(graph): synthetic large-repo generator for S3b profiling"
 - Consumes: 无（首任务之后的基础层）。
 - Produces: mock 契约——`get_commit_history` 尊重 `{limit, skip}`（`state.commits.slice(skip, skip+limit)`；两参数都缺省时返回全量，兼容旧行为）；`get_commit_total` 返回 `state.commitTotal ?? null`（默认 null → 组件 `typeof number` 检查失败 → 与今日未 mock 行为等价）。perf 配置：`testDir` 同 `e2e/tests`，`testMatch: '**/perf/*.spec.ts'`，`timeout: 300_000`，`workers: 1`，webServer 同默认。
 
-- [ ] **Step 1: 写失败测试** `e2e/tests/graph-pagination-contract.spec.ts`：
+- [x] **Step 1: 写失败测试** `e2e/tests/graph-pagination-contract.spec.ts`：
 
 ```ts
 // 用例 1（limit 生效）：注入 10 条 commits；打开 repo 后把 canvas 元素
@@ -112,24 +112,19 @@ git commit -m "perf(graph): synthetic large-repo generator for S3b profiling"
 // 无 graph-notice 错误）。
 ```
 
-- [ ] **Step 2: 跑测试确认失败** — `npx.cmd playwright test --config=e2e/playwright.config.ts e2e/tests/graph-pagination-contract.spec.ts`，Expected: 用例 1 FAIL（mock 忽略 limit 返回全量 10 条）。
+- [x] **Step 2: 跑测试确认失败** — `npx.cmd playwright test --config=e2e/playwright.config.ts e2e/tests/graph-pagination-contract.spec.ts`，Expected: 用例 1 FAIL（mock 忽略 limit 返回全量 10 条）。
 
-- [ ] **Step 3: 实现 mock 两分支 + `commitTotal: null` 默认值**（按 Interfaces 描述）。
+- [x] **Step 3: 实现 mock 两分支 + `commitTotal: null` 默认值**（按 Interfaces 描述）。
 
-- [ ] **Step 4: 跑契约测试确认通过**。
+- [x] **Step 4: 跑契约测试确认通过**。
 
-- [ ] **Step 5: perf 配置隔离** — 默认配置加 `testIgnore: ['**/perf/**']`；创建 `e2e/playwright.perf.config.ts`。验证：
+- [x] **Step 5: perf 配置隔离** — 默认配置加 `testIgnore: ['**/perf/**']`；创建 `e2e/playwright.perf.config.ts`。验证：
   - `npx.cmd playwright test --config=e2e/playwright.config.ts --list 2>&1 | Select-String perf` → 无输出；
   - `npx.cmd playwright test --config=e2e/playwright.perf.config.ts --list` → 0 tests（perf 目录还没 spec，正常）。
 
-- [ ] **Step 6: 回归** — `npx.cmd playwright test --config=e2e/playwright.config.ts e2e/tests/graph.spec.ts e2e/tests/commit.spec.ts e2e/tests/repo-tabs.spec.ts` 全绿（分页改动最可能波及的三个 spec）。
+- [x] **Step 6: 回归** — `npx.cmd playwright test --config=e2e/playwright.config.ts e2e/tests/graph.spec.ts e2e/tests/commit.spec.ts e2e/tests/repo-tabs.spec.ts` 全绿（分页改动最可能波及的三个 spec）。
 
-- [ ] **Step 7: Commit**
-
-```bash
-git add e2e/fixtures/tauri-mock.ts e2e/playwright.config.ts e2e/playwright.perf.config.ts e2e/tests/graph-pagination-contract.spec.ts
-git commit -m "test(e2e): honor commit pagination contract in tauri mock; isolate perf config"
-```
+- [x] **Step 7: Commit**
 
 ---
 
