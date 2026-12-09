@@ -1,0 +1,298 @@
+{
+  "capturedAt": "2026-12-09T08:56:14.432Z",
+  "dataset": {
+    "count": 50000,
+    "seed": 42
+  },
+  "t1FirstScreenMs": 125.4,
+  "t2FullLoadMs": 11785.1,
+  "t2Completed": true,
+  "trace": {
+    "categories": "devtools.timeline,disabled-by-default-devtools.timeline,disabled-by-default-devtools.timeline.frame",
+    "eventCount": 77513,
+    "windowMs": 454985180.8
+  },
+  "topHotspots": [
+    {
+      "name": "RunTask",
+      "count": 14879,
+      "totalMs": 5555.7,
+      "maxMs": 154.16
+    },
+    {
+      "name": "EventDispatch scroll",
+      "count": 569,
+      "totalMs": 2322.8,
+      "maxMs": 148.26
+    },
+    {
+      "name": "FireAnimationFrame",
+      "count": 1197,
+      "totalMs": 1419.1,
+      "maxMs": 7.25
+    },
+    {
+      "name": "V8.GC_SCAVENGER_BACKGROUND_SCAVENGE_PARALLEL",
+      "count": 1188,
+      "totalMs": 1395.8,
+      "maxMs": 8.86
+    },
+    {
+      "name": "FunctionCall <unnamed>",
+      "count": 1629,
+      "totalMs": 1070.2,
+      "maxMs": 6.62
+    },
+    {
+      "name": "TimerFire",
+      "count": 998,
+      "totalMs": 365.5,
+      "maxMs": 12.09
+    },
+    {
+      "name": "ScrollLayer",
+      "count": 996,
+      "totalMs": 327.8,
+      "maxMs": 12.04
+    },
+    {
+      "name": "Commit",
+      "count": 595,
+      "totalMs": 304.3,
+      "maxMs": 1.29
+    },
+    {
+      "name": "V8.GC_MC_BACKGROUND_MARKING",
+      "count": 60,
+      "totalMs": 303,
+      "maxMs": 16.43
+    },
+    {
+      "name": "MinorGC",
+      "count": 49,
+      "totalMs": 242.4,
+      "maxMs": 9.59
+    },
+    {
+      "name": "V8.GC_SCAVENGER",
+      "count": 49,
+      "totalMs": 239.8,
+      "maxMs": 9.54
+    },
+    {
+      "name": "V8.GC_SCAVENGER_SCAVENGE",
+      "count": 49,
+      "totalMs": 239.3,
+      "maxMs": 9.53
+    },
+    {
+      "name": "V8.GC_SCAVENGER_SCAVENGE_PARALLEL_PHASE",
+      "count": 49,
+      "totalMs": 212,
+      "maxMs": 8.93
+    },
+    {
+      "name": "Layout",
+      "count": 634,
+      "totalMs": 211.1,
+      "maxMs": 0.85
+    },
+    {
+      "name": "Paint",
+      "count": 1141,
+      "totalMs": 165.4,
+      "maxMs": 0.52
+    },
+    {
+      "name": "V8.GC_SCAVENGER_SCAVENGE_PARALLEL",
+      "count": 312,
+      "totalMs": 134.8,
+      "maxMs": 8.84
+    },
+    {
+      "name": "PrePaint",
+      "count": 595,
+      "totalMs": 117.2,
+      "maxMs": 0.43
+    },
+    {
+      "name": "Layerize",
+      "count": 592,
+      "totalMs": 103.2,
+      "maxMs": 0.27
+    },
+    {
+      "name": "V8.GC_MC_BACKGROUND_SWEEPING",
+      "count": 34,
+      "totalMs": 79.2,
+      "maxMs": 6.5
+    },
+    {
+      "name": "MajorGC",
+      "count": 3,
+      "totalMs": 63.2,
+      "maxMs": 34.58
+    },
+    {
+      "name": "V8.GC_MARK_COMPACTOR",
+      "count": 3,
+      "totalMs": 63.1,
+      "maxMs": 34.53
+    },
+    {
+      "name": "V8.GC_MC_MARK",
+      "count": 3,
+      "totalMs": 20.3,
+      "maxMs": 17.56
+    },
+    {
+      "name": "V8.GC_MC_BACKGROUND_EVACUATE_COPY",
+      "count": 32,
+      "totalMs": 20.2,
+      "maxMs": 0.82
+    },
+    {
+      "name": "FunctionCall GnGraphCanvas.handleNativeScroll @gn-graph-canvas.ts",
+      "count": 569,
+      "totalMs": 19.5,
+      "maxMs": 0.3
+    },
+    {
+      "name": "V8.GC_MC_MARK_FULL_CLOSURE_PARALLEL",
+      "count": 3,
+      "totalMs": 19.4,
+      "maxMs": 17.1
+    },
+    {
+      "name": "V8.GC_MC_MARK_WEAK_CLOSURE_EPHEMERON_MARKING",
+      "count": 44,
+      "totalMs": 19.3,
+      "maxMs": 16.83
+    },
+    {
+      "name": "V8.GC_MC_INCREMENTAL",
+      "count": 384,
+      "totalMs": 19.1,
+      "maxMs": 0.52
+    },
+    {
+      "name": "V8.GC_BACKGROUND_UNPARK",
+      "count": 5,
+      "totalMs": 17.4,
+      "maxMs": 5.73
+    },
+    {
+      "name": "V8.GC_MC_EVACUATE",
+      "count": 6,
+      "totalMs": 16.5,
+      "maxMs": 6.81
+    },
+    {
+      "name": "V8.GC_MC_EVACUATE_UPDATE_POINTERS",
+      "count": 3,
+      "totalMs": 13.8,
+      "maxMs": 5.71
+    },
+    {
+      "name": "V8.GC_MC_FINISH",
+      "count": 3,
+      "totalMs": 13.4,
+      "maxMs": 8.24
+    },
+    {
+      "name": "UpdateLayoutTree",
+      "count": 331,
+      "totalMs": 13,
+      "maxMs": 0.2
+    },
+    {
+      "name": "V8.GC_SCAVENGER_BACKGROUND_TRACED_HANDLES_RESET_PARALLEL",
+      "count": 76,
+      "totalMs": 11.7,
+      "maxMs": 0.34
+    },
+    {
+      "name": "V8.GC_BACKGROUND_SAFEPOINT",
+      "count": 2,
+      "totalMs": 11.6,
+      "maxMs": 5.8
+    },
+    {
+      "name": "V8.GC_MC_EVACUATE_UPDATE_POINTERS_TO_NEW_ROOTS",
+      "count": 3,
+      "totalMs": 11.4,
+      "maxMs": 4.61
+    },
+    {
+      "name": "V8.GC_MC_CLEAR_STRING_TABLE",
+      "count": 24,
+      "totalMs": 7.5,
+      "maxMs": 0.43
+    },
+    {
+      "name": "V8.GC_HEAP_EMBEDDER_TRACING_EPILOGUE",
+      "count": 3,
+      "totalMs": 7.2,
+      "maxMs": 3.08
+    },
+    {
+      "name": "V8.GC_SCAVENGER_SCAVENGE_WEAK_GLOBAL_HANDLES_PROCESS",
+      "count": 49,
+      "totalMs": 7,
+      "maxMs": 0.37
+    },
+    {
+      "name": "V8.GC_SCAVENGER_BACKGROUND_TRACED_HANDLES_COMPUTE_WEAKNESS_PARALLEL",
+      "count": 72,
+      "totalMs": 6.8,
+      "maxMs": 0.22
+    },
+    {
+      "name": "V8.GC_SCAVENGER_TRACED_HANDLES_RESET_PARALLEL",
+      "count": 48,
+      "totalMs": 6.1,
+      "maxMs": 0.35
+    }
+  ],
+  "debugSamples": {
+    "functionCall": {
+      "args": {
+        "data": {
+          "columnNumber": 0,
+          "frame": "415687F096EB7A600105190E42657BBB",
+          "functionName": "",
+          "isolate": "9975144267461024656",
+          "lineNumber": 0,
+          "sampleTraceId": 8228591363790014,
+          "scriptId": "0",
+          "url": ""
+        }
+      },
+      "cat": "devtools.timeline",
+      "dur": 18,
+      "name": "FunctionCall",
+      "ph": "X",
+      "pid": 23188,
+      "tdur": 18,
+      "tid": 6824,
+      "ts": 454973397912,
+      "tts": 752729
+    },
+    "eventDispatch": {
+      "args": {
+        "data": {
+          "type": "scroll"
+        }
+      },
+      "cat": "devtools.timeline",
+      "dur": 171,
+      "name": "EventDispatch",
+      "ph": "X",
+      "pid": 23188,
+      "tdur": 167,
+      "tid": 6824,
+      "ts": 454973401586,
+      "tts": 752869
+    }
+  }
+}

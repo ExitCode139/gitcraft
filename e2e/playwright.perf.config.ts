@@ -23,7 +23,10 @@ export default defineConfig({
   reporter: process.env.CI
     ? [['github'], ['html', { outputFolder: path.join(e2eDir, 'playwright-report-perf'), open: 'never' }]]
     : [['html', { outputFolder: path.join(e2eDir, 'playwright-report-perf') }]],
-  timeout: 300_000,
+  // Headroom for the combined baseline test: T1 waits (30+30+120s) + T2 cap
+  // (240s) + dataset build/mock injection — the test's internal T2 cap must
+  // fire before Playwright kills it, so partial metrics still get written.
+  timeout: 540_000,
 
   use: {
     baseURL: 'http://localhost:1420',

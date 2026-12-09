@@ -4,6 +4,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { setupTauriMocks, defaultMockData } from '../../fixtures/tauri-mock';
 import { buildPerfDataset } from './dataset';
+import {
+  getHeapBytes,
+  percentile,
+  runT1Phase,
+  runT2Phase,
+  summarizeFrameIntervals,
+} from './perf-helpers';
 
 /**
  * S3b baseline profiling harness (P1-S3b).
@@ -19,50 +26,15 @@ import { buildPerfDataset } from './dataset';
  * Heap is sampled via CDP Performance.getMetrics at T1 steady state and after
  * T2. Everything lands in docs/perf/s3b-baseline.json (override the path with
  * GITCRAFT_PERF_OUT for the post-optimization comparison run).
+ *
+ * The T1/T2 orchestration lives in perf-helpers.ts, shared with
+ * t2-attribution.spec.ts so both scenarios stay comparable.
  */
 
 const COUNT = 50_000;
 const SEED = 42;
 const FIRST_SCREEN_LIMIT = 1000; // component default commitCount
 const T2_TIMEOUT_MS = 240_000;
-
-interface SnapshotShape {
-  lastComputeMs: number;
-  computeSamplesMs: number[];
-  totalLoadedCommits: number;
-  commitTotal: number | null;
-  fps: number;
-  avgFrameMs: number;
-  minimap: { redraws: number; avgMs: number };
-}
-
-/** Page-side view of <gn-graph-canvas> (private fields stay private). */
-interface CanvasHandle extends HTMLElement {
-  isLoading: boolean;
-  getGraphPerfSnapshot(): SnapshotShape;
-}
-
-function percentile(sorted: number[], p: number): number {
-  if (sorted.length === 0) return 0;
-  const idx = Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1);
-  return sorted[Math.max(0, idx)];
-}
-
-function summarizeFrameIntervals(intervals: number[]): {
-  droppedFrameRate: number;
-  p95FrameMs: number;
-} {
-  if (intervals.length === 0) return { droppedFrameRate: 0, p95FrameMs: 0 };
-  const sorted = [...intervals].sort((a, b) => a - b);
-  const median = percentile(sorted, 50);
-  // A frame counts as dropped when its gap exceeds 1.5× the median pacing —
-  // robust against both idle stalls and single slow frames.
-  const dropped = intervals.filter((gap) => gap > median * 1.5).length;
-  return {
-    droppedFrameRate: Math.round((dropped / intervals.length) * 1000) / 1000,
-    p95FrameMs: Math.round(percentile(sorted, 95) * 100) / 100,
-  };
-}
 
 test.describe('graph perf (synthetic 50k repo)', () => {
   test('baseline: T1 first screen then T2 full load, metrics to JSON', async ({
@@ -90,140 +62,38 @@ test.describe('graph perf (synthetic 50k repo)', () => {
     await page.waitForLoadState('domcontentloaded');
 
     // ── Phase T1 ──────────────────────────────────────────────────────────
-    const t1 = await page.evaluate(
-      async ({ repository, branches }) => {
-        const w = window as unknown as Record<string, unknown>;
-        const waitFor = (fn: () => boolean, timeoutMs: number): Promise<void> =>
-          new Promise<void>((resolve, reject) => {
-            const started = performance.now();
-            const tick = () => {
-              if (fn()) return resolve();
-              if (performance.now() - started > timeoutMs) {
-                return reject(new Error('wait timed out'));
-              }
-              requestAnimationFrame(tick);
-            };
-            tick();
-          });
-        const findInDeep = (root: ParentNode): Element | null => {
-          const found = root.querySelector('gn-graph-canvas');
-          if (found) return found;
-          for (const el of Array.from(root.querySelectorAll('*'))) {
-            if (el.shadowRoot) {
-              const deep = findInDeep(el.shadowRoot);
-              if (deep) return deep;
-            }
-          }
-          return null;
-        };
-        // Share with the T2 evaluate (same page, sequential phases).
-        w.__perfFindInDeep = findInDeep;
+    const t1 = await runT1Phase(page, defaultMockData.repository, defaultMockData.branches);
 
-        await waitFor(
-          () =>
-            typeof w.__GITCRAFT_STORES__ !== 'undefined' &&
-            (w.__GITCRAFT_STORES__ as { repositoryStore?: unknown }).repositoryStore !==
-              undefined,
-          30_000
-        );
-        const state = (w.__GITCRAFT_STORES__ as {
-          repositoryStore: {
-            getState: () => {
-              addRepository: (repo: unknown) => void;
-              setBranches: (b: unknown[]) => void;
-              setCurrentBranch: (b: unknown) => void;
-            };
-          };
-        }).repositoryStore.getState();
+    // ── T1 assertions (BEFORE the JSON write: a T1 failure must never
+    // overwrite the committed baseline artifact with garbage numbers) ─────
+    expect(t1.t1Ms).toBeGreaterThan(0);
+    expect(t1.snapshot.totalLoadedCommits).toBe(FIRST_SCREEN_LIMIT);
+    // The true total arrives on a background fetch that steady state does not
+    // wait for; if it landed by snapshot time it must be the dataset total.
+    expect(
+      t1.snapshot.commitTotal === null || t1.snapshot.commitTotal === dataset.commitTotal
+    ).toBe(true);
+    expect(t1.snapshot.computeSamplesMs.length).toBeGreaterThanOrEqual(1);
 
-        const t1Start = performance.now();
-        state.addRepository(repository);
-        state.setBranches(branches);
-        const currentBranch = (branches as Array<{ isHead?: boolean }>).find((b) => b.isHead);
-        if (currentBranch) state.setCurrentBranch(currentBranch);
-
-        await waitFor(() => findInDeep(document) !== null, 30_000);
-
-        // Steady state: at least one layout sample, not loading…
-        await waitFor(() => {
-          const canvas = findInDeep(document) as CanvasHandle | null;
-          if (!canvas) return false;
-          return (
-            canvas.getGraphPerfSnapshot().computeSamplesMs.length >= 1 && !canvas.isLoading
-          );
-        }, 120_000);
-        // …plus two more frames so the first paint has actually landed.
-        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-
-        const canvas = findInDeep(document) as CanvasHandle;
-        return {
-          t1Ms: performance.now() - t1Start,
-          snapshot: canvas.getGraphPerfSnapshot(),
-        };
-      },
-      { repository: defaultMockData.repository, branches: defaultMockData.branches }
-    );
-
-    // ── Heap sample #1 (T1 steady state) via CDP ─────────────────────────
     const cdp = await context.newCDPSession(page);
-    await cdp.send('Performance.enable');
+    const session = cdp as unknown as { send(m: string, p?: Record<string, unknown>): Promise<unknown> };
+    await session.send('Performance.enable');
+    await session.send('HeapProfiler.enable');
+    // ── Heap sample #1 (T1 steady state) — forced GC first so the number is
+    // retained heap, not retained + uncollected garbage (review MINOR).
+    await session.send('HeapProfiler.collectGarbage');
     const heapT1 = await getHeapBytes(cdp);
 
     // ── Phase T2 ──────────────────────────────────────────────────────────
-    const t2 = await page.evaluate(
-      async ({ timeoutMs }) => {
-        const w = window as unknown as Record<string, unknown>;
-        const findInDeep = w.__perfFindInDeep as ((root: ParentNode) => Element | null) | undefined;
-        if (!findInDeep) throw new Error('T1 phase did not run (no shared finder)');
-        const canvas = findInDeep(document) as CanvasHandle | null;
-        if (!canvas) throw new Error('graph canvas not found');
-        const scroller = canvas.shadowRoot?.querySelector('.scroll-container');
-        if (!scroller) throw new Error('graph scroller not found');
+    const t2 = await runT2Phase(page, T2_TIMEOUT_MS);
 
-        // Self-scheduling rAF recorder: measures how fast the page can
-        // actually paint while load-more batches stream in.
-        const frames: number[] = [];
-        let recording = true;
-        const tick = (t: number): void => {
-          if (!recording) return;
-          frames.push(t);
-          requestAnimationFrame(tick);
-        };
-        requestAnimationFrame(tick);
-
-        const step = Math.max(200, scroller.clientHeight * 3);
-        const t2Start = performance.now();
-        let completed = false;
-        while (performance.now() - t2Start < timeoutMs) {
-          const snap = canvas.getGraphPerfSnapshot();
-          if (snap.commitTotal !== null && snap.totalLoadedCommits >= snap.commitTotal) {
-            completed = true;
-            break;
-          }
-          scroller.scrollTop += step;
-          await new Promise((r) => setTimeout(r, 8));
-        }
-        // Let the trailing frames of the last batch land.
-        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-        recording = false;
-
-        const intervals: number[] = [];
-        for (let i = 1; i < frames.length; i++) intervals.push(frames[i] - frames[i - 1]);
-        return {
-          t2Ms: performance.now() - t2Start,
-          completed,
-          intervals,
-          frameCount: frames.length,
-          snapshot: canvas.getGraphPerfSnapshot(),
-        };
-      },
-      { timeoutMs: T2_TIMEOUT_MS }
-    );
-
-    // ── Heap sample #2 (after T2) ────────────────────────────────────────
+    // ── Heap sample #2 (after T2) — same forced-GC contract ──────────────
+    await session.send('HeapProfiler.collectGarbage');
     const heapT2 = await getHeapBytes(cdp);
     await cdp.detach().catch(() => {});
 
+    // NOTE: computeSamplesMs is cumulative for the page session, so T2's
+    // max/p95/sum include T1's initial layout sample (~1 of ~37).
     const samples = t2.snapshot.computeSamplesMs;
     const sortedSamples = [...samples].sort((a, b) => a - b);
     const scroll = summarizeFrameIntervals(t2.intervals);
@@ -272,16 +142,6 @@ test.describe('graph perf (synthetic 50k repo)', () => {
     // eslint-disable-next-line no-console
     console.log(`PERF_RESULT ${JSON.stringify({ scenario: 'baseline', outPath, ...metrics })}`);
 
-    // ── T1 assertions ────────────────────────────────────────────────────
-    expect(t1.t1Ms).toBeGreaterThan(0);
-    expect(t1.snapshot.totalLoadedCommits).toBe(FIRST_SCREEN_LIMIT);
-    // The true total arrives on a background fetch that steady state does not
-    // wait for; if it landed by snapshot time it must be the dataset total.
-    expect(
-      t1.snapshot.commitTotal === null || t1.snapshot.commitTotal === dataset.commitTotal
-    ).toBe(true);
-    expect(t1.snapshot.computeSamplesMs.length).toBeGreaterThanOrEqual(1);
-
     // ── T2 assertions ────────────────────────────────────────────────────
     if (!t2.completed) {
       throw new Error(
@@ -295,15 +155,3 @@ test.describe('graph perf (synthetic 50k repo)', () => {
     expect(heapT2).toBeGreaterThan(0);
   });
 });
-
-async function getHeapBytes(cdp: object): Promise<number> {
-  // Loosen the CDP typing: we only need Performance.getMetrics.
-  const session = cdp as unknown as {
-    send(method: string): Promise<unknown>;
-  };
-  const result = (await session.send('Performance.getMetrics')) as {
-    metrics: Array<{ name: string; value: number }>;
-  };
-  const metric = result.metrics.find((m) => m.name === 'JSHeapUsedSize');
-  return Math.round(metric?.value ?? 0);
-}
