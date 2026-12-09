@@ -101,6 +101,33 @@ export interface CommitSelectedEvent {
 }
 
 /**
+ * Point-in-time performance snapshot for the S3b profiling harness (and any
+ * future in-app perf view). Read via `getGraphPerfSnapshot()`.
+ */
+export interface GraphPerfSnapshot {
+  /** Duration of the most recent layout computation (ms) */
+  lastComputeMs: number;
+  /**
+   * Layout computation samples for this page session, oldest first, capped
+   * at 500 (oldest dropped). Covers full recomputes (`processLayout`) AND
+   * incremental lane-append batches from load-more — the two layout passes
+   * the graph pays per batch.
+   */
+  computeSamplesMs: number[];
+  /** Commits loaded so far (first page + every load-more batch) */
+  totalLoadedCommits: number;
+  /** Backend-reported all-refs total, null while unknown */
+  commitTotal: number | null;
+  /** Renderer FPS monitor, 0 until the first frames are recorded */
+  fps: number;
+  /** Renderer average frame time in ms, 0 until the first frames */
+  avgFrameMs: number;
+}
+
+/** Cap for `computeSamplesMs` — a 50k repo loads ~100 batches, 500 leaves headroom. */
+const COMPUTE_SAMPLE_CAP = 500;
+
+/**
  * Convert a real git Commit to GraphCommit format for graph layout
  */
 function commitToGraphCommit(commit: Commit): GraphCommit {
@@ -770,6 +797,19 @@ export class GnGraphCanvas extends LitElement {
   // against the layout — the high-water mark validateSelection() needs to
   // tell "this commit is gone" apart from "this page isn't back yet"
   private validatedCommitCount = 0;
+
+  // Perf snapshot state (S3b): layout-compute timings for getGraphPerfSnapshot().
+  // Plain fields — snapshots are pull-based, no repaint depends on them.
+  private lastComputeMs = 0;
+  private computeSamplesMs: number[] = [];
+
+  private recordComputeSample(ms: number): void {
+    this.lastComputeMs = ms;
+    this.computeSamplesMs.push(ms);
+    if (this.computeSamplesMs.length > COMPUTE_SAMPLE_CAP) {
+      this.computeSamplesMs.splice(0, this.computeSamplesMs.length - COMPUTE_SAMPLE_CAP);
+    }
+  }
 
   // Screen-reader mirror of the visible rows + selection announcements.
   // The canvas itself has no DOM semantics, so a hidden listbox mirrors the
@@ -1744,7 +1784,11 @@ export class GnGraphCanvas extends LitElement {
       // commits stable. A branch filter or active search changes which
       // commits are laid out, so those paths take the full recompute.
       if (this.layout?.appendState && this.hiddenBranches.size === 0 && !this.hasActiveSearch()) {
+        // Incremental batch: timed like a full recompute so the perf snapshot
+        // sees every per-batch layout cost (T2 sums these samples).
+        const appendStart = performance.now();
         this.layout = appendLanes(this.layout, newGraphCommits);
+        this.recordComputeSample(performance.now() - appendStart);
         this.applyLayout();
       } else {
         this.processLayout();
@@ -1975,9 +2019,26 @@ export class GnGraphCanvas extends LitElement {
     return undefined;
   }
 
+  /**
+   * Point-in-time perf snapshot for the S3b profiling harness. Pull-based and
+   * allocation-light (one array copy); safe to call from page.evaluate().
+   */
+  public getGraphPerfSnapshot(): GraphPerfSnapshot {
+    const stats = this.renderer?.getPerformanceStats();
+    return {
+      lastComputeMs: this.lastComputeMs,
+      computeSamplesMs: [...this.computeSamplesMs],
+      totalLoadedCommits: this.totalLoadedCommits,
+      commitTotal: this.commitTotal,
+      fps: stats?.fps ?? 0,
+      avgFrameMs: stats?.avgMs ?? 0,
+    };
+  }
+
   private processLayout(): void {
     const result = computeGraphLayout(this.getVisibleCommits(), { headOid: this.getHeadOid() });
     this.layout = result.layout;
+    this.recordComputeSample(result.metrics.computeTimeMs);
     this.applyLayout();
   }
 
