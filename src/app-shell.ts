@@ -30,6 +30,7 @@ import {
   finishResizeDiag,
   formatResizeDiag,
   isResizeDiagActive,
+  longTaskAttributionName,
   recordResizeApply,
   recordResizeFrame,
   recordResizeInput,
@@ -4742,12 +4743,12 @@ export class AppShell extends LitElement {
     try {
       this.diagLongTaskObserver = new PerformanceObserver((list) => {
         for (const entry of list.getEntries()) {
-          // `attribution` is part of the (newer) Event Timing API and not in
-          // the standard PerformanceEntry/PerformanceEventTiming types.
-          const attribution =
-            (entry as PerformanceEntry & { attribution?: string }).attribution ??
-            'unknown';
-          recordResizeLongTask(entry.duration, attribution);
+          // attribution is a TaskAttributionTiming object (or array), not a
+          // string — use the shared extractor (see resize-diag.ts).
+          recordResizeLongTask(
+            entry.duration,
+            longTaskAttributionName(entry)
+          );
         }
       });
       this.diagLongTaskObserver.observe({ entryTypes: ['longtask'] } as never);

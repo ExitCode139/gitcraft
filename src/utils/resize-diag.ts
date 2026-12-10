@@ -194,6 +194,21 @@ export function recordResizeLayout(ms: number): void {
 }
 
 /**
+ * Extract the attribution bucket name from a PerformanceEventTiming entry.
+ *
+ * `attribution` is a TaskAttributionTiming OBJECT (or an array of them), not
+ * a string — round-2 logs recorded "[object TaskAttributionTiming]" as the
+ * bucket because the object was used directly as a key. Returns the first
+ * non-empty `.name` ("script", "style", "layout", ...), or "unknown".
+ */
+export function longTaskAttributionName(entry: unknown): string {
+  const attr = (entry as { attribution?: unknown } | null)?.attribution;
+  const first = Array.isArray(attr) ? attr[0] : attr;
+  const name = (first as { name?: unknown } | null)?.name;
+  return typeof name === 'string' && name !== '' ? name : 'unknown';
+}
+
+/**
  * One main-thread long task (>50ms) observed during the gesture, with its
  * PerformanceEventTiming attribution bucket (script/style/layout/...).
  * This is the definitive "who froze the thread" signal: if frames drop but

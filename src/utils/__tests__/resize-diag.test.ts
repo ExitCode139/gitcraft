@@ -11,6 +11,7 @@ import {
   recordResizeLongTask,
   recordResizeUpdate,
   startResizeDiag,
+  longTaskAttributionName,
 } from '../resize-diag';
 
 /**
@@ -232,5 +233,30 @@ describe('resize-diag round 2 (longtask + layout)', () => {
     expect(text).to.include('longTaskMaxMs=150');
     expect(text).to.include('script=150');
     expect(text).to.include('layoutMaxMs=9');
+  });
+
+  it('extracts the bucket name from a TaskAttributionTiming-like object', () => {
+    // The real PerformanceEventTiming.attribution is a TaskAttributionTiming
+    // OBJECT (or an array), not a string — round-2 logs recorded
+    // "[object TaskAttributionTiming]" as the bucket because of this.
+    expect(
+      longTaskAttributionName({ attribution: { name: 'layout' } } as never)
+    ).to.equal('layout');
+  });
+
+  it('uses the first entry when attribution is an array', () => {
+    expect(
+      longTaskAttributionName({
+        attribution: [{ name: 'script' }, { name: 'layout' }],
+      } as never)
+    ).to.equal('script');
+  });
+
+  it('falls back to unknown when attribution is missing or nameless', () => {
+    expect(longTaskAttributionName(undefined)).to.equal('unknown');
+    expect(longTaskAttributionName({} as never)).to.equal('unknown');
+    expect(
+      longTaskAttributionName({ attribution: { name: '' } } as never)
+    ).to.equal('unknown');
   });
 });
