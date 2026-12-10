@@ -2584,6 +2584,240 @@ describe('gn-graph-canvas', () => {
     });
   });
 
+  // ── Per-repo view state preservation (tab-switch regression) ──────────
+  describe('per-repo view state preservation', () => {
+    const SMALL = '/small/repo';
+
+    type ViewInternals = {
+      scrollState: {
+        setScroll(top: number, left: number): void;
+        getScroll(): { scrollTop: number; scrollLeft: number };
+      };
+      virtualScroll: {
+        getRenderData(viewport: unknown): { nodes: unknown[] };
+        getContentSize(): { width: number; height: number };
+      };
+      getViewport(): { height: number };
+      sortedNodesByRow: unknown[];
+      hasMoreCommits: boolean;
+      isLoading: boolean;
+      PADDING: number;
+      ROW_HEIGHT: number;
+    };
+
+    function internalsOf(el: GnGraphCanvas): ViewInternals {
+      return el as unknown as ViewInternals;
+    }
+
+    async function waitUntil(pred: () => boolean, what: string): Promise<void> {
+      for (let i = 0; i < 300; i++) {
+        if (pred()) return;
+        await new Promise((r) => setTimeout(r, 0));
+      }
+      throw new Error(`timed out waiting for ${what}`);
+    }
+
+    /**
+     * Multi-repo paginated mock: each path serves its own `total`-commit
+     * history in pages. `markChanged` makes a repo's FIRST page shift by a
+     * prepended commit — the shape a real history rewrite/new commit takes —
+     * so the preserve comparison must see it as changed.
+     */
+    function setupMultiRepoMocks(totals: Record<string, number>): {
+      markChanged: (path: string) => void;
+    } {
+      const changed = new Set<string>();
+      mockInvoke = async (command: string, args?: unknown) => {
+        switch (command) {
+          case 'get_commit_history': {
+            const a = args as { path?: string; skip?: number; limit?: number } | undefined;
+            const path = a?.path ?? '';
+            const skip = a?.skip ?? 0;
+            const limit = a?.limit ?? 100;
+            const total = totals[path] ?? 0;
+            if (changed.has(path) && skip === 0) {
+              const head = makeCommit({
+                oid: 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',
+                shortId: 'eeeeeee',
+                summary: 'New commit',
+                message: 'New commit',
+                timestamp: 1700004000,
+                parentIds: [],
+              });
+              return [
+                head,
+                ...makeMoreCommits(Math.max(0, Math.min(limit - 1, total - skip)), skip),
+              ];
+            }
+            return makeMoreCommits(Math.max(0, Math.min(limit, total - skip)), skip);
+          }
+          case 'get_commit_total': {
+            const a = args as { path?: string } | undefined;
+            return totals[a?.path ?? ''] ?? 0;
+          }
+          case 'get_refs_by_commit':
+            return {};
+          case 'get_commits_stats':
+          case 'get_commits_signatures':
+          case 'search_commits':
+            return [];
+          default:
+            return null;
+        }
+      };
+      return { markChanged: (path: string) => changed.add(path) };
+    }
+
+    async function renderSizedCanvas(commitCount: number): Promise<GnGraphCanvas> {
+      const el = await fixture<GnGraphCanvas>(
+        html`<gn-graph-canvas
+          style="height: 400px"
+          .repositoryPath=${REPO_PATH}
+          .commitCount=${commitCount}
+        ></gn-graph-canvas>`
+      );
+      await el.updateComplete;
+      await new Promise((r) => setTimeout(r, 200));
+      await el.updateComplete;
+      return el;
+    }
+
+    function visibleNodeCount(el: GnGraphCanvas): number {
+      const internals = internalsOf(el);
+      return internals.virtualScroll.getRenderData(internals.getViewport()).nodes.length;
+    }
+
+    function scrollToRow(el: GnGraphCanvas, row: number): void {
+      const internals = internalsOf(el);
+      internals.scrollState.setScroll(internals.PADDING + row * internals.ROW_HEIGHT, 0);
+    }
+
+    function catchUpPageCalls(): number {
+      return findCommands('get_commit_history').filter(
+        (c) => ((c.args as { skip?: number } | undefined)?.skip ?? 0) > 0
+      ).length;
+    }
+
+    async function switchRepo(el: GnGraphCanvas, path: string): Promise<void> {
+      el.repositoryPath = path;
+      await el.updateComplete;
+      await new Promise((r) => setTimeout(r, 200));
+      await el.updateComplete;
+    }
+
+    beforeEach(() => {
+      clearGraphCacheForTests();
+    });
+
+    it('restores deep-loaded commits and the scroll position when switching back', async () => {
+      // REGRESSION PIN: deep-scroll a repo, switch away, switch back — the
+      // loaded deep pages and the scroll depth must come back with it.
+      setupMultiRepoMocks({ [REPO_PATH]: 500, [SMALL]: 250 });
+      const el = await renderSizedCanvas(100);
+      const internals = internalsOf(el);
+
+      // Catch up to the full 500-row history
+      scrollToRow(el, 400);
+      await waitUntil(() => internals.sortedNodesByRow.length === 500, 'the catch-up chain');
+      const deepTop = internals.scrollState.getScroll().scrollTop;
+      expect(deepTop).to.be.greaterThan(0);
+
+      // Switch away, then back
+      await switchRepo(el, SMALL);
+      clearHistory();
+      await switchRepo(el, REPO_PATH);
+
+      // The deep view is restored from the cache...
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      expect((el as any).commits.length).to.equal(500);
+      // ...and the scroll depth comes back with it
+      expect(internals.scrollState.getScroll().scrollTop).to.equal(deepTop);
+      expect(visibleNodeCount(el)).to.be.greaterThan(0);
+
+      // The background revalidation must NOT re-fetch the deep pages
+      await new Promise((r) => setTimeout(r, 100));
+      expect(catchUpPageCalls()).to.equal(0);
+      // The deep view survives the revalidation (preserve branch)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      expect((el as any).commits.length).to.equal(500);
+      expect(internals.sortedNodesByRow.length).to.equal(500);
+    });
+
+    it('reloads to the first page when revalidation finds the history changed', async () => {
+      setupMultiRepoMocks({ [REPO_PATH]: 500, [SMALL]: 250 });
+      const el = await renderSizedCanvas(100);
+      const internals = internalsOf(el);
+
+      scrollToRow(el, 300);
+      await waitUntil(() => internals.sortedNodesByRow.length === 500, 'the catch-up chain');
+
+      // The repo gains a commit while its tab is in the background
+      await switchRepo(el, SMALL);
+      const mocks = setupMultiRepoMocks({ [REPO_PATH]: 500, [SMALL]: 250 });
+      mocks.markChanged(REPO_PATH);
+
+      await switchRepo(el, REPO_PATH);
+
+      // The rewritten first page REPLACES the cached view (the preserve
+      // branch must not fire on a changed history) ...
+      await waitUntil(
+        () => {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          return (el as any).commits[0]?.oid === 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee';
+        },
+        'the rewritten history to load'
+      );
+
+      // ...and the deep viewport is never left blank: the recover-after-
+      // reload catch-up refills the rows below it
+      await waitUntil(() => internals.sortedNodesByRow.length === 500, 'the viewport refill');
+      expect(visibleNodeCount(el)).to.be.greaterThan(0);
+    });
+
+    it('reopens an evicted repo fresh at the top via the loading path', async () => {
+      setupMultiRepoMocks({ [REPO_PATH]: 500, [SMALL]: 250 });
+      const el = await renderSizedCanvas(100);
+      const internals = internalsOf(el);
+
+      scrollToRow(el, 300);
+      await waitUntil(() => internals.sortedNodesByRow.length === 500, 'the catch-up chain');
+
+      // Tab close evicts the cache — scroll memory lives in the entry
+      await switchRepo(el, SMALL);
+      evictGraphCache(REPO_PATH);
+      clearHistory();
+
+      await switchRepo(el, REPO_PATH);
+      // Loading path: first page only, opened at the top
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      expect((el as any).commits.length).to.equal(100);
+      expect(internals.scrollState.getScroll().scrollTop).to.equal(0);
+    });
+
+    it('opens a never-scrolled repo at the top after a deep scroll elsewhere', async () => {
+      // Guards the 403501a semantics under the new restore logic: repo B
+      // was visited but never scrolled, so it must open at top even though
+      // repo A sits deep.
+      setupMultiRepoMocks({ [REPO_PATH]: 500, [SMALL]: 250 });
+      const el = await renderSizedCanvas(100);
+      const internals = internalsOf(el);
+
+      // Visit the small repo once (its first page is cached, scrollTop 0)
+      await switchRepo(el, SMALL);
+      // Back and deep-scroll the large repo
+      await switchRepo(el, REPO_PATH);
+      scrollToRow(el, 400);
+      await waitUntil(() => internals.sortedNodesByRow.length === 500, 'the catch-up chain');
+
+      // The cached small repo opens at its own top — never blank, never deep
+      clearHistory();
+      await switchRepo(el, SMALL);
+      expect(visibleNodeCount(el)).to.be.greaterThan(0);
+      expect(internals.scrollState.getScroll().scrollTop).to.equal(0);
+      expect(catchUpPageCalls()).to.equal(0);
+    });
+  });
+
   // ── Search filters the commit index cannot express ────────────────────
   describe('search filters vs the commit index', () => {
     type GraphSearchFilter = {

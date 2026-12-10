@@ -65,9 +65,19 @@ import {
  * history walk. Bounded LRU so many open repos can't grow memory unbounded.
  */
 interface GraphCacheEntry {
+  /** OIDs of the FIRST page as fetched, in order — the revalidation
+   *  baseline. `commits` may hold deeper pages, so the unchanged check
+   *  must run against this prefix, not the whole set. */
+  firstPageOids: string[];
+  /** ALL loaded commits (first page + every catch-up page), graph order. */
   commits: Commit[];
   refsByCommit: RefsByCommit;
   hasMore: boolean;
+  /** True history total from the backend walk (scrollbar span). Null when
+   *  it has not resolved yet. */
+  commitTotal: number | null;
+  /** Scroll depth remembered for this repo (restored on tab switch). */
+  scrollTop: number;
 }
 
 const GRAPH_CACHE_MAX_REPOS = 8;
@@ -1184,6 +1194,17 @@ export class GnGraphCanvas extends LitElement {
   willUpdate(changedProperties: Map<string, unknown>): void {
     // Reload when repository path changes
     if (changedProperties.has('repositoryPath') && changedProperties.get('repositoryPath') !== undefined) {
+      // Remember where the user was in the repo we're LEAVING — scroll
+      // memory lives in the cache entry, so evicting a tab drops it too.
+      // changedProperties carries the PREVIOUS value, and the scroll state
+      // is still the old repo's at this point.
+      const previousPath = changedProperties.get('repositoryPath') as string | undefined;
+      if (previousPath && this.scrollState) {
+        const previousEntry = graphCache.get(previousPath);
+        if (previousEntry) {
+          previousEntry.scrollTop = this.scrollState.getScroll().scrollTop;
+        }
+      }
       // Clear existing state when switching repositories
       this.layout = null;
       // The new repository's graph opens on its mainline, wherever the
@@ -1262,15 +1283,15 @@ export class GnGraphCanvas extends LitElement {
       // not inherit the old spinner
       this.isLoadingStats = false;
 
-      // A new repository opens at the TOP of its history. Carrying the
-      // previous repo's scroll depth here would point the viewport at rows
-      // this repo has never loaded: the cached render would paint a blank
-      // canvas, and for a smaller repo the catch-up chain could exhaust the
-      // whole history without ever reaching that depth — leaving the viewport
-      // blank indefinitely. Reset before the cached/foreground render so both
-      // start on rows that exist.
+      // A repo opened for the first time starts at the TOP of its history;
+      // a previously-visited repo restores its OWN remembered depth.
+      // Carrying the PREVIOUS repo's depth across would point the viewport
+      // at rows this repo has never loaded (the 403501a blank-canvas bug);
+      // reading this repo's entry avoids that, and the clamp in the cached
+      // branch below guarantees the viewport lands on rows that exist.
       if (this.scrollState) {
-        this.scrollState.setScroll(0, this.scrollState.getScroll().scrollLeft);
+        const restoredTop = graphCache.get(this.repositoryPath)?.scrollTop ?? 0;
+        this.scrollState.setScroll(restoredTop, this.scrollState.getScroll().scrollLeft);
         this.syncScrollbarPosition();
       }
 
@@ -1281,6 +1302,12 @@ export class GnGraphCanvas extends LitElement {
       const cached = graphCache.get(this.repositoryPath);
       if (cached) {
         this.applyCachedGraph(cached);
+        // The restored depth was valid for this repo's rows when it was
+        // saved; the entry may predate the end of its catch-up chain, so
+        // clamp onto the rows actually loaded and let checkLoadMore resume
+        // the chain if the viewport still sits past them
+        this.clampScrollOntoLoadedRows();
+        this.checkLoadMore();
         this.loadCommits({ background: true });
       } else {
         this.loadCommits();
@@ -1508,6 +1535,15 @@ export class GnGraphCanvas extends LitElement {
     this.commits = cached.commits.map(commitToGraphCommit);
     this.totalLoadedCommits = cached.commits.length;
     this.hasMoreCommits = cached.hasMore;
+    // Restore the true total so the scrollbar spans the FULL history again —
+    // without it the clamp below would pull a deep restored position back
+    // onto the cached rows even when the history is longer
+    if (cached.commitTotal !== null) {
+      this.commitTotal = cached.commitTotal;
+      this.updateVirtualTotalRows();
+      this.rebuildMinimapDots();
+      this.renderMinimap();
+    }
     commitsStore.getState().setCommits(cached.commits, this.repositoryPath);
     commitsStore.getState().setHasMore(cached.hasMore, this.repositoryPath);
     this.isLoading = false;
@@ -1587,6 +1623,48 @@ export class GnGraphCanvas extends LitElement {
         }
         this.isLoading = false;
         return;
+      }
+
+      // Preserve branch: a tab-switch BACKGROUND revalidation for a repo
+      // whose history has not changed must not collapse the restored deep
+      // view back to the first page. Compare the FIRST-page OID prefix —
+      // the cached set may hold deeper pages than one fetch returns. An
+      // active search opts out: its highlight set must follow the reload.
+      if (options.background && !hasSearch) {
+        const cached = graphCache.get(repoPath);
+        const revalidatedPage = commitsResult.data;
+        if (cached && cached.commits.length > 0 && cached.firstPageOids.length > 0) {
+          const unchanged =
+            revalidatedPage.length >= cached.firstPageOids.length &&
+            cached.firstPageOids.every(
+              (oid, i) => revalidatedPage[i].oid === oid
+            );
+          if (unchanged) {
+            // Refs can move without rewriting history — refresh them, plus
+            // the true total, but keep the loaded commit set and view as-is
+            this.refsByCommit = refsResult.success && refsResult.data ? refsResult.data : {};
+            this.notifyLoadedCommitsChanged();
+            getCommitTotal(repoPath).then((totalResult) => {
+              if (this.loadVersion !== currentVersion) return;
+              if (totalResult.success && typeof totalResult.data === 'number') {
+                this.commitTotal = totalResult.data;
+                this.hasMoreCommits = this.totalLoadedCommits < totalResult.data;
+                this.updateVirtualTotalRows();
+                const entry = graphCache.get(repoPath);
+                if (entry) {
+                  entry.commitTotal = totalResult.data;
+                  entry.refsByCommit = this.refsByCommit;
+                }
+              }
+            });
+            this.loadError = null;
+            this.renderer?.markDirty();
+            this.scheduleRender();
+            return;
+          }
+          // History changed: fall through — the full reload below replaces
+          // the view with the rewritten first page (agreed semantics)
+        }
       }
 
       // Store real commits for details panel
@@ -1699,13 +1777,23 @@ export class GnGraphCanvas extends LitElement {
           this.updateVirtualTotalRows();
           this.rebuildMinimapDots();
           this.renderMinimap();
+          // The cache entry may predate this total (written before the
+          // walk finished) — keep it in sync so a tab switch restores the
+          // full-history scrollbar span
+          const entry = graphCache.get(repoPath);
+          if (entry) entry.commitTotal = totalResult.data;
         }
       });
       // Cache this page so switching back to the tab renders instantly
       cacheGraphPage(repoPath, {
+        firstPageOids: commitsResult.data.map((c) => c.oid),
         commits: commitsResult.data,
         refsByCommit: this.refsByCommit,
         hasMore: this.hasMoreCommits,
+        commitTotal: this.commitTotal,
+        // A fresh page set invalidates any remembered depth; the current
+        // position is re-saved on the next repo switch
+        scrollTop: 0,
       });
       // Any successful load clears a previous failure — including a queued
       // background reload succeeding after a failed foreground load, which
@@ -1869,6 +1957,17 @@ export class GnGraphCanvas extends LitElement {
         : result.data.length >= batchSize;
       commitsStore.getState().appendCommits(result.data, this.repositoryPath);
       commitsStore.getState().setHasMore(this.hasMoreCommits, this.repositoryPath);
+
+      // Keep the repo's cache entry in sync with the appended page so
+      // switching away and back restores the deep view, not just page one.
+      // The version guard above proves this.repositoryPath is unchanged
+      // since the fetch started (a repo switch bumps the load version).
+      const cacheEntry = graphCache.get(this.repositoryPath);
+      if (cacheEntry) {
+        cacheEntry.commits = [...cacheEntry.commits, ...result.data];
+        cacheEntry.hasMore = this.hasMoreCommits;
+        cacheEntry.commitTotal = this.commitTotal;
+      }
 
       // Incremental append keeps rows/lanes/colors of already-visible
       // commits stable. A branch filter or active search changes which
