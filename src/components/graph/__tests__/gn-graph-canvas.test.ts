@@ -2601,6 +2601,9 @@ describe('gn-graph-canvas', () => {
       sortedNodesByRow: unknown[];
       hasMoreCommits: boolean;
       isLoading: boolean;
+      isLoadingMore: boolean;
+      isRestoringView: boolean;
+      loadError: string | null;
       PADDING: number;
       ROW_HEIGHT: number;
     };
@@ -2696,6 +2699,98 @@ describe('gn-graph-canvas', () => {
       return findCommands('get_commit_history').filter(
         (c) => ((c.args as { skip?: number } | undefined)?.skip ?? 0) > 0
       ).length;
+    }
+
+    function hasIndicator(el: GnGraphCanvas, text: string): boolean {
+      return Array.from(el.shadowRoot!.querySelectorAll('.loading-indicator span'))
+        .some((s) => (s.textContent ?? '').includes(text));
+    }
+
+    /**
+     * Parks the canvas in the blank-window state: drag deep with the
+     * catch-up fetch in flight, switch away mid-load (the cached entry
+     * keeps only its first page while the scroll memory remembers the
+     * depth), switch back — the cached render blanks the viewport and the
+     * background revalidation holds it blank. Returns release handles;
+     * every test that parks MUST release (and, if armed, the chain hold)
+     * before finishing so no fetch stays pending across tests.
+     */
+    async function parkInBlankWindow(): Promise<{
+      el: GnGraphCanvas;
+      internals: ViewInternals;
+      releaseRevalidation: () => void;
+      armChainHold: () => void;
+      releaseChainHold: () => void;
+      failRevalidation: () => void;
+    }> {
+      setupMultiRepoMocks({ [REPO_PATH]: 500, [SMALL]: 250 });
+      const ungated = mockInvoke;
+      let releaseCatchUp!: () => void;
+      const catchUpHold = new Promise<void>((resolve) => {
+        releaseCatchUp = resolve;
+      });
+      let releaseRevalidate!: () => void;
+      const revalidateHold = new Promise<void>((resolve) => {
+        releaseRevalidate = resolve;
+      });
+      let releaseChain!: () => void;
+      const chainHold = new Promise<void>((resolve) => {
+        releaseChain = resolve;
+      });
+      let revalidateArmed = false;
+      let chainArmed = false;
+      let revalidateFails = false;
+      mockInvoke = async (command: string, args?: unknown) => {
+        const a = args as { path?: string; skip?: number } | undefined;
+        if (command === 'get_commit_history' && a?.path === REPO_PATH) {
+          if ((a?.skip ?? 0) > 0) {
+            await catchUpHold; // resolved permanently after the first switch-away
+            if (chainArmed) await chainHold;
+          }
+          if ((a?.skip ?? 0) === 0 && revalidateArmed) {
+            await revalidateHold;
+            if (revalidateFails) {
+              throw { code: 'GIT_ERROR', message: 'revalidation blip' };
+            }
+          }
+        }
+        return ungated(command, args);
+      };
+
+      const el = await renderSizedCanvas(100);
+
+      // Drag deep with the catch-up fetch in flight, then switch away
+      // mid-load: the abandoned fetch resolves into the version guard and
+      // the cached entry keeps only its first page
+      scrollToRow(el, 400);
+      await new Promise((r) => setTimeout(r, 10));
+      await switchRepo(el, SMALL);
+      releaseCatchUp();
+      await new Promise((r) => setTimeout(r, 50));
+
+      // Switch back: the cached render blanks the viewport past the cached
+      // rows and the background revalidation holds it blank
+      clearHistory();
+      revalidateArmed = true;
+      el.repositoryPath = REPO_PATH;
+      await el.updateComplete;
+      await el.updateComplete;
+
+      return {
+        el,
+        internals: internalsOf(el),
+        releaseRevalidation: () => {
+          revalidateArmed = false;
+          releaseRevalidate();
+        },
+        armChainHold: () => {
+          chainArmed = true;
+        },
+        releaseChainHold: releaseChain,
+        failRevalidation: () => {
+          revalidateFails = true;
+        },
+      };
     }
 
     async function switchRepo(el: GnGraphCanvas, path: string): Promise<void> {
@@ -2867,6 +2962,114 @@ describe('gn-graph-canvas', () => {
       );
       expect(catchUpPageCalls()).to.be.greaterThan(0);
       expect(visibleNodeCount(el)).to.be.greaterThan(0);
+    });
+
+    it('shows the restoring indicator during the blank window and hands over to the catch-up counter', async () => {
+      const { el, internals, armChainHold, releaseChainHold, releaseRevalidation } =
+        await parkInBlankWindow();
+
+      // Blank window: viewport past the cached rows, revalidation in flight
+      expect(internals.isRestoringView).to.be.true;
+      await waitUntil(
+        () => hasIndicator(el, 'Restoring view...'),
+        'the restoring indicator to show'
+      );
+
+      // Revalidation lands unchanged; the resumed chain is held mid-fetch
+      // so the handover is observable: the counter takes over, the
+      // restoring indicator yields (flag stays true until a repo switch)
+      armChainHold();
+      releaseRevalidation();
+      await waitUntil(() => internals.isLoadingMore, 'the resumed catch-up chain');
+      await waitUntil(
+        () =>
+          hasIndicator(el, 'Loading more commits...') &&
+          !hasIndicator(el, 'Restoring view...'),
+        'the counter to take over'
+      );
+
+      // Chain completes: rows fill, the viewport lands, no indicator remains
+      releaseChainHold();
+      await waitUntil(
+        () => internals.sortedNodesByRow.length === 500,
+        'the catch-up to finish'
+      );
+      await waitUntil(
+        () =>
+          !hasIndicator(el, 'Restoring view...') &&
+          !hasIndicator(el, 'Loading more commits...'),
+        'both indicators to clear'
+      );
+      expect(visibleNodeCount(el)).to.be.greaterThan(0);
+    });
+
+    it('clears the restoring flag when switching to another repository', async () => {
+      const { el, internals, releaseRevalidation } = await parkInBlankWindow();
+      expect(internals.isRestoringView).to.be.true;
+      await waitUntil(
+        () => hasIndicator(el, 'Restoring view...'),
+        'the restoring indicator to show'
+      );
+
+      releaseRevalidation();
+      await new Promise((r) => setTimeout(r, 50));
+      await switchRepo(el, SMALL);
+
+      expect(internals.isRestoringView).to.be.false;
+      expect(hasIndicator(el, 'Restoring view...')).to.be.false;
+    });
+
+    it('hides the restoring indicator when the revalidation fails and clamps the viewport', async () => {
+      const { el, internals, failRevalidation, releaseRevalidation } =
+        await parkInBlankWindow();
+      const deepTop = internals.scrollState.getScroll().scrollTop;
+      expect(deepTop).to.be.greaterThan(0);
+      expect(internals.isRestoringView).to.be.true;
+      await waitUntil(
+        () => hasIndicator(el, 'Restoring view...'),
+        'the restoring indicator to show'
+      );
+
+      failRevalidation();
+      releaseRevalidation();
+      await waitUntil(
+        () => internals.scrollState.getScroll().scrollTop < deepTop,
+        'the failure clamp to pull the viewport onto the rows'
+      );
+      await waitUntil(
+        () => !hasIndicator(el, 'Restoring view...'),
+        'the restoring indicator to hide'
+      );
+
+      // A background failure must not paint an error banner over a healthy
+      // cached graph ...
+      expect(internals.loadError).to.be.null;
+      // ... the viewport lands on real rows ...
+      expect(visibleNodeCount(el)).to.be.greaterThan(0);
+    });
+
+    it('hides the restoring indicator when the user scrolls back onto the cached rows', async () => {
+      const { el, internals, releaseRevalidation } = await parkInBlankWindow();
+      expect(internals.isRestoringView).to.be.true;
+      await waitUntil(
+        () => hasIndicator(el, 'Restoring view...'),
+        'the restoring indicator to show'
+      );
+
+      // Scroll back onto the cached rows mid-window — shallow enough (row
+      // 10 of 100 loaded, ~22px rows, 400px viewport, ~1580px from the
+      // 500px load-more threshold) that the scroll does NOT trigger a
+      // catch-up fetch, so the hide must come from the live viewport
+      // guard, not from an isLoadingMore handover
+      scrollToRow(el, 10);
+      await waitUntil(
+        () => !hasIndicator(el, 'Restoring view...'),
+        'the live viewport guard to hide the indicator'
+      );
+      expect(hasIndicator(el, 'Loading more commits...')).to.be.false;
+
+      releaseRevalidation();
+      await new Promise((r) => setTimeout(r, 20));
     });
   });
 

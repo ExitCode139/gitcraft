@@ -818,6 +818,11 @@ export class GnGraphCanvas extends LitElement {
 
   // Infinite scroll pagination
   @state() private isLoadingMore = false;
+
+  // True while a restored deep view sits past the cached rows and the
+  // background revalidation / resumed catch-up chain is bringing the
+  // rows back (blank-window affordance)
+  @state() private isRestoringView = false;
   /** Set when a catch-up batch was skipped because a divider drag was
    *  active; resumed by the 'resize-diag-end' listener. */
   private chaseDeferred = false;
@@ -1220,6 +1225,9 @@ export class GnGraphCanvas extends LitElement {
       // A catch-up load in flight for the previous repo must not block the
       // new repo's pagination (its own version guard discards its results)
       this.isLoadingMore = false;
+      // The restoring affordance belongs to the repo being LEFT; the new
+      // repo's cached branch re-arms it below if its own viewport is blank
+      this.isRestoringView = false;
       // The previous repo's paging flag says nothing about this one: clear it
       // so the scroll reset below (and any scroll landing before the new
       // repo's first load) cannot kick off a catch-up chain against a history
@@ -1314,6 +1322,13 @@ export class GnGraphCanvas extends LitElement {
         if (!this.isViewportEntirelyBeyondLoaded()) {
           this.clampScrollOntoLoadedRows();
           this.checkLoadMore();
+        } else {
+          // Viewport entirely past the cached rows: keep the remembered
+          // depth (a clamp would discard it) and show a lightweight
+          // indicator while the background revalidation / resumed chain
+          // brings the rows back — otherwise the blank canvas reads as a
+          // frozen app for the whole IPC round-trip
+          this.isRestoringView = true;
         }
         this.loadCommits({ background: true });
       } else {
@@ -4725,6 +4740,26 @@ export class GnGraphCanvas extends LitElement {
                       ? ` (${this.totalLoadedCommits} of ${this.commitTotal})`
                       : ''}
                   </span>
+                </div>
+              `
+            : ''}
+
+          ${this.isRestoringView &&
+          !this.isLoadingMore &&
+          !this.isLoading &&
+          this.isViewportEntirelyBeyondLoaded()
+            ? html`
+                <!--
+                  Blank-window affordance: yields to the (X of Y) counter
+                  once the resumed chain starts, and hides itself the
+                  moment the viewport lands back on loaded rows (clamp,
+                  failure recovery, or the user scrolling up — every
+                  scroll schedules a canvas render whose @state
+                  bookkeeping re-evaluates this guard).
+                -->
+                <div class="loading-indicator">
+                  <div class="spinner"></div>
+                  <span>Restoring view...</span>
                 </div>
               `
             : ''}
