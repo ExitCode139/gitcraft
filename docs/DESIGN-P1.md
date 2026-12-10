@@ -147,6 +147,16 @@ S1 Task 4 把 diff 迁入 dock 时，`@file-edited`/`@status-changed` 的绑定�
 - 记录在案的裁决：HEAD 环用 baseAlpha 模式；merge 环比 head 环优先；边线宽合成 `max(1, lineWidth - (isMerge?1:0)) + (isHeadEdge?1:0)`；切档不改写 showAuthorColumn 存储值（rich 仅渲染覆盖）；切档走 setZoom 同款锚定路径。
 - 目验要点：工具栏 Export 右侧新增 Density 按钮（Compact/Standard/Rich 三档）；切档后视口保持同一批行；rich 档下 Columns 菜单 Author 勾选且禁用（提示 "Forced by Rich density"）；大仓库滚动 + 悬停泳道聚焦 + merge 行徽章。
 
+### S5a 实施状态（2026-12-10）
+
+- **实现完成，待打包目验**。S5 拆三片：S5a = P1-1 + P1-2（本状态节），S5b = P1-3 + P1-4，S5c = P1-5 乐观 UI。设计定稿见 `docs/superpowers/specs/2026-12-10-p1-s5a-refresh-pipeline-design.md`，实施计划见 `docs/superpowers/plans/2026-12-10-gitcraft-p1-s5a-refresh-pipeline.md`。
+- Task 1–3 全绿：typecheck 0 错、全量测试 7193/7193（355 文件，基线 7184 + 新增 9）。
+- 提交：`cf57619`（设计 + 计划）→ `1a60c00`（P1-1 窄刷新）→ `c064090`（P1-2 并行化）。
+- **P1-1 窄刷新**：dock 的 `@file-edited`/`@status-changed` 从完整 handleRefresh 改接 `refreshWorkingTreeState()`——真 trailing 去抖 300ms（对齐 gn-file-status `STATUS_REFRESH_DEBOUNCE_MS`），安静后派发既有 `status-refresh` 窗口事件（gn-file-status 已监听此通道、带序列守卫），仅 1 次 `get_status`。open_repository / get_remotes / 图全量重走 / 搜索索引 / autofetch 全部跳过。**stage 一个 hunk 的刷新开销：5+ 无关 IPC + 全量图重走 → 1 次 get_status**。
+- **P1-2 handleRefresh 并行化**：图重走 / 搜索索引 / get_remotes / autofetch 探测均不消费 openRepository 的结果，全部提前并行启动；`repository-refresh` 派发仍等 open + remotes 落定（Promise.all）。搜索索引目标从「await 后重读 activeRepository」改为捕获路径（path-pin 修正——tab 切换中途不得打到新仓库）。store 写守卫 / 错误 toast / refreshInFlight / refreshQueued 合并逐字保留。
+- 剩余小尾巴：S5b（P1-3 命令面板缓存 + P1-4 stage 去重，注：P1-1 落地后 P1-4 语义需重新评估——watcher 与显式 status-refresh 可能已合一）与 S5c（P1-5 乐观 UI）另开切片；`@git-identity-changed` / `@jira-config-changed` 过度挂钩清理择机。
+- 目验要点：大仓库（vscode，22k 文件）stage 一个 hunk/文件，对比文件列表更新速度；右面板隐藏时 stage，确认标签页脏点仍更新（watcher badge hydration 路径覆盖）。
+
 ## 8. 法律红线（延续）
 
 - gitnado MIT LICENSE + Copyright (c) 2025 Ben Hegarty + NOTICE 保留。
