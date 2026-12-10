@@ -808,6 +808,9 @@ export class GnGraphCanvas extends LitElement {
 
   // Infinite scroll pagination
   @state() private isLoadingMore = false;
+  /** Set when a catch-up batch was skipped because a divider drag was
+   *  active; resumed by the 'resize-diag-end' listener. */
+  private chaseDeferred = false;
   @state() private hasMoreCommits = true;
   // Set while a catch-up chain applied batches LIGHTLY (viewport parked on
   // unloaded rows) and still owes ONE full applyLayout — sort, spatial index,
@@ -1402,7 +1405,16 @@ export class GnGraphCanvas extends LitElement {
 
     // Keyboard navigation
     this.canvasEl.addEventListener('keydown', this.handleKeyDown);
+
+    // Resume the commit catch-up chain deferred during a divider drag.
+    window.addEventListener('resize-diag-end', this.handleResizeDiagEnd);
   }
+
+  private handleResizeDiagEnd = (): void => {
+    if (!this.chaseDeferred) return;
+    this.chaseDeferred = false;
+    void this.loadMoreCommits();
+  };
 
   // SAFETY: All observers (ResizeObserver, MutationObserver) and event listeners are
   // properly disconnected/removed in cleanup(), which is called from disconnectedCallback().
@@ -1415,6 +1427,7 @@ export class GnGraphCanvas extends LitElement {
     this.canvasEl?.removeEventListener('mouseleave', this.handleMouseLeave);
     this.canvasEl?.removeEventListener('contextmenu', this.handleContextMenu);
     this.canvasEl?.removeEventListener('keydown', this.handleKeyDown);
+    window.removeEventListener('resize-diag-end', this.handleResizeDiagEnd);
 
     if (this.animationFrame) {
       cancelAnimationFrame(this.animationFrame);
@@ -1761,6 +1774,14 @@ export class GnGraphCanvas extends LitElement {
 
   private async loadMoreCommits(): Promise<void> {
     if (this.isLoadingMore || !this.hasMoreCommits || !this.repositoryPath) return;
+    // Divider-drag chase deferral (round-4 diag): while a divider is being
+    // dragged, catch-up batches (IPC fetch + lane append + layout) fight the
+    // drag for the main thread — measured 7 batches / 932ms overlapping one
+    // gesture. Defer instead; the 'resize-diag-end' listener below resumes.
+    if (isResizeDiagActive()) {
+      this.chaseDeferred = true;
+      return;
+    }
     this.isLoadingMore = true;
     // Larger batches while catching up to a distant scrollbar/minimap
     // position: each batch pays a layout/index rebuild over ALL loaded

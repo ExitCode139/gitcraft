@@ -4691,6 +4691,9 @@ export class AppShell extends LitElement {
     this.stopResizeDiagFrameLoop();
     this.stopResizeDiagLongTaskObserver();
     const rec = finishResizeDiag();
+    // Let components resume work deferred during the gesture (the graph's
+    // catch-up chain pauses mid-drag to keep the drag responsive).
+    window.dispatchEvent(new CustomEvent('resize-diag-end'));
     if (rec) {
       this.lastResizeDiagRecord = rec;
       this.flushResizeDiagLog(rec);
