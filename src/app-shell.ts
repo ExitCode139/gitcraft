@@ -2294,6 +2294,10 @@ export class AppShell extends LitElement {
     if (this.refsChangedDebounceTimer) {
       clearTimeout(this.refsChangedDebounceTimer);
     }
+    if (this.workingTreeRefreshTimer !== null) {
+      clearTimeout(this.workingTreeRefreshTimer);
+      this.workingTreeRefreshTimer = null;
+    }
     for (const timer of this.badgeHydrationTimers.values()) {
       clearTimeout(timer);
     }
@@ -5271,6 +5275,29 @@ export class AppShell extends LitElement {
     }
   }
 
+  // ── P1-1: narrow working-tree refresh ─────────────────────────────────────
+  // Staging/unstaging a hunk in the dock (or saving the diff editor) changes
+  // no ref, no commit, no graph — a FULL handleRefresh (open_repository +
+  // get_remotes + graph reload + search index + autofetch probe) is pure
+  // waste on large repos. The narrow path debounces the burst and dispatches
+  // the existing `status-refresh` window event, which gn-file-status already
+  // listens for (the same channel squash / restore-file / AI staging use):
+  // one get_status re-read. The backend watcher's index-changed path stays
+  // as the second line of defense.
+  private workingTreeRefreshTimer: number | null = null;
+
+  private refreshWorkingTreeState(): void {
+    if (this.workingTreeRefreshTimer !== null) {
+      clearTimeout(this.workingTreeRefreshTimer);
+    }
+    // Trailing debounce aligned with GnFileStatus.STATUS_REFRESH_DEBOUNCE_MS:
+    // a burst of staged hunks collapses into ONE status re-read after quiet.
+    this.workingTreeRefreshTimer = window.setTimeout(() => {
+      this.workingTreeRefreshTimer = null;
+      window.dispatchEvent(new CustomEvent('status-refresh'));
+    }, 300);
+  }
+
   // "Manage Accounts" from a provider dialog: close the provider dialog and open
   // the Profiles & Accounts manager on its Accounts view. REVERSIBLE — we
   // remember which provider we came from so closing the Accounts view returns
@@ -6646,8 +6673,8 @@ export class AppShell extends LitElement {
                   @close=${this.handleDockClose}
                   @dock-file-resize-start=${(e: CustomEvent<{ clientX: number }>) =>
                     this.handleDockFileResizeStart(e)}
-                  @file-edited=${() => this.handleRefresh()}
-                  @status-changed=${() => this.handleRefresh()}
+                  @file-edited=${() => this.refreshWorkingTreeState()}
+                  @status-changed=${() => this.refreshWorkingTreeState()}
                   @file-cleared=${this.handleCloseDiff}
                   @file-selected=${this.handleFileSelected}
                   @commit-file-selected=${this.handleCommitFileSelected}
