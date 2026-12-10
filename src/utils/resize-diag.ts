@@ -10,8 +10,15 @@
  *   input dispatch  -> event timestamp vs handler execution (input lag)
  *   apply           -> coalesced pointer position -> panel-width state
  *   Lit update      -> state assignment -> updateComplete (template render)
+ *   forced layout   -> style recalc + reflow of the shell after the assign
  *   graph resize    -> ResizeObserver -> renderer.resize + renderGraph
+ *   long tasks      -> any main-thread task >50ms with its attribution bucket
  *   frame pacing    -> rAF intervals (the symptom itself)
+ *
+ * Round 1 exonerated the app's own render pipeline (apply/update/graph all
+ * <6ms) while frames still dropped with 100-330ms input stalls, so round 2
+ * adds the longtask + forced-layout recorders: the definitive "who froze the
+ * main thread" signal and the shell's layout cost.
  *
  * A gesture is bracketed by startResizeDiag()/finishResizeDiag(); every
  * recorder is a no-op outside a gesture, so the instrumentation is inert
@@ -34,9 +41,19 @@ export interface ResizeDiagRecord {
   updates: number;
   updateAvgMs: number;
   updateMaxMs: number;
+  /** Forced style-recalc + reflow cost (offsetHeight read after assign). */
+  layouts: number;
+  layoutAvgMs: number;
+  layoutMaxMs: number;
   graphResizes: number;
   graphAvgMs: number;
   graphMaxMs: number;
+  /** Main-thread tasks >50ms observed during the gesture. */
+  longTasks: number;
+  longTaskTotalMs: number;
+  longTaskMaxMs: number;
+  /** Total ms per attribution bucket (script/style/layout/unknown/...). */
+  longTaskByAttribution: Record<string, number>;
   frameIntervals: number[];
   frameP50Ms: number;
   frameP95Ms: number;
@@ -60,9 +77,16 @@ interface ResizeDiagSession {
   updates: number;
   updateTotalMs: number;
   updateMaxMs: number;
+  layouts: number;
+  layoutTotalMs: number;
+  layoutMaxMs: number;
   graphResizes: number;
   graphTotalMs: number;
   graphMaxMs: number;
+  longTasks: number;
+  longTaskTotalMs: number;
+  longTaskMaxMs: number;
+  longTaskByAttribution: Record<string, number>;
   lastFrameTs: number | null;
   frameIntervals: number[];
 }
@@ -90,9 +114,16 @@ export function startResizeDiag(kind: string): void {
     updates: 0,
     updateTotalMs: 0,
     updateMaxMs: 0,
+    layouts: 0,
+    layoutTotalMs: 0,
+    layoutMaxMs: 0,
     graphResizes: 0,
     graphTotalMs: 0,
     graphMaxMs: 0,
+    longTasks: 0,
+    longTaskTotalMs: 0,
+    longTaskMaxMs: 0,
+    longTaskByAttribution: {},
     lastFrameTs: null,
     frameIntervals: [],
   };
@@ -148,6 +179,36 @@ export function recordResizeGraph(ms: number): void {
   if (ms > s.graphMaxMs) s.graphMaxMs = ms;
 }
 
+/**
+ * Forced style-recalc + reflow cost of the shell, measured by reading
+ * offsetHeight right after the width assignment. Lit's updateComplete only
+ * covers template updates; the browser's layout pass happens after it and
+ * can be the real blocker when panel contents are complex.
+ */
+export function recordResizeLayout(ms: number): void {
+  const s = active;
+  if (!s) return;
+  s.layouts += 1;
+  s.layoutTotalMs += ms;
+  if (ms > s.layoutMaxMs) s.layoutMaxMs = ms;
+}
+
+/**
+ * One main-thread long task (>50ms) observed during the gesture, with its
+ * PerformanceEventTiming attribution bucket (script/style/layout/...).
+ * This is the definitive "who froze the thread" signal: if frames drop but
+ * every in-pipeline stage is fast, the longtask buckets say what ran instead.
+ */
+export function recordResizeLongTask(durationMs: number, attribution: string): void {
+  const s = active;
+  if (!s) return;
+  const bucket = attribution || 'unknown';
+  s.longTasks += 1;
+  s.longTaskTotalMs += durationMs;
+  if (durationMs > s.longTaskMaxMs) s.longTaskMaxMs = durationMs;
+  s.longTaskByAttribution[bucket] = (s.longTaskByAttribution[bucket] ?? 0) + durationMs;
+}
+
 /** Feed a rAF timestamp; consecutive stamps become frame intervals. */
 export function recordResizeFrame(ts: number): void {
   const s = active;
@@ -185,9 +246,16 @@ export function finishResizeDiag(): ResizeDiagRecord | null {
     updates: s.updates,
     updateAvgMs: s.updates > 0 ? s.updateTotalMs / s.updates : 0,
     updateMaxMs: s.updateMaxMs,
+    layouts: s.layouts,
+    layoutAvgMs: s.layouts > 0 ? s.layoutTotalMs / s.layouts : 0,
+    layoutMaxMs: s.layoutMaxMs,
     graphResizes: s.graphResizes,
     graphAvgMs: s.graphResizes > 0 ? s.graphTotalMs / s.graphResizes : 0,
     graphMaxMs: s.graphMaxMs,
+    longTasks: s.longTasks,
+    longTaskTotalMs: s.longTaskTotalMs,
+    longTaskMaxMs: s.longTaskMaxMs,
+    longTaskByAttribution: { ...s.longTaskByAttribution },
     frameIntervals: s.frameIntervals,
     frameP50Ms: median,
     frameP95Ms: percentile(sorted, 95),
@@ -209,9 +277,18 @@ export function formatResizeDiag(rec: ResizeDiagRecord, context: string): string
     `inputGapAvgMs=${round2(rec.inputGapAvgMs)} inputGapMaxMs=${round2(rec.inputGapMaxMs)} dispatchAvgMs=${round2(rec.dispatchAvgMs)} dispatchMaxMs=${round2(rec.dispatchMaxMs)}`,
     `applies=${rec.applies} applyAvgMs=${round2(rec.applyAvgMs)} applyMaxMs=${round2(rec.applyMaxMs)}`,
     `updates=${rec.updates} updateAvgMs=${round2(rec.updateAvgMs)} updateMaxMs=${round2(rec.updateMaxMs)}`,
+    `layouts=${rec.layouts} layoutAvgMs=${round2(rec.layoutAvgMs)} layoutMaxMs=${round2(rec.layoutMaxMs)}`,
     `graphResizes=${rec.graphResizes} graphAvgMs=${round2(rec.graphAvgMs)} graphMaxMs=${round2(rec.graphMaxMs)}`,
+    `longTasks=${rec.longTasks} longTaskTotalMs=${round2(rec.longTaskTotalMs)} longTaskMaxMs=${round2(rec.longTaskMaxMs)} byAttribution=${formatAttribution(rec.longTaskByAttribution)}`,
     `frames=${rec.frameIntervals.length} p50=${round2(rec.frameP50Ms)} p95=${round2(rec.frameP95Ms)} max=${round2(rec.frameMaxMs)} dropped=${rec.droppedFrames} (rate ${dropRate})`,
     `ctx ${context}`,
     '',
   ].join('\n');
+}
+
+/** "script=200, layout=60" — attribution buckets sorted by total ms desc. */
+function formatAttribution(byBucket: Record<string, number>): string {
+  const entries = Object.entries(byBucket).sort((a, b) => b[1] - a[1]);
+  if (entries.length === 0) return 'none';
+  return entries.map(([bucket, ms]) => `${bucket}=${round2(ms)}`).join(', ');
 }

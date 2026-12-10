@@ -33,6 +33,8 @@ import {
   recordResizeApply,
   recordResizeFrame,
   recordResizeInput,
+  recordResizeLayout,
+  recordResizeLongTask,
   recordResizeUpdate,
   startResizeDiag,
   type ResizeDiagRecord,
@@ -895,6 +897,12 @@ export class AppShell extends LitElement {
   // %APPDATA%\diagnostic-resize-drag.log. Removed once the root cause lands.
   private diagFrameId: number | null = null;
   private lastResizeDiagRecord: ResizeDiagRecord | null = null;
+  // Round-2 attribution: a PerformanceObserver catching every main-thread
+  // long task (>50ms) during the gesture, and the GPU renderer string
+  // (SwiftShader => software rendering => compositing-bound jank) detected
+  // once on the first drag.
+  private diagLongTaskObserver: PerformanceObserver | null = null;
+  private gpuRenderer = 'undetected';
 
   @query('gn-graph-canvas') graphCanvas?: GnGraphCanvas;
   /**
@@ -4565,6 +4573,8 @@ export class AppShell extends LitElement {
 
     startResizeDiag(type);
     this.startResizeDiagFrameLoop();
+    this.startResizeDiagLongTaskObserver();
+    this.detectGpuRenderer();
     document.addEventListener('mousemove', this.boundHandleMouseMove);
     document.addEventListener('mouseup', this.boundHandleMouseUp);
   }
@@ -4583,6 +4593,8 @@ export class AppShell extends LitElement {
     this.classList.add('resizing', 'resizing-h');
     startResizeDiag('dockFile');
     this.startResizeDiagFrameLoop();
+    this.startResizeDiagLongTaskObserver();
+    this.detectGpuRenderer();
     document.addEventListener('mousemove', this.boundHandleMouseMove);
     document.addEventListener('mouseup', this.boundHandleMouseUp);
   }
@@ -4644,6 +4656,14 @@ export class AppShell extends LitElement {
       const updateStart = performance.now();
       this.updateComplete.then(() => {
         recordResizeUpdate(performance.now() - updateStart);
+        // Round-2 attribution: force + time the layout of the freshly-updated
+        // DOM. Reading offsetHeight pulls the browser's style-recalc + reflow
+        // forward (it would happen in the rendering steps anyway) so we can
+        // time it. Measuring before the Lit update would only see the stale
+        // DOM, hence this sits inside updateComplete.
+        const layoutStart = performance.now();
+        void this.offsetHeight;
+        recordResizeLayout(performance.now() - layoutStart);
       });
     }
   }
@@ -4661,6 +4681,7 @@ export class AppShell extends LitElement {
     document.removeEventListener('mousemove', this.boundHandleMouseMove);
     document.removeEventListener('mouseup', this.boundHandleMouseUp);
     this.stopResizeDiagFrameLoop();
+    this.stopResizeDiagLongTaskObserver();
     const rec = finishResizeDiag();
     if (rec) {
       this.lastResizeDiagRecord = rec;
@@ -4708,6 +4729,71 @@ export class AppShell extends LitElement {
     }
   }
 
+  /**
+   * Round-2 attribution: catch every main-thread long task (>50ms) while a
+   * divider is dragged, with its attribution bucket. Round 1 showed the app's
+   * own pipeline is fast yet frames drop with 100-330ms input stalls — these
+   * buckets say what actually froze the thread (script/style/layout/...).
+   * Inert outside gestures; silently skipped where the API is unavailable.
+   */
+  private startResizeDiagLongTaskObserver(): void {
+    this.stopResizeDiagLongTaskObserver();
+    if (typeof PerformanceObserver === 'undefined') return;
+    try {
+      this.diagLongTaskObserver = new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          // `attribution` is part of the (newer) Event Timing API and not in
+          // the standard PerformanceEntry/PerformanceEventTiming types.
+          const attribution =
+            (entry as PerformanceEntry & { attribution?: string }).attribution ??
+            'unknown';
+          recordResizeLongTask(entry.duration, attribution);
+        }
+      });
+      this.diagLongTaskObserver.observe({ entryTypes: ['longtask'] } as never);
+    } catch {
+      this.diagLongTaskObserver = null;
+    }
+  }
+
+  private stopResizeDiagLongTaskObserver(): void {
+    if (this.diagLongTaskObserver !== null) {
+      try {
+        this.diagLongTaskObserver.disconnect();
+      } catch {
+        /* diagnostics must never break the app */
+      }
+      this.diagLongTaskObserver = null;
+    }
+  }
+
+  /**
+   * Detect the GPU renderer once (cached). A SwiftShader / software renderer
+   * string means WebView2 is compositing on the CPU — the classic cause of
+   * "JS is fast but frames drop" jank at high DPI. Recorded in the log ctx.
+   */
+  private detectGpuRenderer(): void {
+    if (this.gpuRenderer !== 'undetected') return;
+    try {
+      const canvas = document.createElement('canvas');
+      const gl = canvas.getContext('webgl') as WebGLRenderingContext | null;
+      if (!gl) {
+        this.gpuRenderer = 'no-webgl';
+        return;
+      }
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      this.gpuRenderer = ext
+        ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL))
+        : String(gl.getParameter(gl.RENDERER));
+      // Release the probe context so it doesn't count against the browser's
+      // WebGL context limit.
+      const lose = gl.getExtension('WEBGL_lose_context');
+      lose?.loseContext();
+    } catch {
+      this.gpuRenderer = 'error';
+    }
+  }
+
   /** The most recent finished divider-drag diagnostic record (dev access). */
   getLastResizeDiagRecord(): ResizeDiagRecord | null {
     return this.lastResizeDiagRecord;
@@ -4721,9 +4807,13 @@ export class AppShell extends LitElement {
    */
   private flushResizeDiagLog(rec: ResizeDiagRecord): void {
     const canvas = this.graphCanvas?.['renderer'];
+    // GPU renderer strings can contain spaces/commas; keep the ctx line
+    // parseable by quoting and collapsing whitespace.
+    const gpu = this.gpuRenderer.replace(/\s+/g, ' ').trim();
     const context =
       `dpr=${window.devicePixelRatio} window=${window.innerWidth}x${window.innerHeight}` +
-      ` canvas=${canvas ? `${Math.round(canvas['lastCssWidth'] ?? 0)}x${Math.round(canvas['lastCssHeight'] ?? 0)}` : 'n/a'}`;
+      ` canvas=${canvas ? `${Math.round(canvas['lastCssWidth'] ?? 0)}x${Math.round(canvas['lastCssHeight'] ?? 0)}` : 'n/a'}` +
+      ` gpu="${gpu}"`;
     const block = formatResizeDiag(rec, context);
     void import('@tauri-apps/plugin-fs')
       .then(async ({ writeTextFile, mkdir, readTextFile, exists }) => {

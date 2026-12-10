@@ -7,6 +7,8 @@ import {
   recordResizeFrame,
   recordResizeGraph,
   recordResizeInput,
+  recordResizeLayout,
+  recordResizeLongTask,
   recordResizeUpdate,
   startResizeDiag,
 } from '../resize-diag';
@@ -150,5 +152,85 @@ describe('resize-diag', () => {
     expect(text).to.include('frames=1');
     expect(text).to.include('dropped=0');
     expect(text).to.include('dpr=1.5 window=1920x1080');
+  });
+});
+
+/**
+ * Round-2 attribution fields. The first round exonerated the app's own
+ * render pipeline (apply/update/graph all <6ms) yet frames still dropped
+ * with 100-330ms input stalls — so the blocker lives in an unmeasured layer.
+ * These recorders capture the two remaining suspects:
+ *   - long tasks: any main-thread task >50ms, with its attribution bucket
+ *     (script/style/layout/...), the definitive "who froze the thread" signal
+ *   - forced layout: the style-recalc + reflow cost of the shell itself,
+ *     measured by reading offsetHeight right after the width assignment
+ */
+describe('resize-diag round 2 (longtask + layout)', () => {
+  afterEach(() => {
+    finishResizeDiag();
+  });
+
+  it('aggregates long tasks with attribution buckets', () => {
+    startResizeDiag('left');
+    recordResizeLongTask(120, 'script');
+    recordResizeLongTask(80, 'script');
+    recordResizeLongTask(60, 'layout');
+    const rec = finishResizeDiag();
+    expect(rec!.longTasks).to.equal(3);
+    expect(rec!.longTaskTotalMs).to.equal(260);
+    expect(rec!.longTaskMaxMs).to.equal(120);
+    expect(rec!.longTaskByAttribution.script).to.equal(200);
+    expect(rec!.longTaskByAttribution.layout).to.equal(60);
+  });
+
+  it('defaults a missing attribution to "unknown"', () => {
+    startResizeDiag('right');
+    recordResizeLongTask(70, '');
+    const rec = finishResizeDiag();
+    expect(rec!.longTaskByAttribution.unknown).to.equal(70);
+  });
+
+  it('aggregates forced-layout cost', () => {
+    startResizeDiag('dock');
+    recordResizeLayout(4);
+    recordResizeLayout(8); // avg 6, max 8
+    const rec = finishResizeDiag();
+    expect(rec!.layoutAvgMs).to.equal(6);
+    expect(rec!.layoutMaxMs).to.equal(8);
+  });
+
+  it('treats longtask/layout recorders as no-ops without a session', () => {
+    let threw = false;
+    try {
+      recordResizeLongTask(100, 'script');
+      recordResizeLayout(5);
+    } catch {
+      threw = true;
+    }
+    expect(threw).to.equal(false);
+    expect(finishResizeDiag()).to.equal(null);
+  });
+
+  it('reports zero longtask/layout stats for a session without them', () => {
+    startResizeDiag('left');
+    recordResizeUpdate(2);
+    const rec = finishResizeDiag();
+    expect(rec!.longTasks).to.equal(0);
+    expect(rec!.longTaskTotalMs).to.equal(0);
+    expect(rec!.longTaskMaxMs).to.equal(0);
+    expect(rec!.layoutAvgMs).to.equal(0);
+    expect(rec!.layoutMaxMs).to.equal(0);
+  });
+
+  it('formats longtask and layout fields into the log block', () => {
+    startResizeDiag('left');
+    recordResizeLongTask(150, 'script');
+    recordResizeLayout(9);
+    const rec = finishResizeDiag();
+    const text = formatResizeDiag(rec!, 'ctx-test');
+    expect(text).to.include('longTasks=1');
+    expect(text).to.include('longTaskMaxMs=150');
+    expect(text).to.include('script=150');
+    expect(text).to.include('layoutMaxMs=9');
   });
 });
