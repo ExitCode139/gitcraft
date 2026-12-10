@@ -2816,6 +2816,58 @@ describe('gn-graph-canvas', () => {
       expect(internals.scrollState.getScroll().scrollTop).to.equal(0);
       expect(catchUpPageCalls()).to.equal(0);
     });
+
+    it('resumes the catch-up chain to the remembered depth after a mid-load switch', async () => {
+      // User repro: drag the scrollbar deep while catch-up is STILL loading,
+      // switch away immediately, switch back — the remembered depth must be
+      // restored AND the chain must resume to fill it. Neither the clamp nor
+      // the background revalidation's version bump may kill the resume.
+      setupMultiRepoMocks({ [REPO_PATH]: 500, [SMALL]: 250 });
+      const ungated = mockInvoke;
+      let releaseGate!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        releaseGate = resolve;
+      });
+      let gateArmed = true;
+      mockInvoke = async (command: string, args?: unknown) => {
+        const a = args as { path?: string; skip?: number } | undefined;
+        if (command === 'get_commit_history' && (a?.skip ?? 0) > 0 && gateArmed) {
+          await gate; // the first catch-up fetch stays in flight
+        }
+        return ungated(command, args);
+      };
+
+      const el = await renderSizedCanvas(100);
+      const internals = internalsOf(el);
+      const deepTop = internals.PADDING + 400 * internals.ROW_HEIGHT;
+
+      // Drag deep: the catch-up fetch for the deeper rows is in flight, gated
+      scrollToRow(el, 400);
+      await new Promise((r) => setTimeout(r, 10));
+      expect(internals.sortedNodesByRow.length).to.equal(100); // still loading
+
+      // Switch away while the chain is incomplete — its fetch is abandoned
+      el.repositoryPath = SMALL;
+      await el.updateComplete;
+      await new Promise((r) => setTimeout(r, 50));
+      releaseGate(); // the abandoned fetch resolves; its guard discards it
+      await new Promise((r) => setTimeout(r, 50));
+
+      // Switch back: the remembered depth comes back ...
+      clearHistory();
+      el.repositoryPath = REPO_PATH;
+      await el.updateComplete;
+      expect(internals.scrollState.getScroll().scrollTop).to.equal(deepTop);
+
+      // ...and the catch-up chain RESUMES to fill it (the background
+      // revalidation must not cancel the resumed chain)
+      await waitUntil(
+        () => internals.sortedNodesByRow.length === 500,
+        'the resumed catch-up'
+      );
+      expect(catchUpPageCalls()).to.be.greaterThan(0);
+      expect(visibleNodeCount(el)).to.be.greaterThan(0);
+    });
   });
 
   // ── Search filters the commit index cannot express ────────────────────

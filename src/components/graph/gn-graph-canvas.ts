@@ -1302,12 +1302,19 @@ export class GnGraphCanvas extends LitElement {
       const cached = graphCache.get(this.repositoryPath);
       if (cached) {
         this.applyCachedGraph(cached);
-        // The restored depth was valid for this repo's rows when it was
-        // saved; the entry may predate the end of its catch-up chain, so
-        // clamp onto the rows actually loaded and let checkLoadMore resume
-        // the chain if the viewport still sits past them
-        this.clampScrollOntoLoadedRows();
-        this.checkLoadMore();
+        // Viewport on (or partly on) real rows: clamp any overhang and let
+        // the chain continue if the bottom is near. A viewport ENTIRELY past
+        // the loaded rows keeps its remembered depth instead — the switch
+        // away may have happened mid catch-up, and clamping would silently
+        // discard the user's position. The chain that fills the gap must
+        // start AFTER the background revalidation below resolves (its
+        // load-version bump would kill a chain started now): the preserve
+        // branch resumes it via recoverViewportAfterReload, which clamps
+        // instead when history is exhausted or a filter is active.
+        if (!this.isViewportEntirelyBeyondLoaded()) {
+          this.clampScrollOntoLoadedRows();
+          this.checkLoadMore();
+        }
         this.loadCommits({ background: true });
       } else {
         this.loadCommits();
@@ -1618,6 +1625,12 @@ export class GnGraphCanvas extends LitElement {
       if (!commitsResult.success || !commitsResult.data) {
         if (options.background) {
           log.warn('Background graph revalidation failed:', commitsResult.error?.message);
+          // The cached view may be holding a remembered deep position past
+          // the loaded rows (the catch-up chain was deliberately deferred to
+          // this load). With revalidation failed, don't strand the viewport
+          // on a blank canvas waiting for a scroll: pull it back onto the
+          // rows that exist. The next scroll retries the chain.
+          this.clampScrollOntoLoadedRows();
         } else {
           this.loadError = commitsResult.error?.message ?? 'Failed to load commits';
         }
@@ -1660,6 +1673,13 @@ export class GnGraphCanvas extends LitElement {
             this.loadError = null;
             this.renderer?.markDirty();
             this.scheduleRender();
+            // The restored view may sit past the rows this entry holds (the
+            // switch away happened mid catch-up). Resume the chain NOW —
+            // after this load's version bump, so the chain survives — to
+            // fill the viewport back up to the remembered depth. When there
+            // is nothing left to load (or a filter is active) this clamps
+            // the viewport back onto the rows that exist instead.
+            this.recoverViewportAfterReload();
             return;
           }
           // History changed: fall through — the full reload below replaces
@@ -1811,6 +1831,9 @@ export class GnGraphCanvas extends LitElement {
     } catch (err) {
       if (options.background) {
         log.warn('Background graph revalidation failed:', err);
+        // Same blank-canvas guard as the failure branch above: a remembered
+        // deep position kept past the loaded rows comes back onto real rows.
+        this.clampScrollOntoLoadedRows();
       } else {
         this.loadError = err instanceof Error ? err.message : 'Unknown error loading commits';
       }
