@@ -5211,13 +5211,46 @@ export class AppShell extends LitElement {
     // whether a refresh was running concurrently (see resize-diag.ts).
     beginBgWork('repo-refresh');
     let refreshingPath: string | null = null;
+    if (this.activeRepository) {
+      // Capture the path before awaiting: if the user switches tabs during the
+      // IPC round-trip, updateActiveRepository would otherwise write repo A's
+      // data into repo B's (now-active) tab slot, corrupting its identity.
+      refreshingPath = this.activeRepository.repository.path;
+    }
+    // P1-2: the graph reload and the search-index refresh consume NONE of
+    // openRepository's result, so they start immediately instead of queueing
+    // behind the open_repository IPC round-trip. The search-index target is
+    // the path CAPTURED above (path-pin): a tab switch mid-refresh must not
+    // retarget the index refresh at whichever repo is active when it lands.
+    this.graphCanvas?.refresh?.();
+    if (refreshingPath) {
+      searchIndexService.refresh(refreshingPath);
+    }
+    // P1-2: the two independent reads start alongside open_repository instead
+    // of after it — neither consumes the open result. The only ordering left:
+    // the repository-refresh dispatch must not fire until they settle (the
+    // Promise.all below).
+    //
+    // Remotes are repository state a refresh must RE-READ, not a fact loaded
+    // once per tab. The store's `remotes` is what greys out Fetch/Pull/Push
+    // on both surfaces and what the runner refuses on, and its other writers
+    // run on tab activation, on session restore and on the `config-changed`
+    // watcher tick — so adding the first remote in the Remotes dialog (which
+    // asks for exactly this refresh, via `remotes-changed`) left every remote
+    // surface still insisting the repository had none, and removing the last
+    // one left them all bright, ending in git's own "remote 'origin' does
+    // not exist".
+    // Path-keyed and pinned like the rest of this method, so a tab switch
+    // mid-refresh writes the result to the repository it was read from.
+    const remotesStep = refreshingPath
+      ? this.loadRepositoryRemotes(refreshingPath)
+      : Promise.resolve();
+    const autoFetchStep = refreshingPath
+      ? this.ensureAutoFetchRunning(refreshingPath)
+      : Promise.resolve();
     try {
       // Refresh the repository state (e.g., after cherry-pick, merge, rebase)
-      if (this.activeRepository) {
-        // Capture the path before awaiting: if the user switches tabs during the
-        // IPC round-trip, updateActiveRepository would otherwise write repo A's
-        // data into repo B's (now-active) tab slot, corrupting its identity.
-        refreshingPath = this.activeRepository.repository.path;
+      if (refreshingPath) {
         const result = await gitService.openRepository({ path: refreshingPath });
         if (result.success && result.data) {
           if (
@@ -5229,26 +5262,8 @@ export class AppShell extends LitElement {
           showToast(result.error?.message ?? 'Failed to refresh repository', 'error');
         }
       }
-      // Remotes are repository state a refresh must RE-READ, not a fact loaded
-      // once per tab. The store's `remotes` is what greys out Fetch/Pull/Push
-      // on both surfaces and what the runner refuses on, and its other writers
-      // run on tab activation, on session restore and on the `config-changed`
-      // watcher tick — so adding the first remote in the Remotes dialog (which
-      // asks for exactly this refresh, via `remotes-changed`) left every remote
-      // surface still insisting the repository had none, and removing the last
-      // one left them all bright, ending in git's own "remote 'origin' does
-      // not exist".
-      // Path-keyed and pinned like the rest of this method, so a tab switch
-      // mid-refresh writes the result to the repository it was read from.
-      if (refreshingPath) {
-        await this.loadRepositoryRemotes(refreshingPath);
-      }
-      // Trigger refresh of the graph
-      this.graphCanvas?.refresh?.();
-      // Refresh search indexes incrementally
-      if (this.activeRepository) {
-        searchIndexService.refresh(this.activeRepository.repository.path);
-      }
+      // Wait for the parallel reads to settle before announcing the refresh.
+      await Promise.all([remotesStep, autoFetchStep]);
       // Dispatch event for OTHER listeners (context dashboard, etc.). The
       // `source: 'app-shell'` tag lets handleWindowRefresh ignore our own
       // emission so we don't loop back into a fresh handleRefresh.
@@ -5260,9 +5275,6 @@ export class AppShell extends LitElement {
           },
         }),
       );
-      if (refreshingPath) {
-        await this.ensureAutoFetchRunning(refreshingPath);
-      }
     } finally {
       this.refreshInFlight = false;
       endBgWork('repo-refresh');
