@@ -54,6 +54,14 @@ export interface ResizeDiagRecord {
   longTaskMaxMs: number;
   /** Total ms per attribution bucket (script/style/layout/unknown/...). */
   longTaskByAttribution: Record<string, number>;
+  /**
+   * Named background work pipelines (refresh / graph chase / cleanup scan /
+   * ...) that were RUNNING (or had just finished) during the gesture, with
+   * their overlap in ms. Round-3: long tasks fired even on right/dock drags
+   * with ~0.5ms layout, so the blocker is bursty background work overlapping
+   * the gesture — this names it instead of guessing.
+   */
+  bgSpans: Array<{ name: string; overlapMs: number }>;
   frameIntervals: number[];
   frameP50Ms: number;
   frameP95Ms: number;
@@ -92,6 +100,52 @@ interface ResizeDiagSession {
 }
 
 let active: ResizeDiagSession | null = null;
+
+// ── Background work spans (round-3) ────────────────────────────────────────
+// Named pipelines that do heavy main-thread work OUTSIDE the drag pipeline
+// (repo refresh, graph catch-up paging, cleanup-candidate scan, ...). They
+// are tracked globally (not per-gesture) because the work typically STARTS
+// before the drag and runs INTO it; finishResizeDiag reports the ones that
+// overlap the gesture window.
+interface BgSpan {
+  name: string;
+  startMs: number;
+  endMs: number | null; // null = still running
+}
+let openBgSpans: BgSpan[] = [];
+/** Recently finished spans, bounded so the log stays cheap. */
+const RECENT_BG_SPAN_CAP = 200;
+let recentBgSpans: BgSpan[] = [];
+
+/** Mark the start of a named background pipeline. */
+export function beginBgWork(name: string): void {
+  openBgSpans.push({ name, startMs: performance.now(), endMs: null });
+}
+
+/** Mark the end of the most recent open span with this name. */
+export function endBgWork(name: string, endMs: number = performance.now()): void {
+  for (let i = openBgSpans.length - 1; i >= 0; i--) {
+    if (openBgSpans[i].name === name) {
+      const [span] = openBgSpans.splice(i, 1);
+      span.endMs = endMs;
+      recentBgSpans.push(span);
+      if (recentBgSpans.length > RECENT_BG_SPAN_CAP) recentBgSpans.shift();
+      return;
+    }
+  }
+}
+
+/** Record an explicit (already-finished) span, e.g. for tests or replays. */
+export function beginBgWorkAt(name: string, startMs: number, endMs: number): void {
+  recentBgSpans.push({ name, startMs, endMs });
+  if (recentBgSpans.length > RECENT_BG_SPAN_CAP) recentBgSpans.shift();
+}
+
+/** Overlap (ms) of a span with [windowStart, windowEnd], or 0 if none. */
+function bgOverlapMs(span: BgSpan, windowStart: number, windowEnd: number): number {
+  const end = span.endMs ?? windowEnd; // still running: overlaps until "now"
+  return Math.max(0, Math.min(end, windowEnd) - Math.max(span.startMs, windowStart));
+}
 
 export function isResizeDiagActive(): boolean {
   return active !== null;
@@ -247,6 +301,13 @@ export function finishResizeDiag(): ResizeDiagRecord | null {
   const sorted = [...s.frameIntervals].sort((a, b) => a - b);
   const median = percentile(sorted, 50);
   const droppedFrames = s.frameIntervals.filter((gap) => gap > median * 1.5).length;
+  // Name every background pipeline that overlapped the gesture window
+  // (open spans count as running until "now"; recent spans use their end).
+  const nowMs = performance.now();
+  const bgSpans = [...openBgSpans, ...recentBgSpans]
+    .map((span) => ({ name: span.name, overlapMs: bgOverlapMs(span, s.startMs, nowMs) }))
+    .filter((span) => span.overlapMs > 0)
+    .sort((a, b) => b.overlapMs - a.overlapMs);
   return {
     kind: s.kind,
     durationMs: performance.now() - s.startMs,
@@ -271,6 +332,7 @@ export function finishResizeDiag(): ResizeDiagRecord | null {
     longTaskTotalMs: s.longTaskTotalMs,
     longTaskMaxMs: s.longTaskMaxMs,
     longTaskByAttribution: { ...s.longTaskByAttribution },
+    bgSpans,
     frameIntervals: s.frameIntervals,
     frameP50Ms: median,
     frameP95Ms: percentile(sorted, 95),
@@ -295,6 +357,7 @@ export function formatResizeDiag(rec: ResizeDiagRecord, context: string): string
     `layouts=${rec.layouts} layoutAvgMs=${round2(rec.layoutAvgMs)} layoutMaxMs=${round2(rec.layoutMaxMs)}`,
     `graphResizes=${rec.graphResizes} graphAvgMs=${round2(rec.graphAvgMs)} graphMaxMs=${round2(rec.graphMaxMs)}`,
     `longTasks=${rec.longTasks} longTaskTotalMs=${round2(rec.longTaskTotalMs)} longTaskMaxMs=${round2(rec.longTaskMaxMs)} byAttribution=${formatAttribution(rec.longTaskByAttribution)}`,
+    `bgSpans=${formatBgSpans(rec.bgSpans)}`,
     `frames=${rec.frameIntervals.length} p50=${round2(rec.frameP50Ms)} p95=${round2(rec.frameP95Ms)} max=${round2(rec.frameMaxMs)} dropped=${rec.droppedFrames} (rate ${dropRate})`,
     `ctx ${context}`,
     '',
@@ -306,4 +369,10 @@ function formatAttribution(byBucket: Record<string, number>): string {
   const entries = Object.entries(byBucket).sort((a, b) => b[1] - a[1]);
   if (entries.length === 0) return 'none';
   return entries.map(([bucket, ms]) => `${bucket}=${round2(ms)}`).join(', ');
+}
+
+/** "refresh@120.5, graph-chase@40" — overlapping bg pipelines by overlap ms. */
+function formatBgSpans(spans: Array<{ name: string; overlapMs: number }>): string {
+  if (spans.length === 0) return 'none';
+  return spans.map((s) => `${s.name}@${round2(s.overlapMs)}`).join(', ');
 }

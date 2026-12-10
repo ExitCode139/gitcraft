@@ -4,6 +4,7 @@ import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import { showConfirm, showPrompt } from '../../services/dialog.service.ts';
 import { mergePreviewSummary } from '../../utils/merge-preview.ts';
+import { beginBgWork, endBgWork } from '../../utils/resize-diag.ts';
 import { showToast } from '../../services/notification.service.ts';
 import { sweepRepoScopedDialogs } from '../../utils/repo-scoped-dialogs.ts';
 import { showErrorWithSuggestion } from '../../services/error-suggestion.service.ts';
@@ -1159,9 +1160,13 @@ export class GnBranchList extends LitElement {
     if (existing && existing.days === staleBranchDays) {
       return existing.promise;
     }
+    // Round-3 diag: name the merge-base scan (6k+ branches in real repos)
+    // so concurrent divider drags can report it.
+    beginBgWork('branch-cleanup-scan');
     const promise = gitService
       .getCleanupCandidates(repoPath, staleBranchDays)
       .finally(() => {
+        endBgWork('branch-cleanup-scan');
         if (this.inFlightCleanupScan.get(repoPath)?.promise === promise) {
           this.inFlightCleanupScan.delete(repoPath);
         }

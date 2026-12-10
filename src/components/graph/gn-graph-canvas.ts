@@ -51,7 +51,12 @@ import { searchIndexService } from '../../services/search-index.service.ts';
 import { settingsStore } from '../../stores/settings.store.ts';
 import { commitsStore } from '../../stores/commits.store.ts';
 import { shouldFetchAvatars } from '../../utils/avatar-policy.ts';
-import { isResizeDiagActive, recordResizeGraph } from '../../utils/resize-diag.ts';
+import {
+  beginBgWork,
+  endBgWork,
+  isResizeDiagActive,
+  recordResizeGraph,
+} from '../../utils/resize-diag.ts';
 
 /**
  * Per-repository cache of the last loaded commit page. Switching back to an
@@ -1764,6 +1769,9 @@ export class GnGraphCanvas extends LitElement {
     const batchSize = this.isViewportBeyondLoaded() ? this.catchUpBatchSize : 500;
     const currentVersion = this.loadVersion;
     let failed = false;
+    // Round-3 diag: name the catch-up pipeline (IPC fetch + decode + lane
+    // append + layout) so concurrent divider drags can report it.
+    beginBgWork('graph-chase');
 
     try {
       const result = await getCommitHistory({
@@ -1871,6 +1879,7 @@ export class GnGraphCanvas extends LitElement {
       if (this.loadVersion === currentVersion) {
         this.isLoadingMore = false;
       }
+      endBgWork('graph-chase');
     }
 
     // The scrollbar spans the FULL history, so the user may have scrolled

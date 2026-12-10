@@ -12,6 +12,9 @@ import {
   recordResizeUpdate,
   startResizeDiag,
   longTaskAttributionName,
+  beginBgWork,
+  endBgWork,
+  beginBgWorkAt,
 } from '../resize-diag';
 
 /**
@@ -258,5 +261,44 @@ describe('resize-diag round 2 (longtask + layout)', () => {
     expect(
       longTaskAttributionName({ attribution: { name: '' } } as never)
     ).to.equal('unknown');
+  });
+
+  it('names the background pipelines that overlapped the gesture', async () => {
+    // Round-3: long tasks kept firing even on right/dock drags where layout
+    // was ~0.5ms, proving bursty BACKGROUND work (refresh / graph chase /
+    // cleanup scan) was the blocker. Record named work spans and report the
+    // ones that overlap the gesture window.
+    startResizeDiag('left');
+    beginBgWork('refresh'); // starts inside the gesture
+    beginBgWork('graph-chase'); // also inside
+    // Let the clock advance so the overlap is strictly positive (the real
+    // gestures last hundreds of ms; this only guards against same-tick 0s).
+    await new Promise((r) => setTimeout(r, 5));
+    const rec = finishResizeDiag();
+    const names = rec!.bgSpans.map((s) => s.name).sort();
+    expect(names).to.include('refresh');
+    expect(names).to.include('graph-chase');
+    // Close them so the still-open state does not leak into later tests.
+    endBgWork('refresh');
+    endBgWork('graph-chase');
+  });
+
+  it('drops background spans that never overlapped the gesture', () => {
+    startResizeDiag('left');
+    const now = performance.now();
+    // A span entirely BEFORE the gesture must not be reported.
+    beginBgWorkAt('old-work', now - 5000, now - 4000);
+    const rec = finishResizeDiag();
+    expect(rec!.bgSpans.length).to.equal(0);
+  });
+
+  it('formats bgSpans into the log block', async () => {
+    startResizeDiag('left');
+    beginBgWork('refresh');
+    await new Promise((r) => setTimeout(r, 5));
+    endBgWork('refresh');
+    const rec = finishResizeDiag();
+    const text = formatResizeDiag(rec!, 'ctx-test');
+    expect(text).to.include('bgSpans=refresh');
   });
 });

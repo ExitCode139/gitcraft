@@ -31,6 +31,8 @@ import {
   formatResizeDiag,
   isResizeDiagActive,
   longTaskAttributionName,
+  beginBgWork,
+  endBgWork,
   recordResizeApply,
   recordResizeFrame,
   recordResizeInput,
@@ -1448,6 +1450,9 @@ export class AppShell extends LitElement {
     const seq = (this.badgeHydrationSeq.get(repoPath) ?? 0) + 1;
     this.badgeHydrationSeq.set(repoPath, seq);
     const isActive = repoPath === this.activeRepository?.repository.path;
+    // Round-3 diag: watcher-driven status re-reads decode big payloads on
+    // the main thread — name them so concurrent drags can report them.
+    beginBgWork('badge-hydrate');
     try {
       const [statusResult, branchesResult] = await Promise.all([
         gitService.getStatus(repoPath),
@@ -1470,6 +1475,8 @@ export class AppShell extends LitElement {
       }
     } catch (err) {
       log.warn('Failed to hydrate tab badges for', repoPath, err);
+    } finally {
+      endBgWork('badge-hydrate');
     }
   }
 
@@ -5193,6 +5200,9 @@ export class AppShell extends LitElement {
       return;
     }
     this.refreshInFlight = true;
+    // Round-3 diag: name this pipeline so a janky divider drag can report
+    // whether a refresh was running concurrently (see resize-diag.ts).
+    beginBgWork('repo-refresh');
     let refreshingPath: string | null = null;
     try {
       // Refresh the repository state (e.g., after cherry-pick, merge, rebase)
@@ -5248,6 +5258,7 @@ export class AppShell extends LitElement {
       }
     } finally {
       this.refreshInFlight = false;
+      endBgWork('repo-refresh');
     }
     // If a refresh request landed while we were awaiting above, run one more
     // pass and AWAIT it so callers awaiting handleRefresh see the final state.
