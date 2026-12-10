@@ -154,6 +154,16 @@ export class GnBranchList extends LitElement {
         padding: 2px 10px;
         cursor: pointer;
         font-size: var(--font-size-sm);
+        /* Divider-drag jank fix: repos like vscode carry thousands of remote
+           branches, all auto-expanded, and every panel-width change used to
+           reflow every row (measured 26-97ms per frame — the whole jank).
+           content-visibility lets the browser skip layout/paint for
+           off-screen rows; the "auto" keyword remembers each row's real
+           height once it has been rendered, so the scrollbar stays accurate.
+           26px matches
+           min-height above and is only the first-paint estimate. */
+        content-visibility: auto;
+        contain-intrinsic-size: auto 26px;
       }
 
       .branch-item.nested {
