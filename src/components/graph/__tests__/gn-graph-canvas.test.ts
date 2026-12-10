@@ -2480,6 +2480,108 @@ describe('gn-graph-canvas', () => {
       expect(catchUpPageCalls()).to.equal(0);
       expect(visibleNodeCount(el)).to.be.greaterThan(0);
     });
+
+    it('does not carry the previous repo scroll depth into a blank viewport on a tab switch', async () => {
+      // User repro: deep-scroll a LARGE repo (scrollbar dragged to the
+      // bottom, catch-up chain running), then switch to a SMALLER repo whose
+      // page 1 is cached. scrollState.scrollTop carried the large repo's
+      // depth into the small repo: the cached render's viewport sat past its
+      // loaded rows (blank canvas), and the catch-up chain exhausted the
+      // small repo's history without ever reaching that depth — blank for
+      // as long as the user looked at it.
+      const SMALL = '/small/repo';
+      mockInvoke = async (command: string, args?: unknown) => {
+        switch (command) {
+          case 'get_commit_history': {
+            const a = args as { path?: string; skip?: number; limit?: number } | undefined;
+            const skip = a?.skip ?? 0;
+            const limit = a?.limit ?? 100;
+            const total = a?.path === SMALL ? 250 : 500;
+            return makeMoreCommits(Math.max(0, Math.min(limit, total - skip)), skip);
+          }
+          case 'get_commit_total': {
+            const a = args as { path?: string } | undefined;
+            return a?.path === SMALL ? 250 : 500;
+          }
+          case 'get_refs_by_commit':
+            return {};
+          case 'get_commits_stats':
+          case 'get_commits_signatures':
+          case 'search_commits':
+            return [];
+          default:
+            return null;
+        }
+      };
+
+      const el = await renderSizedCanvas(100);
+      const internals = internalsOf(el);
+
+      // Visit the small repo once so its first page is cached (hasMore stays
+      // true: 100 loaded of 250)
+      el.repositoryPath = SMALL;
+      await el.updateComplete;
+      await new Promise((r) => setTimeout(r, 200));
+
+      // Back to the large repo (cache hit + background revalidation)
+      el.repositoryPath = REPO_PATH;
+      await el.updateComplete;
+      await new Promise((r) => setTimeout(r, 200));
+      await el.updateComplete;
+
+      // Scroll deep (row 400 of 500) — setScroll's onChange runs
+      // checkLoadMore exactly like a real scrollbar drag; the chain fills up
+      // to the full 500-row history
+      scrollToRow(el, 400);
+      await waitUntil(() => internals.sortedNodesByRow.length === 500, 'the catch-up chain');
+
+      // Now switch to the CACHED small repo
+      clearHistory();
+      el.repositoryPath = SMALL;
+      await el.updateComplete;
+      // Let the background revalidation (and any catch-up it kicks off) settle
+      await new Promise((r) => setTimeout(r, 300));
+      await el.updateComplete;
+
+      // The viewport must sit on rows that actually exist — never blank
+      expect(visibleNodeCount(el)).to.be.greaterThan(0);
+      const maxScrollY = Math.max(
+        0,
+        internals.virtualScroll.getContentSize().height - internals.getViewport().height
+      );
+      expect(internals.scrollState.getScroll().scrollTop).to.be.at.most(maxScrollY);
+      // The new repo opens on its own history, so no catch-up page should be
+      // fetched for a viewport that was never past the loaded rows
+      expect(catchUpPageCalls()).to.equal(0);
+    });
+
+    it('pulls the viewport back when a non-empty catch-up batch exhausts the history by total', async () => {
+      // History exhaustion arrives two ways: an empty page (which clamps the
+      // viewport back onto the loaded rows) or a non-empty batch that brings
+      // totalLoadedCommits up to commitTotal (which did not). The second left
+      // a viewport parked past the last loaded row blank, with no further
+      // load coming to fill it.
+      setupPaginatedMocks(250, 100);
+      const el = await renderSizedCanvas(100);
+      const internals = internalsOf(el);
+
+      // Deep scroll: row 400 of the history the graph last saw…
+      scrollToRow(el, 400);
+      await waitUntil(() => internals.sortedNodesByRow.length === 250, 'the chain to exhaust');
+      await new Promise((r) => setTimeout(r, 50));
+      await el.updateComplete;
+
+      // …but the batch (skip=100, limit=2000) served only the remaining 150
+      // rows and hasMore flipped false via the TOTAL comparison. The viewport
+      // must be pulled back onto the rows that exist.
+      expect(internals.sortedNodesByRow.length).to.equal(250);
+      expect(visibleNodeCount(el)).to.be.greaterThan(0);
+      const maxScrollY = Math.max(
+        0,
+        internals.virtualScroll.getContentSize().height - internals.getViewport().height
+      );
+      expect(internals.scrollState.getScroll().scrollTop).to.be.at.most(maxScrollY);
+    });
   });
 
   // ── Search filters the commit index cannot express ────────────────────

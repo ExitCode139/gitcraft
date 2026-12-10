@@ -1199,6 +1199,11 @@ export class GnGraphCanvas extends LitElement {
       // A catch-up load in flight for the previous repo must not block the
       // new repo's pagination (its own version guard discards its results)
       this.isLoadingMore = false;
+      // The previous repo's paging flag says nothing about this one: clear it
+      // so the scroll reset below (and any scroll landing before the new
+      // repo's first load) cannot kick off a catch-up chain against a history
+      // that has not started loading yet
+      this.hasMoreCommits = false;
 
       // Stats/signatures are keyed by commit OID, which is repo-specific —
       // drop the previous repo's data so memory stays bounded
@@ -1256,6 +1261,18 @@ export class GnGraphCanvas extends LitElement {
       // fetch (if any) will set it again; a repo with no stats to fetch must
       // not inherit the old spinner
       this.isLoadingStats = false;
+
+      // A new repository opens at the TOP of its history. Carrying the
+      // previous repo's scroll depth here would point the viewport at rows
+      // this repo has never loaded: the cached render would paint a blank
+      // canvas, and for a smaller repo the catch-up chain could exhaust the
+      // whole history without ever reaching that depth — leaving the viewport
+      // blank indefinitely. Reset before the cached/foreground render so both
+      // start on rows that exist.
+      if (this.scrollState) {
+        this.scrollState.setScroll(0, this.scrollState.getScroll().scrollLeft);
+        this.syncScrollbarPosition();
+      }
 
       // Render instantly from the per-repo cache when switching back to a
       // visited tab, then revalidate in the background (no spinner). A repo
@@ -1889,6 +1906,16 @@ export class GnGraphCanvas extends LitElement {
         }
       } else {
         this.processLayout();
+      }
+
+      // Exhaustion via the TRUE total (this batch was non-empty but brought
+      // totalLoadedCommits up to commitTotal) ends the chain just like an
+      // empty page does — without the same clamp, a viewport parked past the
+      // last loaded row would stay blank with no further load coming to fill
+      // it
+      if (!this.hasMoreCommits && this.isViewportEntirelyBeyondLoaded()) {
+        this.updateVirtualTotalRows();
+        this.clampScrollOntoLoadedRows();
       }
     } finally {
       // Only the load that still owns the current version clears the flag.
