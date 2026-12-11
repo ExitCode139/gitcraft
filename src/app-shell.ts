@@ -26,22 +26,7 @@ import {
 } from './utils/panel-persistence.ts';
 import { sweepRepoScopedDialogs } from './utils/repo-scoped-dialogs.ts';
 import { rebasedOntoMessage } from './utils/rebase-messages.ts';
-import {
-  finishResizeDiag,
-  formatResizeDiag,
-  isResizeDiagActive,
-  longTaskAttributionName,
-  beginBgWork,
-  endBgWork,
-  recordResizeApply,
-  recordResizeFrame,
-  recordResizeInput,
-  recordResizeLayout,
-  recordResizeLongTask,
-  recordResizeUpdate,
-  startResizeDiag,
-  type ResizeDiagRecord,
-} from './utils/resize-diag.ts';
+import { startDividerDrag, endDividerDrag } from './utils/divider-drag.ts';
 import * as watcherService from './services/watcher.service.ts';
 
 const log = loggers.app;
@@ -895,18 +880,6 @@ export class AppShell extends LitElement {
   private resizePendingClientX: number | null = null;
   private resizePendingClientY: number | null = null;
   private resizeRafId: number | null = null;
-  // Divider-drag jank diagnostics (see utils/resize-diag.ts): a rAF loop
-  // samples frame pacing while a divider is dragged, and the finished
-  // gesture's record is kept for getLastResizeDiagRecord() plus written to
-  // %APPDATA%\diagnostic-resize-drag.log. Removed once the root cause lands.
-  private diagFrameId: number | null = null;
-  private lastResizeDiagRecord: ResizeDiagRecord | null = null;
-  // Round-2 attribution: a PerformanceObserver catching every main-thread
-  // long task (>50ms) during the gesture, and the GPU renderer string
-  // (SwiftShader => software rendering => compositing-bound jank) detected
-  // once on the first drag.
-  private diagLongTaskObserver: PerformanceObserver | null = null;
-  private gpuRenderer = 'undetected';
 
   @query('gn-graph-canvas') graphCanvas?: GnGraphCanvas;
   /**
@@ -1451,9 +1424,6 @@ export class AppShell extends LitElement {
     const seq = (this.badgeHydrationSeq.get(repoPath) ?? 0) + 1;
     this.badgeHydrationSeq.set(repoPath, seq);
     const isActive = repoPath === this.activeRepository?.repository.path;
-    // Round-3 diag: watcher-driven status re-reads decode big payloads on
-    // the main thread — name them so concurrent drags can report them.
-    beginBgWork('badge-hydrate');
     try {
       const [statusResult, branchesResult] = await Promise.all([
         gitService.getStatus(repoPath),
@@ -1476,8 +1446,6 @@ export class AppShell extends LitElement {
       }
     } catch (err) {
       log.warn('Failed to hydrate tab badges for', repoPath, err);
-    } finally {
-      endBgWork('badge-hydrate');
     }
   }
 
@@ -4584,10 +4552,7 @@ export class AppShell extends LitElement {
     else this.resizeStartValue = this.outputPanelHeight;
     this.classList.add('resizing', type === 'dock' ? 'resizing-v' : 'resizing-h');
 
-    startResizeDiag(type);
-    this.startResizeDiagFrameLoop();
-    this.startResizeDiagLongTaskObserver();
-    this.detectGpuRenderer();
+    startDividerDrag();
     document.addEventListener('mousemove', this.boundHandleMouseMove);
     document.addEventListener('mouseup', this.boundHandleMouseUp);
   }
@@ -4604,20 +4569,13 @@ export class AppShell extends LitElement {
     this.resizeStartPosY = 0;
     this.resizeStartValue = this.detailDockFileWidth;
     this.classList.add('resizing', 'resizing-h');
-    startResizeDiag('dockFile');
-    this.startResizeDiagFrameLoop();
-    this.startResizeDiagLongTaskObserver();
-    this.detectGpuRenderer();
+    startDividerDrag();
     document.addEventListener('mousemove', this.boundHandleMouseMove);
     document.addEventListener('mouseup', this.boundHandleMouseUp);
   }
 
   private handleResizeMove(e: MouseEvent): void {
     if (!this.resizing) return;
-
-    // Diagnostics: event timestamp (input creation) vs handler execution —
-    // the delta is dispatch latency; consecutive stamps are the input pace.
-    recordResizeInput(e.timeStamp);
 
     // Only remember where the pointer is; the width is assigned once per
     // frame below. Writing it here re-rendered the whole shell at
@@ -4640,7 +4598,6 @@ export class AppShell extends LitElement {
     this.resizePendingClientX = null;
     this.resizePendingClientY = null;
 
-    const applyStart = performance.now();
     const deltaX = clientX - this.resizeStartPos;
     const deltaY = (clientY ?? this.resizeStartPosY) - this.resizeStartPosY;
     if (this.resizing === 'left') {
@@ -4660,25 +4617,6 @@ export class AppShell extends LitElement {
       // (negative deltaY) grows it.
       this.outputPanelHeight = Math.max(120, Math.min(600, this.resizeStartValue - deltaY));
     }
-    recordResizeApply(performance.now() - applyStart);
-
-    // Diagnostics: time from here until the shell's template re-render has
-    // completed (Lit resolves updateComplete after the update cycle). The
-    // recorder is a no-op once the gesture session has closed.
-    if (isResizeDiagActive()) {
-      const updateStart = performance.now();
-      this.updateComplete.then(() => {
-        recordResizeUpdate(performance.now() - updateStart);
-        // Round-2 attribution: force + time the layout of the freshly-updated
-        // DOM. Reading offsetHeight pulls the browser's style-recalc + reflow
-        // forward (it would happen in the rendering steps anyway) so we can
-        // time it. Measuring before the Lit update would only see the stale
-        // DOM, hence this sits inside updateComplete.
-        const layoutStart = performance.now();
-        void this.offsetHeight;
-        recordResizeLayout(performance.now() - layoutStart);
-      });
-    }
   }
 
   private handleResizeEnd(): void {
@@ -4693,16 +4631,10 @@ export class AppShell extends LitElement {
     this.classList.remove('resizing', 'resizing-h', 'resizing-v');
     document.removeEventListener('mousemove', this.boundHandleMouseMove);
     document.removeEventListener('mouseup', this.boundHandleMouseUp);
-    this.stopResizeDiagFrameLoop();
-    this.stopResizeDiagLongTaskObserver();
-    const rec = finishResizeDiag();
+    endDividerDrag();
     // Let components resume work deferred during the gesture (the graph's
     // catch-up chain pauses mid-drag to keep the drag responsive).
-    window.dispatchEvent(new CustomEvent('resize-diag-end'));
-    if (rec) {
-      this.lastResizeDiagRecord = rec;
-      this.flushResizeDiagLog(rec);
-    }
+    window.dispatchEvent(new CustomEvent('divider-drag-end'));
     if (finishedSide === 'left') {
       saveNumber('gn-left-panel-width', this.leftPanelWidth);
     } else if (finishedSide === 'right') {
@@ -4721,134 +4653,6 @@ export class AppShell extends LitElement {
       cancelAnimationFrame(this.resizeRafId);
       this.resizeRafId = null;
     }
-  }
-
-  /**
-   * Sample frame pacing for the divider-drag diagnostics: one rAF stamp per
-   * animation frame while a divider is being dragged. The record's dropped
-   * -frame count (gaps above 1.5× the median) is the symptom measure; the
-   * per-stage recorders attribute it. Inert between gestures.
-   */
-  private startResizeDiagFrameLoop(): void {
-    this.stopResizeDiagFrameLoop();
-    const tick = (ts: number): void => {
-      recordResizeFrame(ts);
-      this.diagFrameId = requestAnimationFrame(tick);
-    };
-    this.diagFrameId = requestAnimationFrame(tick);
-  }
-
-  private stopResizeDiagFrameLoop(): void {
-    if (this.diagFrameId !== null) {
-      cancelAnimationFrame(this.diagFrameId);
-      this.diagFrameId = null;
-    }
-  }
-
-  /**
-   * Round-2 attribution: catch every main-thread long task (>50ms) while a
-   * divider is dragged, with its attribution bucket. Round 1 showed the app's
-   * own pipeline is fast yet frames drop with 100-330ms input stalls — these
-   * buckets say what actually froze the thread (script/style/layout/...).
-   * Inert outside gestures; silently skipped where the API is unavailable.
-   */
-  private startResizeDiagLongTaskObserver(): void {
-    this.stopResizeDiagLongTaskObserver();
-    if (typeof PerformanceObserver === 'undefined') return;
-    try {
-      this.diagLongTaskObserver = new PerformanceObserver((list) => {
-        for (const entry of list.getEntries()) {
-          // attribution is a TaskAttributionTiming object (or array), not a
-          // string — use the shared extractor (see resize-diag.ts).
-          recordResizeLongTask(
-            entry.duration,
-            longTaskAttributionName(entry)
-          );
-        }
-      });
-      this.diagLongTaskObserver.observe({ entryTypes: ['longtask'] } as never);
-    } catch {
-      this.diagLongTaskObserver = null;
-    }
-  }
-
-  private stopResizeDiagLongTaskObserver(): void {
-    if (this.diagLongTaskObserver !== null) {
-      try {
-        this.diagLongTaskObserver.disconnect();
-      } catch {
-        /* diagnostics must never break the app */
-      }
-      this.diagLongTaskObserver = null;
-    }
-  }
-
-  /**
-   * Detect the GPU renderer once (cached). A SwiftShader / software renderer
-   * string means WebView2 is compositing on the CPU — the classic cause of
-   * "JS is fast but frames drop" jank at high DPI. Recorded in the log ctx.
-   */
-  private detectGpuRenderer(): void {
-    if (this.gpuRenderer !== 'undetected') return;
-    try {
-      const canvas = document.createElement('canvas');
-      const gl = canvas.getContext('webgl') as WebGLRenderingContext | null;
-      if (!gl) {
-        this.gpuRenderer = 'no-webgl';
-        return;
-      }
-      const ext = gl.getExtension('WEBGL_debug_renderer_info');
-      this.gpuRenderer = ext
-        ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL))
-        : String(gl.getParameter(gl.RENDERER));
-      // Release the probe context so it doesn't count against the browser's
-      // WebGL context limit.
-      const lose = gl.getExtension('WEBGL_lose_context');
-      lose?.loseContext();
-    } catch {
-      this.gpuRenderer = 'error';
-    }
-  }
-
-  /** The most recent finished divider-drag diagnostic record (dev access). */
-  getLastResizeDiagRecord(): ResizeDiagRecord | null {
-    return this.lastResizeDiagRecord;
-  }
-
-  /**
-   * Persist one finished gesture to %APPDATA%\diagnostic-resize-drag.log,
-   * bounded to the newest 40 gestures (same pattern as the graph's
-   * hscroll diagnostics). Diagnostics must never break the app: every
-   * failure is swallowed.
-   */
-  private flushResizeDiagLog(rec: ResizeDiagRecord): void {
-    const canvas = this.graphCanvas?.['renderer'];
-    // GPU renderer strings can contain spaces/commas; keep the ctx line
-    // parseable by quoting and collapsing whitespace.
-    const gpu = this.gpuRenderer.replace(/\s+/g, ' ').trim();
-    const context =
-      `dpr=${window.devicePixelRatio} window=${window.innerWidth}x${window.innerHeight}` +
-      ` canvas=${canvas ? `${Math.round(canvas['lastCssWidth'] ?? 0)}x${Math.round(canvas['lastCssHeight'] ?? 0)}` : 'n/a'}` +
-      ` gpu="${gpu}"`;
-    const block = formatResizeDiag(rec, context);
-    void import('@tauri-apps/plugin-fs')
-      .then(async ({ writeTextFile, mkdir, readTextFile, exists }) => {
-        const { appDataDir, join } = await import('@tauri-apps/api/path');
-        const dir = await appDataDir();
-        const file = await join(dir, 'diagnostic-resize-drag.log');
-        await mkdir(dir, { recursive: true });
-        let prev = '';
-        try {
-          if (await exists(file)) prev = await readTextFile(file);
-        } catch {
-          /* start fresh */
-        }
-        const gestures = (prev + '\n' + block).split('\n\n');
-        await writeTextFile(file, gestures.slice(-41).join('\n\n'));
-      })
-      .catch(() => {
-        /* diagnostics must never break the app */
-      });
   }
 
   private handleCommitSelected(e: CustomEvent<CommitSelectedEvent>): void {
@@ -5208,9 +5012,6 @@ export class AppShell extends LitElement {
       return;
     }
     this.refreshInFlight = true;
-    // Round-3 diag: name this pipeline so a janky divider drag can report
-    // whether a refresh was running concurrently (see resize-diag.ts).
-    beginBgWork('repo-refresh');
     let refreshingPath: string | null = null;
     if (this.activeRepository) {
       // Capture the path before awaiting: if the user switches tabs during the
@@ -5284,7 +5085,6 @@ export class AppShell extends LitElement {
       );
     } finally {
       this.refreshInFlight = false;
-      endBgWork('repo-refresh');
     }
     // If a refresh request landed while we were awaiting above, run one more
     // pass and AWAIT it so callers awaiting handleRefresh see the final state.

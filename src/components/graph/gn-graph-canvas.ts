@@ -51,12 +51,7 @@ import { searchIndexService } from '../../services/search-index.service.ts';
 import { settingsStore } from '../../stores/settings.store.ts';
 import { commitsStore } from '../../stores/commits.store.ts';
 import { shouldFetchAvatars } from '../../utils/avatar-policy.ts';
-import {
-  beginBgWork,
-  endBgWork,
-  isResizeDiagActive,
-  recordResizeGraph,
-} from '../../utils/resize-diag.ts';
+import { isDividerDragActive } from '../../utils/divider-drag.ts';
 import {
   graphCache,
   cacheGraphPage,
@@ -787,7 +782,7 @@ export class GnGraphCanvas extends LitElement {
   // rows back (blank-window affordance)
   @state() private isRestoringView = false;
   /** Set when a catch-up batch was skipped because a divider drag was
-   *  active; resumed by the 'resize-diag-end' listener. */
+   *  active; resumed by the 'divider-drag-end' listener. */
   private chaseDeferred = false;
   @state() private hasMoreCommits = true;
   // Set while a catch-up chain applied batches LIGHTLY (viewport parked on
@@ -1455,10 +1450,10 @@ export class GnGraphCanvas extends LitElement {
     this.canvasEl.addEventListener('keydown', this.handleKeyDown);
 
     // Resume the commit catch-up chain deferred during a divider drag.
-    window.addEventListener('resize-diag-end', this.handleResizeDiagEnd);
+    window.addEventListener('divider-drag-end', this.handleDividerDragEnd);
   }
 
-  private handleResizeDiagEnd = (): void => {
+  private handleDividerDragEnd = (): void => {
     if (!this.chaseDeferred) return;
     this.chaseDeferred = false;
     void this.loadMoreCommits();
@@ -1475,7 +1470,7 @@ export class GnGraphCanvas extends LitElement {
     this.canvasEl?.removeEventListener('mouseleave', this.handleMouseLeave);
     this.canvasEl?.removeEventListener('contextmenu', this.handleContextMenu);
     this.canvasEl?.removeEventListener('keydown', this.handleKeyDown);
-    window.removeEventListener('resize-diag-end', this.handleResizeDiagEnd);
+    window.removeEventListener('divider-drag-end', this.handleDividerDragEnd);
 
     if (this.animationFrame) {
       cancelAnimationFrame(this.animationFrame);
@@ -1899,11 +1894,11 @@ export class GnGraphCanvas extends LitElement {
 
   private async loadMoreCommits(): Promise<void> {
     if (this.isLoadingMore || !this.hasMoreCommits || !this.repositoryPath) return;
-    // Divider-drag chase deferral (round-4 diag): while a divider is being
-    // dragged, catch-up batches (IPC fetch + lane append + layout) fight the
-    // drag for the main thread — measured 7 batches / 932ms overlapping one
-    // gesture. Defer instead; the 'resize-diag-end' listener below resumes.
-    if (isResizeDiagActive()) {
+    // Divider-drag chase deferral: while a divider is being dragged,
+    // catch-up batches (IPC fetch + lane append + layout) fight the drag
+    // for the main thread — measured 7 batches / 932ms overlapping one
+    // gesture. Defer instead; the 'divider-drag-end' listener resumes.
+    if (isDividerDragActive()) {
       this.chaseDeferred = true;
       return;
     }
@@ -1915,9 +1910,6 @@ export class GnGraphCanvas extends LitElement {
     const batchSize = this.isViewportBeyondLoaded() ? this.catchUpBatchSize : 500;
     const currentVersion = this.loadVersion;
     let failed = false;
-    // Round-3 diag: name the catch-up pipeline (IPC fetch + decode + lane
-    // append + layout) so concurrent divider drags can report it.
-    beginBgWork('graph-chase');
 
     try {
       const result = await getCommitHistory({
@@ -2046,7 +2038,6 @@ export class GnGraphCanvas extends LitElement {
       if (this.loadVersion === currentVersion) {
         this.isLoadingMore = false;
       }
-      endBgWork('graph-chase');
     }
 
     // The scrollbar spans the FULL history, so the user may have scrolled
