@@ -15,6 +15,12 @@
  *
  * Destructive operations (discard) join the shared ref-lock like every other
  * working-tree mutation surface: claim BEFORE the confirm, release in finally.
+ * The menu also OBSERVES the lock (RefLockController → ?disabled), routes
+ * conflicted files to the merge editor instead of discarding/staging them
+ * raw, and confirms through the shared utils/discard-confirm — the right
+ * panel (gn-file-status) is the reference implementation of all three; this
+ * surface had drifted and the two told different stories about the same git
+ * operation.
  */
 import { LitElement, html, css } from 'lit';
 import type { TemplateResult } from 'lit';
@@ -22,9 +28,13 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import * as watcherService from '../../services/watcher.service.ts';
-import { showConfirm } from '../../services/dialog.service.ts';
 import { showToast } from '../../services/notification.service.ts';
-import { tryAcquireRefOp, releaseRefOp } from '../../utils/ref-lock.ts';
+import {
+  tryAcquireRefOp,
+  releaseRefOp,
+  RefLockController,
+} from '../../utils/ref-lock.ts';
+import { confirmDiscard } from '../../utils/discard-confirm.ts';
 import type { StatusEntry } from '../../types/git.types.ts';
 
 interface ContextMenuState {
@@ -195,6 +205,14 @@ export class GnFileTree extends LitElement {
       .context-menu-item.danger {
         color: var(--color-danger, #e55);
       }
+      /* Same disabled vocabulary as the right panel's menu. */
+      .context-menu-item[disabled] {
+        opacity: 0.5;
+        cursor: default;
+      }
+      .context-menu-item[disabled]:hover {
+        background: transparent;
+      }
     `,
   ];
 
@@ -211,6 +229,15 @@ export class GnFileTree extends LitElement {
     file: null,
   };
   private busy = false;
+  // Observes the shared working-tree lock so the Discard item greys out for
+  // the whole duration of a pull/checkout/reset, exactly like the right
+  // panel's menu. Claiming-only left a clickable item whose click died on
+  // the lock with a refusal toast — the dead control ref-lock exists to
+  // remove.
+  private lock = new RefLockController(
+    this,
+    () => this.repositoryPath ?? undefined
+  );
 
   // Watcher-driven refresh: files edited OUTSIDE GitCraft (VSCode & co.)
   // arrive as watcher events that no other surface re-reads for this group —
@@ -370,6 +397,13 @@ export class GnFileTree extends LitElement {
     const file = this.contextMenu.file;
     this.contextMenu = { ...this.contextMenu, visible: false };
     if (!file || !this.repositoryPath) return;
+    // Staging a conflicted file would put git's conflict-marker text into the
+    // index and clear the conflict entries — route to the merge editor, the
+    // same guard the right panel's context menu runs.
+    if (file.isConflicted) {
+      this.redirectConflictedToMergeEditor(file);
+      return;
+    }
     await this.runMutation(
       () => gitService.stageFiles(this.repositoryPath!, { paths: [file.path] }),
       'stage changes'
@@ -390,6 +424,13 @@ export class GnFileTree extends LitElement {
     const file = this.contextMenu.file;
     this.contextMenu = { ...this.contextMenu, visible: false };
     if (!file || !this.repositoryPath) return;
+    // A conflicted path has no stage-0 index entry: the backend either
+    // silently no-ops or DELETES the merged working file. Route to the merge
+    // editor (or an abort there) instead, like the right panel's menu.
+    if (file.isConflicted) {
+      this.redirectConflictedToMergeEditor(file);
+      return;
+    }
     const repoPath = this.repositoryPath;
     if (this.busy) {
       showToast('Another operation is already running in this repository.', 'warning');
@@ -402,11 +443,10 @@ export class GnFileTree extends LitElement {
     }
     this.busy = true;
     try {
-      const ok = await showConfirm(
-        'Discard Changes',
-        `Discard changes in "${file.path}"? This cannot be undone.`
-      );
-      if (!ok) return;
+      // The shared confirm: honours "Confirm Before Discard" and names the
+      // permanent deletion when an untracked file is involved — the right
+      // panel's copy, so both surfaces tell the same story.
+      if (!(await confirmDiscard([file]))) return;
       const result = await gitService.discardChanges(repoPath, [file.path]);
       if (result.success) {
         await this.load();
@@ -418,6 +458,21 @@ export class GnFileTree extends LitElement {
       this.busy = false;
       releaseRefOp(repoPath);
     }
+  }
+
+  /**
+   * Conflicted files are resolved in the merge editor, never staged or
+   * discarded raw. Same event the right panel dispatches; app-shell listens
+   * for it on itself.
+   */
+  private redirectConflictedToMergeEditor(file: StatusEntry): void {
+    this.dispatchEvent(
+      new CustomEvent('open-conflict-dialog', {
+        detail: { filePath: file.path },
+        bubbles: true,
+        composed: true,
+      })
+    );
   }
 
   private renderNodes(
@@ -518,6 +573,7 @@ export class GnFileTree extends LitElement {
                 : html`<button class="context-menu-item" @click=${this.handleStage}>Stage</button>`}
               <button
                 class="context-menu-item danger"
+                ?disabled=${this.lock.busy}
                 @click=${this.handleDiscard}
               >
                 Discard Changes…

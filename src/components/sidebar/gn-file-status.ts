@@ -3,13 +3,12 @@ import { customElement, property, state } from "lit/decorators.js";
 import { sharedStyles } from "../../styles/shared-styles.ts";
 import * as gitService from "../../services/git.service.ts";
 import * as watcherService from "../../services/watcher.service.ts";
-import { showConfirm } from "../../services/dialog.service.ts";
 import { showToast } from "../../services/notification.service.ts";
 import { join } from "@tauri-apps/api/path";
 import type { StatusEntry, FileStatus } from "../../types/git.types.ts";
 import { repositoryStore } from "../../stores/repository.store.ts";
-import { settingsStore } from "../../stores/settings.store.ts";
 import { isTopOverlay } from "../../utils/overlay-stack.ts";
+import { confirmDiscard } from "../../utils/discard-confirm.ts";
 import {
   tryAcquireRefOp,
   releaseRefOp,
@@ -1077,7 +1076,7 @@ export class GnFileStatus extends LitElement {
     }
     this.discarding = true;
     try {
-      if (!(await this.confirmDiscard(entries, dirPath))) return;
+      if (!(await confirmDiscard(entries, dirPath))) return;
 
       const result = await gitService.discardChanges(repoPath, paths);
       if (result.success) {
@@ -1749,77 +1748,9 @@ export class GnFileStatus extends LitElement {
     return files.filter((f) => !f.isConflicted);
   }
 
-  /**
-   * Confirm title/message for a discard.
-   *
-   * Discarding an UNTRACKED file deletes it from disk — staging.rs classifies
-   * anything absent from both the index and HEAD as untracked and removes it.
-   * There is no git object and no trash, so the file is unrecoverable. "Discard
-   * changes to X" reads as "restore X to its previous state", which materially
-   * understates that, and in bulk "discard changes to 12 files" can mean 12
-   * permanent deletions. Name the deletion whenever one is involved.
-   */
-  /**
-   * Prompt for a discard, honouring the "Confirm Before Discard" setting.
-   *
-   * Returns true when the caller should proceed.
-   *
-   * The setting only suppresses the prompt for TRACKED files, whose content is
-   * restored from the index and is therefore recoverable. Any selection that
-   * includes an untracked file always prompts: those are deleted from disk with
-   * no git object and no trash, and a preference for fewer dialogs must not
-   * silently become unrecoverable deletion.
-   */
-  private async confirmDiscard(files: StatusEntry[], scope?: string): Promise<boolean> {
-    const hasUntracked = files.some((f) => f.status === 'untracked');
-    if (!hasUntracked && !settingsStore.getState().confirmBeforeDiscard) {
-      return true;
-    }
-
-    const { title, message } = this.discardConfirmCopy(files, scope);
-    return showConfirm(title, message, 'warning');
-  }
-
-  private discardConfirmCopy(
-    files: StatusEntry[],
-    scope?: string,
-  ): { title: string; message: string } {
-    const untracked = files.filter((f) => f.status === 'untracked').length;
-    const tracked = files.length - untracked;
-    const where = scope ? ` in "${scope}"` : '';
-    const plural = (n: number) => (n === 1 ? '' : 's');
-
-    if (files.length === 1) {
-      return untracked === 1
-        ? {
-            title: 'Delete Untracked File',
-            message: `Permanently delete the untracked file "${files[0].path}"? It is not in Git and cannot be recovered.`,
-          }
-        : {
-            title: 'Discard Changes',
-            message: `Discard changes to "${files[0].path}"? This cannot be undone.`,
-          };
-    }
-
-    if (untracked === 0) {
-      return {
-        title: 'Discard Changes',
-        message: `Discard changes to ${tracked} file${plural(tracked)}${where}? This cannot be undone.`,
-      };
-    }
-
-    if (tracked === 0) {
-      return {
-        title: 'Delete Untracked Files',
-        message: `Permanently delete ${untracked} untracked file${plural(untracked)}${where}? They are not in Git and cannot be recovered.`,
-      };
-    }
-
-    return {
-      title: 'Discard Changes',
-      message: `Discard changes to ${tracked} file${plural(tracked)} and permanently delete ${untracked} untracked file${plural(untracked)}${where}? This cannot be undone.`,
-    };
-  }
+  // The discard confirm (setting + untracked-vs-tracked copy) lives in
+  // utils/discard-confirm.ts so the Working Copy tree tells the same story
+  // about what a discard destroys.
 
   private async handleStageFile(file: StatusEntry, e: Event): Promise<void> {
     e.stopPropagation();
@@ -1912,7 +1843,7 @@ export class GnFileStatus extends LitElement {
     }
     this.discarding = true;
     try {
-      if (!(await this.confirmDiscard([file]))) return;
+      if (!(await confirmDiscard([file]))) return;
 
       const result = await gitService.discardChanges(repoPath, [file.path]);
       if (result.success) {
@@ -2165,7 +2096,7 @@ export class GnFileStatus extends LitElement {
     }
     this.discarding = true;
     try {
-      if (!(await this.confirmDiscard(entries))) return;
+      if (!(await confirmDiscard(entries))) return;
 
       const result = await gitService.discardChanges(repoPath, paths);
       if (result.success) {
@@ -2443,7 +2374,7 @@ export class GnFileStatus extends LitElement {
     }
     this.discarding = true;
     try {
-      if (!(await this.confirmDiscard([file]))) return;
+      if (!(await confirmDiscard([file]))) return;
 
       const result = await gitService.discardChanges(repoPath, [file.path]);
       if (result.success) {
