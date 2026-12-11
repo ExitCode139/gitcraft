@@ -378,4 +378,253 @@ describe('gn-file-status optimistic stage/unstage', () => {
       await pending;
     });
   });
+
+  describe('remaining entry points (Task 2)', () => {
+    it('T2a directory stage flips only the files under the path', async () => {
+      statusPayload = [
+        entry('src/x.ts', 'modified', false),
+        entry('src/y.ts', 'modified', false),
+        entry('other/z.ts', 'modified', false),
+      ];
+      const el = await mounted();
+      gateMutation();
+
+      const pending = (el as any).handleStageDirectory('src', click());
+      await el.updateComplete;
+
+      expect(sectionPaths(el, 0), 'src/* moved to Staged').to.deep.equal([
+        'src/x.ts',
+        'src/y.ts',
+      ]);
+      expect(sectionPaths(el, 1), 'other/z.ts untouched').to.deep.equal([
+        'other/z.ts',
+      ]);
+      expect(
+        (mutationCalls('stage_files')[0].args as { paths: string[] }).paths,
+        'IPC carries exactly the directory paths',
+      ).to.deep.equal(['src/x.ts', 'src/y.ts']);
+
+      mutationGate!.release();
+      await pending;
+    });
+
+    it('T2b directory unstage flips back', async () => {
+      statusPayload = [
+        entry('src/x.ts', 'modified', true),
+        entry('src/y.ts', 'modified', true),
+        entry('other/z.ts', 'modified', true),
+      ];
+      const el = await mounted();
+      gateMutation();
+
+      const pending = (el as any).handleUnstageDirectory('src', click());
+      await el.updateComplete;
+
+      expect(sectionPaths(el, 0), 'Staged keeps only other/z.ts').to.deep.equal([
+        'other/z.ts',
+      ]);
+      expect(sectionPaths(el, 1), 'src/* moved to Changes').to.deep.equal([
+        'src/x.ts',
+        'src/y.ts',
+      ]);
+
+      mutationGate!.release();
+      await pending;
+    });
+
+    it('T2c multi-select stage flips exactly the selected files', async () => {
+      statusPayload = [
+        entry('a.txt', 'modified', false),
+        entry('b.txt', 'modified', false),
+      ];
+      const el = await mounted();
+      (el as any).selectedFiles = new Set(['a.txt']);
+      gateMutation();
+
+      const pending = (el as any).handleStageSelected();
+      await el.updateComplete;
+
+      expect(sectionPaths(el, 0), 'only the selected file moved').to.deep.equal([
+        'a.txt',
+      ]);
+      expect(sectionPaths(el, 1), 'unselected file stayed').to.deep.equal([
+        'b.txt',
+      ]);
+
+      mutationGate!.release();
+      await pending;
+      await el.updateComplete;
+
+      expect(
+        (el as any).selectedFiles.size,
+        'staged files pruned from the selection after success',
+      ).to.equal(0);
+    });
+
+    it('T2d context-menu stage flips the row; a conflicted file redirects instead', async () => {
+      statusPayload = [entry('a.txt', 'modified', false)];
+      const el = await mounted();
+      (el as any).contextMenu = {
+        visible: true,
+        x: 0,
+        y: 0,
+        file: statusPayload[0],
+        isStaged: false,
+      };
+      gateMutation();
+
+      const pending = (el as any).handleContextStage();
+      await el.updateComplete;
+
+      expect(sectionPaths(el, 0), 'row flipped by the menu action').to.deep.equal([
+        'a.txt',
+      ]);
+
+      mutationGate!.release();
+      await pending;
+
+      // Conflicted: redirect to the merge editor — no IPC, no flip.
+      statusPayload = [entry('c.txt', 'conflicted', false, { isConflicted: true })];
+      const el2 = await mounted();
+      invoked.length = 0; // count IPCs of the redirect half only
+      (el2 as any).contextMenu = {
+        visible: true,
+        x: 0,
+        y: 0,
+        file: statusPayload[0],
+        isStaged: false,
+      };
+      const redirects: string[] = [];
+      el2.addEventListener('open-conflict-dialog', (e) =>
+        redirects.push((e as CustomEvent).detail.filePath),
+      );
+
+      await (el2 as any).handleContextStage();
+
+      expect(redirects, 'conflicted file routed to the merge editor').to.deep.equal([
+        'c.txt',
+      ]);
+      expect(mutationCalls('stage_files').length, 'no IPC for the conflicted file').to.equal(0);
+      expect(sectionPaths(el2, 1), 'row stayed in Changes').to.deep.equal(['c.txt']);
+    });
+
+    it('T2e stage all flips every stageable file and leaves the conflicted one', async () => {
+      statusPayload = [
+        entry('a.txt', 'modified', false),
+        entry('b.txt', 'modified', false),
+        entry('c.txt', 'modified', false),
+        entry('d.txt', 'conflicted', false, { isConflicted: true }),
+      ];
+      const el = await mounted();
+      gateMutation();
+
+      const pending = (el as any).stageFileSet((el as any).unstagedFiles);
+      await el.updateComplete;
+
+      expect(sectionPaths(el, 0), 'the three stageable rows flipped').to.deep.equal([
+        'a.txt',
+        'b.txt',
+        'c.txt',
+      ]);
+      expect(sectionPaths(el, 1), 'conflicted row stayed in Changes').to.deep.equal([
+        'd.txt',
+      ]);
+      expect(
+        (mutationCalls('stage_files')[0].args as { paths: string[] }).paths,
+        'IPC excludes the conflicted path',
+      ).to.deep.equal(['a.txt', 'b.txt', 'c.txt']);
+
+      mutationGate!.release();
+      await pending;
+    });
+
+    it('T2f an active filter hides files from the flip', async () => {
+      statusPayload = [
+        entry('src/keep.ts', 'modified', false),
+        entry('src/hide.ts', 'modified', false),
+      ];
+      const el = await mounted();
+      (el as any).filterQuery = 'keep';
+      await el.updateComplete;
+      gateMutation();
+
+      const pending = (el as any).handleStageDirectory('src', click());
+      await el.updateComplete;
+
+      expect(
+        (mutationCalls('stage_files')[0].args as { paths: string[] }).paths,
+        'the filtered-out sibling was not staged',
+      ).to.deep.equal(['src/keep.ts']);
+      expect(sectionPaths(el, 0), 'visible flip landed').to.deep.equal(['src/keep.ts']);
+
+      mutationGate!.release();
+      await pending;
+    });
+
+    it('T2g conflicted entries never flip even when present in unstage paths', async () => {
+      const conflictedEntry = entry('c.txt', 'conflicted', true, {
+        isConflicted: true,
+      });
+      statusPayload = [conflictedEntry];
+      const el = await mounted();
+      gateMutation();
+
+      const pending = (el as any).unstageFileSet([conflictedEntry]);
+      await el.updateComplete;
+
+      expect(sectionPaths(el, 0), 'row stayed in Staged').to.deep.equal(['c.txt']);
+      expect(
+        (mutationCalls('unstage_files')[0].args as { paths: string[] }).paths,
+        'IPC still goes out (existing semantics)',
+      ).to.deep.equal(['c.txt']);
+
+      mutationGate!.release();
+      await pending;
+    });
+
+    it('T2h renamed entries are never flipped (slow path preserved)', async () => {
+      statusPayload = [entry('r.txt', 'renamed', true)];
+      const el = await mounted();
+      gateMutation();
+
+      const pending = (el as any).handleUnstageFile(statusPayload[0], click());
+      await el.updateComplete;
+
+      expect(sectionPaths(el, 0), 'row stayed in Staged').to.deep.equal(['r.txt']);
+      expect(sectionPaths(el, 1), 'Changes stayed empty').to.deep.equal([]);
+      expect(
+        (mutationCalls('unstage_files')[0].args as { paths: string[] }).paths,
+        'IPC still carries the rename',
+      ).to.deep.equal(['r.txt']);
+
+      mutationGate!.release();
+      await pending;
+      await el.updateComplete;
+
+      expect(statusCalls(), 'reconcile load ran for the slow path').to.be.at.least(1);
+    });
+
+    it('T2i bulk failure rolls back', async () => {
+      statusPayload = [
+        entry('a.txt', 'modified', false),
+        entry('b.txt', 'modified', false),
+      ];
+      const el = await mounted();
+      failMutation = true;
+      invoked.length = 0;
+
+      await (el as any).stageFileSet((el as any).unstagedFiles);
+      await el.updateComplete;
+
+      expect(
+        statusCalls(),
+        'rollback reload fired for the current repo',
+      ).to.equal(1);
+      expect(sectionPaths(el, 0), 'no row left in Staged').to.deep.equal([]);
+      expect(sectionPaths(el, 1), 'rows back in Changes').to.deep.equal([
+        'a.txt',
+        'b.txt',
+      ]);
+    });
+  });
 });

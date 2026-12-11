@@ -1002,11 +1002,16 @@ export class GnFileStatus extends LitElement {
 
     const paths = this.stageablePaths(filesToStage);
     if (paths.length === 0) return;
-    const result = await gitService.stageFiles(this.repositoryPath, { paths });
+
+    // Optimistic flip (S5c) — contract in optimisticallyMove.
+    const repoPath = this.repositoryPath;
+    this.optimisticallyMove(paths, true);
+    const result = await gitService.stageFiles(repoPath, { paths });
     if (result.success) {
       await this.loadStatus();
     } else {
       showToast(result.error?.message ?? 'Failed to stage files', 'error');
+      if (this.repositoryPath === repoPath) await this.loadStatus();
     }
   }
 
@@ -1023,13 +1028,17 @@ export class GnFileStatus extends LitElement {
     if (filesToUnstage.length === 0) return;
 
     const paths = filesToUnstage.map((f) => f.path);
-    const result = await gitService.unstageFiles(this.repositoryPath, {
+    // Optimistic flip (S5c); the helper skips renamed/conflicted entries.
+    const repoPath = this.repositoryPath;
+    this.optimisticallyMove(paths, false);
+    const result = await gitService.unstageFiles(repoPath, {
       paths,
     });
     if (result.success) {
       await this.loadStatus();
     } else {
       showToast(result.error?.message ?? 'Failed to unstage files', 'error');
+      if (this.repositoryPath === repoPath) await this.loadStatus();
     }
   }
 
@@ -2023,7 +2032,11 @@ export class GnFileStatus extends LitElement {
       return;
     }
 
-    const result = await gitService.stageFiles(this.repositoryPath, { paths });
+    // Optimistic flip (S5c): `paths` is the set the IPC will carry — the same
+    // set the flip moves (stageablePaths has already dropped conflicted).
+    const repoPath = this.repositoryPath;
+    this.optimisticallyMove(paths, true);
+    const result = await gitService.stageFiles(repoPath, { paths });
     if (result.success) {
       // Before loadStatus, which rewrites unstagedFiles out from under `total`.
       // `paths` — not `files` — is what was actually staged: stageablePaths has
@@ -2035,6 +2048,7 @@ export class GnFileStatus extends LitElement {
       await this.loadStatus();
     } else {
       showToast(result.error?.message ?? 'Failed to stage files', 'error');
+      if (this.repositoryPath === repoPath) await this.loadStatus();
     }
   }
 
@@ -2046,7 +2060,11 @@ export class GnFileStatus extends LitElement {
       return;
     }
 
-    const result = await gitService.unstageFiles(this.repositoryPath, {
+    // Optimistic flip (S5c); unstageFileSet sends every visible path, and the
+    // helper decides per entry which ones actually move.
+    const repoPath = this.repositoryPath;
+    this.optimisticallyMove(paths, false);
+    const result = await gitService.unstageFiles(repoPath, {
       paths,
     });
     if (result.success) {
@@ -2057,6 +2075,7 @@ export class GnFileStatus extends LitElement {
       await this.loadStatus();
     } else {
       showToast(result.error?.message ?? 'Failed to unstage files', 'error');
+      if (this.repositoryPath === repoPath) await this.loadStatus();
     }
   }
 
@@ -2123,7 +2142,10 @@ export class GnFileStatus extends LitElement {
     );
     if (paths.length === 0) return;
 
-    const result = await gitService.stageFiles(this.repositoryPath, { paths });
+    // Optimistic flip (S5c) — only the selected, stageable subset moves.
+    const repoPath = this.repositoryPath;
+    this.optimisticallyMove(paths, true);
+    const result = await gitService.stageFiles(repoPath, { paths });
     if (result.success) {
       // Remove staged files from selection
       const newSelected = new Set(this.selectedFiles);
@@ -2132,6 +2154,7 @@ export class GnFileStatus extends LitElement {
       await this.loadStatus();
     } else {
       showToast(result.error?.message ?? 'Failed to stage files', 'error');
+      if (this.repositoryPath === repoPath) await this.loadStatus();
     }
   }
 
@@ -2141,7 +2164,10 @@ export class GnFileStatus extends LitElement {
       .map((f) => f.path);
     if (paths.length === 0) return;
 
-    const result = await gitService.unstageFiles(this.repositoryPath, {
+    // Optimistic flip (S5c), same contract as handleStageSelected.
+    const repoPath = this.repositoryPath;
+    this.optimisticallyMove(paths, false);
+    const result = await gitService.unstageFiles(repoPath, {
       paths,
     });
     if (result.success) {
@@ -2151,6 +2177,7 @@ export class GnFileStatus extends LitElement {
       await this.loadStatus();
     } else {
       showToast(result.error?.message ?? 'Failed to unstage files', 'error');
+      if (this.repositoryPath === repoPath) await this.loadStatus();
     }
   }
 
@@ -2231,13 +2258,17 @@ export class GnFileStatus extends LitElement {
       this.redirectConflictedToMergeEditor(file);
       return;
     }
-    const result = await gitService.stageFiles(this.repositoryPath, {
+    // Optimistic flip (S5c), same contract as handleStageFile.
+    const repoPath = this.repositoryPath;
+    this.optimisticallyMove([file.path], true);
+    const result = await gitService.stageFiles(repoPath, {
       paths: [file.path],
     });
     if (result.success) {
       await this.loadStatus();
     } else {
       showToast(result.error?.message ?? 'Failed to stage file', 'error');
+      if (this.repositoryPath === repoPath) await this.loadStatus();
     }
   }
 
@@ -2245,13 +2276,17 @@ export class GnFileStatus extends LitElement {
     const file = this.contextMenu.file;
     if (!file) return;
     this.contextMenu = { ...this.contextMenu, visible: false };
-    const result = await gitService.unstageFiles(this.repositoryPath, {
+    // Optimistic flip (S5c); conflicted entries are skipped inside the helper.
+    const repoPath = this.repositoryPath;
+    this.optimisticallyMove([file.path], false);
+    const result = await gitService.unstageFiles(repoPath, {
       paths: [file.path],
     });
     if (result.success) {
       await this.loadStatus();
     } else {
       showToast(result.error?.message ?? 'Failed to unstage file', 'error');
+      if (this.repositoryPath === repoPath) await this.loadStatus();
     }
   }
 
