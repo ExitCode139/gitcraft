@@ -33,6 +33,11 @@ import type { Commit, RefsByCommit } from '../../../types/git.types.ts';
 import '../gn-graph-canvas.ts';
 import type { GnGraphCanvas } from '../gn-graph-canvas.ts';
 import { clearGraphCacheForTests, evictGraphCache } from '../gn-graph-canvas.ts';
+import { graphCache } from '../../../graph/graph-cache.ts';
+import {
+  getActiveBackgroundCatchUpCount,
+  clearBackgroundCatchUpForTests,
+} from '../../../graph/background-history-loader.ts';
 import { CanvasRenderer } from '../../../graph/canvas-renderer.ts';
 import { searchIndexService } from '../../../services/search-index.service.ts';
 import { settingsStore } from '../../../stores/settings.store.ts';
@@ -2714,6 +2719,13 @@ describe('gn-graph-canvas', () => {
      * background revalidation holds it blank. Returns release handles;
      * every test that parks MUST release (and, if armed, the chain hold)
      * before finishing so no fetch stays pending across tests.
+     *
+     * Switching away also starts the background catch-up loader for the left
+     * repo — its fetch is frozen by catchUpHold just like the abandoned one;
+     * the switch-back cancels the run. releaseCatchUp releases the frozen
+     * fetches (both resolve into their guards and are discarded, so the
+     * cache stays at its first page); every test must call it before
+     * finishing.
      */
     async function parkInBlankWindow(): Promise<{
       el: GnGraphCanvas;
@@ -2722,6 +2734,7 @@ describe('gn-graph-canvas', () => {
       armChainHold: () => void;
       releaseChainHold: () => void;
       failRevalidation: () => void;
+      releaseCatchUp: () => void;
     }> {
       setupMultiRepoMocks({ [REPO_PATH]: 500, [SMALL]: 250 });
       const ungated = mockInvoke;
@@ -2744,7 +2757,7 @@ describe('gn-graph-canvas', () => {
         const a = args as { path?: string; skip?: number } | undefined;
         if (command === 'get_commit_history' && a?.path === REPO_PATH) {
           if ((a?.skip ?? 0) > 0) {
-            await catchUpHold; // resolved permanently after the first switch-away
+            await catchUpHold; // released by the test via releaseCatchUp
             if (chainArmed) await chainHold;
           }
           if ((a?.skip ?? 0) === 0 && revalidateArmed) {
@@ -2765,7 +2778,6 @@ describe('gn-graph-canvas', () => {
       scrollToRow(el, 400);
       await new Promise((r) => setTimeout(r, 10));
       await switchRepo(el, SMALL);
-      releaseCatchUp();
       await new Promise((r) => setTimeout(r, 50));
 
       // Switch back: the cached render blanks the viewport past the cached
@@ -2790,6 +2802,7 @@ describe('gn-graph-canvas', () => {
         failRevalidation: () => {
           revalidateFails = true;
         },
+        releaseCatchUp,
       };
     }
 
@@ -2802,6 +2815,7 @@ describe('gn-graph-canvas', () => {
 
     beforeEach(() => {
       clearGraphCacheForTests();
+      clearBackgroundCatchUpForTests();
     });
 
     it('restores deep-loaded commits and the scroll position when switching back', async () => {
@@ -2941,11 +2955,10 @@ describe('gn-graph-canvas', () => {
       await new Promise((r) => setTimeout(r, 10));
       expect(internals.sortedNodesByRow.length).to.equal(100); // still loading
 
-      // Switch away while the chain is incomplete — its fetch is abandoned
+      // Switch away while the chain is incomplete — its fetch is abandoned,
+      // and the background loader starts for the left repo (also gated)
       el.repositoryPath = SMALL;
       await el.updateComplete;
-      await new Promise((r) => setTimeout(r, 50));
-      releaseGate(); // the abandoned fetch resolves; its guard discards it
       await new Promise((r) => setTimeout(r, 50));
 
       // Switch back: the remembered depth comes back ...
@@ -2955,7 +2968,13 @@ describe('gn-graph-canvas', () => {
       expect(internals.scrollState.getScroll().scrollTop).to.equal(deepTop);
 
       // ...and the catch-up chain RESUMES to fill it (the background
-      // revalidation must not cancel the resumed chain)
+      // revalidation must not cancel the resumed chain). Release only now:
+      // the abandoned fetch and the cancelled loader's fetch resolve into
+      // their guards and are discarded; only the resumed chain's append
+      // reaches the view.
+      releaseGate();
+      await new Promise((r) => setTimeout(r, 50));
+
       await waitUntil(
         () => internals.sortedNodesByRow.length === 500,
         'the resumed catch-up'
@@ -2965,8 +2984,14 @@ describe('gn-graph-canvas', () => {
     });
 
     it('shows the restoring indicator during the blank window and hands over to the catch-up counter', async () => {
-      const { el, internals, armChainHold, releaseChainHold, releaseRevalidation } =
-        await parkInBlankWindow();
+      const {
+        el,
+        internals,
+        armChainHold,
+        releaseChainHold,
+        releaseRevalidation,
+        releaseCatchUp,
+      } = await parkInBlankWindow();
 
       // Blank window: viewport past the cached rows, revalidation in flight
       expect(internals.isRestoringView).to.be.true;
@@ -2974,6 +2999,12 @@ describe('gn-graph-canvas', () => {
         () => hasIndicator(el, 'Restoring view...'),
         'the restoring indicator to show'
       );
+
+      // Release the abandoned catch-up fetch and the cancelled loader's
+      // fetch — both resolve into their guards and are discarded, so the
+      // cache stays at its first page and the handover below stays
+      // observable.
+      releaseCatchUp();
 
       // Revalidation lands unchanged; the resumed chain is held mid-fetch
       // so the handover is observable: the counter takes over, the
@@ -3004,7 +3035,8 @@ describe('gn-graph-canvas', () => {
     });
 
     it('clears the restoring flag when switching to another repository', async () => {
-      const { el, internals, releaseRevalidation } = await parkInBlankWindow();
+      const { el, internals, releaseRevalidation, releaseCatchUp } =
+        await parkInBlankWindow();
       expect(internals.isRestoringView).to.be.true;
       await waitUntil(
         () => hasIndicator(el, 'Restoring view...'),
@@ -3013,6 +3045,10 @@ describe('gn-graph-canvas', () => {
 
       releaseRevalidation();
       await new Promise((r) => setTimeout(r, 50));
+      // Release the frozen fetches before leaving: the resumed chain's
+      // fetch lands while the repo is still active, so nothing stays
+      // pending across the switch.
+      releaseCatchUp();
       await switchRepo(el, SMALL);
 
       expect(internals.isRestoringView).to.be.false;
@@ -3020,7 +3056,7 @@ describe('gn-graph-canvas', () => {
     });
 
     it('hides the restoring indicator when the revalidation fails and clamps the viewport', async () => {
-      const { el, internals, failRevalidation, releaseRevalidation } =
+      const { el, internals, failRevalidation, releaseRevalidation, releaseCatchUp } =
         await parkInBlankWindow();
       const deepTop = internals.scrollState.getScroll().scrollTop;
       expect(deepTop).to.be.greaterThan(0);
@@ -3046,10 +3082,16 @@ describe('gn-graph-canvas', () => {
       expect(internals.loadError).to.be.null;
       // ... the viewport lands on real rows ...
       expect(visibleNodeCount(el)).to.be.greaterThan(0);
+
+      // Release the abandoned fetch and the cancelled loader's fetch —
+      // both resolve into their guards and are discarded; nothing stays
+      // pending across tests.
+      releaseCatchUp();
     });
 
     it('hides the restoring indicator when the user scrolls back onto the cached rows', async () => {
-      const { el, internals, releaseRevalidation } = await parkInBlankWindow();
+      const { el, internals, releaseRevalidation, releaseCatchUp } =
+        await parkInBlankWindow();
       expect(internals.isRestoringView).to.be.true;
       await waitUntil(
         () => hasIndicator(el, 'Restoring view...'),
@@ -3070,6 +3112,106 @@ describe('gn-graph-canvas', () => {
 
       releaseRevalidation();
       await new Promise((r) => setTimeout(r, 20));
+
+      // Release the abandoned fetch and the cancelled loader's fetch —
+      // both resolve into their guards and are discarded; nothing stays
+      // pending across tests.
+      releaseCatchUp();
+    });
+
+    it('continues loading in the background when switching away from a deep view', async () => {
+      // The core win of the background catch-up loader: drag deep, switch
+      // away while the chain is mid-flight — the loader keeps filling the
+      // LEFT repo's cache (cache-only writes) so switching back renders the
+      // remembered viewport instantly instead of restarting the chain.
+      setupMultiRepoMocks({ [REPO_PATH]: 500, [SMALL]: 250 });
+      const ungated = mockInvoke;
+      let releaseGate!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        releaseGate = resolve;
+      });
+      mockInvoke = async (command: string, args?: unknown) => {
+        const a = args as { path?: string; skip?: number } | undefined;
+        if (command === 'get_commit_history' && a?.path === REPO_PATH && (a?.skip ?? 0) > 0) {
+          await gate; // freeze the orphan AND the loader's first fetch
+        }
+        return ungated(command, args);
+      };
+
+      const el = await renderSizedCanvas(100);
+      scrollToRow(el, 400);
+      await new Promise((r) => setTimeout(r, 10)); // orphan catch-up fetch in flight
+      await switchRepo(el, SMALL); // switch away: loader starts, fetch also gated
+
+      releaseGate(); // orphan discarded by the version guard; loader appends
+      await waitUntil(
+        () => (graphCache.get(REPO_PATH)?.commits.length ?? 0) === 500,
+        'the background loader to fill the cache'
+      );
+      expect(el.repositoryPath).to.equal(SMALL); // still on the other tab
+
+      clearHistory();
+      await switchRepo(el, REPO_PATH); // switch back: renders the deeper cache
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      expect((el as any).commits.length).to.equal(500);
+      // The remembered viewport sits ON real rows now — no blank window, no
+      // restoring indicator.
+      expect(hasIndicator(el, 'Restoring view...')).to.be.false;
+    });
+
+    it('does not start the background loader when the viewport is within the loaded rows', async () => {
+      // Guard pin: a repo the user never scrolled (viewport on the first
+      // cached rows) must NOT spawn a background loader on switch-away —
+      // there is nothing past the loaded rows to catch up to.
+      setupMultiRepoMocks({ [REPO_PATH]: 500, [SMALL]: 250 });
+      const el = await renderSizedCanvas(100); // never scrolled: viewport at top rows
+
+      clearHistory(); // the hook's first fetch (if any) lands after this point
+      await switchRepo(el, SMALL);
+      expect(
+        findCommands('get_commit_history').filter((c) => {
+          const a = c.args as { path?: string; skip?: number } | undefined;
+          return a?.path === REPO_PATH && (a?.skip ?? 0) > 0;
+        }).length
+      ).to.equal(0);
+    });
+
+    it('runs a single loader pass across rapid tab switches', async () => {
+      // Rapid A→B→A→B must not stack duplicate loaders or double-append:
+      // each switch-away cancels the previous run, and only the LAST run is
+      // the writer into the cache once the gate opens.
+      setupMultiRepoMocks({ [REPO_PATH]: 500, [SMALL]: 250 });
+      const ungated = mockInvoke;
+      let releaseGate!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        releaseGate = resolve;
+      });
+      mockInvoke = async (command: string, args?: unknown) => {
+        const a = args as { path?: string; skip?: number } | undefined;
+        if (command === 'get_commit_history' && a?.path === REPO_PATH && (a?.skip ?? 0) > 0) {
+          await gate;
+        }
+        return ungated(command, args);
+      };
+
+      const el = await renderSizedCanvas(100);
+      scrollToRow(el, 400);
+      await new Promise((r) => setTimeout(r, 10));
+      await switchRepo(el, SMALL); // loader run#1 starts (gated)
+      await switchRepo(el, REPO_PATH); // cancels run#1; resumed chain starts (gated)
+      await switchRepo(el, SMALL); // orphans the resumed chain; loader run#2 starts
+
+      releaseGate(); // orphan/#1/resumed discarded; run#2 is the sole writer
+      await waitUntil(
+        () => (graphCache.get(REPO_PATH)?.commits.length ?? 0) === 500,
+        'the second loader pass to fill the cache'
+      );
+      await new Promise((r) => setTimeout(r, 50));
+      expect(getActiveBackgroundCatchUpCount(REPO_PATH)).to.equal(0);
+
+      const commits = graphCache.get(REPO_PATH)?.commits ?? [];
+      // No duplicate append: every OID appears exactly once.
+      expect(new Set(commits.map((c) => c.oid)).size).to.equal(commits.length);
     });
   });
 

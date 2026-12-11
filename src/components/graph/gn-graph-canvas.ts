@@ -64,6 +64,10 @@ import {
   clearGraphCacheForTests,
   type GraphCacheEntry,
 } from '../../graph/graph-cache.ts';
+import {
+  startBackgroundCatchUp,
+  cancelBackgroundCatchUp,
+} from '../../graph/background-history-loader.ts';
 // re-export: app-shell.ts and the graph test files import these two from
 // this module; keeping the re-export here means the migration to
 // src/graph/graph-cache.ts breaks no existing import point.
@@ -1169,6 +1173,25 @@ export class GnGraphCanvas extends LitElement {
           previousEntry.scrollTop = this.scrollState.getScroll().scrollTop;
         }
       }
+      // Background catch-up for the repo being LEFT: if its remembered
+      // viewport sits past the cached rows, keep loading in the background
+      // (cache-only writes) so switching back is instant.
+      if (previousPath) {
+        const leavingEntry = graphCache.get(previousPath);
+        if (leavingEntry && leavingEntry.hasMore && leavingEntry.commits.length > 0) {
+          const scrollTop = this.scrollState?.getScroll().scrollTop ?? 0;
+          const viewportHeight = this.containerEl?.clientHeight ?? 0;
+          const bottomRow = Math.ceil(
+            (scrollTop + viewportHeight - this.PADDING) / this.ROW_HEIGHT
+          );
+          if (bottomRow > leavingEntry.commits.length) {
+            startBackgroundCatchUp(previousPath, bottomRow + 200);
+          }
+        }
+      }
+      // The repo being ENTERED takes over: cancel its background loader so
+      // an in-flight fetch can't append behind applyCachedGraph's read.
+      cancelBackgroundCatchUp(this.repositoryPath);
       // Clear existing state when switching repositories
       this.layout = null;
       // The new repository's graph opens on its mainline, wherever the
