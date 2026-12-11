@@ -126,6 +126,14 @@ async function waitUntil(pred: () => boolean, what: string): Promise<void> {
   throw new Error(`timed out waiting for ${what}`);
 }
 
+/**
+ * Bounded real-time wait — accepted wall-clock reliance (review minor):
+ * the tests that use it make NEGATIVE assertions ("no further fetch happens"),
+ * which by definition cannot wait on a positive signal. The gated fetches are
+ * promise-gated (deterministic ordering); only the "nothing more arrives"
+ * window is real time. 300 macrotask spins in waitUntil keep the positive
+ * paths off the wall clock entirely.
+ */
 async function tick(ms: number): Promise<void> {
   await new Promise((r) => setTimeout(r, ms));
 }
@@ -268,5 +276,45 @@ describe('background catch-up loader', () => {
     const oids = entry.commits.map((c) => c.oid);
     expect(new Set(oids).size).to.equal(oids.length);
     expect(isBackgroundCatchUpActive('/r')).to.be.false;
+  });
+
+  it('a throwing cache read ends the run without an unhandled rejection', async () => {
+    // Defensive-catch pin (review minor): runLoop is fire-and-forget
+    // (`void runLoop(...)`), so any throw inside it — a cache read blowing
+    // up, a backend contract change — becomes an UNHANDLED rejection that
+    // surfaces as a console error / test-runner failure, not a visible
+    // failure anywhere. The loader is cache-only best-effort; the visible
+    // scroll path is the recovery. It must die quietly instead.
+    setupPageMock(10000);
+    seedEntry('/r', 100, 10000);
+
+    const rejections: unknown[] = [];
+    const onRejection = (e: PromiseRejectionEvent) => rejections.push(e.reason);
+    window.addEventListener('unhandledrejection', onRejection);
+
+    // Throw on the SECOND graphCache.get (the post-fetch re-read inside
+    // runLoop); the first (loop-top) read must succeed or nothing happens.
+    let reads = 0;
+    const cache = graphCache as unknown as { get: (k: string) => unknown };
+    const realGet = cache.get.bind(graphCache);
+    cache.get = (k: string) => {
+      reads++;
+      if (reads === 2) throw new Error('cache read boom');
+      return realGet(k);
+    };
+
+    try {
+      startBackgroundCatchUp('/r', 5000);
+      await waitUntil(() => !isBackgroundCatchUpActive('/r'), 'the run to end');
+      await tick(50); // let any unhandled rejection surface as an event
+    } finally {
+      cache.get = realGet;
+      window.removeEventListener('unhandledrejection', onRejection);
+    }
+
+    expect(
+      rejections,
+      'the run must swallow its own failure, never leak a rejection'
+    ).to.have.lengthOf(0);
   });
 });

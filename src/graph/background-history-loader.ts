@@ -91,6 +91,11 @@ async function runLoop(path: string, run: LoaderRun, targetRows: number): Promis
           : result.data.length >= batchSize;
       batchSize = Math.min(MAX_BATCH_SIZE, batchSize * 2);
     }
+  } catch {
+    // Defensive: this loop is fire-and-forget (`void runLoop(...)`), so any
+    // throw — a cache read blowing up, an unexpected backend contract — would
+    // become an unhandled rejection. The loader is cache-only best-effort;
+    // the visible scroll path is the recovery, so die quietly.
   } finally {
     // Only remove OUR run: a cancel-then-start may have replaced it.
     if (activeLoads.get(path) === run) activeLoads.delete(path);
