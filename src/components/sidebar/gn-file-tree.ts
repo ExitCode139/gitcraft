@@ -435,8 +435,14 @@ export class GnFileTree extends LitElement {
         const retained = this.entries.find(
           (o) => o.path === e.path && o.isStaged === toStaged
         );
-        if (retained) retained.status = flipped.status; // merge overwrite (D2)
-        else added.push(flipped);
+        if (retained) {
+          // Merge overwrite (D2) — unless the target is a rename: renamed
+          // never re-labels (D1), so it keeps its R and absorbs the source
+          // (review Minor #2).
+          if (retained.status !== 'renamed') retained.status = flipped.status;
+        } else {
+          added.push(flipped);
+        }
         continue;
       }
       next.push(e);
@@ -457,6 +463,7 @@ export class GnFileTree extends LitElement {
     flip?: () => void
   ): Promise<void> {
     if (this.busy || !this.repositoryPath) return;
+    const repoPath = this.repositoryPath;
     this.busy = true;
     try {
       // The optimistic move happens BEFORE the IPC ships so the row regroups
@@ -469,8 +476,10 @@ export class GnFileTree extends LitElement {
       } else {
         showToast(result.error?.message ?? `Failed to ${failureLabel}`, 'error');
         // Undo the optimistic flip against server truth (spec D6) — only when
-        // a flip was actually applied.
-        if (flip) await this.load();
+        // a flip was actually applied, and only if the repo this gesture
+        // started on is still showing (a switch during the IPC already
+        // reloaded the new repo; review Minor #3).
+        if (flip && this.repositoryPath === repoPath) await this.load();
       }
     } finally {
       this.busy = false;

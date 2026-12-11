@@ -33,6 +33,8 @@ import type { GnFileTree } from '../gn-file-tree.ts';
 import type { StatusEntry } from '../../../types/git.types.ts';
 import { dispatchForTests } from '../../../services/watcher.service.ts';
 
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
 const REPO = '/test/repo';
 
 function fixtureEntries(): StatusEntry[] {
@@ -314,6 +316,43 @@ describe('gn-file-tree optimistic stage/unstage', () => {
     expect(forPath, 'exactly one row for the partially staged path').to.have.lengthOf(1);
     expect(forPath[0].isStaged, 'merged into the staged side').to.be.true;
     expect(groupOf(el, 'Staged Changes')!.textContent, 'row in Staged').to.contain('p.txt');
+
+    mutationGate!.release();
+    await new Promise((r) => setTimeout(r, 50));
+  });
+
+  it('T3h keeps a renamed target entry labeled renamed when merging', async () => {
+    // Review Minor #2 in the tree: stage the Changes-side row of a path whose
+    // staged half is renamed — the retained entry keeps 'renamed' (renamed
+    // never re-labels, D1) and the path appears exactly once.
+    statusPayload = [
+      { path: 'docs/r.txt', status: 'renamed', isStaged: true, isConflicted: false },
+      { path: 'docs/r.txt', status: 'modified', isStaged: false, isConflicted: false },
+    ];
+    const el = await renderTree();
+    invokeHistory = [];
+    gateMutation();
+
+    const rows = Array.from(el.shadowRoot!.querySelectorAll('.file-row')).filter(
+      (f) => f.textContent!.includes('r.txt')
+    );
+    expect(rows, 'both sides rendered').to.have.lengthOf(2);
+    rows[1].dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, composed: true })
+    );
+    await el.updateComplete;
+    const item = Array.from(
+      el.shadowRoot!.querySelectorAll('.context-menu-item')
+    ).find((m) => m.textContent!.includes('Stage')) as HTMLElement;
+    expect(item, 'Stage menu item').to.exist;
+    item.click();
+    await el.updateComplete;
+
+    const entries = ((el as any).entries as StatusEntry[]);
+    const forPath = entries.filter((e) => e.path === 'docs/r.txt');
+    expect(forPath, 'exactly one row for the partially staged path').to.have.lengthOf(1);
+    expect(forPath[0].status, 'renamed target keeps its label').to.equal('renamed');
+    expect(forPath[0].isStaged, 'merged into the staged side').to.be.true;
 
     mutationGate!.release();
     await new Promise((r) => setTimeout(r, 50));

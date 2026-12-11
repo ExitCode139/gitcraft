@@ -301,6 +301,30 @@ describe('gn-file-status optimistic stage/unstage', () => {
       await pending2;
     });
 
+    it('T1i keeps a renamed target entry labeled renamed when merging', async () => {
+      // Review Minor #2: a path whose staged half is RENAMED and whose
+      // unstaged half gets staged — the retained entry must keep 'renamed'
+      // (renamed never re-labels, D1) instead of taking the flipped status.
+      statusPayload = [
+        entry('r.txt', 'renamed', true),
+        entry('r.txt', 'modified', false),
+      ];
+      const el = await mounted();
+      gateMutation();
+
+      const pending = (el as any).handleStageFile(statusPayload[1], click());
+      await el.updateComplete;
+
+      const staged = ((el as any).stagedFiles as StatusEntry[]).filter(
+        (e) => e.path === 'r.txt',
+      );
+      expect(staged.length, 'retained entry only').to.equal(1);
+      expect(staged[0].status, 'renamed target keeps its label').to.equal('renamed');
+
+      mutationGate!.release();
+      await pending;
+    });
+
     it('T1g inserts the flipped copy at its path-order position', async () => {
       statusPayload = [
         entry('b.txt', 'modified', true),

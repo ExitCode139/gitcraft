@@ -1979,9 +1979,12 @@ export class GnFileStatus extends LitElement {
       };
       const idx = target.findIndex((t) => t.path === e.path);
       if (idx >= 0) {
-        // Merge: keep the target's entry, overwrite its status with the flip.
+        // Merge: keep the target's entry, overwrite its status with the flip —
+        // unless the target is a rename: renamed never re-labels (D1), so it
+        // keeps its R and absorbs the source (review Minor #2).
+        const keepLabel = target[idx].status === 'renamed';
         target = target.map((t, i) =>
-          i === idx ? { ...t, status: flipped.status } : t,
+          i === idx && !keepLabel ? { ...t, status: flipped.status } : t,
         );
       } else {
         added.push(flipped);
