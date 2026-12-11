@@ -45,9 +45,9 @@ export function cancelBackgroundCatchUp(path: string): void {
   }
 }
 
-/** Test hook: 1 when `path` has an active run, else 0. */
-export function getActiveBackgroundCatchUpCount(path: string): number {
-  return activeLoads.has(path) ? 1 : 0;
+/** Test hook: whether `path` has an active run. */
+export function isBackgroundCatchUpActive(path: string): boolean {
+  return activeLoads.has(path);
 }
 
 /** Test hook: cancel every active run and clear the registry. */

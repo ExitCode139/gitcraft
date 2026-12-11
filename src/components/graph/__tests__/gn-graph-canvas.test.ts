@@ -35,7 +35,7 @@ import type { GnGraphCanvas } from '../gn-graph-canvas.ts';
 import { clearGraphCacheForTests, evictGraphCache } from '../gn-graph-canvas.ts';
 import { graphCache } from '../../../graph/graph-cache.ts';
 import {
-  getActiveBackgroundCatchUpCount,
+  isBackgroundCatchUpActive,
   clearBackgroundCatchUpForTests,
 } from '../../../graph/background-history-loader.ts';
 import { CanvasRenderer } from '../../../graph/canvas-renderer.ts';
@@ -3207,7 +3207,7 @@ describe('gn-graph-canvas', () => {
         'the second loader pass to fill the cache'
       );
       await new Promise((r) => setTimeout(r, 50));
-      expect(getActiveBackgroundCatchUpCount(REPO_PATH)).to.equal(0);
+      expect(isBackgroundCatchUpActive(REPO_PATH)).to.be.false;
 
       const commits = graphCache.get(REPO_PATH)?.commits ?? [];
       // No duplicate append: every OID appears exactly once.

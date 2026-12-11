@@ -29,7 +29,7 @@ import { graphCache, evictGraphCache } from '../graph-cache.ts';
 import {
   startBackgroundCatchUp,
   cancelBackgroundCatchUp,
-  getActiveBackgroundCatchUpCount,
+  isBackgroundCatchUpActive,
   clearBackgroundCatchUpForTests,
 } from '../background-history-loader.ts';
 
@@ -154,7 +154,7 @@ describe('background catch-up loader', () => {
     ]);
 
     await waitUntil(
-      () => getActiveBackgroundCatchUpCount('/r') === 0,
+      () => !isBackgroundCatchUpActive('/r'),
       'the run to finish after reaching the target'
     );
     await tick(50);
@@ -171,7 +171,7 @@ describe('background catch-up loader', () => {
 
     await waitUntil(() => entry.hasMore === false, 'hasMore to clear');
     expect(historyCalls().length).to.equal(1);
-    expect(getActiveBackgroundCatchUpCount('/r')).to.equal(0);
+    expect(isBackgroundCatchUpActive('/r')).to.be.false;
   });
 
   it('stops when the cache entry is evicted mid-loop', async () => {
@@ -190,7 +190,7 @@ describe('background catch-up loader', () => {
     // The evicted entry is gone: the loop stops instead of writing to a
     // detached object or crashing.
     expect(historyCalls().length).to.equal(1);
-    expect(getActiveBackgroundCatchUpCount('/r')).to.equal(0);
+    expect(isBackgroundCatchUpActive('/r')).to.be.false;
   });
 
   it('stops on IPC failure without retry', async () => {
@@ -208,7 +208,7 @@ describe('background catch-up loader', () => {
     // One call, no hot retry, no cache write.
     expect(historyCalls().length).to.equal(1);
     expect(entry.commits.length).to.equal(100);
-    expect(getActiveBackgroundCatchUpCount('/r')).to.equal(0);
+    expect(isBackgroundCatchUpActive('/r')).to.be.false;
   });
 
   it('cancel discards the in-flight result', async () => {
@@ -226,7 +226,7 @@ describe('background catch-up loader', () => {
 
     // The cancelled run's in-flight page must NOT be appended.
     expect(entry.commits.length).to.equal(100);
-    expect(getActiveBackgroundCatchUpCount('/r')).to.equal(0);
+    expect(isBackgroundCatchUpActive('/r')).to.be.false;
   });
 
   it('start is idempotent while a run is active', async () => {
@@ -237,14 +237,14 @@ describe('background catch-up loader', () => {
 
     startBackgroundCatchUp('/r', 500);
     startBackgroundCatchUp('/r', 500); // second start must be a no-op
-    expect(getActiveBackgroundCatchUpCount('/r')).to.equal(1);
+    expect(isBackgroundCatchUpActive('/r')).to.be.true;
     await tick(50);
     expect(historyCalls().length).to.equal(1);
 
     gate.release();
     await waitUntil(() => entry.commits.length === 2100, 'the appended page');
     // Target 500 <= 2100 after the first batch: the loop ends itself.
-    expect(getActiveBackgroundCatchUpCount('/r')).to.equal(0);
+    expect(isBackgroundCatchUpActive('/r')).to.be.false;
   });
 
   it('cancel then start runs a fresh pass', async () => {
@@ -257,7 +257,7 @@ describe('background catch-up loader', () => {
     await waitUntil(() => historyCalls().length === 1, 'the first fetch');
     cancelBackgroundCatchUp('/r');
     startBackgroundCatchUp('/r', 500); // fresh run allowed after cancel
-    expect(getActiveBackgroundCatchUpCount('/r')).to.equal(1);
+    expect(isBackgroundCatchUpActive('/r')).to.be.true;
 
     gate.release();
     await waitUntil(() => entry.commits.length === 2100, 'the fresh pass append');
@@ -267,6 +267,6 @@ describe('background catch-up loader', () => {
     // appears exactly once.
     const oids = entry.commits.map((c) => c.oid);
     expect(new Set(oids).size).to.equal(oids.length);
-    expect(getActiveBackgroundCatchUpCount('/r')).to.equal(0);
+    expect(isBackgroundCatchUpActive('/r')).to.be.false;
   });
 });
