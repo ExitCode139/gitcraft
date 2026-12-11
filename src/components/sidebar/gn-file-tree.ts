@@ -374,19 +374,84 @@ export class GnFileTree extends LitElement {
     };
   }
 
+  /**
+   * Optimistic stage/unstage (S5c): rewrite the flat entries list to what the
+   * git write is ABOUT to produce, so the row regroups on the same frame as
+   * the menu click. Same rules as the right panel's optimisticallyMove
+   * (spec D1/D2) but against `entries` only — the tree has no store mirror,
+   * no dirty generations and no status-changed consumer (spec D6), so this
+   * touches nothing else.
+   *
+   *  - stage: isStaged→true, 'untracked'→'new'; unstage: the inverse.
+   *  - renamed and conflicted entries never flip — their post-write shape is
+   *    not predictable from the click, so they stay put and ride the
+   *    reconcile load().
+   *  - a partially staged path merges into its existing target entry (no
+   *    duplicate row); the retained entry takes the flipped status.
+   *  - added copies are inserted in path order, never appended.
+   */
+  private optimisticallyFlip(paths: string[], toStaged: boolean): void {
+    if (paths.length === 0) return;
+    const wanted = new Set(paths);
+    const next: StatusEntry[] = [];
+    const added: StatusEntry[] = [];
+    for (const e of this.entries) {
+      if (
+        wanted.has(e.path) &&
+        e.isStaged !== toStaged &&
+        e.status !== 'renamed' &&
+        !e.isConflicted
+      ) {
+        const flipped: StatusEntry = {
+          ...e,
+          isStaged: toStaged,
+          status: toStaged
+            ? e.status === 'untracked'
+              ? 'new'
+              : e.status
+            : e.status === 'new'
+              ? 'untracked'
+              : e.status,
+        };
+        const retained = next.find(
+          (o) => o.path === e.path && o.isStaged === toStaged
+        );
+        if (retained) retained.status = flipped.status; // merge overwrite (D2)
+        else added.push(flipped);
+        continue;
+      }
+      next.push(e);
+    }
+    if (added.length > 0) {
+      for (const add of added) {
+        let i = 0;
+        while (i < next.length && next[i].path < add.path) i++;
+        next.splice(i, 0, add);
+      }
+    }
+    this.entries = next;
+  }
+
   private async runMutation(
     fn: () => Promise<{ success: boolean; error?: { message?: string } }>,
-    failureLabel: string
+    failureLabel: string,
+    flip?: () => void
   ): Promise<void> {
     if (this.busy || !this.repositoryPath) return;
     this.busy = true;
     try {
+      // The optimistic move happens BEFORE the IPC ships so the row regroups
+      // on the same frame as the click (S5c).
+      flip?.();
       const result = await fn();
       if (result.success) {
         await this.load();
         this.announceRefresh();
       } else {
         showToast(result.error?.message ?? `Failed to ${failureLabel}`, 'error');
+        // Undo the optimistic flip against server truth (spec D6) — only when
+        // a flip was actually applied.
+        if (flip) await this.load();
       }
     } finally {
       this.busy = false;
@@ -406,7 +471,8 @@ export class GnFileTree extends LitElement {
     }
     await this.runMutation(
       () => gitService.stageFiles(this.repositoryPath!, { paths: [file.path] }),
-      'stage changes'
+      'stage changes',
+      () => this.optimisticallyFlip([file.path], true)
     );
   }
 
@@ -416,7 +482,8 @@ export class GnFileTree extends LitElement {
     if (!file || !this.repositoryPath) return;
     await this.runMutation(
       () => gitService.unstageFiles(this.repositoryPath!, { paths: [file.path] }),
-      'unstage changes'
+      'unstage changes',
+      () => this.optimisticallyFlip([file.path], false)
     );
   }
 
