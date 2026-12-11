@@ -311,6 +311,8 @@ private optimisticallyFlip(paths: string[], toStaged: boolean): void {
 }
 ```
 
+> **修正（审查后续，`9a16a28`）**：上方 `retained = next.find(...)` 有缺陷，勿照抄——后端同路径的 staged 条目先于 unstaged 输出（`src-tauri/src/commands/staging.rs:45-50`），unstage 方向处理源条目时目标侧（unstaged）尚未进入 `next`，合并落空 → 重复行。实现已改为查完整 `this.entries`（`retained` 与后续 `next.push(e)` 是同一引用，两种顺序下覆写都命中）；renamed 目标另加「永不改标」守卫（`ba989d4`）。见 `docs/DESIGN-P1.md` S5c 审查后续节。
+
 `runMutation` 改造（签名 + flip 时机 + 失败回滚）：
 
 ```ts

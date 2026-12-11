@@ -168,11 +168,13 @@ S1 Task 4 把 diff 迁入 dock 时，`@file-edited`/`@status-changed` 的绑定�
 
 ### S5c 实施状态（2026-12-11）
 
-- **实现完成，待打包目验**。S5c = P1-5（乐观 UI 打底）：stage/unstage 全部入口先翻转本地数组、IPC 同发；成功静默对账，失败 toast + 守卫式重载回滚。设计定稿见 `docs/superpowers/specs/2026-12-11-p1-s5c-optimistic-stage-unstage-design.md`，实施计划见 `docs/superpowers/plans/2026-12-11-p1-s5c-optimistic-stage-unstage.md`。
+- **实现 + 装机目验完成，切片收官**。S5c = P1-5（乐观 UI 打底）：stage/unstage 全部入口先翻转本地数组、IPC 同发；成功静默对账，失败 toast + 守卫式重载回滚。设计定稿见 `docs/superpowers/specs/2026-12-11-p1-s5c-optimistic-stage-unstage-design.md`，实施计划见 `docs/superpowers/plans/2026-12-11-p1-s5c-optimistic-stage-unstage.md`。用户已按 spec §5 清单装机验收通过（2026-12-11）。
 - Task 1–4：`fc8877f`（右面板单文件 + `optimisticallyMove` helper，T1a–T1h）→ `7406360`（右面板其余 8 入口：目录/多选/右键/Stage All，T2a–T2i）→ `7323817`（左树 `optimisticallyFlip` + `runMutation` flip 参数，T3a–T3e）→ `b4b43d3`（左树 watcher dirty/clean 同款去重，T4a–T4c，消除上节在案双拉）。
+- **审查后续（fresh reviewer，范围 `e8a33fc..b64649f`，结论 With fixes → 已修）**：Important #1 = 左树 unstage 方向部分暂存合并失效出重复行——后端同路径 staged 条目先于 unstaged 输出（`staging.rs:45-50`），`retained` 只查部分构建的 `next` 会漏目标侧；改查完整 `this.entries`（`9a16a28`，T3f 红测试复现 + T3g 守卫）。Minors（`ba989d4`）：合并目标为 renamed 时不再被覆写改标（renamed 永不改标，D1；T1i/T3h）；树失败回滚 load 加 repoPath 守卫（对齐右面板）；树测试文件补 lint-disable。
+- **残留（接受）**：部分暂存合并的「保留 entry 覆写翻转后 status」在目标侧非 renamed 时仍可能瞬时改标（如 staged `new` + unstaged `modified` 合并后短暂显示 M，服务器真值 A，对账自愈）——renamed 变体已被守卫关闭；两个 helper（右面板双数组 / 树扁平表）各自编码同一套 D1/D2 规则、合并策略微妙不同，正是 #1 藏身处——后续切片若触及任一侧，考虑把逐条目翻转规则抽成共享纯函数。
 - **关键裁决（方案 A）**：点击即翻转 + IPC 同发；成功路径复用既有 `loadStatus` 静默对账（零新增 IPC）；失败路径 toast + 守卫式重载（`if (this.repositoryPath === repoPath)`）回滚。翻转规则 D1/D2：stage `untracked→new`、unstage `new→untracked`；**renamed 双向一律不翻转**（走慢路径对账）；conflicted 跳过（stage 入口路由合并编辑器，既有语义不变）；翻转副本按 path 序插入目标数组；部分暂存合并覆写、不产生重复行。
 - **左树（spec D6）**：无 store 镜像、无 dirty bump、无 status-changed 消费者——`optimisticallyFlip` 只动扁平 `entries`；`runMutation` 第三参数 `flip` 在 IPC 之前调用，失败分支仅在传入 flip 时重载回滚。
-- **验证**：全量 **7245/7245**（切片基线 7220 + 新增 25）、typecheck 0 错。
+- **验证**：全量 **7249/7249**（切片基线 7220 + 新增 25 + 审查修复新增 4）、typecheck 0 错、变更文件 eslint 0 错 0 警。
 - 目验要点（spec §5 清单）：右面板单文件/目录/多选/右键/Stage All 翻转即时性；untracked `?`→`A`；部分暂存不重复行；失败回滚 + toast；renamed 走慢路径；conflicted 路由不变；左树右键翻转；大仓库点验无卡顿。
 
 ## 8. 法律红线（延续）
