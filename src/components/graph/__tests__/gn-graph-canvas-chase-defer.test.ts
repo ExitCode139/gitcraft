@@ -34,9 +34,9 @@ import type { GnGraphCanvas } from '../gn-graph-canvas.ts';
 // Import the actual component — registers <gn-graph-canvas> custom element
 import '../gn-graph-canvas.ts';
 import {
-  finishResizeDiag,
-  startResizeDiag,
-} from '../../../utils/resize-diag.ts';
+  endDividerDrag,
+  startDividerDrag,
+} from '../../../utils/divider-drag.ts';
 
 // ── Test data ──────────────────────────────────────────────────────────────
 const REPO_PATH = '/test/repo';
@@ -107,8 +107,8 @@ describe('gn-graph-canvas chase deferral during divider drags', () => {
   beforeEach(() => {
     invokeHistory.length = 0;
     setupMocks();
-    // Make sure no diag session is left open from a previous test.
-    finishResizeDiag();
+    // Make sure no drag is left flagged from a previous test.
+    endDividerDrag();
   });
 
   it('defers the catch-up chain while a divider drag is active', async () => {
@@ -116,13 +116,13 @@ describe('gn-graph-canvas chase deferral during divider drags', () => {
     const internals = el as unknown as CanvasInternals;
     const before = findSkipCalls().length;
 
-    startResizeDiag('left');
+    startDividerDrag();
     await internals.loadMoreCommits();
     await el.updateComplete;
 
     // No new page fetch may happen mid-gesture.
     expect(findSkipCalls().length).to.equal(before);
-    finishResizeDiag();
+    endDividerDrag();
   });
 
   it('resumes the deferred catch-up when the drag ends', async () => {
@@ -130,14 +130,14 @@ describe('gn-graph-canvas chase deferral during divider drags', () => {
     const internals = el as unknown as CanvasInternals;
     const before = findSkipCalls().length;
 
-    startResizeDiag('left');
+    startDividerDrag();
     await internals.loadMoreCommits();
     expect(findSkipCalls().length).to.equal(before); // deferred
 
-    finishResizeDiag();
+    endDividerDrag();
     // The app-shell dispatches this when the gesture ends; the component
     // must pick the deferred chain back up.
-    window.dispatchEvent(new CustomEvent('resize-diag-end'));
+    window.dispatchEvent(new CustomEvent('divider-drag-end'));
     await new Promise((r) => setTimeout(r, 100));
     await el.updateComplete;
 
