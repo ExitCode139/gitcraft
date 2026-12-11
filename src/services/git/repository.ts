@@ -1,4 +1,5 @@
 import { invokeCommand } from "../tauri-api.ts";
+import { trackedFilesCache, createCacheKey } from "../cache.service.ts";
 import { showConfirm } from "../dialog.service.ts";
 import { settingsStore } from "../../stores/settings.store.ts";
 import type {
@@ -175,10 +176,23 @@ export async function unshallowRepository(
   );
 }
 
+/** List the repo's tracked files. Results are cached per repo path
+ * (TTL 2min backstop; app-shell's handleRefresh invalidates on any state-
+ * mutating operation). Empty results are NOT cached — a transient empty
+ * backend response would otherwise hide every file for the TTL window, and
+ * an empty list has nothing to reuse anyway. The returned array is SHARED
+ * between cached hits — treat it as read-only. */
 export async function listTrackedFiles(
   path: string,
 ): Promise<CommandResult<string[]>> {
-  return invokeCommand<string[]>("list_tracked_files", { path });
+  const key = createCacheKey(path, 'tracked-files');
+  const cached = trackedFilesCache.get(key);
+  if (cached) return { success: true, data: cached };
+  const result = await invokeCommand<string[]>("list_tracked_files", { path });
+  if (result.success && result.data && result.data.length > 0) {
+    trackedFilesCache.set(key, result.data);
+  }
+  return result;
 }
 
 

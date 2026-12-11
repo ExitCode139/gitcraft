@@ -29,6 +29,7 @@ import '../app-shell.ts';
 import { dialogs, DIALOG_REGISTRY, type DialogId } from '../stores/dialog.store.ts';
 import { uiStore, repositoryStore, settingsStore } from '../stores/index.ts';
 import { searchIndexService } from '../services/search-index.service.ts';
+import { clearAllCaches } from '../services/cache.service.ts';
 import type { Repository } from '../types/git.types.ts';
 
 function createAppShell(): AppShell {
@@ -121,9 +122,13 @@ function stubPinnedDialog(
 // Which dialogs are open is module state, and several tests here drive a shell
 // that is never connected to the document (so its connectedCallback reset never
 // runs). Clear it per test to keep the isolation each instance used to get for
-// free from its own `@state()` flags.
+// free from its own `@state()` flags. The tracked-files cache is module state
+// too: several tests below call list_tracked_files for the SAME repo path and
+// assert on the IPC, so a cached entry from the previous test would mask this
+// one's response.
 beforeEach(() => {
   dialogs.reset();
+  clearAllCaches();
 });
 
 describe('app-shell multi-repo behavior', () => {

@@ -159,6 +159,11 @@ export const searchResultCache = new LRUCache<unknown>({
   ttl: 2 * 60 * 1000, // 2 minutes
 });
 
+export const trackedFilesCache = new LRUCache<string[]>({
+  maxSize: 16,
+  ttl: 2 * 60 * 1000, // 2 minutes (backstop; handleRefresh invalidates on any mutation)
+});
+
 /**
  * Escape repository path for use in cache keys.
  * Colons are URL-encoded so they don't conflict with our key separator.
@@ -191,6 +196,7 @@ export function invalidateRepositoryCache(repoPath: string): void {
   fileContentCache.invalidatePrefix(prefix);
   diffCache.invalidatePrefix(prefix);
   searchResultCache.invalidatePrefix(prefix);
+  trackedFilesCache.invalidatePrefix(prefix);
 }
 
 /**
@@ -202,4 +208,5 @@ export function clearAllCaches(): void {
   fileContentCache.clear();
   diffCache.clear();
   searchResultCache.clear();
+  trackedFilesCache.clear();
 }
