@@ -197,6 +197,7 @@ import { settingsStore } from './stores/settings.store.ts';
 import { workspaceStore } from './stores/workspace.store.ts';
 import * as workspaceService from './services/workspace.service.ts';
 import { listenToEvent, safeUnlisten } from './services/tauri-api.ts';
+import { invalidateRepositoryCache } from './services/cache.service.ts';
 import {
   startGitCommandLogging,
   stopGitCommandLogging,
@@ -5216,6 +5217,12 @@ export class AppShell extends LitElement {
       // IPC round-trip, updateActiveRepository would otherwise write repo A's
       // data into repo B's (now-active) tab slot, corrupting its identity.
       refreshingPath = this.activeRepository.repository.path;
+    }
+    // S5b: any state-mutating operation may have changed the tracked-file
+    // set (checkout, commit, external tools) — drop this repo's cached
+    // listTrackedFiles result so the next palette open re-reads it.
+    if (refreshingPath) {
+      invalidateRepositoryCache(refreshingPath);
     }
     // P1-2: the graph reload and the search-index refresh consume NONE of
     // openRepository's result, so they start immediately instead of queueing
