@@ -1769,13 +1769,20 @@ export class GnFileStatus extends LitElement {
       return;
     }
 
-    const result = await gitService.stageFiles(this.repositoryPath, {
+    // Optimistic flip (S5c): move the row now, ship the IPC in parallel. The
+    // repo path is captured so a failure rolls back against THIS repo only.
+    const repoPath = this.repositoryPath;
+    this.optimisticallyMove([file.path], true);
+    const result = await gitService.stageFiles(repoPath, {
       paths: [file.path],
     });
     if (result.success) {
       await this.loadStatus();
     } else {
       showToast(result.error?.message ?? 'Failed to stage file', 'error');
+      // Roll the flip back against server truth — but only for the repo this
+      // gesture ran in; a switched-away repo self-heals via its loaded-path check.
+      if (this.repositoryPath === repoPath) await this.loadStatus();
     }
   }
 
@@ -1787,14 +1794,18 @@ export class GnFileStatus extends LitElement {
       await this.handleUnstageSelected();
       return;
     }
-    
-    const result = await gitService.unstageFiles(this.repositoryPath, {
+
+    // Optimistic flip (S5c), same contract as handleStageFile.
+    const repoPath = this.repositoryPath;
+    this.optimisticallyMove([file.path], false);
+    const result = await gitService.unstageFiles(repoPath, {
       paths: [file.path],
     });
     if (result.success) {
       await this.loadStatus();
     } else {
       showToast(result.error?.message ?? 'Failed to unstage file', 'error');
+      if (this.repositoryPath === repoPath) await this.loadStatus();
     }
   }
 
@@ -1917,6 +1928,88 @@ export class GnFileStatus extends LitElement {
     showToast(
       `Nothing to ${verb} — no file matches the filter "${this.filterQuery.trim()}"`,
       'info',
+    );
+  }
+
+  /**
+   * Optimistic stage/unstage (S5c): rewrite the local lists to what the git
+   * write is ABOUT to produce, so the row moves on the same frame as the
+   * click instead of one full index-write + status-walk later.
+   *
+   * Rules (spec D1/D2):
+   *  - stage: isStaged→true, 'untracked'→'new'; unstage: the inverse.
+   *  - renamed and conflicted entries never flip — their post-write shape is
+   *    not predictable from the click (a staged rename unstages into TWO
+   *    entries), so they stay put and ride the reconcile load.
+   *  - a partially staged path merges into its existing target entry (no
+   *    duplicate row); the retained entry takes the flipped status.
+   *  - added copies are inserted in path order, never appended: the equality
+   *    check in the reconcile load is position-sensitive, and an append would
+   *    make every row jump a second time when the server list arrives.
+   */
+  private optimisticallyMove(paths: string[], toStaged: boolean): void {
+    if (paths.length === 0 || !this.repositoryPath) return;
+    const wanted = new Set(paths);
+    const source = toStaged ? this.unstagedFiles : this.stagedFiles;
+    let target = toStaged ? this.stagedFiles : this.unstagedFiles;
+    const added: StatusEntry[] = [];
+    const nextSource = source.filter((e) => {
+      if (!wanted.has(e.path) || e.status === 'renamed' || e.isConflicted) {
+        return true;
+      }
+      const flipped: StatusEntry = {
+        ...e,
+        isStaged: toStaged,
+        status: toStaged
+          ? e.status === 'untracked'
+            ? 'new'
+            : e.status
+          : e.status === 'new'
+            ? 'untracked'
+            : e.status,
+      };
+      const idx = target.findIndex((t) => t.path === e.path);
+      if (idx >= 0) {
+        // Merge: keep the target's entry, overwrite its status with the flip.
+        target = target.map((t, i) =>
+          i === idx ? { ...t, status: flipped.status } : t,
+        );
+      } else {
+        added.push(flipped);
+      }
+      return false;
+    });
+    if (added.length > 0) {
+      const out = [...target];
+      for (const add of added) {
+        let i = 0;
+        while (i < out.length && out[i].path < add.path) i++;
+        out.splice(i, 0, add);
+      }
+      target = out;
+    }
+    const stagedFiles = toStaged ? target : nextSource;
+    const unstagedFiles = toStaged ? nextSource : target;
+    this.stagedFiles = stagedFiles;
+    this.unstagedFiles = unstagedFiles;
+    // The list is no longer server-verified until the reconcile load confirms
+    // it (spec D5): a skipped rollback (repo switched mid-IPC) leaves the
+    // loaded-path check to force the next reload.
+    this.statusDirtySeq++;
+    repositoryStore.getState().updateRepoData(this.repositoryPath, {
+      status: [...stagedFiles, ...unstagedFiles],
+      stagedFiles,
+      unstagedFiles,
+    });
+    this.dispatchEvent(
+      new CustomEvent('status-changed', {
+        detail: {
+          stagedCount: stagedFiles.length,
+          totalCount: stagedFiles.length + unstagedFiles.length,
+        },
+        bubbles: true,
+        composed: true,
+      }),
     );
   }
 
