@@ -94,7 +94,7 @@
 
 ## 6. S5 IPC 审计 + 乐观 UI 打底
 
-- 状态：审计报告已回（2026-12-08），附录见下。范围已定：**P1-1～P1-5 全做，P1-6 清理项择机**——审计证明基建成熟、改动面可控，无需降级。
+- 状态：审计报告已回（2026-12-08），附录见下。范围已定：**P1-1～P1-5 全做，P1-6 清理项择机**——审计证明基建成熟、改动面可控，无需降级。**P1-1～P1-5 已全部落地**（S5a `c064090` / S5b `d5f0979` / S5c `b4b43d3`，各见下方实施状态节）；P1-6 清理项仍择机。
 - 审计核心结论：IPC 收敛度极好（548 命令/573 调用点全走 2 个包装、前后端零裂缝）；后端无 worker 阻塞；**最大放大点 = diff 面板 stage 一行触发完整 handleRefresh（≥6 IPC + graph 全量重走）**；LRU 基建完备但利用率低（2 个死缓存 + 1 个死批处理器）。
 
 ### 附录 A：IPC 审计摘要（S5 实施依据）
@@ -164,7 +164,16 @@ S1 Task 4 把 diff 迁入 dock 时，`@file-edited`/`@status-changed` 的绑定�
 - **插曲（用户验收期间报 bug，独立切片修复）**：pull 期间左面板 Working Copy 树 discard「不会生效」/右面板「无法选择」——根因为左侧菜单漏接共享锁观测（dead control）；同 commit 统一三处分歧：锁期间置灰（RefLockController）、冲突文件路由合并编辑器、确认框抽共享 `utils/discard-confirm.ts`（尊重 confirmBeforeDiscard + untracked 永久删除文案）。修复 `2db4c3c`，新测试 8 例（6 红→8 绿）。
 - 验证：全量 **7240/7240**（基线 7232 + 8）、typecheck 0 错、NSIS 静默安装（gitcraft.exe 1:21），用户验收通过。
 - 剩余：S5c（P1-5 乐观 UI）另开切片；S5a 目验要点与 `@git-identity-changed` / `@jira-config-changed` 过度挂钩清理仍择机。
-- 审查后续项（`0d254ed..f6ced7b` 审查，Ready to merge，无 Critical/Important）：gn-file-tree 自身的 watcher 防抖 `load()` 无条件走完整 `getStatus`——左侧 stage 一个文件仍付两次 status walk（d5f0979 只在右侧修了同款）；若后续做 S5c 可顺手把 dirty/clean 序列去重同款接到左侧。
+- 审查后续项（`0d254ed..f6ced7b` 审查，Ready to merge，无 Critical/Important）：gn-file-tree 自身的 watcher 防抖 `load()` 无条件走完整 `getStatus`——左侧 stage 一个文件仍付两次 status walk（d5f0979 只在右侧修了同款）；若后续做 S5c 可顺手把 dirty/clean 序列去重同款接到左侧。**→ 已于 S5c 完成（`b4b43d3`）**：左侧接入同款 `treeDirtySeq`/`treeCleanSeq` 去重，左树 stage 一个文件降为 1 次 status walk。
+
+### S5c 实施状态（2026-12-11）
+
+- **实现完成，待打包目验**。S5c = P1-5（乐观 UI 打底）：stage/unstage 全部入口先翻转本地数组、IPC 同发；成功静默对账，失败 toast + 守卫式重载回滚。设计定稿见 `docs/superpowers/specs/2026-12-11-p1-s5c-optimistic-stage-unstage-design.md`，实施计划见 `docs/superpowers/plans/2026-12-11-p1-s5c-optimistic-stage-unstage.md`。
+- Task 1–4：`fc8877f`（右面板单文件 + `optimisticallyMove` helper，T1a–T1h）→ `7406360`（右面板其余 8 入口：目录/多选/右键/Stage All，T2a–T2i）→ `7323817`（左树 `optimisticallyFlip` + `runMutation` flip 参数，T3a–T3e）→ `b4b43d3`（左树 watcher dirty/clean 同款去重，T4a–T4c，消除上节在案双拉）。
+- **关键裁决（方案 A）**：点击即翻转 + IPC 同发；成功路径复用既有 `loadStatus` 静默对账（零新增 IPC）；失败路径 toast + 守卫式重载（`if (this.repositoryPath === repoPath)`）回滚。翻转规则 D1/D2：stage `untracked→new`、unstage `new→untracked`；**renamed 双向一律不翻转**（走慢路径对账）；conflicted 跳过（stage 入口路由合并编辑器，既有语义不变）；翻转副本按 path 序插入目标数组；部分暂存合并覆写、不产生重复行。
+- **左树（spec D6）**：无 store 镜像、无 dirty bump、无 status-changed 消费者——`optimisticallyFlip` 只动扁平 `entries`；`runMutation` 第三参数 `flip` 在 IPC 之前调用，失败分支仅在传入 flip 时重载回滚。
+- **验证**：全量 **7245/7245**（切片基线 7220 + 新增 25）、typecheck 0 错。
+- 目验要点（spec §5 清单）：右面板单文件/目录/多选/右键/Stage All 翻转即时性；untracked `?`→`A`；部分暂存不重复行；失败回滚 + toast；renamed 走慢路径；conflicted 路由不变；左树右键翻转；大仓库点验无卡顿。
 
 ## 8. 法律红线（延续）
 
