@@ -164,6 +164,7 @@ S1 Task 4 把 diff 迁入 dock 时，`@file-edited`/`@status-changed` 的绑定�
 - **插曲（用户验收期间报 bug，独立切片修复）**：pull 期间左面板 Working Copy 树 discard「不会生效」/右面板「无法选择」——根因为左侧菜单漏接共享锁观测（dead control）；同 commit 统一三处分歧：锁期间置灰（RefLockController）、冲突文件路由合并编辑器、确认框抽共享 `utils/discard-confirm.ts`（尊重 confirmBeforeDiscard + untracked 永久删除文案）。修复 `2db4c3c`，新测试 8 例（6 红→8 绿）。
 - 验证：全量 **7240/7240**（基线 7232 + 8）、typecheck 0 错、NSIS 静默安装（gitcraft.exe 1:21），用户验收通过。
 - 剩余：S5c（P1-5 乐观 UI）另开切片；S5a 目验要点与 `@git-identity-changed` / `@jira-config-changed` 过度挂钩清理仍择机。
+- 审查后续项（`0d254ed..f6ced7b` 审查，Ready to merge，无 Critical/Important）：gn-file-tree 自身的 watcher 防抖 `load()` 无条件走完整 `getStatus`——左侧 stage 一个文件仍付两次 status walk（d5f0979 只在右侧修了同款）；若后续做 S5c 可顺手把 dirty/clean 序列去重同款接到左侧。
 
 ## 8. 法律红线（延续）
 

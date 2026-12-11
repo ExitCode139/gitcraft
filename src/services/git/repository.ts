@@ -181,7 +181,14 @@ export async function unshallowRepository(
  * mutating operation). Empty results are NOT cached — a transient empty
  * backend response would otherwise hide every file for the TTL window, and
  * an empty list has nothing to reuse anyway. The returned array is SHARED
- * between cached hits — treat it as read-only. */
+ * between cached hits — treat it as read-only.
+ *
+ * Accepted race (code review, minor): if handleRefresh's invalidation lands
+ * between the cache miss above and the set() below, the pre-mutation list is
+ * stored and can be served for up to the TTL. The window is a single IPC
+ * round trip and self-heals on the next refresh or TTL expiry — a
+ * generation-stamped write would close it completely, but the blast radius
+ * (palette file list, one repo, bounded window) does not justify it. */
 export async function listTrackedFiles(
   path: string,
 ): Promise<CommandResult<string[]>> {
