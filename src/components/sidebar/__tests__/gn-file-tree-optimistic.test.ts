@@ -31,6 +31,7 @@ import { expect, fixture, html } from '@open-wc/testing';
 import '../gn-file-tree.ts';
 import type { GnFileTree } from '../gn-file-tree.ts';
 import type { StatusEntry } from '../../../types/git.types.ts';
+import { dispatchForTests } from '../../../services/watcher.service.ts';
 
 const REPO = '/test/repo';
 
@@ -249,5 +250,73 @@ describe('gn-file-tree optimistic stage/unstage', () => {
 
     mutationGate!.release();
     await new Promise((r) => setTimeout(r, 50));
+  });
+});
+
+/**
+ * S5c Task 4: the tree's watcher debounce must not fire a SECOND full status
+ * walk after the mutation's own load() already observed the same generation.
+ * Same dirty/clean contract as the right panel (S5b), pinned here against
+ * dispatchForTests so the real watcher path is exercised.
+ */
+describe('gn-file-tree watcher dedup', () => {
+  const DEBOUNCE_WAIT_MS = 400; // > WATCHER_REFRESH_DEBOUNCE_MS (300)
+
+  beforeEach(() => {
+    invokeHistory = [];
+    statusPayload = fixtureEntries();
+    mutationGate = null;
+    failMutation = false;
+    setupDefaultMocks();
+  });
+
+  afterEach(() => {
+    window.dispatchEvent(new CustomEvent('repository-refresh', { detail: {} }));
+  });
+
+  it('T4a skips the debounced reload when the mutation load caught up', async () => {
+    const el = await renderTree();
+    // Delta-based count (the right panel's S5b pattern): everything after
+    // this point must be exactly ONE walk — the explicit load — with the
+    // debounced second walk skipped.
+    invokeHistory = [];
+
+    dispatchForTests({ repoPath: REPO, eventType: 'index-changed', paths: [] });
+    // The load a stage mutation runs right after the git write: it observes
+    // the generation the watcher event just bumped.
+    await (el as any).load();
+
+    await new Promise((r) => setTimeout(r, DEBOUNCE_WAIT_MS));
+
+    expect(
+      statusCalls(),
+      'the redundant second walk must be skipped',
+    ).to.equal(1);
+  });
+
+  it('T4b an external-only watcher event still reloads once', async () => {
+    const el = await renderTree();
+    invokeHistory = [];
+
+    dispatchForTests({ repoPath: REPO, eventType: 'workdir-changed', paths: [] });
+
+    await new Promise((r) => setTimeout(r, DEBOUNCE_WAIT_MS));
+    await el.updateComplete;
+
+    expect(statusCalls(), 'no explicit load caught up, so the debounce loads').to.equal(1);
+  });
+
+  it('T4c a burst of events collapses to one reload', async () => {
+    const el = await renderTree();
+    invokeHistory = [];
+
+    for (let i = 0; i < 3; i++) {
+      dispatchForTests({ repoPath: REPO, eventType: 'workdir-changed', paths: [] });
+    }
+
+    await new Promise((r) => setTimeout(r, DEBOUNCE_WAIT_MS));
+    await el.updateComplete;
+
+    expect(statusCalls(), 'burst collapses to a single debounced reload').to.equal(1);
   });
 });

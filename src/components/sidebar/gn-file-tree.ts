@@ -247,6 +247,13 @@ export class GnFileTree extends LitElement {
   private static readonly WATCHER_REFRESH_DEBOUNCE_MS = 300;
   private unsubscribeWatcher: (() => void) | null = null;
   private watcherRefreshTimeout: ReturnType<typeof setTimeout> | null = null;
+  // Dirty/clean generations (S5b pattern, right panel): clean === dirty means
+  // "a load completed after the last dirty signal", so a debounced watcher
+  // reload that fires after an explicit load already observed the same
+  // generation is redundant — a sidebar stage costs ONE status walk, not two.
+  // "Known-stale" starts at the event itself, not at the debounce fire.
+  private treeDirtySeq = 1;
+  private treeCleanSeq = 0;
 
   private handleWatcherEvent = (event: watcherService.FileChangeEvent): void => {
     if (event.repoPath !== this.repositoryPath) return;
@@ -256,11 +263,13 @@ export class GnFileTree extends LitElement {
     ) {
       return;
     }
+    this.treeDirtySeq++;
     if (this.watcherRefreshTimeout) {
       clearTimeout(this.watcherRefreshTimeout);
     }
     this.watcherRefreshTimeout = setTimeout(() => {
       this.watcherRefreshTimeout = null;
+      if (this.treeCleanSeq === this.treeDirtySeq) return;
       void this.load();
     }, GnFileTree.WATCHER_REFRESH_DEBOUNCE_MS);
   };
@@ -298,6 +307,9 @@ export class GnFileTree extends LitElement {
   private async load(): Promise<void> {
     const repoPath = this.repositoryPath;
     if (!repoPath) return;
+    // The generation this walk observes; only a SUCCESS marks it clean, so a
+    // failed load leaves the debounce free to retry (S5b contract).
+    const dirtyAtStart = this.treeDirtySeq;
     const result = await gitService.getStatus(repoPath);
     // A tab switch (or teardown) during the IPC round trip must not land the
     // old repo's status into the tree now showing the new one.
@@ -305,6 +317,7 @@ export class GnFileTree extends LitElement {
     if (result.success) {
       this.entries = result.data ?? [];
       this.loadError = null;
+      this.treeCleanSeq = dirtyAtStart;
     } else {
       this.entries = [];
       this.loadError = result.error?.message ?? 'Failed to load working copy';
