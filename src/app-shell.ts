@@ -5495,8 +5495,18 @@ export class AppShell extends LitElement {
     // Fetch branches and tracked files for quick switching
     if (this.activeRepository) {
       const path = this.activeRepository.repository.path;
+      // S5b: the always-mounted branch list mirrors branches into the store
+      // (gn-branch-list.ts), and background repos get them via badge
+      // hydration; every mutating operation re-mirrors through
+      // `repository-refresh`. Read the store instead of re-walking refs on
+      // every palette open; fall back to IPC only when the store has none
+      // (branch-list load failure / very first frame). Captured before the
+      // await so the path guard below still pins the snapshot we read.
+      const storeBranches = this.activeRepository.branches ?? [];
       const [branchResult, filesResult] = await Promise.all([
-        gitService.getBranches(path),
+        storeBranches.length > 0
+          ? Promise.resolve(null)
+          : gitService.getBranches(path),
         gitService.listTrackedFiles(path),
       ]);
       if (
@@ -5506,14 +5516,18 @@ export class AppShell extends LitElement {
       // Only a failed command is an error. A repository with no branches or no
       // tracked files succeeds with an empty (or absent) payload, and toasting
       // that as "Unknown error" would cry wolf every time the palette opens.
-      if (branchResult.success) {
-        this.paletteBranches = branchResult.data ?? [];
-      } else {
-        this.paletteBranches = [];
-        showToast(
-          `Failed to load branches: ${branchResult.error?.message ?? 'Unknown error'}`,
-          'error',
-        );
+      if (storeBranches.length > 0) {
+        this.paletteBranches = storeBranches;
+      } else if (branchResult) {
+        if (branchResult.success) {
+          this.paletteBranches = branchResult.data ?? [];
+        } else {
+          this.paletteBranches = [];
+          showToast(
+            `Failed to load branches: ${branchResult.error?.message ?? 'Unknown error'}`,
+            'error',
+          );
+        }
       }
       if (filesResult.success) {
         this.paletteTrackedFiles = filesResult.data ?? [];
