@@ -1423,6 +1423,12 @@ export class GnFileStatus extends LitElement {
     this.statusDirtySeq++;
     this.statusRefreshTimeout = setTimeout(() => {
       this.statusRefreshTimeout = null;
+      // S5b: a load that completed after this watcher event fired already
+      // observed its generation (clean === dirty) — the list is current, so
+      // the second get_status a stage/unstage/discard would otherwise cause
+      // is skipped. Any signal since that load (another watcher event,
+      // repository-refresh, a tab switch) leaves them unequal and we load.
+      if (this.statusCleanSeq === this.statusDirtySeq) return;
       this.loadStatus();
     }, GnFileStatus.STATUS_REFRESH_DEBOUNCE_MS);
   }
