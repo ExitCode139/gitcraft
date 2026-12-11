@@ -251,6 +251,73 @@ describe('gn-file-tree optimistic stage/unstage', () => {
     mutationGate!.release();
     await new Promise((r) => setTimeout(r, 50));
   });
+
+  // Review follow-up (Important #1): the backend emits a path's STAGED entry
+  // before its UNSTAGED one (staging.rs), so the unstage direction processes
+  // the source first — the retained-entry lookup must search the FULL entries
+  // list, not the partially built output, or the merge misses and a duplicate
+  // row appears until reconcile. Mirrors the right panel's T1f shape.
+  it('T3f merges a partially staged path on unstage without a duplicate row', async () => {
+    statusPayload = [
+      { path: 'docs/p.txt', status: 'new', isStaged: true, isConflicted: false },
+      { path: 'docs/p.txt', status: 'modified', isStaged: false, isConflicted: false },
+    ];
+    const el = await renderTree();
+    invokeHistory = [];
+    gateMutation();
+
+    // First p.txt row is the staged one (Staged group renders first).
+    await menuAction(el, 'p.txt', 'Unstage');
+
+    const entries = ((el as any).entries as StatusEntry[]);
+    const forPath = entries.filter((e) => e.path === 'docs/p.txt');
+    expect(forPath, 'exactly one row for the partially staged path').to.have.lengthOf(1);
+    expect(forPath[0].status, 'flipped new remaps to untracked').to.equal('untracked');
+    expect(forPath[0].isStaged, 'isStaged flipped').to.be.false;
+    const rows = Array.from(el.shadowRoot!.querySelectorAll('.file-row')).filter(
+      (f) => f.textContent!.includes('p.txt')
+    );
+    expect(rows, 'one DOM row').to.have.lengthOf(1);
+    expect(groupOf(el, 'Untracked')!.textContent, 'row in Untracked').to.contain('p.txt');
+
+    mutationGate!.release();
+    await new Promise((r) => setTimeout(r, 50));
+  });
+
+  it('T3g merges a partially staged path on stage without a duplicate row', async () => {
+    statusPayload = [
+      { path: 'docs/p.txt', status: 'new', isStaged: true, isConflicted: false },
+      { path: 'docs/p.txt', status: 'modified', isStaged: false, isConflicted: false },
+    ];
+    const el = await renderTree();
+    invokeHistory = [];
+    gateMutation();
+
+    // Right-click the Changes-side row (second p.txt match) → Stage.
+    const rows = Array.from(el.shadowRoot!.querySelectorAll('.file-row')).filter(
+      (f) => f.textContent!.includes('p.txt')
+    );
+    expect(rows, 'both sides rendered').to.have.lengthOf(2);
+    rows[1].dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, composed: true })
+    );
+    await el.updateComplete;
+    const item = Array.from(
+      el.shadowRoot!.querySelectorAll('.context-menu-item')
+    ).find((m) => m.textContent!.includes('Stage')) as HTMLElement;
+    expect(item, 'Stage menu item').to.exist;
+    item.click();
+    await el.updateComplete;
+
+    const entries = ((el as any).entries as StatusEntry[]);
+    const forPath = entries.filter((e) => e.path === 'docs/p.txt');
+    expect(forPath, 'exactly one row for the partially staged path').to.have.lengthOf(1);
+    expect(forPath[0].isStaged, 'merged into the staged side').to.be.true;
+    expect(groupOf(el, 'Staged Changes')!.textContent, 'row in Staged').to.contain('p.txt');
+
+    mutationGate!.release();
+    await new Promise((r) => setTimeout(r, 50));
+  });
 });
 
 /**

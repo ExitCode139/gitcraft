@@ -426,7 +426,13 @@ export class GnFileTree extends LitElement {
               ? 'untracked'
               : e.status,
         };
-        const retained = next.find(
+        // Search the FULL list, not `next` so far: the backend emits a path's
+        // staged entry before its unstaged one, so in the unstage direction
+        // the target-side entry has not been pushed yet — searching the
+        // partial output would miss it and add a duplicate row. The retained
+        // object is the same reference pushed into `next` on its own
+        // iteration, so the in-place overwrite lands in both orderings.
+        const retained = this.entries.find(
           (o) => o.path === e.path && o.isStaged === toStaged
         );
         if (retained) retained.status = flipped.status; // merge overwrite (D2)
