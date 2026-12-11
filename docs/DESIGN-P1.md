@@ -157,6 +157,14 @@ S1 Task 4 把 diff 迁入 dock 时，`@file-edited`/`@status-changed` 的绑定�
 - 剩余小尾巴：S5b（P1-3 命令面板缓存 + P1-4 stage 去重，注：P1-1 落地后 P1-4 语义需重新评估——watcher 与显式 status-refresh 可能已合一）与 S5c（P1-5 乐观 UI）另开切片；`@git-identity-changed` / `@jira-config-changed` 过度挂钩清理择机。
 - 目验要点：大仓库（vscode，22k 文件）stage 一个 hunk/文件，对比文件列表更新速度；右面板隐藏时 stage，确认标签页脏点仍更新（watcher badge hydration 路径覆盖）。
 
+### S5b 实施状态（2026-12-11）
+
+- **实现完成，用户验收通过**。S5b = P1-3（命令面板缓存）+ P1-4（stage 去重），纯性能片、无 UI 变更。设计 `47f858b`、计划 `e4a7a38`（`docs/superpowers/specs/2026-12-11-s5b-palette-cache-stage-dedup-design.md` / `docs/superpowers/plans/2026-12-10-s5b-palette-cache-stage-dedup.md`）。
+- Task 1–4：`e5d6e77`（trackedFilesCache：maxSize 16 / TTL 2min，收口在 `listTrackedFiles`；执行期裁决——空结果不缓存）→ `588689f`（handleRefresh 失效钩子）→ `a756dc8`（面板 branches 读 store + 空回退 IPC，保留既有守卫与失败 toast）→ `d5f0979`（防抖回调内 `statusCleanSeq === statusDirtySeq` 跳过加载）。
+- **插曲（用户验收期间报 bug，独立切片修复）**：pull 期间左面板 Working Copy 树 discard「不会生效」/右面板「无法选择」——根因为左侧菜单漏接共享锁观测（dead control）；同 commit 统一三处分歧：锁期间置灰（RefLockController）、冲突文件路由合并编辑器、确认框抽共享 `utils/discard-confirm.ts`（尊重 confirmBeforeDiscard + untracked 永久删除文案）。修复 `2db4c3c`，新测试 8 例（6 红→8 绿）。
+- 验证：全量 **7240/7240**（基线 7232 + 8）、typecheck 0 错、NSIS 静默安装（gitcraft.exe 1:21），用户验收通过。
+- 剩余：S5c（P1-5 乐观 UI）另开切片；S5a 目验要点与 `@git-identity-changed` / `@jira-config-changed` 过度挂钩清理仍择机。
+
 ## 8. 法律红线（延续）
 
 - gitnado MIT LICENSE + Copyright (c) 2025 Ben Hegarty + NOTICE 保留。
