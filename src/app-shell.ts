@@ -98,6 +98,8 @@ import type { GnTerminalPanel } from './components/panels/gn-terminal-panel.ts';
 import './components/mcp/gn-mcp-consent-dialog.ts';
 import './components/sidebar/gn-left-panel.ts';
 import './components/sidebar/gn-right-panel.ts';
+import './components/sidebar/gn-stash-list.ts';
+import './components/sidebar/gn-pull-request-list.ts';
 import './components/dialogs/gn-settings-dialog.ts';
 import './components/dialogs/gn-modal.ts';
 import './components/dialogs/gn-conflict-resolution-dialog.ts';
@@ -233,6 +235,15 @@ import {
   REPOSITORY_SCAN_OFFER_EVENT,
   REPOSITORY_SCAN_RESOLVED_EVENT,
 } from './services/window-drop.service.ts';
+
+/**
+ * S5a: the center pane's four modes. The left panel's navigation tree
+ * announces one of these via `mode-change`; anything else (corrupt storage,
+ * stale build) clamps to 'graph' rather than stranding the user.
+ */
+const CENTER_MODES = ['graph', 'working-copy', 'stashes', 'pull-requests'] as const;
+type CenterMode = (typeof CENTER_MODES)[number];
+const CENTER_MODE_SET: ReadonlySet<string> = new Set<string>(CENTER_MODES);
 
 /**
  * Main application shell component
@@ -397,13 +408,22 @@ export class AppShell extends LitElement {
         position: relative;
       }
 
-      /* S4b-1: working-copy mode hides the graph pane, the detail dock, and
-         the right aside — display:none, never unmounted (same guardrail as
-         the dock's own visibility: listeners and state survive). */
-      .center-panel.center-wc .graph-area,
-      .center-panel.center-wc gn-detail-dock,
-      .center-panel.center-wc .right-panel {
+      /* S4b-1/S5a: non-graph modes hide the graph pane and the detail dock —
+         display:none, never unmounted (same guardrail as the dock's own
+         visibility: listeners and state survive). working-copy additionally
+         carries its legacy .center-wc class (S4b-1 compatibility). */
+      .center-panel.center-hidden-graph .graph-area,
+      .center-panel.center-hidden-graph gn-detail-dock {
         display: none;
+      }
+
+      /* S5a: full-pane hosts for the stashes / pull-requests modes. */
+      .center-mode-pane {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        overflow-y: auto;
       }
 
       .output-panel-container {
@@ -877,11 +897,14 @@ export class AppShell extends LitElement {
   // Panel visibility
   @state() private leftPanelVisible = true;
   @state() private rightPanelVisible = true;
-  // Center-pane mode (S4b-1): the left panel's History / Working Copy switch.
-  // Persisted per install; any corrupt stored value clamps to 'graph' rather
-  // than stranding the user in an unknown pane.
-  @state() private centerMode: 'graph' | 'working-copy' =
-    loadString('gitcraft-center-mode', 'graph') === 'working-copy' ? 'working-copy' : 'graph';
+  // Center-pane mode (S4b-1, four values since S5a): the left panel's tree
+  // announces the requested pane. Persisted per install; any value outside
+  // the four-mode whitelist clamps to 'graph' rather than stranding the user
+  // in an unknown pane.
+  @state() private centerMode: CenterMode = (() => {
+    const stored = loadString('gitcraft-center-mode', 'graph');
+    return CENTER_MODE_SET.has(stored) ? (stored as CenterMode) : 'graph';
+  })();
   @state() private globalLoading = false;
 
   // Resize state
@@ -4902,17 +4925,36 @@ export class AppShell extends LitElement {
   }
 
   /**
-   * S4b-1: the left panel's History / Working Copy switch. The panel only
-   * announces the request; the shell owns the mode, persists it, and the
-   * template maps it onto `.center-panel.center-wc` (graph/dock/right-aside
-   * hidden via CSS, never unmounted).
+   * S4b-1: the left panel's mode announcement (S5a: four values). The panel
+   * only announces the request; the shell owns the mode, persists it, and the
+   * template maps it onto `.center-panel` (graph/dock hidden via CSS in
+   * non-graph modes, never unmounted; stashes/PR modes mount their host).
    */
   private handleModeChange(e: Event): void {
     const mode = (e as CustomEvent).detail;
-    if (mode !== 'graph' && mode !== 'working-copy') return;
-    this.centerMode = mode;
-    saveString('gitcraft-center-mode', mode);
+    if (typeof mode !== 'string' || !CENTER_MODE_SET.has(mode)) return;
+    this.centerMode = mode as CenterMode;
+    saveString('gitcraft-center-mode', this.centerMode);
   }
+
+  /**
+   * S5a: a stash applied/created/dropped FROM the center-pane stashes view.
+   * One window channel, like every other refresh source: handleWindowRefresh
+   * pins refreshConflictDialogRepo to detail.repoPath when present, so the
+   * refresh lands on the repo the operation ran on even if the user switches
+   * tabs mid-operation. (The old sidebar forwarded repository-changed +
+   * window repository-refresh; the center pane has no aside wrapper, so the
+   * window channel alone is the whole path.)
+   */
+  private handleCenterStashRefresh = (e: Event): void => {
+    const repoPath = (e as CustomEvent<{ repositoryPath?: string }>).detail
+      ?.repositoryPath;
+    window.dispatchEvent(
+      new CustomEvent('repository-refresh', {
+        detail: { ...(repoPath ? { repoPath } : {}), source: 'center-pane' },
+      })
+    );
+  };
 
   /**
    * S4b-5: the working-copy view's Commit button announces success on this
@@ -6420,8 +6462,9 @@ export class AppShell extends LitElement {
                   dialogs.open('startAgent');
                 }}
                 @mode-change=${this.handleModeChange}
+                @open-settings=${() => { dialogs.open('settings'); }}
               >
-                <gn-left-panel></gn-left-panel>
+                <gn-left-panel .centerMode=${this.centerMode}></gn-left-panel>
               </aside>
 
               <div
@@ -6431,7 +6474,7 @@ export class AppShell extends LitElement {
 
               <main
                 id="main-content"
-                class="center-panel ${this.centerMode === 'working-copy' ? 'center-wc' : ''}"
+                class="center-panel ${this.centerMode === 'graph' ? '' : 'center-hidden-graph'} ${this.centerMode === 'working-copy' ? 'center-wc' : ''}"
                 tabindex="-1"
               >
                 ${this.activeRepository.repository.state !== 'clean' || this.hasConflictedFiles
@@ -6526,6 +6569,38 @@ export class AppShell extends LitElement {
                       <gn-working-copy-view
                         .repositoryPath=${this.activeRepository.repository.path}
                       ></gn-working-copy-view>
+                    `
+                  : ''}
+
+                <!--
+                  S5a: stashes / pull-requests center panes. Conditionally
+                  mounted (they are the ONLY content of their mode, unlike the
+                  keep-alive graph/dock pair); the graph stays mounted but
+                  hidden via .center-hidden-graph. Stash mutations announce on
+                  the window refresh channel pinned to their repo; the PR list
+                  gets .expanded=true — its lazy-load trigger, so nothing is
+                  fetched until the user opens this mode.
+                -->
+                ${this.centerMode === 'stashes'
+                  ? html`
+                      <div class="center-mode-pane">
+                        <gn-stash-list
+                          .repositoryPath=${this.activeRepository.repository.path}
+                          @stash-applied=${this.handleCenterStashRefresh}
+                          @stash-created=${this.handleCenterStashRefresh}
+                          @stash-dropped=${this.handleCenterStashRefresh}
+                        ></gn-stash-list>
+                      </div>
+                    `
+                  : ''}
+                ${this.centerMode === 'pull-requests'
+                  ? html`
+                      <div class="center-mode-pane">
+                        <gn-pull-request-list
+                          .repositoryPath=${this.activeRepository.repository.path}
+                          .expanded=${true}
+                        ></gn-pull-request-list>
+                      </div>
                     `
                   : ''}
 

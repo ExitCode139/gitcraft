@@ -146,5 +146,95 @@ describe('app-shell center-pane mode', () => {
     const opensAfter = invokeCalls.filter((c) => c === 'open_repository').length;
     expect(opensAfter, 'no re-open on mode round-trip').to.equal(opensBefore);
   });
+
+  // ── P1-S5 Task 2: four-mode center pane (S5a) ───────────────────────────
+
+  it('clamps a bogus persisted mode to graph (four-value whitelist)', async () => {
+    localStorage.setItem(MODE_KEY, 'bogus');
+    const el = await mountShell();
+    expect((el as any).centerMode, 'centerMode clamped').to.equal('graph');
+  });
+
+  it('ignores an invalid mode-change detail', async () => {
+    const el = await mountShell();
+    (el as any).handleModeChange(
+      new CustomEvent('mode-change', { detail: 'bogus' })
+    );
+    await el.updateComplete;
+    expect((el as any).centerMode, 'mode unchanged').to.equal('graph');
+    expect(
+      localStorage.getItem(MODE_KEY) === 'bogus',
+      'invalid mode not persisted'
+    ).to.be.false;
+  });
+
+  it('stashes mode mounts the stash host and hides the graph', async () => {
+    const el = await mountShell();
+    (el as any).handleModeChange(
+      new CustomEvent('mode-change', { detail: 'stashes' })
+    );
+    await el.updateComplete;
+
+    const center = el.shadowRoot!.querySelector('.center-panel') as HTMLElement;
+    expect(
+      center.classList.contains('center-hidden-graph'),
+      'hidden-graph class in stashes mode'
+    ).to.be.true;
+    const graphArea = el.shadowRoot!.querySelector('.graph-area') as HTMLElement;
+    expect(graphArea, 'graph area stays mounted').to.exist;
+    expect(getComputedStyle(graphArea).display, 'graph hidden').to.equal('none');
+
+    const stashHost = el.shadowRoot!.querySelector('gn-stash-list');
+    expect(stashHost, 'stash host mounted').to.exist;
+    expect((stashHost as any).repositoryPath).to.equal('/repo/active');
+  });
+
+  it('pull-requests mode mounts the PR host with the lazy-load trigger set', async () => {
+    const el = await mountShell();
+    (el as any).handleModeChange(
+      new CustomEvent('mode-change', { detail: 'pull-requests' })
+    );
+    await el.updateComplete;
+
+    const prHost = el.shadowRoot!.querySelector('gn-pull-request-list');
+    expect(prHost, 'PR host mounted').to.exist;
+    expect((prHost as any).expanded, 'expanded lazy-load trigger').to.be.true;
+    expect((prHost as any).repositoryPath).to.equal('/repo/active');
+  });
+
+  it('stash host follows the active repository path on a tab switch', async () => {
+    const el = await mountShell();
+    (el as any).handleModeChange(
+      new CustomEvent('mode-change', { detail: 'stashes' })
+    );
+    await el.updateComplete;
+
+    (el as any).activeRepository = { repository: mockRepo('/repo/other', 'other') };
+    await el.updateComplete;
+
+    const stashHost = el.shadowRoot!.querySelector('gn-stash-list') as any;
+    expect(stashHost, 'stash host still mounted').to.exist;
+    expect(stashHost.repositoryPath, 'host repinned to new repo').to.equal(
+      '/repo/other'
+    );
+  });
+
+  it('stashes round-trip adds no open_repository invoke', async () => {
+    const el = await mountShell();
+    const opensBefore = invokeCalls.filter((c) => c === 'open_repository').length;
+
+    (el as any).handleModeChange(
+      new CustomEvent('mode-change', { detail: 'stashes' })
+    );
+    await el.updateComplete;
+    (el as any).handleModeChange(
+      new CustomEvent('mode-change', { detail: 'graph' })
+    );
+    await el.updateComplete;
+    await new Promise((r) => setTimeout(r, 50));
+
+    const opensAfter = invokeCalls.filter((c) => c === 'open_repository').length;
+    expect(opensAfter, 'no re-open on stashes round-trip').to.equal(opensBefore);
+  });
 });
 /* eslint-enable @typescript-eslint/no-explicit-any */
