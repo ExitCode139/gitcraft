@@ -365,3 +365,82 @@ describe('gn-working-copy-view (file table)', () => {
     expect((selected as unknown as StatusEntry).path).to.equal('target.txt');
   });
 });
+
+// ── Task 8: diff column + chunk meta line ──────────────────────────────────
+
+describe('gn-working-copy-view (diff column)', () => {
+  beforeEach(() => {
+    invokeCalls.length = 0;
+    mockInvoke = (command: string) => {
+      if (command === 'get_status') {
+        return Promise.resolve([entry('m.txt', 'modified', false)]);
+      }
+      if (command === 'get_file_hunks') {
+        return Promise.resolve({ hunks: [], totalAdditions: 0, totalDeletions: 0 });
+      }
+      return Promise.resolve(null);
+    };
+  });
+
+  function metaText(el: LitElement): string {
+    const meta = el.shadowRoot!.querySelector('.wc-diff-meta');
+    return meta ? meta.textContent!.trim().replace(/\s+/g, ' ') : '';
+  }
+
+  async function clickFileRow(el: LitElement): Promise<void> {
+    fileRows(el)[0].click();
+    await new Promise((r) => setTimeout(r, 50));
+    await el.updateComplete;
+  }
+
+  it('shows the diff column for the clicked file', async () => {
+    const el = await mountView();
+    expect(el.shadowRoot!.querySelector('gn-diff-view'), 'no diff before selection').to.be.null;
+
+    await clickFileRow(el);
+
+    const diffView = el.shadowRoot!.querySelector<HTMLElement>('gn-diff-view');
+    expect(diffView, 'diff column appears for the selected file').to.exist;
+    expect(
+      (diffView as unknown as { file: StatusEntry | null }).file?.path
+    ).to.equal('m.txt');
+  });
+
+  it('renders the plural chunk meta line', async () => {
+    mockInvoke = (command: string) => {
+      if (command === 'get_status') {
+        return Promise.resolve([entry('m.txt', 'modified', false)]);
+      }
+      if (command === 'get_file_hunks') {
+        return Promise.resolve({
+          hunks: [{}, {}],
+          totalAdditions: 5,
+          totalDeletions: 0,
+        });
+      }
+      return Promise.resolve(null);
+    };
+    const el = await mountView();
+    await clickFileRow(el);
+    expect(metaText(el)).to.equal('2 chunks, 5 insertions, 0 deletions');
+  });
+
+  it('renders the singular chunk meta line', async () => {
+    mockInvoke = (command: string) => {
+      if (command === 'get_status') {
+        return Promise.resolve([entry('m.txt', 'modified', false)]);
+      }
+      if (command === 'get_file_hunks') {
+        return Promise.resolve({
+          hunks: [{}],
+          totalAdditions: 0,
+          totalDeletions: 1,
+        });
+      }
+      return Promise.resolve(null);
+    };
+    const el = await mountView();
+    await clickFileRow(el);
+    expect(metaText(el)).to.equal('1 chunk, 0 insertions, 1 deletion');
+  });
+});

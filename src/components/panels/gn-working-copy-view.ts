@@ -8,10 +8,17 @@
  */
 import { LitElement, html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { createCommit, getStatus, stageFiles, unstageFiles } from '../../services/git.service.ts';
+import {
+  createCommit,
+  getFileHunks,
+  getStatus,
+  stageFiles,
+  unstageFiles,
+} from '../../services/git.service.ts';
 import { repositoryStore } from '../../stores/index.ts';
 import { loggers } from '../../utils/logger.ts';
-import type { FileStatus, StatusEntry } from '../../types/git.types.ts';
+import type { FileHunks, FileStatus, StatusEntry } from '../../types/git.types.ts';
+import './gn-diff-view.ts';
 
 const log = loggers.ui;
 
@@ -218,6 +225,65 @@ export class GnWorkingCopyView extends LitElement {
       font-size: var(--font-size-sm);
     }
 
+    /* ── Main split: table + diff column (Task 8) ─────────────────── */
+    .wc-main {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+    }
+
+    .wc-table-wrap {
+      flex: 1 1 40%;
+      min-width: 220px;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid var(--color-border);
+    }
+
+    .wc-diff-column {
+      flex: 1 1 60%;
+      min-width: 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .wc-diff-column gn-diff-view {
+      flex: 1;
+      min-height: 0;
+    }
+
+    .wc-diff-header {
+      padding: 4px 12px;
+      font-family: var(--font-mono);
+      font-size: var(--font-size-xs);
+      color: var(--color-text-primary);
+      border-bottom: 1px solid var(--color-border);
+      background: var(--color-bg-tertiary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .wc-diff-meta {
+      padding: 2px 12px;
+      font-size: var(--font-size-xs);
+      color: var(--color-text-muted);
+      border-bottom: 1px solid var(--color-border);
+      flex-shrink: 0;
+    }
+
+    .wc-diff-placeholder {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex: 1;
+      color: var(--color-text-muted);
+      font-size: var(--font-size-sm);
+    }
+
     .placeholder {
       display: flex;
       align-items: center;
@@ -236,6 +302,9 @@ export class GnWorkingCopyView extends LitElement {
   @state() private branchName: string | null = null;
   /** Checkbox selection, by path (S4b Task 7). */
   @state() private selectedPaths = new Set<string>();
+  /** Row chosen for the diff column (Task 8). */
+  @state() private selectedFile: StatusEntry | null = null;
+  @state() private fileHunks: FileHunks | null = null;
 
   private unsubscribe?: () => void;
 
@@ -260,9 +329,36 @@ export class GnWorkingCopyView extends LitElement {
       this.subject = '';
       this.entries = [];
       this.selectedPaths = new Set();
+      this.selectedFile = null;
+      this.fileHunks = null;
       this.syncBranch();
       void this.loadStatus();
     }
+    if (changed.has('selectedFile')) {
+      void this.loadFileHunks();
+    }
+  }
+
+  private async loadFileHunks(): Promise<void> {
+    const file = this.selectedFile;
+    if (!file || !this.repositoryPath) {
+      this.fileHunks = null;
+      return;
+    }
+    // Path-pin: a repo switch or re-selection mid-flight must not land
+    // hunks for the previous file.
+    const repoPath = this.repositoryPath;
+    const path = file.path;
+    const staged = file.isStaged;
+    const result = await getFileHunks(repoPath, path, staged);
+    if (
+      this.repositoryPath !== repoPath ||
+      this.selectedFile?.path !== path ||
+      this.selectedFile?.isStaged !== staged
+    ) {
+      return;
+    }
+    this.fileHunks = result.success && result.data ? result.data : null;
   }
 
   private syncBranch(): void {
@@ -341,6 +437,7 @@ export class GnWorkingCopyView extends LitElement {
     // Checkbox interactions manage selection only — they must not also
     // re-target the diff column.
     if ((e.target as HTMLElement | null)?.closest('.wc-file-check')) return;
+    this.selectedFile = entry;
     this.dispatchEvent(
       new CustomEvent('wc-file-selected', {
         detail: entry,
@@ -480,6 +577,40 @@ export class GnWorkingCopyView extends LitElement {
     `;
   }
 
+  /** S4b Task 8: "2 chunks, 5 insertions, 0 deletions" — 0 takes plural. */
+  private metaLine(): string {
+    const hunks = this.fileHunks;
+    if (!hunks) return '';
+    const chunks = hunks.hunks.length;
+    const ins = hunks.totalAdditions;
+    const del = hunks.totalDeletions;
+    return `${chunks} ${chunks === 1 ? 'chunk' : 'chunks'}, ${ins} ${
+      ins === 1 ? 'insertion' : 'insertions'
+    }, ${del} ${del === 1 ? 'deletion' : 'deletions'}`;
+  }
+
+  private renderDiffColumn() {
+    const file = this.selectedFile;
+    if (!file) {
+      return html`
+        <div class="wc-diff-column">
+          <div class="wc-diff-placeholder">Select a file to view its diff</div>
+        </div>
+      `;
+    }
+    return html`
+      <div class="wc-diff-column">
+        <div class="wc-diff-header" title="${file.path}">${file.path}</div>
+        <div class="wc-diff-meta">${this.metaLine()}</div>
+        <gn-diff-view
+          .repositoryPath=${this.repositoryPath ?? ''}
+          .file=${file}
+          .hasPartialStaging=${false}
+        ></gn-diff-view>
+      </div>
+    `;
+  }
+
   override render() {
     if (!this.repositoryPath) {
       return html`<div class="placeholder">No repository open</div>`;
@@ -525,7 +656,10 @@ export class GnWorkingCopyView extends LitElement {
         </div>
       </div>
 
-      ${this.renderFileTable()}
+      <div class="wc-main">
+        <div class="wc-table-wrap">${this.renderFileTable()}</div>
+        ${this.renderDiffColumn()}
+      </div>
     `;
   }
 }
