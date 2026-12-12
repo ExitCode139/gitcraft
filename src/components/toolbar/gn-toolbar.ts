@@ -969,13 +969,6 @@ export class GnToolbar extends LitElement {
     }));
   }
 
-  private handleOpenShortcuts(): void {
-    this.dispatchEvent(new CustomEvent('open-shortcuts', {
-      bubbles: true,
-      composed: true,
-    }));
-  }
-
   private handleOpenCommandPalette(): void {
     this.dispatchEvent(new CustomEvent('open-command-palette', {
       bubbles: true,
@@ -985,13 +978,6 @@ export class GnToolbar extends LitElement {
 
   private handleOpenProfileManager(): void {
     this.dispatchEvent(new CustomEvent('open-profile-manager', {
-      bubbles: true,
-      composed: true,
-    }));
-  }
-
-  private handleOpenWorkspaceManager(): void {
-    this.dispatchEvent(new CustomEvent('open-workspace-manager', {
       bubbles: true,
       composed: true,
     }));
@@ -1260,44 +1246,11 @@ export class GnToolbar extends LitElement {
             <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
           </svg>
         </button>
-        <button
-          class="menu-btn"
-          title="Clone Repository"
-          aria-label="Clone Repository"
-          @click=${this.handleCloneRepo}
-          ?disabled=${this.isLoading}
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
-            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
-            <polyline points="10 9 13 12 10 15"></polyline>
-          </svg>
-        </button>
-        <button
-          class="menu-btn"
-          title="Init Repository"
-          aria-label="Init Repository"
-          @click=${this.handleInitRepo}
-          ?disabled=${this.isLoading}
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <line x1="12" y1="5" x2="12" y2="19"></line>
-            <line x1="5" y1="12" x2="19" y2="12"></line>
-          </svg>
-        </button>
-        <button
-          class="menu-btn"
-          title="Workspaces"
-          aria-label="Workspaces"
-          @click=${this.handleOpenWorkspaceManager}
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <rect x="3" y="3" width="7" height="7"></rect>
-            <rect x="14" y="3" width="7" height="7"></rect>
-            <rect x="3" y="14" width="7" height="7"></rect>
-            <rect x="14" y="14" width="7" height="7"></rect>
-          </svg>
-        </button>
+        <!-- S5c Task 11: Clone / Init / Workspaces retired to the native menu
+             bar (File → Clone/New Repository, View → Manage Workspaces). The
+             menu items are routed to THIS toolbar's own handlers via
+             'clone-repository' / 'init-repository' events (see connectedCallback),
+             so only the icons went away, not the code paths. -->
       </div>
 
       <div class="tabs-container toolbar-section">
@@ -1407,24 +1360,8 @@ export class GnToolbar extends LitElement {
             <line x1="9" y1="12" x2="13" y2="12"></line>
           </svg>
         </button>
-        <button
-          class="menu-btn"
-          title="Keyboard Shortcuts (?)"
-          aria-label="Keyboard Shortcuts"
-          @click=${this.handleOpenShortcuts}
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <rect x="2" y="4" width="20" height="16" rx="2" ry="2"></rect>
-            <path d="M6 8h.01"></path>
-            <path d="M10 8h.01"></path>
-            <path d="M14 8h.01"></path>
-            <path d="M18 8h.01"></path>
-            <path d="M8 12h.01"></path>
-            <path d="M12 12h.01"></path>
-            <path d="M16 12h.01"></path>
-            <path d="M7 16h10"></path>
-          </svg>
-        </button>
+        <!-- S5c Task 11: Keyboard Shortcuts retired to Help → Keyboard
+             Shortcuts in the native menu (and "?" on the keyboard). -->
         <button
           class="menu-btn"
           title="Settings"

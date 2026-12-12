@@ -1057,3 +1057,52 @@ describe('gn-toolbar tabs for a repo missing its collections', () => {
     expect(fetchBtn!.getAttribute('title')).to.match(/remote/i);
   });
 });
+
+describe('gn-toolbar resident action icons (S5c Task 11)', () => {
+  // Tower keeps the toolbar to a handful of everyday gestures; the rest live
+  // in the native menu bar (and the palette). The tab-list chevron and the
+  // remote fetch/pull/push group are not "resident actions" — they are repo
+  // chrome — so the count is over the titled action buttons only.
+  function actionTitles(el: GnToolbar): string[] {
+    return Array.from(el.shadowRoot!.querySelectorAll('.menu-btn'))
+      .filter(
+        (b) =>
+          !b.classList.contains('tab-list-btn') &&
+          !b.classList.contains('remote-btn')
+      )
+      .map((b) => b.getAttribute('title') ?? '');
+  }
+
+  beforeEach(() => {
+    repositoryStore.getState().reset();
+    mockInvoke = () => Promise.resolve(null);
+  });
+
+  it('keeps at most four resident icons and retires the low-frequency four', async () => {
+    const el = await createToolbar();
+    const titles = actionTitles(el);
+
+    expect(
+      titles.length,
+      'Open Repository / Command Palette / Settings without a repo; Search joins with one'
+    ).to.be.at.most(4);
+    for (const retired of ['Clone Repository', 'Init Repository', 'Workspaces', 'Keyboard Shortcuts']) {
+      expect(
+        titles.some((t) => t.includes(retired)),
+        `"${retired}" moved to the native menu — no toolbar icon left`
+      ).to.be.false;
+    }
+    expect(titles).to.include('Open Repository');
+    expect(titles.some((t) => t.startsWith('Command Palette'))).to.be.true;
+    expect(titles).to.include('Settings');
+  });
+
+  it('adds Search as the fourth icon with an active repo', async () => {
+    repositoryStore.getState().addRepository(mockRepo('/repo/one', 'one'));
+    const el = await createToolbar();
+    const titles = actionTitles(el);
+
+    expect(titles).to.include('Search commits (Ctrl+F)');
+    expect(titles.length, 'four resident icons with a repo open').to.be.at.most(4);
+  });
+});

@@ -245,6 +245,25 @@ describe('app-shell application menu routing', () => {
     expect(enabled.every((i) => i.enabled)).to.be.true;
   });
 
+  it('runs Manage Workspaces through its palette twin', () => {
+    // S5c Task 11: the toolbar's Workspaces icon retired; the native menu is
+    // now its home. The item must run the palette's own action (which opens
+    // the workspace manager dialog), not a second implementation.
+    dialogs.reset();
+    const el = shell(null);
+    document.body.appendChild(el);
+    try {
+      runMenuAction(el, 'manage-workspaces');
+      expect(
+        dialogs.isOpen('workspaceManager'),
+        'the menu item opens the workspace manager via the palette twin'
+      ).to.be.true;
+    } finally {
+      el.remove();
+      dialogs.reset();
+    }
+  });
+
   it('does not run an action twice when the webview also saw the accelerator', () => {
     registerDefaultShortcuts({
       navigateUp: noop,

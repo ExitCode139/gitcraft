@@ -145,6 +145,8 @@ pub const APP_MENU: &[MenuSection] = &[
             repo_item("show-commit-panel", "Show Commit Details & Amend"),
             MenuEntry::Separator,
             item("command-palette", "Command Palette…"),
+            // S5c Task 11: the toolbar's Workspaces icon retired to here.
+            item("manage-workspaces", "Manage Workspaces…"),
         ],
     },
     MenuSection {
@@ -446,6 +448,7 @@ mod tests {
             "init-repository",
             "toggle-left-panel",
             "command-palette",
+            "manage-workspaces",
             "keyboard-shortcuts",
             "about",
         ] {

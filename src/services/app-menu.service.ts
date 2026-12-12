@@ -112,6 +112,10 @@ export const APP_MENU_ACTIONS: readonly AppMenuAction[] = [
     shortcutId: 'command-palette',
     repositoryScoped: false,
   },
+  // S5c Task 11: the toolbar's Workspaces icon retired to the menu. It runs
+  // the palette's own 'workspaces' action (open the workspace manager), so
+  // there is no second implementation to drift.
+  { id: 'manage-workspaces', paletteId: 'workspaces', repositoryScoped: false },
   // Help
   {
     id: 'keyboard-shortcuts',

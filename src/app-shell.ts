@@ -6465,7 +6465,6 @@ export class AppShell extends LitElement {
 
       <gn-toolbar
         @open-settings=${() => { dialogs.open('settings'); }}
-        @open-shortcuts=${() => { dialogs.open('shortcuts'); }}
         @open-command-palette=${() => {
             // Through openCommandPalette, like Ctrl+P. Setting the flag alone
             // skipped the loader, so the toolbar button opened a palette with
@@ -6477,7 +6476,6 @@ export class AppShell extends LitElement {
             void this.openCommandPalette();
           }}
         @open-profile-manager=${() => { dialogs.open('profileManager'); }}
-        @open-workspace-manager=${() => { dialogs.open('workspaceManager'); }}
         @search-change=${this.handleSearchChange}
         @remote-fetch=${this.requiresRepository(() => {
             // The toolbar's Fetch/Pull/Push buttons run the SAME handlers the
