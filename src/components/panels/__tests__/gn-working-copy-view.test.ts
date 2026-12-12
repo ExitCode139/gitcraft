@@ -758,4 +758,32 @@ describe('gn-working-copy-view (row actions)', () => {
     expect(call, 'reveal_in_file_manager was invoked').to.exist;
     expect(call!.args.path).to.equal(`${REPO_PATH}/a.txt`);
   });
+
+  it('keeps the menu inside the viewport when its row sits at the bottom-right corner', async () => {
+    mockInvoke = (command: string) => {
+      if (command === 'get_status') {
+        return Promise.resolve([entry('a.txt', 'modified', false)]);
+      }
+      return Promise.resolve(null);
+    };
+    const el = await mountView();
+    const btn = rowMenuButton(el, 'a.txt');
+    const real = btn.getBoundingClientRect();
+    // Park the ⋮ button at the viewport's bottom-right corner: the raw anchor
+    // (rect.right/rect.bottom) would drop the menu off-screen below.
+    btn.getBoundingClientRect = () => ({
+      ...real,
+      right: window.innerWidth - 2,
+      bottom: window.innerHeight - 2,
+    });
+    btn.click();
+    await el.updateComplete;
+    const menu = rowMenu(el);
+    expect(menu, 'the menu opens').to.exist;
+    const r = menu!.getBoundingClientRect();
+    expect(r.top >= 0, 'the clamp keeps the menu off the top edge').to.be.true;
+    expect(r.bottom <= window.innerHeight, 'the clamp keeps the menu off the bottom edge').to.be.true;
+    expect(r.left >= 0, 'the clamp keeps the menu off the left edge').to.be.true;
+    expect(r.right <= window.innerWidth, 'the clamp keeps the menu off the right edge').to.be.true;
+  });
 });

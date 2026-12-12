@@ -440,6 +440,38 @@ export class GnWorkingCopyView extends LitElement {
     void this.loadStatus();
   }
 
+  override updated(): void {
+    // Clamp runs on direct DOM writes: a reactive state change here would
+    // schedule another render and loop (same recipe as gn-branch-list's
+    // clampContextMenuToViewport).
+    if (this.rowMenu) this.clampRowMenuToViewport();
+  }
+
+  /**
+   * Keep the open row menu inside the window. The menu is position:fixed at
+   * the ⋮ button's raw rect.right/rect.bottom; rows near the viewport bottom
+   * (or right edge) would drop the menu off-screen — unreachable by mouse.
+   * Clamp the rendered box into the window with a small safety margin. The
+   * translateX(-100%) anchor means the rendered left is styleLeft − width,
+   * so deltas are applied to the inline style and read back from the rect.
+   */
+  private clampRowMenuToViewport(): void {
+    const menu = this.renderRoot.querySelector('.wc-row-menu') as HTMLElement | null;
+    if (!menu) return;
+    const margin = 8;
+    const r = menu.getBoundingClientRect();
+    const dx =
+      Math.max(0, margin - r.left) -
+      Math.max(0, r.right - (window.innerWidth - margin));
+    const dy =
+      Math.max(0, margin - r.top) -
+      Math.max(0, r.bottom - (window.innerHeight - margin));
+    if (dx !== 0 || dy !== 0) {
+      menu.style.left = `${r.left + dx}px`;
+      menu.style.top = `${r.top + dy}px`;
+    }
+  }
+
   override willUpdate(changed: Map<PropertyKey, unknown>): void {
     if (changed.has('repositoryPath')) {
       this.subject = '';
