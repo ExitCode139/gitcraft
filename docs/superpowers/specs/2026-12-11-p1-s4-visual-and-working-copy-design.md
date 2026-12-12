@@ -128,3 +128,13 @@ TDD 要点：模式切换持久化/布局切换测试；Stage All/Commit/批量 
 - canvas 换肤波及搜索淡化/密度列等既有视觉态 → 全量测试 + 真机三档密度目验。
 - 布局切换破坏 dock 拖拽链/右面板可见性持久化 → 切换往返测试。
 - `create_commit` 的签名/allow-empty 分支为既有行为，composer 只走默认路径，不回归。
+
+---
+
+## 实施状态尾注（2026-12-12）
+
+- **S4a + S4b 均实现完成，待打包目验**；S4c/S4d 挂起。
+- S4a：`fd07c6c`（tokens + 泳道降饱和）→ `5ae9dba`（canvas 行换肤）→ `9001029`（工具栏图标化 + chrome 降调）→ `1e7d607`（回归 + 文档）。BASE `d0b5a0a`。
+- S4b：`6706eb1`（模式切换 + 持久化）→ `bd5666a`（composer bar）→ `4d516c2`（文件表格 + checkbox 批量）→ `554b772`（右 diff 列 + chunk meta）→ `d358b30`（shell 接线 + 刷新）。
+- 与计划差异（ledger 裁决）：Task 3 实改三 chrome 组件而非 app-shell；Task 9 窄刷新消费端增补 WC 视图 `status-refresh` 监听；选中行 accent tint（Task 3 挂账）随 WC 文件表落地。
+- 验证：wc-view 15/15、center-mode 6/6、全量 7281/7281（0 败）、typecheck 0 错、eslint 0 错 0 警；详见 `docs/DESIGN-P1.md` §S4b 实施状态节。

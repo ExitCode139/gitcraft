@@ -185,6 +185,13 @@ S1 Task 4 把 diff 迁入 dock 时，`@file-edited`/`@status-changed` 的绑定�
 - 验证：全量 **7254/7254**（切片基线 7249）、typecheck 0 错、变更文件 eslint 0 错 0 警。
 - 目验要点：图谱泳道低饱和、HEAD pill 为唯一 accent；工具栏纯图标 + 悬停 title；分组头小灰字大写；右面板 tab active 蓝色。
 
+### S4b 实施状态（2026-12-12）
+
+- **实现完成，待打包目验**。Working Copy Tower 化（计划 Task 5–10）：`6706eb1`（Task 5：左面板 History/Working Copy 双段切换 + localStorage `gitcraft-center-mode` 持久化（非法值钳制 'graph'）+ shell `centerMode` state，`.center-panel.center-wc` 以 display:none 隐藏 graph-area/右面板/dock（不卸载）+ 条件渲染 `<gn-working-copy-view>`）→ `bd5666a`（Task 6：composer bar——只读分支行 + subject 输入（空/whitespace 禁用 Commit）+ Stage All（仅 unstaged 非 conflicted）+ Commit（create_commit，成功清 subject + 派发 `wc-committed`/`status-refresh` 双事件））→ `4d516c2`（Task 7：文件表格——STAGED/CHANGES/UNTRACKED 三分组 + 计数、字母徽章 A/M/D/R/C/T/U/!、checkbox 选择 + 批量 Stage/Unstage（剔除 conflicted，Review Focus #4）、行点击派发 `wc-file-selected`）→ `554b772`（Task 8：右 diff 列——文件头 + chunk meta 行 `N chunks, X insertions, Y deletions`（单复数正确、0 取复数）+ 嵌入 `gn-diff-view`，消费 `getFileHunks`，path-pin 防串台）→ `d358b30`（Task 9：shell 接线——window `wc-committed` → 窄刷新（300ms debounce `status-refresh`）+ 既有全量刷新（handleRefresh：图谱重载/分支/远端）；WC 视图监听 `status-refresh` 响应外部 staging 变化）。
+- **裁决记录**（ledger）：Task 5 app-shell 布局由 activeRepository 守卫，测试 harness 直设该属性；Task 9 计划 Files 列未含 WC 视图，但窄刷新消费端落 WC 视图 `status-refresh` 监听（harness 中右面板无 store 路径不取数；且 WC 视图本就应响应外部 staging）；window 监听器用箭头类字段（this===window）。
+- 验证：wc-view **15/15**、center-mode **6/6**；全量回归 **7281/7281**（364 文件，0 败）；typecheck 0 错、变更文件 eslint 0 错 0 警。
+- 目验要点（spec §4 四要点）：Working Copy 模式 = composer（分支 + subject + Stage All/Commit）+ 三分组文件表 + 右 diff 列；模式切换持久化且往返不重开仓库；提交后图谱/文件列表刷新；批量操作剔除 conflicted。
+
 ## 8. 法律红线（延续）
 
 - gitnado MIT LICENSE + Copyright (c) 2025 Ben Hegarty + NOTICE 保留。
