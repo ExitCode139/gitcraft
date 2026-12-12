@@ -177,6 +177,14 @@ S1 Task 4 把 diff 迁入 dock 时，`@file-edited`/`@status-changed` 的绑定�
 - **验证**：全量 **7249/7249**（切片基线 7220 + 新增 25 + 审查修复新增 4）、typecheck 0 错、变更文件 eslint 0 错 0 警。
 - 目验要点（spec §5 清单）：右面板单文件/目录/多选/右键/Stage All 翻转即时性；untracked `?`→`A`；部分暂存不重复行；失败回滚 + toast；renamed 走慢路径；conflicted 路由不变；左树右键翻转；大仓库点验无卡顿。
 
+### S4a 实施状态（2026-12-12）
+
+- **实现完成，待打包目验**。S4 拆两片先行：S4a（视觉基调统一）+ S4b（Working Copy Tower 化，Task 5–10 进行中）；S4c/S4d 挂起。设计定稿见 `docs/superpowers/specs/2026-12-11-p1-s4-visual-and-working-copy-design.md`，实施计划见 `docs/superpowers/plans/2026-12-12-p1-s4-visual-and-working-copy.md`。
+- Task 1–3：`d0b5a0a`（设计 + 计划，BASE）→ `fd07c6c`（Task 1：中性主题调色板 `desaturateLanePalette`/`LANE_COLORS_BASE` + theme 新字段 messageColor/avatarBg + tokens.css 换值 `--color-accent` #2e86eb，暗色同步）→ `5ae9dba`（Task 2：canvas 行换肤——message 回白、头像中性、refs 中性 pill（HEAD 唯一 accent）、lineWidth 2→1 同步组件与测试）→ `9001029`（Task 3：工具栏图标化——16 处测试查询锚点改 aria-label、六按钮去文字 + aria-label、激活态 accent tint；chrome 分组头降调 uppercase/.04em/secondary、计数 muted、右面板 tab active 改 accent）。
+- **裁决记录**（ledger）：Task 3 计划 Files 列 app-shell.ts 但其无分组头样式块，实改 gn-left-panel/gn-detail-dock/gn-right-panel 三组件；「列表选中行 accent tint」在三 chrome 组件无既有选中行锚点，随 S4b WC 视图落地。
+- 验证：全量 **7254/7254**（切片基线 7249）、typecheck 0 错、变更文件 eslint 0 错 0 警。
+- 目验要点：图谱泳道低饱和、HEAD pill 为唯一 accent；工具栏纯图标 + 悬停 title；分组头小灰字大写；右面板 tab active 蓝色。
+
 ## 8. 法律红线（延续）
 
 - gitnado MIT LICENSE + Copyright (c) 2025 Ben Hegarty + NOTICE 保留。
