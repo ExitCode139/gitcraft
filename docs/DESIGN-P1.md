@@ -201,6 +201,16 @@ S1 Task 4 把 diff 迁入 dock 时，`@file-edited`/`@status-changed` 的绑定�
 - 验证：全量回归 **7263/7263**（364 文件，0 败；基线 7281 − 旧左面板 50 例 + 新树 26 例 + center-mode 净增 6 例，净 −18 对账吻合）；typecheck 0 错；变更文件 eslint 0 错 0 警。
 - 目验要点（spec §5 S5a）：左栏是导航树不是分区墙；模式入口切换中心区；Branches/Tags/Remotes 展开可用且记住状态；Worktrees/Submodules/Gitflow 默认收起；模式往返不丢图谱状态；双段按钮已消失。
 
+### Tower 化 S5b 实施状态（2026-12-12）
+
+- **实现完成，待打包目验**。S5b = Task 4–9：analytics/commit 面板迁 dialog（Task 4–5）、dock 提交详情头部 + notes（Task 6）、WC 视图行级 ⋮ 菜单（Task 7）、右面板删除与重接线（Task 8）、收官（Task 9）。提交：`640e977` / `c566f2d` / `714909c` / `15b591b` / `01e7c53`。
+- Task 4–5：analytics 与 commit 面板离开右面板常驻位，改 `dialogs` 承载（命令面板 + 原生菜单唤出）；amend 手势在派发 `trigger-amend` 前先挂载面板（监听器注册先于派发的时序契约保留）。
+- Task 6：gn-commit-details 入驻 detail dock 头部——`mode='commit'` 且 commit 非空时渲染作者/父提交/notes；dock 永不派发 window 事件、repositoryPath 变化同步清列表的硬规则保留。
+- Task 7：WC 视图行级 ⋮ 菜单（staged→Unstage；unstaged 非 conflicted→Stage+Discard；conflicted→仅 Open/Reveal）；discard 全配方（repoPath 先捕获 + ref-lock + confirmDiscard）；Escape 经 `isTopOverlay` 门控（eslint 自定义规则强制）。
+- Task 8（右面板退场）：`gn-right-panel.ts` 删除；aside/`.right-panel` CSS/右 resize 分支/`gn-right-panel-visible` 持久化（读取忽略、不迁移）全退；Ctrl+J、toggle-right-panel 菜单项（原生 + web）、palette 条目同删（不留死菜单）。重接线：①s/u 快捷键与 palette Stage/Unstage All 改走 `dispatchToWorkingCopy`——必要时切 working-copy 模式后直调 WC 视图新公开方法 `stageAll()/unstageAll()`（先 loadStatus 取新鲜列表、剔除 conflicted 带 warning toast，照旧 gn-file-status 配方；window 广播通道死亡）；②dock 接管提交浏览——mode/commitOid 由 selectedCommit 驱动（Task 6 头部旗标落地），select-commit/show-file-history/copy-sha 移挂 dock 宿主（composed 穿透）；③徽章水合无条件化（shell 成唯一 store 镜像源）。**存量 bug 修复**：gn-working-copy-view 自 S4b 起从未被 side-effect import——生产 bundle 中 WC 面板标签永不升级（红测试捕获，app-shell 补静态 import 钉住升级断言）。gn-file-status 保留为孤儿组件（计划 Files 清单仅删面板宿主）。
+- 验证：新退休测试 7 例；受影响 12 套件 312/312；全量回归 **7287/7287**（365 文件，0 败）；typecheck 0 错；变更文件 eslint 0/0；cargo menu 13/13。
+- 目验要点（spec §5 S5b）：右面板消失、中心区加宽；Working Copy 视图无损（composer/文件表/diff 列/行级 ⋮ 全可用）；s/u 快捷键与 palette Stage/Unstage All 正常且自动切到 WC 视图；Stashes/PR 中心视图在位；图谱选提交 → dock 头部显示该提交元数据 + 文件列表；notes 可编辑；analytics/commit 面板经命令面板或菜单唤出；View 菜单无「Toggle Right Panel」残留。
+
 ## 8. 法律红线（延续）
 
 - gitnado MIT LICENSE + Copyright (c) 2025 Ben Hegarty + NOTICE 保留。

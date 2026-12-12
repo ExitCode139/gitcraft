@@ -124,3 +124,4 @@ Tower 的清爽 = 「默认隐藏、按需唤出」。gitcraft 现状常驻在�
 ## 状态尾注
 
 - **S5a（2026-12-12）**：已实施，详见 `docs/DESIGN-P1.md`「Tower 化 S5a 实施状态」节。偏差：§1.3 原「Stashes/PR 中心视图 S5b 建」提前至 S5a Task 2 交付（复用既有组件成本低，避免 S5a 验收期功能空窗）；S5b 验收只复核其在位。
+- **S5b（2026-12-12）**：已实施，详见 `docs/DESIGN-P1.md`「Tower 化 S5b 实施状态」节。补充：dock 的 mode/commitOid 绑定扩为 selectedCommit 驱动（Task 6 头部旗标随 Task 8 落地——图谱选提交即进入提交浏览上下文）；s/u 快捷键改直调 WC 视图公开方法，window stage-all/unstage-all 广播通道随右面板死亡；gn-file-status 保留为孤儿组件（计划 Files 清单未含删除）；附带修复存量 bug——gn-working-copy-view 自 S4b 起缺 side-effect import，生产 bundle 中面板标签永不升级。
