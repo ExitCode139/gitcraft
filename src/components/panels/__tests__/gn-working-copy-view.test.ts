@@ -196,3 +196,172 @@ describe('gn-working-copy-view (composer)', () => {
     expect(call!.args.paths).to.deep.equal(['dirty.txt', 'new.txt']);
   });
 });
+
+// ── Task 7: file table + checkbox bulk actions ─────────────────────────────
+
+function fileRows(el: LitElement): HTMLElement[] {
+  return Array.from(el.shadowRoot!.querySelectorAll<HTMLElement>('.wc-file-row'));
+}
+
+function groupHeaderCount(el: LitElement, group: string): number | null {
+  const header = el.shadowRoot!.querySelector(`[data-group='${group}'] .wc-group-count`);
+  return header ? Number(header.textContent) : null;
+}
+
+describe('gn-working-copy-view (file table)', () => {
+  beforeEach(() => {
+    invokeCalls.length = 0;
+    mockInvoke = (command: string) => {
+      if (command === 'get_status') return Promise.resolve([]);
+      return Promise.resolve(null);
+    };
+  });
+
+  it('renders the three groups with counts', async () => {
+    mockInvoke = (command: string) => {
+      if (command === 'get_status') {
+        return Promise.resolve([
+          entry('s.txt', 'modified', true),
+          entry('c1.txt', 'modified', false),
+          entry('c2.txt', 'deleted', false),
+          entry('u.txt', 'untracked', false),
+        ]);
+      }
+      return Promise.resolve(null);
+    };
+    const el = await mountView();
+    expect(groupHeaderCount(el, 'staged')).to.equal(1);
+    expect(groupHeaderCount(el, 'changes')).to.equal(2);
+    expect(groupHeaderCount(el, 'untracked')).to.equal(1);
+    expect(fileRows(el).length).to.equal(4);
+  });
+
+  it('maps each status to its letter badge', async () => {
+    const cases: Array<[StatusEntry['status'], boolean, boolean, string]> = [
+      ['new', false, false, 'A'],
+      ['modified', false, false, 'M'],
+      ['deleted', false, false, 'D'],
+      ['renamed', false, false, 'R'],
+      ['copied', false, false, 'C'],
+      ['typechange', false, false, 'T'],
+      ['untracked', false, false, 'U'],
+      ['conflicted', false, true, '!'],
+    ];
+    mockInvoke = (command: string) => {
+      if (command === 'get_status') {
+        return Promise.resolve(
+          cases.map(([status, staged, conflicted], i) =>
+            entry(`f${i}.txt`, status, staged, conflicted)
+          )
+        );
+      }
+      return Promise.resolve(null);
+    };
+    const el = await mountView();
+    // Rows render grouped (CHANGES before UNTRACKED), so assert the letter
+    // per path rather than in insertion order.
+    const lettersByPath = new Map<string, string>();
+    for (const row of fileRows(el)) {
+      lettersByPath.set(
+        row.getAttribute('data-path') ?? '',
+        row.querySelector('.wc-status-letter')!.textContent!.trim()
+      );
+    }
+    for (let i = 0; i < cases.length; i++) {
+      const [status, , , letter] = cases[i];
+      expect(lettersByPath.get(`f${i}.txt`), `letter for ${status}`).to.equal(letter);
+    }
+  });
+
+  it('shows bulk Stage when rows are checked and stages exactly the selection', async () => {
+    mockInvoke = (command: string) => {
+      if (command === 'get_status') {
+        return Promise.resolve([
+          entry('a.txt', 'modified', false),
+          entry('b.txt', 'modified', false),
+        ]);
+      }
+      if (command === 'stage_files') return Promise.resolve(undefined);
+      return Promise.resolve(null);
+    };
+    const el = await mountView();
+
+    const bulkStage = () =>
+      el.shadowRoot!.querySelector<HTMLButtonElement>('.wc-bulk-stage-btn');
+    expect(bulkStage(), 'no bulk buttons before selection').to.be.null;
+
+    const checks = Array.from(
+      el.shadowRoot!.querySelectorAll<HTMLInputElement>('.wc-file-check')
+    );
+    checks[0].checked = true;
+    checks[0].dispatchEvent(new Event('change', { bubbles: true }));
+    checks[1].checked = true;
+    checks[1].dispatchEvent(new Event('change', { bubbles: true }));
+    await el.updateComplete;
+
+    expect(bulkStage(), 'bulk Stage appears with a selection').to.exist;
+    bulkStage()!.click();
+    await new Promise((r) => setTimeout(r, 50));
+    await el.updateComplete;
+
+    const call = invokeCalls.find((c) => c.command === 'stage_files');
+    expect(call, 'stage_files was invoked').to.exist;
+    expect(call!.args.paths).to.deep.equal(['a.txt', 'b.txt']);
+  });
+
+  it('bulk Stage drops conflicted entries from the selection (Review Focus #4)', async () => {
+    mockInvoke = (command: string) => {
+      if (command === 'get_status') {
+        return Promise.resolve([
+          entry('ok.txt', 'modified', false),
+          entry('bad.txt', 'conflicted', false, true),
+        ]);
+      }
+      if (command === 'stage_files') return Promise.resolve(undefined);
+      return Promise.resolve(null);
+    };
+    const el = await mountView();
+
+    const rows = fileRows(el);
+    const checks = Array.from(
+      el.shadowRoot!.querySelectorAll<HTMLInputElement>('.wc-file-check')
+    );
+    // Check both rows (conflicted included in the UI selection).
+    for (const check of checks) {
+      check.checked = true;
+      check.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    await el.updateComplete;
+
+    const bulkStage = el.shadowRoot!.querySelector<HTMLButtonElement>('.wc-bulk-stage-btn')!;
+    bulkStage.click();
+    await new Promise((r) => setTimeout(r, 50));
+    await el.updateComplete;
+
+    const call = invokeCalls.find((c) => c.command === 'stage_files');
+    expect(call, 'stage_files was invoked').to.exist;
+    expect(call!.args.paths).to.deep.equal(['ok.txt']);
+    expect(rows.length).to.equal(2);
+  });
+
+  it('row click dispatches wc-file-selected with the entry', async () => {
+    mockInvoke = (command: string) => {
+      if (command === 'get_status') {
+        return Promise.resolve([entry('target.txt', 'modified', false)]);
+      }
+      return Promise.resolve(null);
+    };
+    const el = await mountView();
+
+    let selected: StatusEntry | null = null;
+    el.addEventListener('wc-file-selected', (e: Event) => {
+      selected = (e as CustomEvent).detail;
+    });
+
+    fileRows(el)[0].click();
+    await el.updateComplete;
+
+    expect(selected, 'wc-file-selected dispatched').to.exist;
+    expect((selected as unknown as StatusEntry).path).to.equal('target.txt');
+  });
+});

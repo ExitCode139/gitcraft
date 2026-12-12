@@ -8,12 +8,25 @@
  */
 import { LitElement, html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { createCommit, getStatus, stageFiles } from '../../services/git.service.ts';
+import { createCommit, getStatus, stageFiles, unstageFiles } from '../../services/git.service.ts';
 import { repositoryStore } from '../../stores/index.ts';
 import { loggers } from '../../utils/logger.ts';
-import type { StatusEntry } from '../../types/git.types.ts';
+import type { FileStatus, StatusEntry } from '../../types/git.types.ts';
 
 const log = loggers.ui;
+
+/** S4b letter badges (Tower convention; conflicts get '!' in both places). */
+const STATUS_LETTERS: Record<FileStatus, string> = {
+  new: 'A',
+  modified: 'M',
+  deleted: 'D',
+  renamed: 'R',
+  copied: 'C',
+  typechange: 'T',
+  untracked: 'U',
+  conflicted: '!',
+  ignored: 'I',
+};
 
 @customElement('gn-working-copy-view')
 export class GnWorkingCopyView extends LitElement {
@@ -111,6 +124,100 @@ export class GnWorkingCopyView extends LitElement {
       filter: brightness(1.08);
     }
 
+    /* ── File table (Task 7) ──────────────────────────────────────── */
+    .wc-table {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .wc-bulk-bar {
+      display: flex;
+      gap: 6px;
+      padding: 6px 12px;
+      border-bottom: 1px solid var(--color-border);
+      position: sticky;
+      top: 0;
+      background: var(--color-bg-primary);
+      z-index: 1;
+    }
+
+    .wc-group-header {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      font-size: var(--font-size-xs);
+      font-weight: var(--font-weight-semibold);
+      /* S4a: de-emphasized group header. */
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--color-text-secondary);
+      background: var(--color-bg-tertiary);
+      position: sticky;
+      top: 0;
+    }
+
+    .wc-group-count {
+      color: var(--color-text-muted);
+      font-weight: 500;
+    }
+
+    .wc-file-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 3px 12px;
+      font-size: var(--font-size-sm);
+      color: var(--color-text-primary);
+      cursor: pointer;
+      min-width: 0;
+    }
+
+    .wc-file-row:hover {
+      background: var(--color-bg-hover);
+    }
+
+    .wc-file-check {
+      flex-shrink: 0;
+      margin: 0;
+      cursor: pointer;
+    }
+
+    .wc-status-letter {
+      flex-shrink: 0;
+      width: 16px;
+      text-align: center;
+      font-family: var(--font-mono);
+      font-weight: 600;
+      font-size: var(--font-size-xs);
+      color: var(--color-text-secondary);
+    }
+
+    .wc-status-letter.new { color: #2e7d32; }
+    .wc-status-letter.deleted { color: #c62828; }
+    .wc-status-letter.renamed,
+    .wc-status-letter.copied { color: #1565c0; }
+    .wc-status-letter.conflicted { color: #c62828; }
+
+    .wc-file-path {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+
+    .wc-empty {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex: 1;
+      color: var(--color-text-muted);
+      font-size: var(--font-size-sm);
+    }
+
     .placeholder {
       display: flex;
       align-items: center;
@@ -127,6 +234,8 @@ export class GnWorkingCopyView extends LitElement {
   @state() private entries: StatusEntry[] = [];
   @state() private committing = false;
   @state() private branchName: string | null = null;
+  /** Checkbox selection, by path (S4b Task 7). */
+  @state() private selectedPaths = new Set<string>();
 
   private unsubscribe?: () => void;
 
@@ -150,6 +259,7 @@ export class GnWorkingCopyView extends LitElement {
     if (changed.has('repositoryPath')) {
       this.subject = '';
       this.entries = [];
+      this.selectedPaths = new Set();
       this.syncBranch();
       void this.loadStatus();
     }
@@ -202,6 +312,77 @@ export class GnWorkingCopyView extends LitElement {
     await this.loadStatus();
   }
 
+  // ── Task 7: file table selection + bulk actions ─────────────────────────
+
+  private get stagedEntries(): StatusEntry[] {
+    return this.entries.filter((e) => e.isStaged);
+  }
+
+  private get changesEntries(): StatusEntry[] {
+    return this.entries.filter((e) => !e.isStaged && e.status !== 'untracked');
+  }
+
+  private get untrackedEntries(): StatusEntry[] {
+    return this.entries.filter((e) => !e.isStaged && e.status === 'untracked');
+  }
+
+  private toggleSelected(path: string): void {
+    const next = new Set(this.selectedPaths);
+    if (next.has(path)) {
+      next.delete(path);
+    } else {
+      next.add(path);
+    }
+    this.selectedPaths = next;
+  }
+
+  /** Row click announces the file for the diff column (Task 8 consumes). */
+  private handleRowClick(e: MouseEvent, entry: StatusEntry): void {
+    // Checkbox interactions manage selection only — they must not also
+    // re-target the diff column.
+    if ((e.target as HTMLElement | null)?.closest('.wc-file-check')) return;
+    this.dispatchEvent(
+      new CustomEvent('wc-file-selected', {
+        detail: entry,
+        bubbles: true,
+        composed: true,
+      })
+    );
+  }
+
+  /**
+   * Bulk Stage operates on the checked rows, minus conflicted entries
+   * (Review Focus #4: staging a conflict is the merge editor's job) and
+   * minus already-staged rows (a no-op).
+   */
+  private async handleBulkStage(): Promise<void> {
+    if (!this.repositoryPath) return;
+    const paths = this.entries
+      .filter(
+        (e) => this.selectedPaths.has(e.path) && !e.isStaged && !e.isConflicted
+      )
+      .map((e) => e.path);
+    if (paths.length === 0) return;
+    const result = await stageFiles(this.repositoryPath, { paths });
+    if (!result.success) {
+      log.warn('wc: bulk stage failed', result.error?.message);
+    }
+    await this.loadStatus();
+  }
+
+  private async handleBulkUnstage(): Promise<void> {
+    if (!this.repositoryPath) return;
+    const paths = this.entries
+      .filter((e) => this.selectedPaths.has(e.path) && e.isStaged)
+      .map((e) => e.path);
+    if (paths.length === 0) return;
+    const result = await unstageFiles(this.repositoryPath, { paths });
+    if (!result.success) {
+      log.warn('wc: bulk unstage failed', result.error?.message);
+    }
+    await this.loadStatus();
+  }
+
   private async handleCommit(): Promise<void> {
     const message = this.subject.trim();
     if (!message || !this.repositoryPath || this.committing) return;
@@ -223,6 +404,80 @@ export class GnWorkingCopyView extends LitElement {
       this.committing = false;
     }
     await this.loadStatus();
+  }
+
+  private renderFileGroup(
+    group: string,
+    label: string,
+    entries: StatusEntry[]
+  ) {
+    if (entries.length === 0) return '';
+    return html`
+      <div class="wc-group">
+        <div class="wc-group-header" data-group="${group}">
+          <span class="wc-group-label">${label}</span>
+          <span class="wc-group-count">${entries.length}</span>
+        </div>
+        ${entries.map(
+          (e) => html`
+            <div
+              class="wc-file-row ${e.isConflicted ? 'conflicted' : ''}"
+              data-path="${e.path}"
+              @click=${(ev: MouseEvent) => this.handleRowClick(ev, e)}
+            >
+              <input
+                type="checkbox"
+                class="wc-file-check"
+                .checked=${this.selectedPaths.has(e.path)}
+                aria-label="Select ${e.path}"
+                @click=${(ev: Event) => ev.stopPropagation()}
+                @change=${() => this.toggleSelected(e.path)}
+              />
+              <span class="wc-status-letter ${e.status}">
+                ${STATUS_LETTERS[e.status] ?? '?'}
+              </span>
+              <span class="wc-file-path" title="${e.path}">${e.path}</span>
+            </div>
+          `
+        )}
+      </div>
+    `;
+  }
+
+  private renderFileTable() {
+    const staged = this.stagedEntries;
+    const changes = this.changesEntries;
+    const untracked = this.untrackedEntries;
+    if (staged.length + changes.length + untracked.length === 0) {
+      return html`<div class="wc-empty">No changes</div>`;
+    }
+    return html`
+      <div class="wc-table">
+        ${this.selectedPaths.size > 0
+          ? html`
+              <div class="wc-bulk-bar">
+                <button
+                  class="wc-btn wc-bulk-stage-btn"
+                  title="Stage the selected files"
+                  @click=${this.handleBulkStage}
+                >
+                  Stage
+                </button>
+                <button
+                  class="wc-btn wc-bulk-unstage-btn"
+                  title="Unstage the selected files"
+                  @click=${this.handleBulkUnstage}
+                >
+                  Unstage
+                </button>
+              </div>
+            `
+          : ''}
+        ${this.renderFileGroup('staged', 'STAGED', staged)}
+        ${this.renderFileGroup('changes', 'CHANGES', changes)}
+        ${this.renderFileGroup('untracked', 'UNTRACKED', untracked)}
+      </div>
+    `;
   }
 
   override render() {
@@ -269,6 +524,8 @@ export class GnWorkingCopyView extends LitElement {
           </button>
         </div>
       </div>
+
+      ${this.renderFileTable()}
     `;
   }
 }
