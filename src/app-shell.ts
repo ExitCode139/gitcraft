@@ -2130,6 +2130,7 @@ export class AppShell extends LitElement {
     window.addEventListener('trigger-abort', this.handleTriggerAbort);
     window.addEventListener('force-push', this.handleForcePush);
     window.addEventListener('force-push-tag', this.handleForcePushTag);
+    window.addEventListener('wc-committed', this.handleWcCommitted);
     this.addEventListener('open-conflict-dialog', this.handleOpenConflictDialogEvent);
     this.addEventListener('merge-conflict', this.handleMergeConflictEvent);
     this.addEventListener('gitflow-initialized', this.handleGitflowEvent);
@@ -2316,6 +2317,7 @@ export class AppShell extends LitElement {
     window.removeEventListener('trigger-abort', this.handleTriggerAbort);
     window.removeEventListener('force-push', this.handleForcePush);
     window.removeEventListener('force-push-tag', this.handleForcePushTag);
+    window.removeEventListener('wc-committed', this.handleWcCommitted);
     this.removeEventListener('open-conflict-dialog', this.handleOpenConflictDialogEvent);
     this.removeEventListener('merge-conflict', this.handleMergeConflictEvent);
     this.removeEventListener('gitflow-initialized', this.handleGitflowEvent);
@@ -4911,6 +4913,19 @@ export class AppShell extends LitElement {
     this.centerMode = mode;
     saveString('gitcraft-center-mode', mode);
   }
+
+  /**
+   * S4b-5: the working-copy view's Commit button announces success on this
+   * window channel. Two refreshes follow — the narrow one (a debounced
+   * status re-read, the same channel squash / restore-file / AI staging use)
+   * and the existing full refresh path (graph reload, branches, remotes),
+   * because a commit moved HEAD. Arrow field: window listeners fire with
+   * `this === window`.
+   */
+  private handleWcCommitted = (): void => {
+    this.refreshWorkingTreeState();
+    void this.handleRefresh();
+  };
 
   /** Maps the dialogStore flags onto the dock's `view` property. */
   private getDockView(): 'diff' | 'blame' | 'fileHistory' | 'none' {

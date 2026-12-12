@@ -307,17 +307,27 @@ export class GnWorkingCopyView extends LitElement {
   @state() private fileHunks: FileHunks | null = null;
 
   private unsubscribe?: () => void;
+  /** Bound so the window listener can be removed symmetrically. */
+  private readonly handleStatusRefresh = (): void => {
+    void this.loadStatus();
+  };
 
   override connectedCallback(): void {
     super.connectedCallback();
     this.syncBranch();
     this.unsubscribe = repositoryStore.subscribe(() => this.syncBranch());
+    // S4b-5: the shell's narrow refresh channel (debounced status re-read).
+    // Committing in the working-copy view reloads on its own; this keeps the
+    // table honest when OTHER surfaces (file-status panel, AI staging, the
+    // watcher's burst debounce) stage or discard files.
+    window.addEventListener('status-refresh', this.handleStatusRefresh);
   }
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     this.unsubscribe?.();
     this.unsubscribe = undefined;
+    window.removeEventListener('status-refresh', this.handleStatusRefresh);
   }
 
   override firstUpdated(): void {
