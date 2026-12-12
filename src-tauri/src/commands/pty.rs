@@ -65,9 +65,3 @@ pub async fn pty_resize(
 pub async fn pty_kill(registry: State<'_, PtyRegistry>, id: u32) -> Result<()> {
     registry.kill(id)
 }
-
-/// List running terminal sessions.
-#[command]
-pub async fn pty_list(registry: State<'_, PtyRegistry>) -> Result<Vec<PtySessionInfo>> {
-    Ok(registry.list())
-}

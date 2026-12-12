@@ -889,7 +889,6 @@ pub fn run() {
             commands::pty::pty_write,
             commands::pty::pty_resize,
             commands::pty::pty_kill,
-            commands::pty::pty_list,
             commands::agent_sessions::list_agent_sessions,
             commands::agent_hooks::get_agent_hooks_status,
             commands::agent_hooks::install_agent_hooks,
