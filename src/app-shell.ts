@@ -96,6 +96,7 @@ import './components/panels/gn-output-bar.ts';
 import './components/panels/gn-terminal-panel.ts';
 import type { GnTerminalPanel } from './components/panels/gn-terminal-panel.ts';
 import './components/panels/gn-analytics-panel.ts';
+import './components/sidebar/gn-commit-panel.ts';
 import './components/mcp/gn-mcp-consent-dialog.ts';
 import './components/sidebar/gn-left-panel.ts';
 import './components/sidebar/gn-right-panel.ts';
@@ -495,6 +496,54 @@ export class AppShell extends LitElement {
       }
 
       .analytics-overlay-container gn-analytics-panel {
+        flex: 1;
+        min-height: 0;
+      }
+
+      /* S5b: the commit composer behind the 'commitPanel' dialog — same strip
+         pattern as the analytics overlay, a little taller because the message
+         area, staged row and AI controls stack inside it. */
+      .commit-panel-container {
+        height: 420px;
+        flex-shrink: 0;
+        border-top: 1px solid var(--color-border);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+
+      .commit-panel-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--spacing-sm);
+        padding: var(--spacing-xs) var(--spacing-md);
+        border-bottom: 1px solid var(--color-border);
+        flex-shrink: 0;
+      }
+
+      .commit-panel-title {
+        font-size: var(--font-size-sm);
+        font-weight: 600;
+        color: var(--color-text-primary);
+      }
+
+      .commit-panel-close {
+        background: none;
+        border: none;
+        padding: 2px 6px;
+        cursor: pointer;
+        color: var(--color-text-secondary);
+        font-size: 14px;
+        line-height: 1;
+        border-radius: 4px;
+      }
+
+      .commit-panel-close:hover {
+        opacity: 0.7;
+      }
+
+      .commit-panel-container gn-commit-panel {
         flex: 1;
         min-height: 0;
       }
@@ -5069,30 +5118,37 @@ export class AppShell extends LitElement {
   }
 
   /**
-   * `trigger-amend` is heard only by `gn-commit-panel`, which lives in the
-   * right panel's Changes tab.
+   * `trigger-amend` is heard only by `gn-commit-panel` — since S5b it lives in
+   * the 'commitPanel' dialog, mounted only while open.
    *
-   * Right-clicking a commit in the graph selects it first, and a new selection
-   * auto-switches that panel to Details — so amend mode was being turned on
-   * inside a `.tab-panel` with `display: none` and the gesture looked like it
-   * did nothing. With the panel hidden entirely (Ctrl+J) the component is
-   * unmounted and the event had no listener at all. Same class as
-   * dispatchToFileStatus and openBranchCleanup.
+   * The dialog must be open and the render that mounts the panel must have
+   * landed BEFORE the event fires, or amend mode is configured in a component
+   * that does not exist yet — the same ordering guard the old right-panel
+   * reveal carried (and the reason this awaits updateComplete between the two
+   * steps, the toggleTerminalPanel pattern).
    */
   private async dispatchAmend(commit: Commit): Promise<void> {
-    if (!this.rightPanelVisible) {
-      uiStore.getState().togglePanel('right');
-      await this.updateComplete;
-    }
-    // Optional chaining: a shell that has never rendered has no renderRoot,
-    // and the dispatch below must still happen.
-    const panel = this.renderRoot?.querySelector('gn-right-panel') as
-      | (LitElement & { showChanges?: () => void })
-      | null;
-    await panel?.updateComplete;
-    panel?.showChanges?.();
-    await panel?.updateComplete;
+    dialogs.open('commitPanel');
+    await this.updateComplete;
     window.dispatchEvent(new CustomEvent('trigger-amend', { detail: { commit } }));
+  }
+
+  /**
+   * Post-commit refresh for the dialog-hosted commit panel. The old right
+   * panel forwarded the panel's repository-changed through its aside wiring;
+   * the dialog host is not inside that aside, so it pins the refresh itself:
+   * the repo the commit ran in (captured pre-await by the panel), not
+   * whichever tab is active if the user switched mid-commit.
+   */
+  private handleCommitPanelCreated(e?: Event): void {
+    const repoPath = (e as CustomEvent<{ repositoryPath?: string }> | undefined)?.detail
+      ?.repositoryPath;
+    this.refreshConflictDialogRepo(repoPath ?? null);
+    window.dispatchEvent(
+      new CustomEvent('repository-refresh', {
+        detail: { ...(repoPath ? { repoPath } : {}), source: 'sidebar-panel' },
+      })
+    );
   }
 
   /**
@@ -5618,6 +5674,10 @@ export class AppShell extends LitElement {
       // greys out with no repository (repositoryScoped).
       showAnalytics: this.requiresRepository(() => {
         dialogs.open('analytics');
+      }),
+      // S5b: the commit composer left the right panel; same guard shape.
+      showCommitPanel: this.requiresRepository(() => {
+        dialogs.open('commitPanel');
       }),
     };
   }
@@ -6735,6 +6795,32 @@ export class AppShell extends LitElement {
                           .repositoryPath=${this.activeRepository.repository.path}
                           .active=${true}
                         ></gn-analytics-panel>
+                      </div>
+                    `
+                  : ''}
+                <!--
+                  S5b: the commit composer behind the 'commitPanel' dialog.
+                  Mounted only while open; stagedCount is the store's live
+                  value (0 would disable AI message generation, not just the
+                  badge). The right panel keeps its own copy of the component
+                  until S5b Task 8 removes that panel.
+                -->
+                ${dialogs.isOpen('commitPanel')
+                  ? html`
+                      <div class="commit-panel-container">
+                        <div class="commit-panel-header">
+                          <span class="commit-panel-title">Commit</span>
+                          <button
+                            class="commit-panel-close"
+                            title="Close"
+                            @click=${() => { dialogs.close('commitPanel'); }}
+                          >✕</button>
+                        </div>
+                        <gn-commit-panel
+                          .repositoryPath=${this.activeRepository.repository.path}
+                          .stagedCount=${this.activeRepository.stagedFiles?.length ?? 0}
+                          @commit-created=${this.handleCommitPanelCreated}
+                        ></gn-commit-panel>
                       </div>
                     `
                   : ''}

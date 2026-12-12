@@ -991,6 +991,15 @@ export class GnCommitPanel extends LitElement {
 
   async connectedCallback(): Promise<void> {
     super.connectedCallback();
+    // trigger-amend is the one listener here with a hard ordering contract:
+    // app-shell's amend gesture opens this panel's dialog, awaits updateComplete
+    // — which resolves the moment the render mounting this panel lands (this
+    // callback runs synchronously up to its first await), NOT after the async
+    // loads below — and dispatches immediately. Registering the listener after
+    // those awaits lost the event (Review Focus 3), so it must be up
+    // synchronously. The handler only touches draft fields, so running it
+    // before the loads finish is safe.
+    window.addEventListener('trigger-amend', this.boundHandleTriggerAmend);
     this.loadCommitHistory();
     await this.loadTemplates();
     await this.loadConventionalTypes();
@@ -1012,9 +1021,6 @@ export class GnCommitPanel extends LitElement {
     this.unsubscribeStore = repositoryStore.subscribe((state) => {
       this.currentBranch = state.getActiveRepository()?.currentBranch?.shorthand ?? '';
     });
-
-    // Listen for trigger-amend events from context menu
-    window.addEventListener('trigger-amend', this.boundHandleTriggerAmend);
 
     // Re-check AI availability when settings change (browser event from settings dialog)
     window.addEventListener('ai-settings-changed', this.boundHandleAiSettingsChanged);

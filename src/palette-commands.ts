@@ -485,6 +485,13 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
       action: shell.requiresRepository(() => { dialogs.open('analytics'); }),
     },
     {
+      id: 'show-commit-panel',
+      label: 'Show Commit Details & Amend',
+      category: 'action',
+      icon: 'git-commit',
+      action: shell.requiresRepository(() => { dialogs.open('commitPanel'); }),
+    },
+    {
       id: 'github',
       label: 'GitHub Integration',
       category: 'action',

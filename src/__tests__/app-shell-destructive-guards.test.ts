@@ -178,6 +178,11 @@ describe('app-shell destructive guards', () => {
     it('still amends when the clicked commit IS HEAD', async () => {
       mockResponses['get_commit_history'] = () => [commit('headoid')];
       const el = shellOnRepo();
+      // Connected: dispatchAmend opens the commitPanel dialog and awaits the
+      // shell's updateComplete, which only resolves once the shell is in the
+      // document (Lit resolves it from connectedCallback). The gesture now
+      // mounts the panel for real, so the test has to be connected too.
+      document.body.appendChild(el);
       (el as any).contextMenu = { visible: true, x: 0, y: 0, commit: commit('headoid') };
 
       let amended: string | null = null;
@@ -189,38 +194,30 @@ describe('app-shell destructive guards', () => {
         await (el as any).handleQuickAmend();
       } finally {
         window.removeEventListener('trigger-amend', handler);
+        el.remove();
       }
 
-      expect(amended).to.equal('headoid');
+      expect(amended, 'HEAD commit goes straight to amend mode').to.equal('headoid');
     });
 
-    it('reveals the panel that owns the listener before dispatching', async () => {
-      // trigger-amend is heard only by gn-commit-panel, in the right panel's
-      // Changes tab. Right-clicking a commit selects it first, and a new
-      // selection auto-switches that panel to Details — so amend mode was
-      // turned on inside a tab-panel with display:none and the gesture looked
-      // like it did nothing. With the panel hidden entirely there was no
-      // listener at all.
+    it('mounts the dialog that owns the listener before dispatching', async () => {
+      // trigger-amend is heard only by gn-commit-panel — since S5b it lives in
+      // the 'commitPanel' dialog, mounted only while open. The dialog has to
+      // be up (panel mounted, listener registered) BEFORE the event fires, or
+      // amend mode is configured in a component that does not exist yet — the
+      // same ordering guard the old right-panel reveal carried.
       mockResponses['get_commit_history'] = () => [commit('headoid')];
       const el = shellOnRepo();
       document.body.appendChild(el);
       try {
         await (el as any).updateComplete;
-        if ((el as any).rightPanelVisible) {
-          const { uiStore: ui } = await import('../stores/index.ts');
-          ui.getState().togglePanel('right');
-          await (el as any).updateComplete;
-        }
-        expect((el as any).rightPanelVisible, 'panel starts hidden').to.equal(false);
+        expect(dialogs.isOpen('commitPanel'), 'dialog starts closed').to.be.false;
 
         (el as any).contextMenu = { visible: true, x: 0, y: 0, commit: commit('headoid') };
 
-        // The ordering is the whole fix: the panel that owns the listener has
-        // to be visible BEFORE the event fires, or amend mode is turned on in
-        // a component that is unmounted (or in a hidden tab).
-        let visibleWhenDispatched: boolean | null = null;
+        let mountedWhenDispatched: boolean | null = null;
         const onAmend = (): void => {
-          visibleWhenDispatched = (el as any).rightPanelVisible;
+          mountedWhenDispatched = el.shadowRoot!.querySelector('gn-commit-panel') !== null;
         };
         window.addEventListener('trigger-amend', onAmend);
         try {
@@ -229,9 +226,9 @@ describe('app-shell destructive guards', () => {
           window.removeEventListener('trigger-amend', onAmend);
         }
 
-        expect(visibleWhenDispatched, 'the event fired').to.not.be.null;
-        expect(visibleWhenDispatched, 'and the panel was already up').to.equal(true);
-        expect((el as any).rightPanelVisible, 'panel revealed').to.equal(true);
+        expect(mountedWhenDispatched, 'the event fired').to.not.be.null;
+        expect(mountedWhenDispatched, 'and the dialog panel was already mounted').to.equal(true);
+        expect(dialogs.isOpen('commitPanel'), 'dialog revealed').to.be.true;
       } finally {
         el.remove();
       }

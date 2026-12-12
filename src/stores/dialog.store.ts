@@ -96,6 +96,12 @@ export const DIALOG_REGISTRY = {
    * background statistics walk instead of hiding it (Review Focus 5).
    */
   analytics: { repoScoped: true },
+  /**
+   * S5b: the commit composer (message + amend), hosted in an overlay inside
+   * the center pane. Repo-scoped like the panes above — it edits THIS repo's
+   * index/HEAD, and mounts only while open.
+   */
+  commitPanel: { repoScoped: true },
   conflict: { repoScoped: true },
   reflog: { repoScoped: true },
   startAgent: { repoScoped: true },

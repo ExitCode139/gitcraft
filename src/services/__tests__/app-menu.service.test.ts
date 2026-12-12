@@ -81,6 +81,7 @@ function shellHandlers(record: string[]): MenuShellHandlers {
     keyboardShortcuts: () => record.push('keyboardShortcuts'),
     about: () => record.push('about'),
     showAnalytics: () => record.push('showAnalytics'),
+    showCommitPanel: () => record.push('showCommitPanel'),
   };
 }
 
@@ -137,6 +138,8 @@ describe('app-menu service', () => {
         'toggle-output-panel',
         // Analytics is a repository statistic — meaningless with no repo.
         'show-analytics',
+        // The commit panel edits this repository's index/HEAD — meaningless without one.
+        'show-commit-panel',
       ]) {
         expect(scoped.has(id), `"${id}" must be repository-scoped`).to.be.true;
       }

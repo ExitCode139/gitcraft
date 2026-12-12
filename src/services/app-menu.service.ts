@@ -36,7 +36,8 @@ export type MenuShellActionId =
   | 'commandPalette'
   | 'keyboardShortcuts'
   | 'about'
-  | 'showAnalytics';
+  | 'showAnalytics'
+  | 'showCommitPanel';
 
 export interface AppMenuAction {
   /** Menu item id, identical to the one in `src-tauri/src/menu.rs`. */
@@ -108,6 +109,9 @@ export const APP_MENU_ACTIONS: readonly AppMenuAction[] = [
   // S5b: repository statistics moved out of the right panel into a dialog.
   // The numbers are meaningless with no repository, so the item greys out.
   { id: 'show-analytics', shell: 'showAnalytics', repositoryScoped: true },
+  // S5b: the commit composer moved out of the right panel into a dialog; it
+  // edits this repository's index/HEAD, so it is repository-scoped too.
+  { id: 'show-commit-panel', shell: 'showCommitPanel', repositoryScoped: true },
   {
     id: 'command-palette',
     shell: 'commandPalette',
