@@ -791,57 +791,12 @@ describe('app-shell ref context menu handlers (integration)', () => {
     });
   });
 
-  // D3: handleRefreshAccount must give the user feedback when the account can't
-  // be found, instead of silently returning.
-  describe('handleRefreshAccount (D3)', () => {
-    it('shows an error toast when the account is not found', async () => {
-      uiStore.setState({ toasts: [] });
-      // get_global_account resolves null (account missing).
-      mockInvoke = async (command: string) => {
-        if (command === 'get_global_account') return null;
-        return null;
-      };
-
-      const el = createAppShell();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      await (el as any).handleRefreshAccount(
-        new CustomEvent('refresh-account', { detail: { accountId: 'missing-acc' } })
-      );
-
-      const toasts = uiStore.getState().toasts;
-      expect(toasts.some((t) => t.type === 'error' && /Account not found/i.test(t.message))).to.be.true;
-    });
-
-    it('does not show the not-found toast when the account exists', async () => {
-      uiStore.setState({ toasts: [] });
-      mockInvoke = async (command: string) => {
-        if (command === 'get_global_account') {
-          return {
-            id: 'acc-1',
-            name: 'Acc',
-            integrationType: 'github',
-            config: { type: 'github' },
-            color: null,
-            cachedUser: null,
-            urlPatterns: [],
-            isDefault: false,
-          };
-        }
-        // refreshAccountCachedUser path: no token -> disconnected, returns cleanly.
-        if (command === 'get_keyring_token') return null;
-        return null;
-      };
-
-      const el = createAppShell();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      await (el as any).handleRefreshAccount(
-        new CustomEvent('refresh-account', { detail: { accountId: 'acc-1' } })
-      );
-
-      const toasts = uiStore.getState().toasts;
-      expect(toasts.some((t) => /Account not found/i.test(t.message))).to.be.false;
-    });
-  });
+  // The D3 handleRefreshAccount block is gone with the handler: S5c Task 10
+  // removed the context dashboard (the refresh-account event's only sender)
+  // and the shell's handler with it. The refresh recipe itself lives in
+  // unified-profile.service.refreshAccountCachedUser (covered by
+  // unified-profile.service.refresh-user.test.ts) and the profile manager
+  // dialog calls it directly.
 });
 
 describe('app-shell force-delete toast action (integration)', () => {
