@@ -364,6 +364,28 @@ describe('gn-working-copy-view (file table)', () => {
     expect(selected, 'wc-file-selected dispatched').to.exist;
     expect((selected as unknown as StatusEntry).path).to.equal('target.txt');
   });
+
+  it('selected row carries the accent-tint class (S4a ruling carry-over)', async () => {
+    mockInvoke = (command: string) => {
+      if (command === 'get_status') {
+        return Promise.resolve([
+          entry('a.txt', 'modified', false),
+          entry('b.txt', 'modified', false),
+        ]);
+      }
+      return Promise.resolve(null);
+    };
+    const el = await mountView();
+
+    fileRows(el)[1].click();
+    await el.updateComplete;
+
+    const rows = fileRows(el);
+    expect(rows[0].classList.contains('selected'), 'unselected row plain').to.be
+      .false;
+    expect(rows[1].classList.contains('selected'), 'selected row tinted').to.be
+      .true;
+  });
 });
 
 // ── Task 8: diff column + chunk meta line ──────────────────────────────────

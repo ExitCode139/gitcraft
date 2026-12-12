@@ -528,7 +528,7 @@ export class GnWorkingCopyView extends LitElement {
         ${entries.map(
           (e) => html`
             <div
-              class="wc-file-row ${e.isConflicted ? 'conflicted' : ''}"
+              class="wc-file-row ${e.isConflicted ? 'conflicted' : ''} ${this.selectedFile?.path === e.path ? 'selected' : ''}"
               data-path="${e.path}"
               @click=${(ev: MouseEvent) => this.handleRowClick(ev, e)}
             >
