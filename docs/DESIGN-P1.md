@@ -226,6 +226,7 @@ S1 Task 4 把 diff 迁入 dock 时，`@file-edited`/`@status-changed` 的绑定�
 - 删除：`fileContentCache`/`diffCache` 死缓存（cache.service.ts 定义 + 失效/清空接线；其余 4 缓存有消费者保留）；`invokeCommands` 死批处理器（tauri-api.ts + ipc-contract INVOKE_IDENTIFIERS/fixture 同步，allowlist 条目保留——invokeCommand 内部转发仍命中）；`pty_list` 死后端命令（commands/pty.rs + lib.rs 注册；`PtySessionInfo` 与 `PtyRegistry::list()` 保留——pty_spawn 返回类型 + 4 处 Rust 单测使用）。契约计数 548 前端/548 backend（pty_list 即原唯一死差）。
 - 修复：WC 行菜单视口钳制（review Minor #3）——`updated()` 钩子 + `clampRowMenuToViewport`（直接写 DOM 防更新循环，margin 8px，双轴钳制，复用 gn-branch-list 配方）；红测试把 ⋮ 按钮钉在视口右下角四边断言。
 - 验证：全量回归 **7294/7294**（366 文件，0 败）；typecheck 0 错；eslint 0/0；ipc-contract 15/15；cargo menu 13/13；cargo test pty 112/112。
+- **整片审查**（4c2ab8b..387fae6，抽验全过 + headless Chromium 几何复现）：Critical 0、Important 1、Minor 0。Important = WC 行菜单水平钳制公式差一个菜单宽度（translateX(-100%) 下渲染右缘 == style.left，写 `r.left + dx` 实际平移 `dx − width`；源头为计划草稿缺陷，四边 containment 断言测不出）——已修 `e3d1030`：改 `r.right + dx` + 测试补精确钳制目标断言（红 180px 偏差→绿），全量 7294/7294。修复后重建装机与 HEAD 一致。
 
 ## 8. 法律红线（延续）
 
