@@ -192,6 +192,15 @@ S1 Task 4 把 diff 迁入 dock 时，`@file-edited`/`@status-changed` 的绑定�
 - 验证：wc-view **15/15**、center-mode **6/6**；全量回归 **7281/7281**（364 文件，0 败）；typecheck 0 错、变更文件 eslint 0 错 0 警。
 - 目验要点（spec §4 四要点）：Working Copy 模式 = composer（分支 + subject + Stage All/Commit）+ 三分组文件表 + 右 diff 列；模式切换持久化且往返不重开仓库；提交后图谱/文件列表刷新；批量操作剔除 conflicted。
 
+### Tower 化 S5a 实施状态（2026-12-12）
+
+- **实现完成，待打包目验**。S5 全量 Tower 化（默认态收敛）拆三片：S5a = 左栏导航树（吸收 S4c）+ 四值中心区；S5b = 右面板退场 + Stashes/PR 中心视图收尾；S5c = chrome 收敛（吸收 S4d）。设计定稿见 `docs/superpowers/specs/2026-12-12-p1-s5-towerify-design.md`，实施计划见 `docs/superpowers/plans/2026-12-12-p1-s5-towerify.md`。注意：本节「Tower 化 S5a」与 §6 的「S5a（IPC 审计）」为不同切片。
+- Task 1–2：`f9bbf7a`（Task 1：gn-left-panel 重做为 Tower 式导航树——Workspace 四模式入口（Working Copy/History/Stashes/Pull Requests，`.tree-mode` + `mode-change` 四值 detail）、History 可展开子节点（Branches/Tags/Remotes + 当前分支只读行读 store）、「更多」组默认收起（Worktrees/Submodules/Git Flow）、底部 Settings 节点派发 `open-settings`；展开记忆新 per-repo 键 `gn-sidebar-tree-expanded`（默认 `['history']`），旧键 `gn-sidebar-expanded` 读取忽略；S4b 双段按钮移除；单模板位置规则保留——折叠/空态 body 只 CSS 隐藏不拆）→ `bfaa846`（Task 2：shell `centerMode` 四值白名单（非法存储值/非法事件钳制 'graph'），非 graph 模式加 `.center-hidden-graph`（graph-area/dock display:none 不卸载，working-copy 保留旧 `.center-wc` 类名），Stashes/PR 条件挂载中心宿主——stash applied/created/dropped 走 window `repository-refresh` 单通道钉扎 repo，PR 宿主 `.expanded=true` 懒加载触发；aside 接 `open-settings` → `dialogs.open('settings')`，左面板绑定传四值 centerMode）。
+- **偏差记录**：spec §1.3 原「Stashes/PR 中心视图 S5b 建」提前至 Task 2 交付（复用 gn-stash-list/gn-pull-request-list 成本低，避免 S5a 验收期功能空窗）；S5b 验收只复核其在位。模式入口无计数徽章（既定决策），stash/PR 的 count-changed 事件无 shell 侧消费者、不接线。
+- **裁决记录**（ledger）：`expect(<live HTMLElement>).to.be.null` 失败时 chai/mocha 序列化 DOM 循环引用挂死浏览器——测试缺席断言一律布尔化；gn-branch-list 加载后把 HEAD 分支镜像回 store，「无分支」测试须 mock 空分支列表；旧 CSS `.center-wc .right-panel` 为死选择器（right-panel 是 center-panel 兄弟非后代，结构上永不匹配）删除无行为变化。
+- 验证：全量回归 **7263/7263**（364 文件，0 败；基线 7281 − 旧左面板 50 例 + 新树 26 例 + center-mode 净增 6 例，净 −18 对账吻合）；typecheck 0 错；变更文件 eslint 0 错 0 警。
+- 目验要点（spec §5 S5a）：左栏是导航树不是分区墙；模式入口切换中心区；Branches/Tags/Remotes 展开可用且记住状态；Worktrees/Submodules/Gitflow 默认收起；模式往返不丢图谱状态；双段按钮已消失。
+
 ## 8. 法律红线（延续）
 
 - gitnado MIT LICENSE + Copyright (c) 2025 Ben Hegarty + NOTICE 保留。
