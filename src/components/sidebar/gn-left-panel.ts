@@ -1,5 +1,5 @@
 import { LitElement, html, css } from 'lit';
-import { customElement, state } from 'lit/decorators.js';
+import { customElement, property, state } from 'lit/decorators.js';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { loadJson, saveJson } from '../../utils/panel-persistence.ts';
 import { repositoryStore } from '../../stores/index.ts';
@@ -166,10 +166,48 @@ export class GnLeftPanel extends LitElement {
         font-size: var(--font-size-sm);
         text-align: center;
       }
+
+      /* S4b-1: History / Working Copy segmented switch at the panel top. */
+      .mode-switch {
+        display: flex;
+        gap: 4px;
+        padding: 6px 8px;
+        border-bottom: 1px solid var(--color-border);
+        flex-shrink: 0;
+      }
+
+      .mode-btn {
+        flex: 1;
+        padding: 4px 8px;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-sm);
+        background: var(--color-bg-secondary);
+        color: var(--color-text-secondary);
+        font-size: var(--font-size-xs);
+        font-weight: var(--font-weight-medium);
+        cursor: pointer;
+        transition: background 0.15s ease, color 0.15s ease;
+        user-select: none;
+      }
+
+      .mode-btn:hover {
+        background: var(--color-bg-hover);
+        color: var(--color-text-primary);
+      }
+
+      .mode-btn.active {
+        /* S4a: single-accent discipline — active segment uses the accent. */
+        background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+        border-color: color-mix(in srgb, var(--color-accent) 40%, transparent);
+        color: var(--color-accent);
+        font-weight: var(--font-weight-semibold);
+      }
     `,
   ];
 
   @state() private repositoryPath: string | null = null;
+  /** Which pane the center area shows (S4b-1). The shell owns persistence. */
+  @property({ type: String }) centerMode: 'graph' | 'working-copy' = 'graph';
   @state() private worktreeCount: number = 0;
   @state() private stashCount: number = 0;
   @state() private tagCount: number = 0;
@@ -261,6 +299,27 @@ export class GnLeftPanel extends LitElement {
     const gitflowExpanded = this.expandedSections.has('gitflow');
 
     return html`
+      <!-- S4b-1: center-pane mode switch. The shell owns persistence and the
+           center-pane layout; this only announces the request. -->
+      <div class="mode-switch">
+        <button
+          class="mode-btn ${this.centerMode === 'graph' ? 'active' : ''}"
+          data-mode="graph"
+          title="Show the commit graph in the center pane"
+          @click=${() => this.handleModeChange('graph')}
+        >
+          History
+        </button>
+        <button
+          class="mode-btn ${this.centerMode === 'working-copy' ? 'active' : ''}"
+          data-mode="working-copy"
+          title="Show the working copy in the center pane"
+          @click=${() => this.handleModeChange('working-copy')}
+        >
+          Working Copy
+        </button>
+      </div>
+
       <!-- Working Copy Section (P1-S2) - the changed-file tree, first group.
            file-selected bubbles composed from gn-file-tree straight up to the
            app-shell <aside>, so no intermediate forwarding is needed here. -->
@@ -535,6 +594,17 @@ export class GnLeftPanel extends LitElement {
     }
     this.expandedSections = newExpanded;
     this.saveExpansion();
+  }
+
+  /** S4b-1: announce a center-pane mode request; the shell persists it. */
+  private handleModeChange(mode: 'graph' | 'working-copy'): void {
+    this.dispatchEvent(
+      new CustomEvent('mode-change', {
+        detail: mode,
+        bubbles: true,
+        composed: true,
+      })
+    );
   }
 
   private handleStashCountChanged(e: CustomEvent<{ count: number }>): void {

@@ -72,3 +72,27 @@ export function saveJson(key: string, value: unknown): void {
     // Storage unavailable — persistence is best-effort, never fatal.
   }
 }
+
+/**
+ * Plain-string variant for small enum-like settings (the center pane mode:
+ * 'graph' | 'working-copy'). Same defensive contract as the rest: missing
+ * keys and storage failures fall back to the caller's default. Callers that
+ * need value validation clamp the result themselves.
+ */
+export function loadString(key: string, fallback: string): string {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw === null) return fallback;
+    return raw;
+  } catch {
+    return fallback;
+  }
+}
+
+export function saveString(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Storage unavailable — persistence is best-effort, never fatal.
+  }
+}

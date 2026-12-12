@@ -82,6 +82,52 @@ describe('gn-left-panel', () => {
     repositoryStore.getState().reset();
   });
 
+  // ── Center mode switch (S4a/S4b-1) ─────────────────────────────────────
+  describe('center mode switch', () => {
+    it('clicking Working Copy dispatches mode-change with detail working-copy', async () => {
+      const el = await renderPanel();
+      let detail: unknown = null;
+      el.addEventListener('mode-change', (e: Event) => {
+        detail = (e as CustomEvent).detail;
+      });
+
+      const wcBtn = el.shadowRoot!.querySelector<HTMLElement>("[data-mode='working-copy']");
+      expect(wcBtn).to.exist;
+      wcBtn!.click();
+      await el.updateComplete;
+
+      expect(detail).to.equal('working-copy');
+    });
+
+    it('clicking History dispatches mode-change with detail graph', async () => {
+      const el = await renderPanel();
+      let detail: unknown = null;
+      el.addEventListener('mode-change', (e: Event) => {
+        detail = (e as CustomEvent).detail;
+      });
+
+      const graphBtn = el.shadowRoot!.querySelector<HTMLElement>("[data-mode='graph']");
+      expect(graphBtn).to.exist;
+      graphBtn!.click();
+      await el.updateComplete;
+
+      expect(detail).to.equal('graph');
+    });
+
+    it('marks the active button from the centerMode property', async () => {
+      const el = await fixture<GnLeftPanel>(html`
+        <gn-left-panel .centerMode=${'working-copy'}></gn-left-panel>
+      `);
+      await new Promise(r => setTimeout(r, 50));
+      await el.updateComplete;
+
+      const wcBtn = el.shadowRoot!.querySelector<HTMLElement>("[data-mode='working-copy']");
+      const graphBtn = el.shadowRoot!.querySelector<HTMLElement>("[data-mode='graph']");
+      expect(wcBtn!.classList.contains('active')).to.be.true;
+      expect(graphBtn!.classList.contains('active')).to.be.false;
+    });
+  });
+
   // ── Rendering ──────────────────────────────────────────────────────────
   describe('rendering', () => {
     it('renders without errors', async () => {

@@ -23,6 +23,8 @@ import {
   saveNumber,
   loadBoolean,
   saveBoolean,
+  loadString,
+  saveString,
 } from './utils/panel-persistence.ts';
 import { sweepRepoScopedDialogs } from './utils/repo-scoped-dialogs.ts';
 import { rebasedOntoMessage } from './utils/rebase-messages.ts';
@@ -393,6 +395,15 @@ export class AppShell extends LitElement {
         overflow: hidden;
         min-width: 400px;
         position: relative;
+      }
+
+      /* S4b-1: working-copy mode hides the graph pane, the detail dock, and
+         the right aside — display:none, never unmounted (same guardrail as
+         the dock's own visibility: listeners and state survive). */
+      .center-panel.center-wc .graph-area,
+      .center-panel.center-wc gn-detail-dock,
+      .center-panel.center-wc .right-panel {
+        display: none;
       }
 
       .output-panel-container {
@@ -866,6 +877,11 @@ export class AppShell extends LitElement {
   // Panel visibility
   @state() private leftPanelVisible = true;
   @state() private rightPanelVisible = true;
+  // Center-pane mode (S4b-1): the left panel's History / Working Copy switch.
+  // Persisted per install; any corrupt stored value clamps to 'graph' rather
+  // than stranding the user in an unknown pane.
+  @state() private centerMode: 'graph' | 'working-copy' =
+    loadString('gitcraft-center-mode', 'graph') === 'working-copy' ? 'working-copy' : 'graph';
   @state() private globalLoading = false;
 
   // Resize state
@@ -4883,6 +4899,19 @@ export class AppShell extends LitElement {
     }
   }
 
+  /**
+   * S4b-1: the left panel's History / Working Copy switch. The panel only
+   * announces the request; the shell owns the mode, persists it, and the
+   * template maps it onto `.center-panel.center-wc` (graph/dock/right-aside
+   * hidden via CSS, never unmounted).
+   */
+  private handleModeChange(e: Event): void {
+    const mode = (e as CustomEvent).detail;
+    if (mode !== 'graph' && mode !== 'working-copy') return;
+    this.centerMode = mode;
+    saveString('gitcraft-center-mode', mode);
+  }
+
   /** Maps the dialogStore flags onto the dock's `view` property. */
   private getDockView(): 'diff' | 'blame' | 'fileHistory' | 'none' {
     if (dialogs.isOpen('diff')) return 'diff';
@@ -6375,6 +6404,7 @@ export class AppShell extends LitElement {
                 @start-agent-worktree=${() => {
                   dialogs.open('startAgent');
                 }}
+                @mode-change=${this.handleModeChange}
               >
                 <gn-left-panel></gn-left-panel>
               </aside>
@@ -6384,7 +6414,11 @@ export class AppShell extends LitElement {
                 @mousedown=${(e: MouseEvent) => this.handleResizeStart(e, 'left')}
               ></div>
 
-              <main id="main-content" class="center-panel" tabindex="-1">
+              <main
+                id="main-content"
+                class="center-panel ${this.centerMode === 'working-copy' ? 'center-wc' : ''}"
+                tabindex="-1"
+              >
                 ${this.activeRepository.repository.state !== 'clean' || this.hasConflictedFiles
                   ? html`
                       <div class="operation-banner ${this.activeRepository.repository.state}">
@@ -6469,6 +6503,16 @@ export class AppShell extends LitElement {
                     @graph-commits-changed=${this.handleGraphCommitsChanged}
                   ></gn-graph-canvas>
                 </div>
+
+                <!-- S4b-1: working-copy pane. Mounted only in wc mode; the
+                     graph/dock/right-aside above stay mounted but hidden. -->
+                ${this.centerMode === 'working-copy'
+                  ? html`
+                      <gn-working-copy-view
+                        .repositoryPath=${this.activeRepository.repository.path}
+                      ></gn-working-copy-view>
+                    `
+                  : ''}
 
                 <!--
                   Detail dock: file list + diff/blame/file-history, docked

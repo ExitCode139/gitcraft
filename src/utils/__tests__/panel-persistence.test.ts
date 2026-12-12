@@ -15,6 +15,8 @@ import {
   saveBoolean,
   loadJson,
   saveJson,
+  loadString,
+  saveString,
 } from '../panel-persistence.ts';
 
 describe('panel-persistence', () => {
@@ -123,6 +125,45 @@ describe('panel-persistence', () => {
       expect(loadJson('obj', {})).to.deep.equal({ a: 1 });
       localStorage.setItem('arr2', '[1,2]');
       expect(loadJson('arr2', [])).to.deep.equal([1, 2]);
+    });
+  });
+
+  describe('loadString / saveString', () => {
+    it('round-trips a string value', () => {
+      saveString('k', 'working-copy');
+      expect(localStorage.getItem('k')).to.equal('working-copy');
+      expect(loadString('k', 'graph')).to.equal('working-copy');
+    });
+
+    it('falls back when the key is missing', () => {
+      expect(loadString('missing', 'graph')).to.equal('graph');
+    });
+
+    it('tolerates broken storage', () => {
+      const original = window.localStorage;
+      const broken = {
+        getItem(): string | null {
+          throw new Error('storage disabled');
+        },
+        setItem(): void {
+          throw new Error('storage disabled');
+        },
+      };
+      Object.defineProperty(window, 'localStorage', {
+        configurable: true,
+        writable: true,
+        value: broken,
+      });
+      try {
+        expect(loadString('k', 'graph')).to.equal('graph');
+        expect(() => saveString('k', 'v')).to.not.throw();
+      } finally {
+        Object.defineProperty(window, 'localStorage', {
+          configurable: true,
+          writable: true,
+          value: original,
+        });
+      }
     });
   });
 
