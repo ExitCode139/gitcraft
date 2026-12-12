@@ -125,3 +125,4 @@ Tower 的清爽 = 「默认隐藏、按需唤出」。gitcraft 现状常驻在�
 
 - **S5a（2026-12-12）**：已实施，详见 `docs/DESIGN-P1.md`「Tower 化 S5a 实施状态」节。偏差：§1.3 原「Stashes/PR 中心视图 S5b 建」提前至 S5a Task 2 交付（复用既有组件成本低，避免 S5a 验收期功能空窗）；S5b 验收只复核其在位。
 - **S5b（2026-12-12）**：已实施，详见 `docs/DESIGN-P1.md`「Tower 化 S5b 实施状态」节。补充：dock 的 mode/commitOid 绑定扩为 selectedCommit 驱动（Task 6 头部旗标随 Task 8 落地——图谱选提交即进入提交浏览上下文）；s/u 快捷键改直调 WC 视图公开方法，window stage-all/unstage-all 广播通道随右面板死亡；gn-file-status 保留为孤儿组件（计划 Files 清单未含删除）；附带修复存量 bug——gn-working-copy-view 自 S4b 起缺 side-effect import，生产 bundle 中面板标签永不升级。
+- **S5c（2026-12-12）**：已实施，详见 `docs/DESIGN-P1.md`「Tower 化 S5c 实施状态」节。偏差：①Task 11 的 Workspaces 菜单项未扩 MenuShellActionId，改走 palette `workspaces` 命令的 action（app-menu.service 架构即「菜单跑 palette action」，单一动作源无漂移）；②gn-context-dashboard 保留为孤儿组件 + 其 D3 集成测试块随 handler 删除（刷新配方由服务级测试钉住）。**S5 全片收官**：S5a/S5b/S5c 三片实现完毕，待 S5c 目验放行后 whole-branch final review。

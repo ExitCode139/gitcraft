@@ -211,6 +211,15 @@ S1 Task 4 把 diff 迁入 dock 时，`@file-edited`/`@status-changed` 的绑定�
 - 验证：新退休测试 7 例；受影响 12 套件 312/312；全量回归 **7287/7287**（365 文件，0 败）；typecheck 0 错；变更文件 eslint 0/0；cargo menu 13/13。
 - 目验要点（spec §5 S5b）：右面板消失、中心区加宽；Working Copy 视图无损（composer/文件表/diff 列/行级 ⋮ 全可用）；s/u 快捷键与 palette Stage/Unstage All 正常且自动切到 WC 视图；Stashes/PR 中心视图在位；图谱选提交 → dock 头部显示该提交元数据 + 文件列表；notes 可编辑；analytics/commit 面板经命令面板或菜单唤出；View 菜单无「Toggle Right Panel」残留。
 
+### Tower 化 S5c 实施状态（2026-12-12）
+
+- **实现完成，待打包目验；S5 全片收官**。S5c = Task 10–12：状态栏瘦身（Task 10）、工具栏 ≤4 图标（Task 11）、收官（Task 12）。提交：`1d9b6f5` / `8082a70`（D3 补漏）/ `581a5e4`。
+- Task 10（状态栏瘦身）：footer 只留仓库事实——repo path + remote ahead/behind 徽章；`gn-context-dashboard` 挂载与 8 个事件接线删除，孤儿 handler `handleRefreshAccount` 随之删除（`openIntegrationStandalone`/`handleManageAccounts` 有 welcome/integration dialog 消费者保留）。账号界面归位 Settings → Profiles & Accounts → profile manager（shell 路由由新测试钉住）。gn-context-dashboard 组件 + 两测试套件保留为孤儿（S5b gn-file-status 先例）。补漏 `8082a70`：ref-context-menu 集成测试直调已删 handler 的 D3 块删除（刷新配方由 unified-profile.service.refresh-user.test.ts 服务级钉住）。
+- Task 11（工具栏 ≤4）：常驻图标收敛为 Open Repository / Search / Command Palette / Settings；Clone / Init / Workspaces / Keyboard Shortcuts 退场——Clone/Init 本就有 File 菜单路由到 toolbar 自身 handler（只删图标不删代码路径），Keyboard Shortcuts 归 Help 菜单 + `?` 键，Workspaces 新增 View → Manage Workspaces 菜单项**走 palette 的 `workspaces` 命令 action 单一动作源**（计划提的 MenuShellActionId 扩展为此跳过，避免第二实现漂移）。孤儿 dispatcher（handleOpenShortcuts/handleOpenWorkspaceManager）与 shell 绑定同删。
+- Task 12（收官）：全量回归 **7290/7290**（366 文件，0 败）；typecheck 0 错；eslint 0/0；契约 77/77（menu-contract rs↔web 一致）；cargo menu 13/13。
+- 目验要点（spec §5 S5c）：状态栏只剩仓库信息（repo path + ahead/behind，无仪表盘）；工具栏常驻图标 ≤4；低频动作经原生菜单可达（File → Clone/New、View → Manage Workspaces、Help → Keyboard Shortcuts）；Settings 聚合可用（Profiles & Accounts 开 profile manager）。
+- **S5 全片收官**：S5a（导航树 + 四值中心区）/ S5b（右面板退场 + dialog 化 + dock 提交浏览）/ S5c（chrome 收敛）三片全部实现并提交；待 S5c 目验放行后进入 whole-branch final review。
+
 ## 8. 法律红线（延续）
 
 - gitnado MIT LICENSE + Copyright (c) 2025 Ben Hegarty + NOTICE 保留。
