@@ -218,7 +218,7 @@ S1 Task 4 把 diff 迁入 dock 时，`@file-edited`/`@status-changed` 的绑定�
 - Task 11（工具栏 ≤4）：常驻图标收敛为 Open Repository / Search / Command Palette / Settings；Clone / Init / Workspaces / Keyboard Shortcuts 退场——Clone/Init 本就有 File 菜单路由到 toolbar 自身 handler（只删图标不删代码路径），Keyboard Shortcuts 归 Help 菜单 + `?` 键，Workspaces 新增 View → Manage Workspaces 菜单项**走 palette 的 `workspaces` 命令 action 单一动作源**（计划提的 MenuShellActionId 扩展为此跳过，避免第二实现漂移）。孤儿 dispatcher（handleOpenShortcuts/handleOpenWorkspaceManager）与 shell 绑定同删。
 - Task 12（收官）：全量回归 **7290/7290**（366 文件，0 败）；typecheck 0 错；eslint 0/0；契约 77/77（menu-contract rs↔web 一致）；cargo menu 13/13。
 - 目验要点（spec §5 S5c）：状态栏只剩仓库信息（repo path + ahead/behind，无仪表盘）；工具栏常驻图标 ≤4；低频动作经原生菜单可达（File → Clone/New、View → Manage Workspaces、Help → Keyboard Shortcuts）；Settings 聚合可用（Profiles & Accounts 开 profile manager）。
-- **S5 全片收官**：S5a（导航树 + 四值中心区）/ S5b（右面板退场 + dialog 化 + dock 提交浏览）/ S5c（chrome 收敛）三片全部实现并提交；待 S5c 目验放行后进入 whole-branch final review。
+- **S5 全片收官**：S5a（导航树 + 四值中心区）/ S5b（右面板退场 + dialog 化 + dock 提交浏览）/ S5c（chrome 收敛）三片全部实现并提交；whole-branch final review（70b9760..78250a4）裁定 With fixes——Critical 0、Important 1（dock 的 githubOwner/githubRepo 写死空串致 Linked Issues 静默回归，已修：dock 恢复 detectGitHubRepo 配方，commit `e19152a`，全量回归 7293/7293）、Minor 3（过期注释/末行换行已修并入；WC 行菜单底边翻转记为后续 polish 项）。
 
 ## 8. 法律红线（延续）
 
