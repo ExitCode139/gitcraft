@@ -6767,8 +6767,8 @@ export class AppShell extends LitElement {
                   S5b: the commit composer behind the 'commitPanel' dialog.
                   Mounted only while open; stagedCount is the store's live
                   value (0 would disable AI message generation, not just the
-                  badge). The right panel keeps its own copy of the component
-                  until S5b Task 8 removes that panel.
+                  badge). This dialog is the commit panel's only host since
+                  S5b Task 8 removed the right panel.
                 -->
                 ${dialogs.isOpen('commitPanel')
                   ? html`

@@ -21,6 +21,10 @@ let statusEntries: StatusEntry[] = [];
 let commitFiles: CommitFileEntry[] = [];
 /** Paths whose get_status should return an EMPTY list (for switch tests). */
 let emptyStatusPaths: Set<string> = new Set();
+/** Raw payload for detect_github_repo (null = not a GitHub repo / command fail). */
+let detectResult: unknown = null;
+/** Paths detect_github_repo was called with, in order. */
+const detectCalls: string[] = [];
 
 type MockInvoke = (command: string, args?: unknown) => Promise<unknown>;
 
@@ -31,6 +35,10 @@ const mockInvoke: MockInvoke = (command: string, args?: unknown) => {
   }
   if (command === 'get_commit_files') {
     return Promise.resolve(commitFiles);
+  }
+  if (command === 'detect_github_repo') {
+    detectCalls.push((args as { path?: string })?.path ?? '');
+    return Promise.resolve(detectResult);
   }
   return Promise.resolve(null);
 };
@@ -65,6 +73,8 @@ beforeEach(() => {
   statusEntries = [];
   commitFiles = [];
   emptyStatusPaths = new Set();
+  detectResult = null;
+  detectCalls.length = 0;
 });
 
 describe('gn-detail-dock detail views (Task 4)', () => {
@@ -516,6 +526,102 @@ describe('gn-detail-dock commit details header (S5b Task 6)', () => {
       .dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await el.updateComplete;
     expect(el.shadowRoot!.querySelector('gn-commit-details'), 'clicking again expands').to.exist;
+    el.remove();
+  });
+});
+
+describe('gn-detail-dock GitHub repo detection (S5 final-review fix)', () => {
+  // The old right panel detected the repo's GitHub owner/repo and handed them
+  // to gn-commit-details, which renders the "Linked Issues" badges only when
+  // both are set. Task 6's dock mount hardcoded empty strings — a silent
+  // regression the whole-branch review caught. The dock now runs the same
+  // recipe: detect on connect, re-detect on repositoryPath change, clear when
+  // there is no repo.
+
+  function makeCommit(oid: string): Commit {
+    const sig = { name: 'Test User', email: 'test@example.com', timestamp: 0 };
+    return {
+      oid,
+      shortId: oid.slice(0, 7),
+      message: 'summary\n',
+      summary: 'summary',
+      body: null,
+      author: sig,
+      committer: sig,
+      parentIds: [],
+      timestamp: 0,
+    };
+  }
+
+  function detailsOf(el: GnDetailDock): { githubOwner: string; githubRepo: string } | null {
+    const d = el.shadowRoot!.querySelector('gn-commit-details') as unknown as {
+      githubOwner: string;
+      githubRepo: string;
+    } | null;
+    return d;
+  }
+
+  it('passes the detected owner/repo to gn-commit-details', async () => {
+    detectResult = { owner: 'acme', repo: 'widgets' };
+    const el = makeDock();
+    el.repositoryPath = '/repo';
+    el.mode = 'commit';
+    el.commit = makeCommit('abc123def4567890');
+    document.body.appendChild(el);
+    await el.updateComplete;
+    await waitUntil(
+      () => detailsOf(el)?.githubOwner === 'acme',
+      'the dock detects the GitHub repo and binds owner/repo'
+    );
+    expect(detailsOf(el)!.githubRepo).to.equal('widgets');
+    expect(detectCalls).to.include('/repo');
+    el.remove();
+  });
+
+  it('re-detects when the repository path changes and clears for a non-GitHub repo', async () => {
+    detectResult = { owner: 'acme', repo: 'widgets' };
+    const el = makeDock();
+    el.repositoryPath = '/repo';
+    el.mode = 'commit';
+    el.commit = makeCommit('abc123def4567890');
+    document.body.appendChild(el);
+    await el.updateComplete;
+    await waitUntil(() => detailsOf(el)?.githubOwner === 'acme', 'first repo detected');
+
+    // Tab switch to a repo whose remote is not GitHub: detection returns null.
+    detectResult = null;
+    el.repositoryPath = '/other';
+    await el.updateComplete;
+    await waitUntil(
+      () => detailsOf(el)?.githubRepo === '',
+      'the non-GitHub repo clears the stale binding'
+    );
+    expect(detectCalls).to.include('/other');
+    el.remove();
+  });
+
+  it('clears the stale binding on path change, then binds the new detection', async () => {
+    detectResult = { owner: 'acme', repo: 'widgets' };
+    const el = makeDock();
+    el.repositoryPath = '/repo';
+    el.mode = 'commit';
+    el.commit = makeCommit('abc123def4567890');
+    document.body.appendChild(el);
+    await el.updateComplete;
+    await waitUntil(() => detailsOf(el)?.githubOwner === 'acme', 'first repo detected');
+
+    detectResult = { owner: 'other-org', repo: 'other-repo' };
+    el.repositoryPath = '/repo2';
+    await el.updateComplete;
+    // willUpdate clears the binding synchronously with the path change (the
+    // dock's no-stale-residue rule), so the old owner is gone immediately...
+    expect(detailsOf(el)!.githubOwner, 'stale binding cleared with the path').to.equal('');
+    // ...and the new detection lands on top.
+    await waitUntil(
+      () => detailsOf(el)?.githubOwner === 'other-org',
+      'the second repo\'s binding replaces the first'
+    );
+    expect(detailsOf(el)!.githubRepo).to.equal('other-repo');
     el.remove();
   });
 });

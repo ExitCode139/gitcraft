@@ -24,7 +24,7 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { sharedStyles } from '../../styles/shared-styles.ts';
-import { getStatus, getCommitFiles } from '../../services/git.service.ts';
+import { getStatus, getCommitFiles, detectGitHubRepo as detectGitHubRepoCommand } from '../../services/git.service.ts';
 import * as watcherService from '../../services/watcher.service.ts';
 import type { StatusEntry, CommitFileEntry, Commit, RefInfo } from '../../types/git.types.ts';
 // The detail views are hosted INSIDE the dock (Task 4): the shell no longer
@@ -340,6 +340,13 @@ export class GnDetailDock extends LitElement {
   @state() private workingEntries: StatusEntry[] = [];
   @state() private commitEntries: CommitFileEntry[] = [];
   @state() private loaded = false;
+  // GitHub owner/repo of the active repo, detected the same way the old right
+  // panel did it (gitService.detectGitHubRepo). gn-commit-details renders its
+  // "Linked Issues" badges only when both are non-empty, so hardcoding '' here
+  // silently dropped that feature when the panel moved into the dock (S5b
+  // Task 6); the whole-branch review caught it and this restores the recipe.
+  @state() private githubOwner = '';
+  @state() private githubRepo = '';
 
   private readonly handleWindowRefresh = (): void => {
     // Re-pull the working list when the shell (or another component) reports
@@ -381,6 +388,7 @@ export class GnDetailDock extends LitElement {
     window.addEventListener('repository-refresh', this.handleWindowRefresh);
     this.unsubscribeWatcher = watcherService.onFileChange(this.handleWatcherEvent);
     void this.load();
+    void this.detectGitHubRepo();
   }
 
   disconnectedCallback(): void {
@@ -407,15 +415,53 @@ export class GnDetailDock extends LitElement {
       this.commitEntries = [];
       this.loaded = false;
     }
+    if (changed.has('repositoryPath')) {
+      // Same rule for the GitHub binding: repo A's owner/repo must not linger
+      // on repo B's header while the new detection is in flight.
+      this.githubOwner = '';
+      this.githubRepo = '';
+    }
   }
 
   protected updated(changed: Map<PropertyKey, unknown>): void {
+    if (changed.has('repositoryPath')) {
+      void this.detectGitHubRepo();
+    }
     if (
       changed.has('repositoryPath') ||
       changed.has('mode') ||
       changed.has('commitOid')
     ) {
       void this.load();
+    }
+  }
+
+  /**
+   * Detect the active repo's GitHub owner/repo (old right-panel recipe):
+   * capture the path before the await, drop the result if the repo moved on,
+   * and clear the binding on failure or a non-GitHub remote.
+   */
+  private async detectGitHubRepo(): Promise<void> {
+    if (!this.repositoryPath) {
+      this.githubOwner = '';
+      this.githubRepo = '';
+      return;
+    }
+    const repoPath = this.repositoryPath;
+    try {
+      const result = await detectGitHubRepoCommand(repoPath);
+      if (repoPath !== this.repositoryPath) return;
+      if (result.success && result.data) {
+        this.githubOwner = result.data.owner;
+        this.githubRepo = result.data.repo;
+      } else {
+        this.githubOwner = '';
+        this.githubRepo = '';
+      }
+    } catch {
+      if (repoPath !== this.repositoryPath) return;
+      this.githubOwner = '';
+      this.githubRepo = '';
     }
   }
 
@@ -659,8 +705,8 @@ export class GnDetailDock extends LitElement {
                   .repositoryPath=${this.repositoryPath}
                   .commit=${this.commit}
                   .refs=${this.refs}
-                  .githubOwner=${''}
-                  .githubRepo=${''}
+                  .githubOwner=${this.githubOwner}
+                  .githubRepo=${this.githubRepo}
                 ></gn-commit-details>
               </div>
             `}
