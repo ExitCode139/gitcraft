@@ -144,16 +144,6 @@ export const commitSignatureCache = new LRUCache<unknown>({
   ttl: 30 * 60 * 1000, // 30 minutes (signatures don't change)
 });
 
-export const fileContentCache = new LRUCache<string>({
-  maxSize: 50,
-  ttl: 2 * 60 * 1000, // 2 minutes
-});
-
-export const diffCache = new LRUCache<unknown>({
-  maxSize: 30,
-  ttl: 5 * 60 * 1000, // 5 minutes
-});
-
 export const searchResultCache = new LRUCache<unknown>({
   maxSize: 50,
   ttl: 2 * 60 * 1000, // 2 minutes
@@ -193,8 +183,6 @@ export function invalidateRepositoryCache(repoPath: string): void {
   const prefix = escapeRepoPath(repoPath) + ':';
   commitStatsCache.invalidatePrefix(prefix);
   commitSignatureCache.invalidatePrefix(prefix);
-  fileContentCache.invalidatePrefix(prefix);
-  diffCache.invalidatePrefix(prefix);
   searchResultCache.invalidatePrefix(prefix);
   trackedFilesCache.invalidatePrefix(prefix);
 }
@@ -205,8 +193,6 @@ export function invalidateRepositoryCache(repoPath: string): void {
 export function clearAllCaches(): void {
   commitStatsCache.clear();
   commitSignatureCache.clear();
-  fileContentCache.clear();
-  diffCache.clear();
   searchResultCache.clear();
   trackedFilesCache.clear();
 }
