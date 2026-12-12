@@ -451,9 +451,11 @@ export class GnWorkingCopyView extends LitElement {
    * Keep the open row menu inside the window. The menu is position:fixed at
    * the ⋮ button's raw rect.right/rect.bottom; rows near the viewport bottom
    * (or right edge) would drop the menu off-screen — unreachable by mouse.
-   * Clamp the rendered box into the window with a small safety margin. The
-   * translateX(-100%) anchor means the rendered left is styleLeft − width,
-   * so deltas are applied to the inline style and read back from the rect.
+   * Clamp the rendered box into the window with a small safety margin.
+   * translateX(-100%) makes the rendered RIGHT edge equal style.left, so the
+   * horizontal delta is written as style.left + dx (writing r.left + dx would
+   * shift the box dx − width, sliding it a whole menu-width away from its
+   * anchor); the vertical axis has no transform, so style.top + dy is exact.
    */
   private clampRowMenuToViewport(): void {
     const menu = this.renderRoot.querySelector('.wc-row-menu') as HTMLElement | null;
@@ -467,7 +469,7 @@ export class GnWorkingCopyView extends LitElement {
       Math.max(0, margin - r.top) -
       Math.max(0, r.bottom - (window.innerHeight - margin));
     if (dx !== 0 || dy !== 0) {
-      menu.style.left = `${r.left + dx}px`;
+      menu.style.left = `${r.right + dx}px`;
       menu.style.top = `${r.top + dy}px`;
     }
   }

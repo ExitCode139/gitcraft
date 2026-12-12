@@ -785,5 +785,19 @@ describe('gn-working-copy-view (row actions)', () => {
     expect(r.bottom <= window.innerHeight, 'the clamp keeps the menu off the bottom edge').to.be.true;
     expect(r.left >= 0, 'the clamp keeps the menu off the left edge').to.be.true;
     expect(r.right <= window.innerWidth, 'the clamp keeps the menu off the right edge').to.be.true;
+    // Exact clamp targets: with the button parked at innerWidth − 2 /
+    // innerHeight − 2, the right edge must land on innerWidth − 8 and the
+    // bottom edge on innerHeight − 8 (±1px). Containment alone cannot tell a
+    // correct clamp from one that slides the menu a whole width away from its
+    // anchor: translateX(-100%) makes the rendered right edge equal style.left,
+    // so writing style.left + dx under-shifts the box by the menu width.
+    expect(
+      Math.abs(r.right - (window.innerWidth - 8)),
+      'the right edge clamps to innerWidth - 8'
+    ).to.be.at.most(1);
+    expect(
+      Math.abs(r.bottom - (window.innerHeight - 8)),
+      'the bottom edge clamps to innerHeight - 8'
+    ).to.be.at.most(1);
   });
 });
