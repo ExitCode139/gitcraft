@@ -157,7 +157,6 @@ import './components/common/gn-toast-container.ts';
 import './components/common/gn-progress-indicator.ts';
 import { progressService } from './services/progress.service.ts';
 import type { ProgressOperation } from './components/common/gn-progress-indicator.ts';
-import './components/dashboard/gn-context-dashboard.ts';
 import type { CommitSelectedEvent, GnGraphCanvas } from './components/graph/gn-graph-canvas.ts';
 import { evictGraphCache } from './components/graph/gn-graph-canvas.ts';
 import type { GnCreateTagDialog } from './components/dialogs/gn-create-tag-dialog.ts';
@@ -5356,23 +5355,6 @@ export class AppShell extends LitElement {
     }
   }
 
-  private async handleRefreshAccount(e: CustomEvent<{ accountId: string }>): Promise<void> {
-    const { accountId } = e.detail;
-    try {
-      const account = await unifiedProfileService.getGlobalAccount(accountId);
-      // D3: Surface feedback instead of silently returning when the account
-      // can't be found (e.g. it was deleted between dispatch and handling).
-      if (!account) {
-        showToast('Account not found', 'error');
-        return;
-      }
-      await unifiedProfileService.refreshAccountCachedUser(account);
-    } catch (error) {
-      log.error('Failed to refresh account', error);
-      showToast('Failed to refresh account connection', 'error');
-    }
-  }
-
   handleToggleSearch(): void {
     const toolbar = this.shadowRoot?.querySelector('gn-toolbar');
     if (toolbar) {
@@ -6846,16 +6828,10 @@ export class AppShell extends LitElement {
                 <span class="status-repo-path" title="${this.activeRepository.repository.path}">${this.activeRepository.repository.path}</span>
                 ${this.renderRemoteBadges()}
               </div>
-              <gn-context-dashboard
-                @open-profile-manager=${() => { dialogs.open('profileManager'); }}
-                @open-github=${() => this.openIntegrationStandalone('github')}
-                @open-gitlab=${() => this.openIntegrationStandalone('gitlab')}
-                @open-bitbucket=${() => this.openIntegrationStandalone('bitbucket')}
-                @open-azure-devops=${() => this.openIntegrationStandalone('azure-devops')}
-                @open-oidc=${() => this.openIntegrationStandalone('oidc')}
-                @refresh-account=${this.handleRefreshAccount}
-                @repository-refresh=${() => this.handleRefresh()}
-              ></gn-context-dashboard>
+              <!-- S5c Task 10: the context dashboard left the status bar —
+                   accounts/integrations live in Settings → Profiles &
+                   Accounts; the remote-operation buttons the dashboard
+                   hosted remain reachable from the toolbar and menus. -->
             </footer>
           `
         : html`<gn-welcome
