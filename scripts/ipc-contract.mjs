@@ -28,12 +28,11 @@ export const BACKEND_LIB_RS = join(REPO_ROOT, 'src-tauri', 'src', 'lib.rs');
 /**
  * Identifiers whose first argument is a Tauri command name.
  *
- * `invokeCommands` takes an array rather than a name; it is listed so that a
- * future batch call cannot introduce commands this test cannot see — it will be
- * reported as a dynamic site instead of being silently ignored.
+ * Single-command wrappers only. The dead `invokeCommands` batch helper was
+ * removed (P1-6 cleanup); if a batch-style helper ever reappears it must be
+ * added here, or its command names stay invisible to this test.
  */
 export const INVOKE_IDENTIFIERS = [
-  'invokeCommands',
   'invokeCommand',
   'invokeProviderCommand',
   'invoke',
@@ -49,7 +48,7 @@ export const DYNAMIC_ALLOWLIST = [
   {
     file: 'src/services/tauri-api.ts',
     expression: 'command',
-    reason: 'invokeCommands() forwards names its callers pass as literals',
+    reason: 'invokeCommand() forwards names its callers pass as literals',
   },
   {
     file: 'src/services/git/shared.ts',

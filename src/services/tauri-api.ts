@@ -154,14 +154,3 @@ export async function listenToEvent<T>(
   });
   return () => safeUnlisten(unlisten);
 }
-
-/**
- * Batch invoke multiple commands
- */
-export async function invokeCommands<T extends readonly unknown[]>(
-  commands: { command: string; args?: Record<string, unknown> }[]
-): Promise<CommandResult<T[number]>[]> {
-  return Promise.all(
-    commands.map(({ command, args }) => invokeCommand(command, args))
-  );
-}

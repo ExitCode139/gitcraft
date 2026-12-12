@@ -109,7 +109,7 @@ await invokeCommands([{ command: 'a' }, { command: 'b' }]);
   assert.deepEqual(literals, []);
   assert.deepEqual(
     dynamic.map((d) => d.expression),
-    ['command', '`get_${kind}_list`', "[{ command: 'a' }, { command: 'b' }]"]
+    ['command', '`get_${kind}_list`']
   );
 });
 
