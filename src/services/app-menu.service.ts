@@ -96,12 +96,6 @@ export const APP_MENU_ACTIONS: readonly AppMenuAction[] = [
     shortcutId: 'toggle-left',
     repositoryScoped: false,
   },
-  {
-    id: 'toggle-right-panel',
-    paletteId: 'toggle-right-panel',
-    shortcutId: 'toggle-right',
-    repositoryScoped: false,
-  },
   // The output panel renders only inside the active-repository layout, so with
   // no repository open the item would be a silent no-op that also armed the
   // panel flag for whichever repository the user opened next.

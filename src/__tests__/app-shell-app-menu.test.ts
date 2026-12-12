@@ -258,21 +258,30 @@ describe('app-shell application menu routing', () => {
       openSettings: noop,
       openShortcuts: noop,
       toggleLeftPanel: noop,
-      toggleRightPanel: noop,
     });
 
+    // S5b Task 8: the example moved off 'toggle-right-panel' (retired with the
+    // right panel) onto the left panel toggle — same palette-backed routing,
+    // same accelerator-guard mechanics. Unlike the pure-store right-panel
+    // toggle, toggleLeftPanel consults the sidebar for open dialogs, so the
+    // shell must be connected (renderRoot) for the call to work.
     const el = shell();
-    const visible = () => uiStore.getState().panels.right.isVisible;
-    const before = visible();
+    document.body.appendChild(el);
+    try {
+      const visible = () => uiStore.getState().panels.left.isVisible;
+      const before = visible();
 
-    // The keyboard route has just toggled the right panel for this key press.
-    noteAcceleratorKeydown(new KeyboardEvent('keydown', { key: 'J', ctrlKey: true }));
+      // The keyboard route has just toggled the left panel for this key press.
+      noteAcceleratorKeydown(new KeyboardEvent('keydown', { key: 'B', ctrlKey: true }));
 
-    runMenuAction(el, 'toggle-right-panel');
-    expect(visible(), 'the menu event for that same press is dropped').to.equal(before);
+      runMenuAction(el, 'toggle-left-panel');
+      expect(visible(), 'the menu event for that same press is dropped').to.equal(before);
 
-    // The next visit to the menu works normally.
-    runMenuAction(el, 'toggle-right-panel');
-    expect(visible()).to.equal(!before);
+      // The next visit to the menu works normally.
+      runMenuAction(el, 'toggle-left-panel');
+      expect(visible()).to.equal(!before);
+    } finally {
+      el.remove();
+    }
   });
 });

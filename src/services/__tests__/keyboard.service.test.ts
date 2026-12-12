@@ -218,7 +218,6 @@ describe('registerDefaultShortcuts', () => {
       search: () => {},
       openSettings: () => {},
       toggleLeftPanel: () => {},
-      toggleRightPanel: () => {},
     };
 
     registerDefaultShortcuts(mockActions);
@@ -250,7 +249,6 @@ describe('registerDefaultShortcuts', () => {
       search: () => {},
       openSettings: () => {},
       toggleLeftPanel: () => {},
-      toggleRightPanel: () => {},
     };
 
     registerDefaultShortcuts(mockActions);
@@ -276,7 +274,6 @@ describe('registerDefaultShortcuts', () => {
       search: () => {},
       openSettings: () => {},
       toggleLeftPanel: () => {},
-      toggleRightPanel: () => {},
       fetch: () => {},
       pull: () => {},
       push: () => {},

@@ -97,18 +97,10 @@ describe('app-shell panel persistence', () => {
     }
   });
 
-  it('hydrates the right panel visibility independently', async () => {
-    localStorage.setItem('gn-right-panel-visible', '0');
-    const el = createAppShell(true);
-    document.body.appendChild(el);
-    try {
-      await el.updateComplete;
-      expect(uiStore.getState().panels.right.isVisible).to.be.false;
-      expect(uiStore.getState().panels.left.isVisible).to.be.true;
-    } finally {
-      el.remove();
-    }
-  });
+  // S5b Task 8: the right panel's visibility hydration died with the panel —
+  // its persistence key is now ignored on read (never migrated), per the
+  // design doc's cleanup section. The left panel's hydration above still pins
+  // the store-mirrors-persisted-flag contract.
 
   it('out-of-range stored width falls back to the default', () => {
     localStorage.setItem('gn-left-panel-width', '9999');

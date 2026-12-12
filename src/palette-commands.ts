@@ -10,7 +10,7 @@ import type { GnExportImportDialog } from './components/dialogs/gn-export-import
 import type { GnDescribeDialog } from './components/dialogs/gn-describe-dialog.ts';
 import type { GnCompareBranchesDialog } from './components/dialogs/gn-compare-branches-dialog.ts';
 import { dialogs } from './stores/dialog.store.ts';
-import { repositoryStore, uiStore } from './stores/index.ts';
+import { repositoryStore } from './stores/index.ts';
 import { showToast } from './services/notification.service.ts';
 import { showConfirm, showPrompt } from './services/dialog.service.ts';
 import {
@@ -589,13 +589,6 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
       category: 'navigation',
       shortcut: `${mod}B`,
       action: () => shell.toggleLeftPanel(),
-    },
-    {
-      id: 'toggle-right-panel',
-      label: 'Toggle right panel',
-      category: 'navigation',
-      shortcut: `${mod}J`,
-      action: () => uiStore.getState().togglePanel('right'),
     },
     {
       id: 'undo',

@@ -826,66 +826,11 @@ describe('app-shell remote-operation feedback', () => {
     });
   });
 
-  describe('staging works with the right panel hidden', () => {
-    it('reveals the panel that owns the listener before dispatching', async () => {
-      // `stage-all` is heard only by gn-file-status, which lives inside the
-      // right panel. With Ctrl+J pressed the panel is unmounted, its listener
-      // gone, and both the `s` shortcut and the palette entry silently did
-      // nothing — with no other way to stage.
-      const { uiStore: ui } = await import('../stores/index.ts');
-      const el = shellOnRepo();
-      document.body.appendChild(el);
-      try {
-        await (el as any).updateComplete;
-        if ((el as any).rightPanelVisible) {
-          ui.getState().togglePanel('right');
-          await (el as any).updateComplete;
-        }
-        expect((el as any).rightPanelVisible, 'panel starts hidden').to.equal(false);
-
-        let heard = 0;
-        const onStage = (): void => { heard++; };
-        window.addEventListener('stage-all', onStage);
-        try {
-          await (el as any).dispatchToFileStatus('stage-all');
-        } finally {
-          window.removeEventListener('stage-all', onStage);
-        }
-
-        expect((el as any).rightPanelVisible, 'panel revealed').to.equal(true);
-        expect(heard, 'event still dispatched').to.equal(1);
-      } finally {
-        el.remove();
-      }
-    });
-
-    it('leaves an already-visible panel alone', async () => {
-      const { uiStore: ui } = await import('../stores/index.ts');
-      const el = shellOnRepo();
-      document.body.appendChild(el);
-      try {
-        await (el as any).updateComplete;
-        if (!(el as any).rightPanelVisible) {
-          ui.getState().togglePanel('right');
-          await (el as any).updateComplete;
-        }
-
-        let heard = 0;
-        const onUnstage = (): void => { heard++; };
-        window.addEventListener('unstage-all', onUnstage);
-        try {
-          await (el as any).dispatchToFileStatus('unstage-all');
-        } finally {
-          window.removeEventListener('unstage-all', onUnstage);
-        }
-
-        expect((el as any).rightPanelVisible).to.equal(true);
-        expect(heard).to.equal(1);
-      } finally {
-        el.remove();
-      }
-    });
-  });
+  // S5b Task 8: the old "staging works with the right panel hidden" describe
+  // died with the panel — its subject (reveal the right panel before dispatching
+  // `stage-all` to gn-file-status) no longer exists. Coverage transferred to
+  // app-shell-right-panel-retirement.test.ts: the shortcuts now route to the
+  // working-copy view, which the dispatcher mounts by switching the center mode.
 
 
   /**

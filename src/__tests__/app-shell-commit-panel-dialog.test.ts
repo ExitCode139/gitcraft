@@ -138,6 +138,49 @@ describe('app-shell commit panel dialog', () => {
     }
   });
 
+  it('commit-created pins the follow-up refresh to the committed repo', async () => {
+    // Coverage transfer (S5b Task 8): the retired right panel used to re-broadcast
+    // a pinned refresh when the panel announced a commit; the dialog host does
+    // the same through handleCommitPanelCreated. Drove it through the mounted
+    // panel's own dispatch so the template wiring is part of the proof.
+    const el = createAppShell(true);
+    document.body.appendChild(el);
+    try {
+      await el.updateComplete;
+      dialogs.open('commitPanel');
+      await el.updateComplete;
+      const panel = commitPanel(el);
+      expect(panel, 'panel mounted inside the dialog').to.exist;
+
+      const refreshes: Array<{ repoPath?: string }> = [];
+      const onRefresh = (e: Event): void => {
+        refreshes.push((e as CustomEvent).detail);
+      };
+      window.addEventListener('repository-refresh', onRefresh);
+      try {
+        panel!.dispatchEvent(
+          new CustomEvent('commit-created', {
+            detail: {
+              commit: { oid: 'abc0000000', shortId: 'abc0000' },
+              repositoryPath: '/repo/one',
+            },
+            bubbles: true,
+            composed: true,
+          })
+        );
+      } finally {
+        window.removeEventListener('repository-refresh', onRefresh);
+      }
+
+      expect(refreshes.length, 'the host re-broadcasts a refresh').to.be.greaterThan(0);
+      for (const d of refreshes) {
+        expect(d.repoPath, 'pinned to the repo the commit ran in').to.equal('/repo/one');
+      }
+    } finally {
+      el.remove();
+    }
+  });
+
   it('amend opens the dialog and mounts the panel before dispatching trigger-amend', async () => {
     const el = createAppShell(true);
     document.body.appendChild(el);

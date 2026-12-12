@@ -76,14 +76,14 @@ function openRemotelessRepo(): void {
 /**
  * A shell watching `REPO`, with `REPO` active.
  *
- * The right panel is marked visible so the badge hydration the same handler
- * schedules stays out of the way: `gn-file-status` owns it while the panel is
- * mounted, and this test is about the remotes read.
+ * (S5b Task 8: this used to mark the right panel visible so the badge
+ * hydration the same handler schedules stayed out of the way — the gate is
+ * gone with the panel, and the hydration it now always schedules is harmless
+ * here: its debounced get_status lands on the null-returning mock.)
  */
 function shellWatchingRepo(): AppShell {
   const el = document.createElement('gn-app-shell') as AppShell;
   (el as any).activeRepository = repositoryStore.getState().getActiveRepository();
-  (el as any).rightPanelVisible = true;
   (el as any).watchedRepoPaths = new Set([REPO]);
   return el;
 }

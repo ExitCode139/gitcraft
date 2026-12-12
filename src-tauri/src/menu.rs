@@ -140,7 +140,6 @@ pub const APP_MENU: &[MenuSection] = &[
         label: "View",
         entries: &[
             item("toggle-left-panel", "Toggle Left Panel"),
-            item("toggle-right-panel", "Toggle Right Panel"),
             repo_item("toggle-output-panel", "Toggle Output Panel"),
             repo_item("show-analytics", "Show Repository Analytics"),
             repo_item("show-commit-panel", "Show Commit Details & Amend"),
@@ -446,7 +445,6 @@ mod tests {
             "clone-repository",
             "init-repository",
             "toggle-left-panel",
-            "toggle-right-panel",
             "command-palette",
             "keyboard-shortcuts",
             "about",
@@ -457,6 +455,19 @@ mod tests {
                 id
             );
         }
+    }
+
+    #[test]
+    fn the_retired_right_panel_has_no_menu_item() {
+        // S5b Task 8: the right panel retired. Its toggle must not linger as a
+        // dead menu entry — the web side dropped the palette twin and the
+        // Ctrl+J shortcut with it, so a leftover native item would be the only
+        // surface still offering (and silently failing) the action.
+        let ids: HashSet<&str> = menu_item_defs().iter().map(|d| d.id).collect();
+        assert!(
+            !ids.contains("toggle-right-panel"),
+            "the retired right panel must not keep a menu entry"
+        );
     }
 
     #[test]

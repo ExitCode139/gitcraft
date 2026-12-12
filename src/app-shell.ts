@@ -96,10 +96,15 @@ import './components/panels/gn-output-bar.ts';
 import './components/panels/gn-terminal-panel.ts';
 import type { GnTerminalPanel } from './components/panels/gn-terminal-panel.ts';
 import './components/panels/gn-analytics-panel.ts';
+// S5b Task 8 bugfix: this import was missing since S4b — the working-copy
+// center pane's tag rendered but never upgraded (no module side-effect
+// imported it), so the pane was an empty unknown element in the bundle and
+// the shell's stage-all dispatcher found no stageAll to call. The stash/PR
+// panes were imported here from day one; the WC view never was.
+import './components/panels/gn-working-copy-view.ts';
 import './components/sidebar/gn-commit-panel.ts';
 import './components/mcp/gn-mcp-consent-dialog.ts';
 import './components/sidebar/gn-left-panel.ts';
-import './components/sidebar/gn-right-panel.ts';
 import './components/sidebar/gn-stash-list.ts';
 import './components/sidebar/gn-pull-request-list.ts';
 import './components/dialogs/gn-settings-dialog.ts';
@@ -652,14 +657,6 @@ export class AppShell extends LitElement {
         gap: var(--spacing-xs);
       }
 
-      .right-panel {
-        display: flex;
-        flex-direction: column;
-        background: var(--color-bg-secondary);
-        border-left: 1px solid var(--color-border);
-        overflow: hidden;
-      }
-
       .resize-handle-h {
         width: 4px;
         cursor: col-resize;
@@ -975,13 +972,9 @@ export class AppShell extends LitElement {
    *  affordance. The drop is accepted in both states. */
   @state() private fileDragActive = false;
 
-  // Right panel tab tracking
-  @state() private activeRightPanelTab: string | undefined;
-
   // Panel dimensions (persisted in localStorage via panel-persistence —
   // out-of-range or corrupt stored values fall back to the defaults).
   @state() private leftPanelWidth = loadNumber('gn-left-panel-width', 280, 200, 520);
-  @state() private rightPanelWidth = loadNumber('gn-right-panel-width', 350, 280, 600);
 
   // Detail dock geometry (P1-S1 Task 5): height under the graph, file-column
   // width inside the dock, and visibility (hidden ≠ unmounted — the dock keeps
@@ -994,7 +987,6 @@ export class AppShell extends LitElement {
 
   // Panel visibility
   @state() private leftPanelVisible = true;
-  @state() private rightPanelVisible = true;
   // Center-pane mode (S4b-1, four values since S5a): the left panel's tree
   // announces the requested pane. Persisted per install; any value outside
   // the four-mode whitelist clamps to 'graph' rather than stranding the user
@@ -1396,13 +1388,11 @@ export class AppShell extends LitElement {
       }
       return;
     }
-    // The ACTIVE repo's tab badges must stay live too — but only when the
-    // right panel is hidden: while it's mounted, gn-file-status already
-    // reloads on these events and mirrors into the store, so hydrating here
-    // as well would just double every status query.
-    if (!this.rightPanelVisible) {
-      this.scheduleBadgeHydration(event.repoPath);
-    }
+    // The ACTIVE repo's tab badges must stay live too. The shell is the only
+    // surface that mirrors status into the store any more (the right panel's
+    // gn-file-status used to do this while mounted, which is why the old code
+    // skipped hydration then — S5b Task 8 retired the panel).
+    this.scheduleBadgeHydration(event.repoPath);
     if (event.eventType === 'refs-changed') {
       this.handleRefsChanged();
     }
@@ -2210,30 +2200,25 @@ export class AppShell extends LitElement {
     });
     this.unsubscribeUi = uiStore.subscribe((state) => {
       this.leftPanelVisible = state.panels.left.isVisible;
-      this.rightPanelVisible = state.panels.right.isVisible;
       this.globalLoading = state.globalLoading;
       // Persist on every UI change — cheap writes, and it keeps the flag in
       // sync no matter which surface toggles the panel (palette, shortcut,
       // toolbar).
       saveBoolean('gn-left-panel-visible', state.panels.left.isVisible);
-      saveBoolean('gn-right-panel-visible', state.panels.right.isVisible);
     });
     // Hydrate panel visibility from localStorage AFTER the subscription is
     // wired: the store is the source of truth for both the DOM classes and
     // the persisted flag, and the subscription is what mirrors store state
     // into local render state — hydrating first would notify nobody.
+    // (S5b Task 8: the right panel's visibility key is retired — ignored on
+    // read, never migrated, per the design doc's cleanup section.)
     const storedLeftVisible = loadBoolean('gn-left-panel-visible', true);
-    const storedRightVisible = loadBoolean('gn-right-panel-visible', true);
     const uiState = uiStore.getState();
-    if (
-      storedLeftVisible !== uiState.panels.left.isVisible ||
-      storedRightVisible !== uiState.panels.right.isVisible
-    ) {
+    if (storedLeftVisible !== uiState.panels.left.isVisible) {
       uiStore.setState((state) => ({
         panels: {
           ...state.panels,
           left: { ...state.panels.left, isVisible: storedLeftVisible },
-          right: { ...state.panels.right, isVisible: storedRightVisible },
         },
       }));
     }
@@ -2358,7 +2343,6 @@ export class AppShell extends LitElement {
       openSettings: () => { dialogs.open('settings'); },
       openShortcuts: () => { dialogs.open('shortcuts'); },
       toggleLeftPanel: () => this.toggleLeftPanel(),
-      toggleRightPanel: () => uiStore.getState().togglePanel('right'),
       toggleTerminal: this.requiresRepository(() => this.toggleTerminalPanel()),
       openCommandPalette: () => this.openCommandPalette(),
       openReflog: this.requiresRepository(() => { dialogs.open('reflog'); }),
@@ -4679,13 +4663,12 @@ export class AppShell extends LitElement {
     this.scheduleBadgeHydration(pinnedPath);
   }
 
-  private handleResizeStart(e: MouseEvent, type: 'left' | 'right' | 'dock' | 'dockFile' | 'output'): void {
+  private handleResizeStart(e: MouseEvent, type: 'left' | 'dock' | 'dockFile' | 'output'): void {
     e.preventDefault();
     this.resizing = type;
     this.resizeStartPos = e.clientX;
     this.resizeStartPosY = e.clientY;
     if (type === 'left') this.resizeStartValue = this.leftPanelWidth;
-    else if (type === 'right') this.resizeStartValue = this.rightPanelWidth;
     else if (type === 'dock') this.resizeStartValue = this.detailDockHeight;
     else if (type === 'dockFile') this.resizeStartValue = this.detailDockFileWidth;
     else this.resizeStartValue = this.outputPanelHeight;
@@ -4741,8 +4724,6 @@ export class AppShell extends LitElement {
     const deltaY = (clientY ?? this.resizeStartPosY) - this.resizeStartPosY;
     if (this.resizing === 'left') {
       this.leftPanelWidth = Math.max(200, Math.min(520, this.resizeStartValue + deltaX));
-    } else if (this.resizing === 'right') {
-      this.rightPanelWidth = Math.max(280, Math.min(600, this.resizeStartValue - deltaX));
     } else if (this.resizing === 'dock') {
       // Dragging UP grows the dock (it sits under the graph): the pointer
       // drives the divider, so moving it away from the dock (upward) hands
@@ -4776,8 +4757,6 @@ export class AppShell extends LitElement {
     window.dispatchEvent(new CustomEvent('divider-drag-end'));
     if (finishedSide === 'left') {
       saveNumber('gn-left-panel-width', this.leftPanelWidth);
-    } else if (finishedSide === 'right') {
-      saveNumber('gn-right-panel-width', this.rightPanelWidth);
     } else if (finishedSide === 'dock') {
       saveNumber('gn-detail-dock-height', this.detailDockHeight);
     } else if (finishedSide === 'dockFile') {
@@ -4940,8 +4919,9 @@ export class AppShell extends LitElement {
     // priority order, so leaving it set hides it under the new diff and then
     // uncovers it — history for a file the user moved on from — the moment
     // the diff is closed. Unlike the diff a file-history pane opens
-    // (`handleFileHistoryViewDiff`), this selection comes from the right
-    // panel, not from history, so there is no drill-down to return to.
+    // (`handleFileHistoryViewDiff`), this selection comes from the working
+    // tree (the WC view / dock file list), not from history, so there is no
+    // drill-down to return to.
     dialogs.close('fileHistory');
     // Working directory file selected - show diff
     this.diffFile = file;
@@ -5110,11 +5090,11 @@ export class AppShell extends LitElement {
   }
 
   handleStageAll(): void {
-    void this.dispatchToFileStatus('stage-all');
+    void this.dispatchToWorkingCopy('stage-all');
   }
 
   handleUnstageAll(): void {
-    void this.dispatchToFileStatus('unstage-all');
+    void this.dispatchToWorkingCopy('unstage-all');
   }
 
   /**
@@ -5152,42 +5132,35 @@ export class AppShell extends LitElement {
   }
 
   /**
-   * `stage-all` / `unstage-all` are heard only by `gn-file-status`, which lives
-   * inside the right panel and is unmounted while that panel is hidden — so
-   * with Ctrl+J pressed the `s` / `u` shortcuts and both palette entries
-   * silently did nothing, and there was no other way to stage. Reveal the panel
-   * and let it render before dispatching, exactly as openBranchCleanup does for
-   * the left panel.
+   * S5b Task 8: the `s`/`u` shortcuts and the palette's Stage/Unstage All
+   * entries are heard by the working-copy view — the right panel (and the
+   * gn-file-status inside it that used to listen for `stage-all` /
+   * `unstage-all` window events) retired with this task. The dispatcher
+   * mounts the view by switching the center pane when it is not mounted,
+   * waits for it to render, then calls its public method directly. No window
+   * broadcast: that channel died with the panel, and the WC view re-reads
+   * the working tree itself before acting (its stageAll/unstageAll), so the
+   * old "mounted is not ready / cached list is stale" ordering guards are
+   * the component's problem now, not the dispatcher's.
    */
-  private async dispatchToFileStatus(eventName: string): Promise<void> {
-    if (!this.rightPanelVisible) {
-      uiStore.getState().togglePanel('right');
+  private async dispatchToWorkingCopy(action: 'stage-all' | 'unstage-all'): Promise<void> {
+    if (this.centerMode !== 'working-copy') {
+      this.centerMode = 'working-copy';
+      saveString('gitcraft-center-mode', this.centerMode);
       await this.updateComplete;
     }
-    {
-      const panel = this.renderRoot.querySelector('gn-right-panel') as LitElement | null;
-      await panel?.updateComplete;
-      // Mounted is not the same as ready. gn-file-status registers the listener
-      // in connectedCallback but loads its file list over IPC, so dispatching
-      // as soon as it exists found `unstagedFiles` still empty and
-      // handleStageAll returned at `if (paths.length === 0)` — the first press
-      // did nothing, the second worked. loadStatus is sequence-guarded, so
-      // awaiting it again is safe.
-      const fileStatus = panel?.renderRoot?.querySelector('gn-file-status') as
-        | (LitElement & { ensureStatusFresh?: () => Promise<void> })
-        | null;
-      await fileStatus?.updateComplete;
-      // Require a CURRENT list, not a blind reload. With the panel already
-      // visible — the default — the cached list can belong to the previous repo
-      // after a tab switch, or predate a watcher event still inside its
-      // debounce; either way "Stage all" would act on the wrong set. But
-      // loadStatus always issues a full working-tree walk, so calling it every
-      // time cost two scans per keypress. ensureStatusFresh awaits an in-flight
-      // load, reloads only when something could have changed, and is otherwise
-      // free.
-      await fileStatus?.ensureStatusFresh?.();
+    const wc = this.renderRoot.querySelector('gn-working-copy-view') as
+      | (LitElement & {
+          stageAll?: () => Promise<void>;
+          unstageAll?: () => Promise<void>;
+        })
+      | null;
+    await wc?.updateComplete;
+    if (action === 'stage-all') {
+      await wc?.stageAll?.();
+    } else {
+      await wc?.unstageAll?.();
     }
-    window.dispatchEvent(new CustomEvent(eventName));
   }
 
   // Re-entrancy state for handleRefresh. Multiple callers (file-watcher,
@@ -6727,6 +6700,12 @@ export class AppShell extends LitElement {
                   hiding it sets display:none, it is never unmounted.
                   The dialogStore flags keep their semantics; this template
                   only maps them onto the dock's "view" property.
+                  S5b Task 8: mode/commitOid are selectedCommit-driven (the
+                  right panel's Details tab is gone — graph selection is the
+                  commit-browsing entry), and select-commit /
+                  show-file-history / copy-sha are heard here: gn-commit-details
+                  lives in the dock header now and its events bubble composed
+                  out of the dock's shadow root.
                 -->
                 ${this.detailDockVisible
                   ? html`
@@ -6740,8 +6719,8 @@ export class AppShell extends LitElement {
                 <gn-detail-dock
                   style="height: ${this.detailDockHeight}px;${this.detailDockVisible ? '' : ' display: none;'}"
                   .repositoryPath=${this.activeRepository.repository.path}
-                  .mode=${this.diffCommitFile ? 'commit' : 'working'}
-                  .commitOid=${this.diffCommitFile?.commitOid ?? null}
+                  .mode=${this.diffCommitFile || this.selectedCommit ? 'commit' : 'working'}
+                  .commitOid=${this.diffCommitFile?.commitOid ?? this.selectedCommit?.oid ?? null}
                   .view=${this.getDockView()}
                   .diffFile=${this.diffFile}
                   .diffCommitFile=${this.diffCommitFile}
@@ -6767,6 +6746,9 @@ export class AppShell extends LitElement {
                   @view-diff=${this.handleFileHistoryViewDiff}
                   @show-blame=${this.handleShowBlame}
                   @notes-changed=${this.handleNotesChanged}
+                  @select-commit=${this.handleSelectCommit}
+                  @show-file-history=${this.handleShowFileHistory}
+                  @copy-sha=${this.handleCopySha}
                 ></gn-detail-dock>
                 ${dialogs.isOpen('terminalPanel')
                   ? html`
@@ -6828,34 +6810,6 @@ export class AppShell extends LitElement {
                     `
                   : ''}
               </main>
-
-              ${this.rightPanelVisible ? html`
-                <div
-                  class="resize-handle-h ${this.resizing === 'right' ? 'dragging' : ''}"
-                  @mousedown=${(e: MouseEvent) => this.handleResizeStart(e, 'right')}
-                ></div>
-
-                <aside
-                  class="right-panel"
-                  style="width: ${this.rightPanelWidth}px"
-                  @file-selected=${this.handleFileSelected}
-                  @select-commit=${this.handleSelectCommit}
-                  @commit-file-selected=${this.handleCommitFileSelected}
-                  @show-blame=${this.handleShowBlame}
-                  @show-file-history=${this.handleShowFileHistory}
-                  @copy-sha=${this.handleCopySha}
-                  @notes-changed=${this.handleNotesChanged}
-                  @repository-changed=${(e: CustomEvent<{ repositoryPath?: string }>) =>
-                    this.refreshConflictDialogRepo(e.detail?.repositoryPath ?? null)}
-                >
-                  <gn-right-panel
-                    .commit=${this.selectedCommit}
-                    .refs=${this.selectedCommitRefs}
-                    @open-settings=${() => { dialogs.open('settings'); }}
-                    @tab-changed=${(e: CustomEvent) => { this.activeRightPanelTab = e.detail?.tab; }}
-                  ></gn-right-panel>
-                </aside>
-              ` : ''}
             </div>
 
             <!--

@@ -9,7 +9,9 @@
  * committed repo stale — graph, branch list and badges all unchanged until the
  * file watcher happened to notice — while an unrelated repo got a pointless
  * full refresh. The same hole existed one hop out: the panel's `commit-created`
- * detail carried no repo, so the right panel's re-broadcast could not pin either.
+ * detail carried no repo, so the host's re-broadcast could not pin either.
+ * (S5b Task 8: the host is now the 'commitPanel' dialog — the forwarder-pin
+ * case moved to app-shell-commit-panel-dialog.test.ts with the right panel.)
  */
 
 // ── Tauri mock (must be set before any imports) ────────────────────────────
@@ -50,8 +52,6 @@ const mockInvoke: MockInvoke = async (command: string) => {
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
 import { expect, fixture, html } from '@open-wc/testing';
 import '../gn-commit-panel.ts';
-import type { GnRightPanel } from '../gn-right-panel.ts';
-import '../gn-right-panel.ts';
 import { resetRefOpLocks } from '../../../utils/ref-lock.ts';
 import { uiStore } from '../../../stores/ui.store.ts';
 
@@ -174,24 +174,6 @@ describe('gn-commit-panel pins its post-commit refresh to the committed repo', (
 
     expect(details, 'a successful commit must announce itself').to.have.length(1);
     expect(details[0]?.repositoryPath).to.equal(REPO_A);
-  });
-
-  it('forwards that pin through the right panel re-broadcast', async () => {
-    const el = await fixture<GnRightPanel>(html`<gn-right-panel></gn-right-panel>`);
-    await el.updateComplete;
-    refreshes = [];
-
-    (
-      el as unknown as { handleCommitCreated: (e?: Event) => void }
-    ).handleCommitCreated(
-      new CustomEvent('commit-created', {
-        detail: { commit: COMMIT, repositoryPath: REPO_A },
-      })
-    );
-
-    const pinned = refreshes.filter((d) => d?.source !== 'app-shell');
-    expect(pinned, 'the right panel re-broadcasts a refresh of its own').to.have.length(1);
-    expect(pinned[0]?.repoPath).to.equal(REPO_A);
   });
 
   // Guard, not proof: this passes before and after the fix. It exists so the

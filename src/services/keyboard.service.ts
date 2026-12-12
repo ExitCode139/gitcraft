@@ -720,7 +720,6 @@ export function registerDefaultShortcuts(actions: {
   openSettings: () => void;
   openShortcuts?: () => void;
   toggleLeftPanel: () => void;
-  toggleRightPanel: () => void;
   toggleTerminal?: () => void;
   openCommandPalette?: () => void;
   openReflog?: () => void;
@@ -930,14 +929,6 @@ export function registerDefaultShortcuts(actions: {
     ctrl: true,
     action: actions.toggleLeftPanel,
     description: 'Toggle left panel',
-    category: 'View',
-  });
-
-  keyboardService.register('toggle-right', {
-    key: 'j',
-    ctrl: true,
-    action: actions.toggleRightPanel,
-    description: 'Toggle right panel',
     category: 'View',
   });
 

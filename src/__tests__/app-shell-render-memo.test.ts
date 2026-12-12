@@ -298,7 +298,7 @@ describe('app-shell render-path memoisation', () => {
   });
 
   describe('panel resize throttling', () => {
-    function startDrag(el: AppShell, type: 'left' | 'right', clientX: number): void {
+    function startDrag(el: AppShell, type: 'left', clientX: number): void {
       (el as any).handleResizeStart(new MouseEvent('mousedown', { clientX }), type);
     }
 
@@ -308,14 +308,12 @@ describe('app-shell render-path memoisation', () => {
 
     beforeEach(() => {
       localStorage.removeItem('gn-left-panel-width');
-      localStorage.removeItem('gn-right-panel-width');
     });
 
     afterEach(() => {
       // Any test that leaves a drag open would keep document listeners alive.
       document.dispatchEvent(new MouseEvent('mouseup'));
       localStorage.removeItem('gn-left-panel-width');
-      localStorage.removeItem('gn-right-panel-width');
     });
 
     it('coalesces a burst of mousemove events into a single width update', async () => {
@@ -364,19 +362,9 @@ describe('app-shell render-path memoisation', () => {
       expect((el as any).leftPanelWidth).to.equal(370);
     });
 
-    it('keeps the right panel clamped and inverted, flushing on mouseup', () => {
-      const el = makeShell();
-      startDrag(el, 'right', 500);
-
-      move(400); // dragging left widens the right panel
-      document.dispatchEvent(new MouseEvent('mouseup'));
-      expect((el as any).rightPanelWidth).to.equal(450);
-
-      startDrag(el, 'right', 500);
-      move(1000); // far past the minimum
-      document.dispatchEvent(new MouseEvent('mouseup'));
-      expect((el as any).rightPanelWidth).to.equal(280);
-    });
+    // S5b Task 8: the right panel's clamp/invert case died with the panel
+    // (its resize branch no longer exists); the left panel's bounds case below
+    // still pins the shared drag machinery.
 
     it('clamps the left panel to its bounds', () => {
       const el = makeShell();

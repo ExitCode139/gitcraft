@@ -674,11 +674,13 @@ describe('app-shell multi-repo behavior', () => {
   });
 
   describe('active repo badge liveness', () => {
-    it('schedules a badge refresh for the ACTIVE repo when the right panel is hidden', () => {
+    // S5b Task 8: the right panel's "mirrors status while mounted" skip is
+    // gone — the shell is now the only surface that hydrates the active repo's
+    // badges, so every workdir/index watcher event schedules a refresh.
+    it('schedules a badge refresh for the ACTIVE repo on every watcher event', () => {
       const el = createAppShell();
       (el as any).activeRepository = { repository: mockRepo('/repo/active', 'active') };
       (el as any).watchedRepoPaths = new Set(['/repo/active']);
-      (el as any).rightPanelVisible = false;
 
       (el as any).handleWatcherEvent({
         repoPath: '/repo/active',
@@ -689,21 +691,6 @@ describe('app-shell multi-repo behavior', () => {
       expect((el as any).badgeHydrationTimers.has('/repo/active')).to.be.true;
       // Cleanup the pending timer
       clearTimeout((el as any).badgeHydrationTimers.get('/repo/active'));
-    });
-
-    it('skips the badge refresh while the right panel is mounted (it already mirrors status)', () => {
-      const el = createAppShell();
-      (el as any).activeRepository = { repository: mockRepo('/repo/active', 'active') };
-      (el as any).watchedRepoPaths = new Set(['/repo/active']);
-      (el as any).rightPanelVisible = true;
-
-      (el as any).handleWatcherEvent({
-        repoPath: '/repo/active',
-        eventType: 'workdir-changed',
-        paths: [],
-      });
-
-      expect((el as any).badgeHydrationTimers.has('/repo/active')).to.be.false;
     });
   });
 

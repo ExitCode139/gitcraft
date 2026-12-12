@@ -598,6 +598,64 @@ export class GnWorkingCopyView extends LitElement {
     await this.loadStatus();
   }
 
+  // ── S5b Task 8: shell-routed "stage/unstage all" ─────────────────────────
+  //
+  // The shell's `s`/`u` shortcuts and the palette's Stage/Unstage All entries
+  // used to broadcast `stage-all`/`unstage-all` on the window for gn-file-status
+  // inside the right panel. With that panel retired the shell calls these
+  // methods directly instead (after switching the center pane to this view),
+  // so the window channel is dead and must not come back.
+
+  /**
+   * Stage every non-conflicted unstaged file. Re-reads the working tree
+   * FIRST: the table can be stale after a watcher burst or a repo switch, and
+   * "stage all" must act on the CURRENT list (the old gn-file-status recipe
+   * demanded a fresh list for the same reason). Conflicted paths are dropped
+   * with the same warning the panel gave — a conflicted path has no stage-0
+   * index entry; staging raw is the merge editor's forbidden move
+   * (Review Focus #4, gn-file-status stageablePaths).
+   */
+  async stageAll(): Promise<void> {
+    const repoPath = this.repositoryPath;
+    if (!repoPath) return;
+    await this.loadStatus();
+    const conflicted = this.entries.filter((e) => !e.isStaged && e.isConflicted);
+    if (conflicted.length > 0) {
+      showToast(
+        `${conflicted.length} conflicted file${conflicted.length === 1 ? '' : 's'} skipped — resolve ${conflicted.length === 1 ? 'it' : 'them'} in the merge editor first`,
+        'warning'
+      );
+    }
+    const paths = this.entries
+      .filter((e) => !e.isStaged && !e.isConflicted)
+      .map((e) => e.path);
+    if (paths.length === 0) return;
+    const result = await stageFiles(repoPath, { paths });
+    if (!result.success) {
+      log.warn('wc: stage-all failed', result.error?.message);
+    }
+    await this.loadStatus();
+  }
+
+  /**
+   * Unstage every staged file. Mirrors the old unstageFileSet: the whole
+   * staged set is sent, conflicted entries included (unstaging never destroys
+   * work the way discarding does, and a conflicted path's staged side still
+   * has a real index entry to undo).
+   */
+  async unstageAll(): Promise<void> {
+    const repoPath = this.repositoryPath;
+    if (!repoPath) return;
+    await this.loadStatus();
+    const paths = this.entries.filter((e) => e.isStaged).map((e) => e.path);
+    if (paths.length === 0) return;
+    const result = await unstageFiles(repoPath, { paths });
+    if (!result.success) {
+      log.warn('wc: unstage-all failed', result.error?.message);
+    }
+    await this.loadStatus();
+  }
+
   // ── S5b Task 7: per-row actions (⋮ menu) ────────────────────────────────
 
   private handleRowMenuClick(e: MouseEvent, entry: StatusEntry): void {
