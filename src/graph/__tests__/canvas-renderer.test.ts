@@ -265,6 +265,17 @@ describe('CanvasRenderer theme', () => {
     expect(theme.laneColors).to.have.length(16);
     expect(new Set(theme.laneColors).size).to.equal(16);
   });
+
+  it('exposes neutral S4a theme fields (avatarBg, messageColor, desaturated lanes)', async () => {
+    const { getThemeFromCSS } = await import('../canvas-renderer.ts');
+    const { desaturateLanePalette, LANE_COLORS_BASE } = await import('../branch-colors.ts');
+    const theme = getThemeFromCSS();
+
+    // Test environment has no tokens.css loaded, so these are the fallbacks.
+    expect(theme.avatarBg).to.equal('#2a2d31');
+    expect(theme.messageColor).to.equal('#e8eaed');
+    expect(theme.laneColors).to.deep.equal(desaturateLanePalette(LANE_COLORS_BASE, 0.35));
+  });
 });
 
 describe('CanvasRenderer text truncation cache', () => {

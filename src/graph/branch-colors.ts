@@ -26,6 +26,37 @@ const MAX_HUE_ATTEMPTS = 64;
 const FALLBACK_S = 65;
 const FALLBACK_L = 60;
 
+/**
+ * Canonical 16-entry lane palette — identical to the renderer's CSS-variable
+ * fallbacks (canvas-renderer getThemeFromCSS/DEFAULT_THEME), so the desaturated
+ * default theme and the export renderer derive from one source.
+ */
+export const LANE_COLORS_BASE: string[] = [
+  '#4fc3f7', '#81c784', '#ef5350', '#ffb74d',
+  '#ce93d8', '#4dd0e1', '#ff8a65', '#aed581',
+  '#f48fb1', '#80cbc4', '#9fa8da', '#bcaaa4',
+  '#dce775', '#90a4ae', '#ffd54f', '#b39ddb',
+];
+
+/**
+ * Mix every channel of each `#rrggbb` color toward gray (#808080) by `factor`
+ * (clamped to 0..1). S4a lane discipline: keeps hue identity for lane
+ * recognition while calming saturation. Unparseable entries pass through
+ * unchanged. Pure function.
+ */
+export function desaturateLanePalette(colors: string[], factor: number): string[] {
+  const f = Math.min(1, Math.max(0, factor));
+  return colors.map((color) => {
+    const m = color.trim().match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
+    if (!m) return color;
+    const mix = (channel: number) =>
+      Math.round(channel + (0x80 - channel) * f)
+        .toString(16)
+        .padStart(2, '0');
+    return `#${mix(parseInt(m[1], 16))}${mix(parseInt(m[2], 16))}${mix(parseInt(m[3], 16))}`;
+  });
+}
+
 type Hsl = { h: number; s: number; l: number };
 
 /** Parse `#rgb`, `#rrggbb`, or `hsl(h, s%, l%)` into HSL; null when unparseable. */

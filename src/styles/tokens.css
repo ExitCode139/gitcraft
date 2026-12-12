@@ -23,10 +23,14 @@
 
   --color-border: #dadce0;
   --color-border-strong: #bdc1c6;
+  --color-border-subtle: #e3e5e8;
 
   --color-primary: #1a73e8;
   --color-primary-hover: #1557b0;
   --color-primary-light: #e8f0fe;
+
+  /* S4a: single accent for selection/HEAD/primary actions (both themes) */
+  --color-accent: #2e86eb;
 
   --color-success: #34a853;
   --color-success-bg: rgba(52, 168, 83, 0.15);
@@ -90,6 +94,7 @@
   /* Graph node/text colors */
   --graph-background: var(--color-bg-primary);
   --graph-text-color: var(--color-text-primary);
+  --graph-message-color: var(--color-text-primary);
   --graph-text-secondary: var(--color-text-secondary);
   --graph-selected-color: var(--color-text-primary);
   --graph-hover-color: var(--color-text-secondary);
@@ -195,20 +200,21 @@
 /* Dark Theme - System preference */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --color-bg-primary: #1e1e1e;
-    --color-bg-secondary: #252526;
-    --color-bg-tertiary: #2d2d30;
+    --color-bg-primary: #161719;
+    --color-bg-secondary: #1f2124;
+    --color-bg-tertiary: #2a2d31;
     --color-bg-hover: #3c3c3c;
     --color-bg-selected: #094771;
 
-    --color-text-primary: #e4e4e4;
-    --color-text-secondary: #a0a0a0;
+    --color-text-primary: #e8eaed;
+    --color-text-secondary: #9aa0a6;
     --color-text-tertiary: #808080;
-    --color-text-muted: #6e6e6e;
+    --color-text-muted: #6b7075;
     --color-text-inverse: #1e1e1e;
 
     --color-border: #3c3c3c;
     --color-border-strong: #505050;
+    --color-border-subtle: #33363b;
 
     --color-primary: #4fc3f7;
     --color-primary-hover: #81d4fa;
@@ -251,6 +257,7 @@
 
     /* Graph node/text colors */
     --graph-text-color: #c8c8c8;
+    --graph-message-color: var(--color-text-primary);
     --graph-text-secondary: #909090;
     --graph-selected-color: #ffffff;
     --graph-hover-color: #e0e0e0;
@@ -287,20 +294,21 @@
 
 /* Dark Theme - Manual override via data-theme attribute */
 :root[data-theme="dark"] {
-  --color-bg-primary: #1e1e1e;
-  --color-bg-secondary: #252526;
-  --color-bg-tertiary: #2d2d30;
+  --color-bg-primary: #161719;
+  --color-bg-secondary: #1f2124;
+  --color-bg-tertiary: #2a2d31;
   --color-bg-hover: #3c3c3c;
   --color-bg-selected: #094771;
 
-  --color-text-primary: #e4e4e4;
-  --color-text-secondary: #a0a0a0;
+  --color-text-primary: #e8eaed;
+  --color-text-secondary: #9aa0a6;
   --color-text-tertiary: #808080;
-  --color-text-muted: #6e6e6e;
+  --color-text-muted: #6b7075;
   --color-text-inverse: #1e1e1e;
 
   --color-border: #3c3c3c;
   --color-border-strong: #505050;
+  --color-border-subtle: #33363b;
 
   --color-primary: #4fc3f7;
   --color-primary-hover: #81d4fa;
@@ -343,6 +351,7 @@
 
   /* Graph node/text colors */
   --graph-text-color: #c8c8c8;
+  --graph-message-color: var(--color-text-primary);
   --graph-text-secondary: #909090;
   --graph-selected-color: #ffffff;
   --graph-hover-color: #e0e0e0;

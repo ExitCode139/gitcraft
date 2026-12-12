@@ -4,7 +4,7 @@
  * hue-distance constraint against core colors, and determinism.
  */
 import { expect } from '@open-wc/testing';
-import { resolveBranchColor } from '../branch-colors.ts';
+import { resolveBranchColor, desaturateLanePalette, LANE_COLORS_BASE } from '../branch-colors.ts';
 
 function parseHsl(color: string): { h: number; s: number; l: number } | null {
   const m = color.match(/^hsl\((\d+(?:\.\d+)?),\s*(\d+(?:\.\d+)?)%,\s*(\d+(?:\.\d+)?)%\)$/);
@@ -156,5 +156,31 @@ describe('resolveBranchColor', () => {
       hues.push(requireHsl(resolveBranchColor(i, [])).h);
     }
     expect(new Set(hues).size).to.equal(8);
+  });
+});
+
+describe('desaturateLanePalette', () => {
+  it('mixes each channel toward gray by factor', () => {
+    expect(desaturateLanePalette(['#ff0000'], 0)).to.deep.equal(['#ff0000']);
+    expect(desaturateLanePalette(['#ff0000'], 1)).to.deep.equal(['#808080']);
+    // r: 255 + (128 - 255) * 0.5 = 191.5 -> 192 (0xc0); g/b: 0 + 128 * 0.5 = 64 (0x40)
+    expect(desaturateLanePalette(['#ff0000'], 0.5)).to.deep.equal(['#c04040']);
+    expect(desaturateLanePalette([], 0.5)).to.deep.equal([]);
+  });
+
+  it('clamps factor outside 0..1', () => {
+    expect(desaturateLanePalette(['#ff0000'], -1)).to.deep.equal(['#ff0000']);
+    expect(desaturateLanePalette(['#ff0000'], 2)).to.deep.equal(['#808080']);
+  });
+
+  it('passes unparseable colors through unchanged', () => {
+    expect(desaturateLanePalette(['rgb(1, 2, 3)'], 0.5)).to.deep.equal(['rgb(1, 2, 3)']);
+  });
+});
+
+describe('LANE_COLORS_BASE', () => {
+  it('has 16 distinct entries', () => {
+    expect(LANE_COLORS_BASE).to.have.length(16);
+    expect(new Set(LANE_COLORS_BASE).size).to.equal(16);
   });
 });

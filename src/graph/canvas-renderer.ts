@@ -10,7 +10,7 @@
 import type { RenderData, GraphPullRequest } from './virtual-scroll.ts';
 import type { RefInfo, RefType } from '../types/git.types.ts';
 import { md5 } from '../utils/md5.ts';
-import { resolveBranchColor } from './branch-colors.ts';
+import { resolveBranchColor, desaturateLanePalette, LANE_COLORS_BASE } from './branch-colors.ts';
 import type { GraphDensity } from './graph-density.ts';
 import {
   AUTO_GRAPH_COLUMN_SHARE,
@@ -86,10 +86,14 @@ export interface RenderConfig {
 export interface RenderTheme {
   /** Background color */
   background: string;
-  /** Node colors by lane */
+  /** Node colors by lane (S4a: desaturated toward gray, hue identity kept) */
   laneColors: string[];
   /** Text color */
   textColor: string;
+  /** S4a: commit message text — always neutral, never lane-colored */
+  messageColor: string;
+  /** S4a: neutral avatar background (initials/text sit on top) */
+  avatarBg: string;
   /** Selected node color */
   selectedColor: string;
   /** Hovered node color */
@@ -182,25 +186,30 @@ function getCSSVar(name: string, fallback: string): string {
 export function getThemeFromCSS(): RenderTheme {
   return {
     background: getCSSVar('--color-bg-primary', '#1e1e1e'),
-    laneColors: [
-      getCSSVar('--color-branch-1', '#4fc3f7'),
-      getCSSVar('--color-branch-2', '#81c784'),
-      getCSSVar('--color-branch-3', '#ef5350'),
-      getCSSVar('--color-branch-4', '#ffb74d'),
-      getCSSVar('--color-branch-5', '#ce93d8'),
-      getCSSVar('--color-branch-6', '#4dd0e1'),
-      getCSSVar('--color-branch-7', '#ff8a65'),
-      getCSSVar('--color-branch-8', '#aed581'),
-      getCSSVar('--color-branch-9', '#f48fb1'),
-      getCSSVar('--color-branch-10', '#80cbc4'),
-      getCSSVar('--color-branch-11', '#9fa8da'),
-      getCSSVar('--color-branch-12', '#bcaaa4'),
-      getCSSVar('--color-branch-13', '#dce775'),
-      getCSSVar('--color-branch-14', '#90a4ae'),
-      getCSSVar('--color-branch-15', '#ffd54f'),
-      getCSSVar('--color-branch-16', '#b39ddb'),
-    ],
+    laneColors: desaturateLanePalette(
+      [
+        getCSSVar('--color-branch-1', '#4fc3f7'),
+        getCSSVar('--color-branch-2', '#81c784'),
+        getCSSVar('--color-branch-3', '#ef5350'),
+        getCSSVar('--color-branch-4', '#ffb74d'),
+        getCSSVar('--color-branch-5', '#ce93d8'),
+        getCSSVar('--color-branch-6', '#4dd0e1'),
+        getCSSVar('--color-branch-7', '#ff8a65'),
+        getCSSVar('--color-branch-8', '#aed581'),
+        getCSSVar('--color-branch-9', '#f48fb1'),
+        getCSSVar('--color-branch-10', '#80cbc4'),
+        getCSSVar('--color-branch-11', '#9fa8da'),
+        getCSSVar('--color-branch-12', '#bcaaa4'),
+        getCSSVar('--color-branch-13', '#dce775'),
+        getCSSVar('--color-branch-14', '#90a4ae'),
+        getCSSVar('--color-branch-15', '#ffd54f'),
+        getCSSVar('--color-branch-16', '#b39ddb'),
+      ],
+      0.35,
+    ),
     textColor: getCSSVar('--graph-text-color', '#c8c8c8'),
+    messageColor: getCSSVar('--graph-message-color', '#e8eaed'),
+    avatarBg: getCSSVar('--color-bg-tertiary', '#2a2d31'),
     selectedColor: getCSSVar('--graph-selected-color', '#ffffff'),
     hoveredColor: getCSSVar('--graph-hover-color', '#e0e0e0'),
     fpsColor: getCSSVar('--color-warning', '#fbbc04'),
@@ -249,13 +258,10 @@ export function getThemeFromCSS(): RenderTheme {
 // Fallback theme for SSR or when CSS vars aren't available
 const DEFAULT_THEME: RenderTheme = {
   background: '#1e1e1e',
-  laneColors: [
-    '#4fc3f7', '#81c784', '#ef5350', '#ffb74d',
-    '#ce93d8', '#4dd0e1', '#ff8a65', '#aed581',
-    '#f48fb1', '#80cbc4', '#9fa8da', '#bcaaa4',
-    '#dce775', '#90a4ae', '#ffd54f', '#b39ddb',
-  ],
+  laneColors: desaturateLanePalette(LANE_COLORS_BASE, 0.35),
   textColor: '#c8c8c8',
+  messageColor: '#e8eaed',
+  avatarBg: '#2a2d31',
   selectedColor: '#ffffff',
   hoveredColor: '#e0e0e0',
   fpsColor: '#fbbc04',
