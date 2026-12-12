@@ -24,6 +24,7 @@ let cbId = 0;
 import { expect, fixture, html } from '@open-wc/testing';
 import type { LitElement } from 'lit';
 import type { StatusEntry } from '../../../types/git.types.ts';
+import { resetRefOpLocks } from '../../../utils/ref-lock.ts';
 import '../gn-working-copy-view.ts';
 
 const REPO_PATH = '/test/repo';
@@ -464,5 +465,297 @@ describe('gn-working-copy-view (diff column)', () => {
     const el = await mountView();
     await clickFileRow(el);
     expect(metaText(el)).to.equal('1 chunk, 0 insertions, 1 deletion');
+  });
+});
+
+// ── S5b Task 7: per-row actions (⋮ overflow menu) ──────────────────────────
+
+describe('gn-working-copy-view (row actions)', () => {
+  /**
+   * What the discard confirm answers. plugin-dialog's confirm() routes
+   * through `plugin:dialog|message` and resolves `(result === 'Ok')` —
+   * so the mock answers with the BUTTON LABELS, not booleans (scratch-
+   * verified; mocking a nonexistent `plugin:dialog|confirm` silently
+   * resolves the confirm to false and inverts both discard tests).
+   */
+  let confirmResponse: 'Ok' | 'Cancel' = 'Ok';
+  let statusCalls = 0;
+
+  beforeEach(() => {
+    invokeCalls.length = 0;
+    statusCalls = 0;
+    confirmResponse = 'Ok';
+    resetRefOpLocks();
+    mockInvoke = (command: string) => {
+      if (command === 'get_status') {
+        statusCalls++;
+        return Promise.resolve([]);
+      }
+      if (command === 'plugin:dialog|message') {
+        return Promise.resolve(confirmResponse);
+      }
+      return Promise.resolve(null);
+    };
+  });
+
+  function rowMenuButton(el: LitElement, path: string): HTMLButtonElement {
+    const row = el.shadowRoot!.querySelector(`.wc-file-row[data-path='${path}']`);
+    return row!.querySelector<HTMLButtonElement>('.wc-row-menu-btn')!;
+  }
+
+  function rowMenu(el: LitElement): HTMLElement | null {
+    return el.shadowRoot!.querySelector<HTMLElement>('.wc-row-menu');
+  }
+
+  function menuItem(el: LitElement, cls: string): HTMLElement | null {
+    return el.shadowRoot!.querySelector<HTMLElement>(`.wc-row-menu .${cls}`);
+  }
+
+  async function openMenu(el: LitElement, path: string): Promise<void> {
+    rowMenuButton(el, path).click();
+    await el.updateComplete;
+  }
+
+  it('the ⋮ button opens the menu without selecting the row; a second click closes it', async () => {
+    mockInvoke = (command: string) => {
+      if (command === 'get_status') {
+        statusCalls++;
+        return Promise.resolve([entry('a.txt', 'modified', false)]);
+      }
+      return Promise.resolve(null);
+    };
+    const el = await mountView();
+
+    await openMenu(el, 'a.txt');
+    expect(rowMenu(el) !== null, 'the menu opens').to.be.true;
+    const row = el.shadowRoot!.querySelector(`.wc-file-row[data-path='a.txt']`);
+    expect(
+      row!.classList.contains('selected'),
+      'the ⋮ click does not re-target the diff column'
+    ).to.be.false;
+
+    await openMenu(el, 'a.txt');
+    expect(rowMenu(el) === null, 'a second ⋮ click closes the menu').to.be.true;
+  });
+
+  it('an outside click and Escape both close the open menu', async () => {
+    mockInvoke = (command: string) => {
+      if (command === 'get_status') {
+        statusCalls++;
+        return Promise.resolve([entry('a.txt', 'modified', false)]);
+      }
+      return Promise.resolve(null);
+    };
+    const el = await mountView();
+
+    await openMenu(el, 'a.txt');
+    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await el.updateComplete;
+    expect(rowMenu(el) === null, 'an outside click closes the menu').to.be.true;
+
+    await openMenu(el, 'a.txt');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await el.updateComplete;
+    expect(rowMenu(el) === null, 'Escape closes the menu').to.be.true;
+  });
+
+  it('an unstaged row offers Stage, Discard, Open and Reveal — not Unstage', async () => {
+    mockInvoke = (command: string) => {
+      if (command === 'get_status') {
+        statusCalls++;
+        return Promise.resolve([entry('a.txt', 'modified', false)]);
+      }
+      return Promise.resolve(null);
+    };
+    const el = await mountView();
+    await openMenu(el, 'a.txt');
+
+    expect(menuItem(el, 'wc-menu-stage') !== null, 'Stage present').to.be.true;
+    expect(menuItem(el, 'wc-menu-discard') !== null, 'Discard present').to.be.true;
+    expect(menuItem(el, 'wc-menu-open') !== null, 'Open present').to.be.true;
+    expect(menuItem(el, 'wc-menu-reveal') !== null, 'Reveal present').to.be.true;
+    expect(menuItem(el, 'wc-menu-unstage') === null, 'Unstage absent').to.be.true;
+  });
+
+  it('a staged row offers Unstage — not Stage or Discard', async () => {
+    mockInvoke = (command: string) => {
+      if (command === 'get_status') {
+        statusCalls++;
+        return Promise.resolve([entry('a.txt', 'modified', true)]);
+      }
+      return Promise.resolve(null);
+    };
+    const el = await mountView();
+    await openMenu(el, 'a.txt');
+
+    expect(menuItem(el, 'wc-menu-unstage') !== null, 'Unstage present').to.be.true;
+    expect(menuItem(el, 'wc-menu-stage') === null, 'Stage absent').to.be.true;
+    expect(menuItem(el, 'wc-menu-discard') === null, 'Discard absent').to.be.true;
+    expect(menuItem(el, 'wc-menu-open') !== null, 'Open present').to.be.true;
+    expect(menuItem(el, 'wc-menu-reveal') !== null, 'Reveal present').to.be.true;
+  });
+
+  it('a conflicted row offers neither Stage nor Discard', async () => {
+    mockInvoke = (command: string) => {
+      if (command === 'get_status') {
+        statusCalls++;
+        return Promise.resolve([entry('bad.txt', 'conflicted', false, true)]);
+      }
+      return Promise.resolve(null);
+    };
+    const el = await mountView();
+    await openMenu(el, 'bad.txt');
+
+    expect(menuItem(el, 'wc-menu-stage') === null, 'Stage absent').to.be.true;
+    expect(menuItem(el, 'wc-menu-discard') === null, 'Discard absent').to.be.true;
+    expect(menuItem(el, 'wc-menu-open') !== null, 'Open present').to.be.true;
+    expect(menuItem(el, 'wc-menu-reveal') !== null, 'Reveal present').to.be.true;
+  });
+
+  it('row Stage invokes stage_files with the single path, closes the menu and reloads', async () => {
+    mockInvoke = (command: string) => {
+      if (command === 'get_status') {
+        statusCalls++;
+        return Promise.resolve([entry('a.txt', 'modified', false)]);
+      }
+      if (command === 'stage_files') return Promise.resolve(undefined);
+      return Promise.resolve(null);
+    };
+    const el = await mountView();
+    await openMenu(el, 'a.txt');
+    const before = statusCalls;
+
+    menuItem(el, 'wc-menu-stage')!.click();
+    await new Promise((r) => setTimeout(r, 50));
+    await el.updateComplete;
+
+    const call = invokeCalls.find((c) => c.command === 'stage_files');
+    expect(call, 'stage_files was invoked').to.exist;
+    expect(call!.args.paths).to.deep.equal(['a.txt']);
+    expect(rowMenu(el) === null, 'the menu closes').to.be.true;
+    expect(statusCalls, 'the list reloaded').to.be.greaterThan(before);
+  });
+
+  it('row Unstage invokes unstage_files with the single path', async () => {
+    mockInvoke = (command: string) => {
+      if (command === 'get_status') {
+        statusCalls++;
+        return Promise.resolve([entry('a.txt', 'modified', true)]);
+      }
+      if (command === 'unstage_files') return Promise.resolve(undefined);
+      return Promise.resolve(null);
+    };
+    const el = await mountView();
+    await openMenu(el, 'a.txt');
+
+    menuItem(el, 'wc-menu-unstage')!.click();
+    await new Promise((r) => setTimeout(r, 50));
+    await el.updateComplete;
+
+    const call = invokeCalls.find((c) => c.command === 'unstage_files');
+    expect(call, 'unstage_files was invoked').to.exist;
+    expect(call!.args.paths).to.deep.equal(['a.txt']);
+  });
+
+  it('cancelling the discard confirm leaves discard_changes uncalled (Review Focus #4)', async () => {
+    confirmResponse = 'Cancel';
+    mockInvoke = (command: string) => {
+      if (command === 'get_status') {
+        statusCalls++;
+        return Promise.resolve([entry('a.txt', 'modified', false)]);
+      }
+      if (command === 'plugin:dialog|message') {
+        return Promise.resolve(confirmResponse);
+      }
+      return Promise.resolve(null);
+    };
+    const el = await mountView();
+    await openMenu(el, 'a.txt');
+
+    menuItem(el, 'wc-menu-discard')!.click();
+    await new Promise((r) => setTimeout(r, 50));
+    await el.updateComplete;
+
+    // `find` misses with `undefined`, not `null` — assert via some() so the
+    // boolean stays honest (Ruling 1's trap, second edition).
+    expect(
+      invokeCalls.some((c) => c.command === 'discard_changes'),
+      'no discard ran after the cancel'
+    ).to.be.false;
+    expect(
+      invokeCalls.some((c) => c.command === 'plugin:dialog|message'),
+      'the confirm was actually asked'
+    ).to.be.true;
+  });
+
+  it('confirming the discard invokes discard_changes with the path and reloads', async () => {
+    mockInvoke = (command: string) => {
+      if (command === 'get_status') {
+        statusCalls++;
+        return Promise.resolve([entry('a.txt', 'modified', false)]);
+      }
+      if (command === 'plugin:dialog|message') {
+        return Promise.resolve(confirmResponse);
+      }
+      if (command === 'discard_changes') return Promise.resolve(undefined);
+      return Promise.resolve(null);
+    };
+    const el = await mountView();
+    await openMenu(el, 'a.txt');
+    const before = statusCalls;
+
+    menuItem(el, 'wc-menu-discard')!.click();
+    await new Promise((r) => setTimeout(r, 50));
+    await el.updateComplete;
+
+    const call = invokeCalls.find((c) => c.command === 'discard_changes');
+    expect(call, 'discard_changes was invoked').to.exist;
+    expect(call!.args.paths).to.deep.equal(['a.txt']);
+    expect(statusCalls, 'the list reloaded').to.be.greaterThan(before);
+  });
+
+  it('Open in Editor invokes open_in_configured_editor with the repo and file path', async () => {
+    mockInvoke = (command: string) => {
+      if (command === 'get_status') {
+        statusCalls++;
+        return Promise.resolve([entry('a.txt', 'modified', false)]);
+      }
+      return Promise.resolve(null);
+    };
+    const el = await mountView();
+    await openMenu(el, 'a.txt');
+
+    menuItem(el, 'wc-menu-open')!.click();
+    await new Promise((r) => setTimeout(r, 50));
+    await el.updateComplete;
+
+    const call = invokeCalls.find((c) => c.command === 'open_in_configured_editor');
+    expect(call, 'open_in_configured_editor was invoked').to.exist;
+    expect(call!.args.path).to.equal(REPO_PATH);
+    expect(call!.args.filePath).to.equal('a.txt');
+  });
+
+  it('Reveal joins the repo and file path, then invokes reveal_in_file_manager', async () => {
+    mockInvoke = (command: string, args?: unknown) => {
+      if (command === 'get_status') {
+        statusCalls++;
+        return Promise.resolve([entry('a.txt', 'modified', false)]);
+      }
+      if (command === 'plugin:path|join') {
+        const parts = (args as { paths?: string[] } | undefined)?.paths ?? [];
+        return Promise.resolve(parts.join('/'));
+      }
+      return Promise.resolve(null);
+    };
+    const el = await mountView();
+    await openMenu(el, 'a.txt');
+
+    menuItem(el, 'wc-menu-reveal')!.click();
+    await new Promise((r) => setTimeout(r, 50));
+    await el.updateComplete;
+
+    const call = invokeCalls.find((c) => c.command === 'reveal_in_file_manager');
+    expect(call, 'reveal_in_file_manager was invoked').to.exist;
+    expect(call!.args.path).to.equal(`${REPO_PATH}/a.txt`);
   });
 });

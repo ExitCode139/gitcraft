@@ -8,15 +8,23 @@
  */
 import { LitElement, html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { join } from '@tauri-apps/api/path';
 import {
   createCommit,
+  discardChanges,
   getFileHunks,
   getStatus,
+  openInConfiguredEditor,
+  revealInFileManager,
   stageFiles,
   unstageFiles,
 } from '../../services/git.service.ts';
+import { showToast } from '../../services/notification.service.ts';
 import { repositoryStore } from '../../stores/index.ts';
 import { loggers } from '../../utils/logger.ts';
+import { confirmDiscard } from '../../utils/discard-confirm.ts';
+import { isRefOpRunning, releaseRefOp, tryAcquireRefOp } from '../../utils/ref-lock.ts';
+import { isTopOverlay } from '../../utils/overlay-stack.ts';
 import type { FileHunks, FileStatus, StatusEntry } from '../../types/git.types.ts';
 import './gn-diff-view.ts';
 
@@ -216,6 +224,78 @@ export class GnWorkingCopyView extends LitElement {
       min-width: 0;
     }
 
+    /* ── Per-row actions (S5b Task 7) ────────────────────────────── */
+    .wc-row-menu-btn {
+      flex-shrink: 0;
+      padding: 0 4px;
+      border: none;
+      background: none;
+      border-radius: var(--radius-sm);
+      color: var(--color-text-secondary);
+      font-size: var(--font-size-sm);
+      line-height: 1;
+      cursor: pointer;
+      /* Tower-style: the ⋮ appears with the row, not on every row at once. */
+      opacity: 0;
+    }
+
+    .wc-file-row:hover .wc-row-menu-btn,
+    .wc-row-menu-btn:focus-visible {
+      opacity: 1;
+    }
+
+    .wc-row-menu {
+      position: fixed;
+      z-index: var(--z-dropdown, 100);
+      /* Right edge anchored on the ⋮ button; the menu grows leftwards. */
+      transform: translateX(-100%);
+      min-width: 180px;
+      padding: var(--spacing-xs) 0;
+      background: var(--color-bg-secondary);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-lg);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .wc-menu-item {
+      display: flex;
+      align-items: center;
+      gap: var(--spacing-sm);
+      width: 100%;
+      padding: var(--spacing-xs) var(--spacing-md);
+      border: none;
+      background: none;
+      color: var(--color-text-primary);
+      font-size: var(--font-size-sm);
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .wc-menu-item:hover:not(:disabled) {
+      background: var(--color-bg-hover);
+    }
+
+    .wc-menu-item.danger {
+      color: var(--color-error);
+    }
+
+    .wc-menu-item:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+
+    .wc-menu-item:disabled:hover {
+      background: none;
+    }
+
+    .wc-menu-divider {
+      height: 1px;
+      background: var(--color-border);
+      margin: var(--spacing-xs) 0;
+    }
+
     .wc-empty {
       display: flex;
       align-items: center;
@@ -305,11 +385,31 @@ export class GnWorkingCopyView extends LitElement {
   /** Row chosen for the diff column (Task 8). */
   @state() private selectedFile: StatusEntry | null = null;
   @state() private fileHunks: FileHunks | null = null;
+  /**
+   * Open row-action menu (S5b Task 7), anchored below its ⋮ button in
+   * viewport coordinates. Keyed by path: only one row's menu is open.
+   */
+  @state() private rowMenu: { path: string; x: number; y: number } | null = null;
+  /** Discard in flight — mirrors the gn-file-status double-click guard. */
+  @state() private discarding = false;
 
   private unsubscribe?: () => void;
   /** Bound so the window listener can be removed symmetrically. */
   private readonly handleStatusRefresh = (): void => {
     void this.loadStatus();
+  };
+  /** Bound so the document listeners can be removed symmetrically (S5b Task 7). */
+  private readonly handleDocumentClickForMenu = (): void => {
+    this.rowMenu = null;
+  };
+  private readonly handleDocumentKeydownForMenu = (e: KeyboardEvent): void => {
+    // The row menu must not eat an Escape aimed at a dialog opened over it:
+    // every global keydown listener fires on the same keypress (the
+    // gn-file-status context-menu recipe).
+    if (!isTopOverlay(this)) return;
+    if (e.key === 'Escape') {
+      this.rowMenu = null;
+    }
   };
 
   override connectedCallback(): void {
@@ -321,6 +421,10 @@ export class GnWorkingCopyView extends LitElement {
     // table honest when OTHER surfaces (file-status panel, AI staging, the
     // watcher's burst debounce) stage or discard files.
     window.addEventListener('status-refresh', this.handleStatusRefresh);
+    // S5b Task 7: the row menu closes on any click/Esc outside it — the ⋮
+    // button stops propagation of its own click, so toggling still works.
+    document.addEventListener('click', this.handleDocumentClickForMenu);
+    document.addEventListener('keydown', this.handleDocumentKeydownForMenu);
   }
 
   override disconnectedCallback(): void {
@@ -328,6 +432,8 @@ export class GnWorkingCopyView extends LitElement {
     this.unsubscribe?.();
     this.unsubscribe = undefined;
     window.removeEventListener('status-refresh', this.handleStatusRefresh);
+    document.removeEventListener('click', this.handleDocumentClickForMenu);
+    document.removeEventListener('keydown', this.handleDocumentKeydownForMenu);
   }
 
   override firstUpdated(): void {
@@ -341,6 +447,8 @@ export class GnWorkingCopyView extends LitElement {
       this.selectedPaths = new Set();
       this.selectedFile = null;
       this.fileHunks = null;
+      // The open row menu anchors to a row of the PREVIOUS repo — drop it.
+      this.rowMenu = null;
       this.syncBranch();
       void this.loadStatus();
     }
@@ -490,6 +598,112 @@ export class GnWorkingCopyView extends LitElement {
     await this.loadStatus();
   }
 
+  // ── S5b Task 7: per-row actions (⋮ menu) ────────────────────────────────
+
+  private handleRowMenuClick(e: MouseEvent, entry: StatusEntry): void {
+    // The ⋮ gesture must not also select the row for the diff column, and
+    // must not reach the document listener that closes the menu.
+    e.stopPropagation();
+    if (this.rowMenu?.path === entry.path) {
+      this.rowMenu = null;
+      return;
+    }
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    this.rowMenu = { path: entry.path, x: rect.right, y: rect.bottom };
+  }
+
+  private async handleRowStage(entry: StatusEntry): Promise<void> {
+    const repoPath = this.repositoryPath;
+    this.rowMenu = null;
+    if (!repoPath) return;
+    const result = await stageFiles(repoPath, { paths: [entry.path] });
+    if (!result.success) {
+      log.warn('wc: row stage failed', result.error?.message);
+    }
+    await this.loadStatus();
+  }
+
+  private async handleRowUnstage(entry: StatusEntry): Promise<void> {
+    const repoPath = this.repositoryPath;
+    this.rowMenu = null;
+    if (!repoPath) return;
+    const result = await unstageFiles(repoPath, { paths: [entry.path] });
+    if (!result.success) {
+      log.warn('wc: row unstage failed', result.error?.message);
+    }
+    await this.loadStatus();
+  }
+
+  /**
+   * Discard follows the gn-file-status recipe exactly: repoPath is captured
+   * BEFORE the confirm await (the confirm is an IPC round trip during which
+   * the user can switch repositories), and the shared working-tree lock is
+   * claimed BEFORE the confirm so a double-click cannot stack two
+   * "permanently delete" prompts into one discard. The shared confirmDiscard
+   * tells the same tracked-vs-untracked story every other surface does.
+   *
+   * Conflicted rows never reach here — their menu offers no Discard at all
+   * (a conflicted path has no stage-0 index entry; discarding would no-op or
+   * delete the merged working file while the index stays conflicted).
+   */
+  private async handleRowDiscard(entry: StatusEntry): Promise<void> {
+    const repoPath = this.repositoryPath;
+    this.rowMenu = null;
+    if (!repoPath) return;
+    if (this.discarding) {
+      showToast('Another operation is already running in this repository.', 'warning');
+      return;
+    }
+    if (!tryAcquireRefOp(repoPath)) {
+      showToast('Another operation is already running in this repository.', 'warning');
+      return;
+    }
+    this.discarding = true;
+    try {
+      if (!(await confirmDiscard([entry]))) return;
+      const result = await discardChanges(repoPath, [entry.path]);
+      if (result.success) {
+        await this.loadStatus();
+      } else {
+        showToast(result.error?.message ?? 'Failed to discard changes', 'error');
+      }
+    } finally {
+      this.discarding = false;
+      releaseRefOp(repoPath);
+    }
+  }
+
+  private async handleRowOpenInEditor(entry: StatusEntry): Promise<void> {
+    const repoPath = this.repositoryPath;
+    this.rowMenu = null;
+    if (!repoPath) return;
+    try {
+      const result = await openInConfiguredEditor(repoPath, entry.path);
+      if (!result.success || (result.data && !result.data.success)) {
+        showToast(result.error?.message ?? 'Failed to open file in editor', 'error');
+      }
+    } catch (err) {
+      log.warn('wc: open in editor failed', err);
+      showToast('Failed to open file in editor', 'error');
+    }
+  }
+
+  private async handleRowReveal(entry: StatusEntry): Promise<void> {
+    const repoPath = this.repositoryPath;
+    this.rowMenu = null;
+    if (!repoPath) return;
+    try {
+      const fullPath = await join(repoPath, entry.path);
+      const result = await revealInFileManager(fullPath);
+      if (!result.success) {
+        showToast(result.error?.message ?? 'Failed to reveal file in file manager', 'error');
+      }
+    } catch (err) {
+      log.warn('wc: reveal failed', err);
+      showToast('Failed to reveal file in file manager', 'error');
+    }
+  }
+
   private async handleCommit(): Promise<void> {
     const message = this.subject.trim();
     if (!message || !this.repositoryPath || this.committing) return;
@@ -544,6 +758,15 @@ export class GnWorkingCopyView extends LitElement {
                 ${STATUS_LETTERS[e.status] ?? '?'}
               </span>
               <span class="wc-file-path" title="${e.path}">${e.path}</span>
+              <button
+                class="wc-row-menu-btn"
+                aria-label="Row actions for ${e.path}"
+                aria-haspopup="menu"
+                title="Row actions"
+                @click=${(ev: MouseEvent) => this.handleRowMenuClick(ev, e)}
+              >
+                ⋮
+              </button>
             </div>
           `
         )}
@@ -621,6 +844,85 @@ export class GnWorkingCopyView extends LitElement {
     `;
   }
 
+  /**
+   * S5b Task 7: the open row's action menu. Fixed-position, right edge
+   * anchored on the ⋮ button. Item set per row state (ruling 2):
+   * staged → Unstage; unstaged non-conflicted → Stage + Discard;
+   * conflicted → neither (resolution belongs to the merge editor).
+   * Open/Reveal are always offered.
+   */
+  private renderRowMenu() {
+    const menu = this.rowMenu;
+    if (!menu) return '';
+    const entry = this.entries.find((e) => e.path === menu.path);
+    if (!entry) return '';
+    const isStaged = entry.isStaged;
+    const conflicted = entry.isConflicted;
+    const revealLabel = navigator.userAgent.includes('Win')
+      ? 'Reveal in Explorer'
+      : navigator.userAgent.includes('Linux')
+        ? 'Reveal in File Manager'
+        : 'Reveal in Finder';
+    return html`
+      <div
+        class="wc-row-menu"
+        role="menu"
+        aria-label="Row actions"
+        style="left: ${menu.x}px; top: ${menu.y}px"
+      >
+        ${!isStaged && !conflicted
+          ? html`
+              <button
+                class="wc-menu-item wc-menu-stage"
+                role="menuitem"
+                @click=${() => this.handleRowStage(entry)}
+              >
+                Stage
+              </button>
+            `
+          : ''}
+        ${isStaged
+          ? html`
+              <button
+                class="wc-menu-item wc-menu-unstage"
+                role="menuitem"
+                @click=${() => this.handleRowUnstage(entry)}
+              >
+                Unstage
+              </button>
+            `
+          : ''}
+        ${!isStaged && !conflicted
+          ? html`
+              <button
+                class="wc-menu-item danger wc-menu-discard"
+                role="menuitem"
+                ?disabled=${this.discarding || isRefOpRunning(this.repositoryPath ?? undefined)}
+                @click=${() => this.handleRowDiscard(entry)}
+              >
+                Discard changes
+              </button>
+            `
+          : ''}
+        <div class="wc-menu-divider" role="separator"></div>
+        <button
+          class="wc-menu-item wc-menu-open"
+          role="menuitem"
+          @click=${() => this.handleRowOpenInEditor(entry)}
+        >
+          Open in Editor
+        </button>
+        <button
+          class="wc-menu-item wc-menu-reveal"
+          role="menuitem"
+          @click=${() => this.handleRowReveal(entry)}
+        >
+          ${revealLabel}
+        </button>
+      </div>
+    `;
+  }
+
   override render() {
     if (!this.repositoryPath) {
       return html`<div class="placeholder">No repository open</div>`;
@@ -670,6 +972,8 @@ export class GnWorkingCopyView extends LitElement {
         <div class="wc-table-wrap">${this.renderFileTable()}</div>
         ${this.renderDiffColumn()}
       </div>
+
+      ${this.renderRowMenu()}
     `;
   }
 }
