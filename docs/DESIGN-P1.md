@@ -94,7 +94,7 @@
 
 ## 6. S5 IPC 审计 + 乐观 UI 打底
 
-- 状态：审计报告已回（2026-12-08），附录见下。范围已定：**P1-1～P1-5 全做，P1-6 清理项择机**——审计证明基建成熟、改动面可控，无需降级。**P1-1～P1-5 已全部落地**（S5a `c064090` / S5b `d5f0979` / S5c `b4b43d3`，各见下方实施状态节）；P1-6 清理项仍择机。
+- 状态：审计报告已回（2026-12-08），附录见下。范围已定：**P1-1～P1-5 全做，P1-6 清理项择机**——审计证明基建成熟、改动面可控，无需降级。**P1-1～P1-5 已全部落地**（S5a `c064090` / S5b `d5f0979` / S5c `b4b43d3`，各见下方实施状态节）；**P1-6 清理项已落地**（2026-12-12，见「P1-6 清理片实施状态」节）。
 - 审计核心结论：IPC 收敛度极好（548 命令/573 调用点全走 2 个包装、前后端零裂缝）；后端无 worker 阻塞；**最大放大点 = diff 面板 stage 一行触发完整 handleRefresh（≥6 IPC + graph 全量重走）**；LRU 基建完备但利用率低（2 个死缓存 + 1 个死批处理器）。
 
 ### 附录 A：IPC 审计摘要（S5 实施依据）
@@ -218,7 +218,14 @@ S1 Task 4 把 diff 迁入 dock 时，`@file-edited`/`@status-changed` 的绑定�
 - Task 11（工具栏 ≤4）：常驻图标收敛为 Open Repository / Search / Command Palette / Settings；Clone / Init / Workspaces / Keyboard Shortcuts 退场——Clone/Init 本就有 File 菜单路由到 toolbar 自身 handler（只删图标不删代码路径），Keyboard Shortcuts 归 Help 菜单 + `?` 键，Workspaces 新增 View → Manage Workspaces 菜单项**走 palette 的 `workspaces` 命令 action 单一动作源**（计划提的 MenuShellActionId 扩展为此跳过，避免第二实现漂移）。孤儿 dispatcher（handleOpenShortcuts/handleOpenWorkspaceManager）与 shell 绑定同删。
 - Task 12（收官）：全量回归 **7290/7290**（366 文件，0 败）；typecheck 0 错；eslint 0/0；契约 77/77（menu-contract rs↔web 一致）；cargo menu 13/13。
 - 目验要点（spec §5 S5c）：状态栏只剩仓库信息（repo path + ahead/behind，无仪表盘）；工具栏常驻图标 ≤4；低频动作经原生菜单可达（File → Clone/New、View → Manage Workspaces、Help → Keyboard Shortcuts）；Settings 聚合可用（Profiles & Accounts 开 profile manager）。
-- **S5 全片收官**：S5a（导航树 + 四值中心区）/ S5b（右面板退场 + dialog 化 + dock 提交浏览）/ S5c（chrome 收敛）三片全部实现并提交；whole-branch final review（70b9760..78250a4）裁定 With fixes——Critical 0、Important 1（dock 的 githubOwner/githubRepo 写死空串致 Linked Issues 静默回归，已修：dock 恢复 detectGitHubRepo 配方，commit `e19152a`，全量回归 7293/7293）、Minor 3（过期注释/末行换行已修并入；WC 行菜单底边翻转记为后续 polish 项）。
+- **S5 全片收官**：S5a（导航树 + 四值中心区）/ S5b（右面板退场 + dialog 化 + dock 提交浏览）/ S5c（chrome 收敛）三片全部实现并提交；whole-branch final review（70b9760..78250a4）裁定 With fixes——Critical 0、Important 1（dock 的 githubOwner/githubRepo 写死空串致 Linked Issues 静默回归，已修：dock 恢复 detectGitHubRepo 配方，commit `e19152a`，全量回归 7293/7293）、Minor 3（过期注释/末行换行已修并入；WC 行菜单底边翻转记为后续 polish 项——P1-6 片已了结，见下节）。
+
+### P1-6 清理片实施状态（2026-12-12）
+
+- **实现完成**。IPC 审计（§6 附录 A）最后一项遗留「P1-6 清理」落地，并入 S5 review Minor #3。设计 `docs/superpowers/specs/2026-12-12-p1-6-cleanup-design.md`，计划 `docs/superpowers/plans/2026-12-12-p1-6-cleanup.md`。提交：`7de85a4` / `9d0e212` / `51c868d` / `c38db4d`。
+- 删除：`fileContentCache`/`diffCache` 死缓存（cache.service.ts 定义 + 失效/清空接线；其余 4 缓存有消费者保留）；`invokeCommands` 死批处理器（tauri-api.ts + ipc-contract INVOKE_IDENTIFIERS/fixture 同步，allowlist 条目保留——invokeCommand 内部转发仍命中）；`pty_list` 死后端命令（commands/pty.rs + lib.rs 注册；`PtySessionInfo` 与 `PtyRegistry::list()` 保留——pty_spawn 返回类型 + 4 处 Rust 单测使用）。契约计数 548 前端/548 backend（pty_list 即原唯一死差）。
+- 修复：WC 行菜单视口钳制（review Minor #3）——`updated()` 钩子 + `clampRowMenuToViewport`（直接写 DOM 防更新循环，margin 8px，双轴钳制，复用 gn-branch-list 配方）；红测试把 ⋮ 按钮钉在视口右下角四边断言。
+- 验证：全量回归 **7294/7294**（366 文件，0 败）；typecheck 0 错；eslint 0/0；ipc-contract 15/15；cargo menu 13/13；cargo test pty 112/112。
 
 ## 8. 法律红线（延续）
 
