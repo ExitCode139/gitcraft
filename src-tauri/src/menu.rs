@@ -142,6 +142,7 @@ pub const APP_MENU: &[MenuSection] = &[
             item("toggle-left-panel", "Toggle Left Panel"),
             item("toggle-right-panel", "Toggle Right Panel"),
             repo_item("toggle-output-panel", "Toggle Output Panel"),
+            repo_item("show-analytics", "Show Repository Analytics"),
             MenuEntry::Separator,
             item("command-palette", "Command Palette…"),
         ],

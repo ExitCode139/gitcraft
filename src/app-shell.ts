@@ -95,6 +95,7 @@ import './components/panels/gn-output-panel.ts';
 import './components/panels/gn-output-bar.ts';
 import './components/panels/gn-terminal-panel.ts';
 import type { GnTerminalPanel } from './components/panels/gn-terminal-panel.ts';
+import './components/panels/gn-analytics-panel.ts';
 import './components/mcp/gn-mcp-consent-dialog.ts';
 import './components/sidebar/gn-left-panel.ts';
 import './components/sidebar/gn-right-panel.ts';
@@ -446,6 +447,54 @@ export class AppShell extends LitElement {
       }
 
       .terminal-panel-container gn-terminal-panel {
+        flex: 1;
+        min-height: 0;
+      }
+
+      /* S5b: repository statistics behind the 'analytics' dialog — a fixed
+         strip styled after the terminal panel container; the panel scrolls
+         inside it. Mounted only while the dialog is open. */
+      .analytics-overlay-container {
+        height: 360px;
+        flex-shrink: 0;
+        border-top: 1px solid var(--color-border);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+
+      .analytics-overlay-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--spacing-sm);
+        padding: var(--spacing-xs) var(--spacing-md);
+        border-bottom: 1px solid var(--color-border);
+        flex-shrink: 0;
+      }
+
+      .analytics-overlay-title {
+        font-size: var(--font-size-sm);
+        font-weight: 600;
+        color: var(--color-text-primary);
+      }
+
+      .analytics-overlay-close {
+        background: none;
+        border: none;
+        padding: 2px 6px;
+        cursor: pointer;
+        color: var(--color-text-secondary);
+        font-size: 14px;
+        line-height: 1;
+        border-radius: 4px;
+      }
+
+      .analytics-overlay-close:hover {
+        opacity: 0.7;
+      }
+
+      .analytics-overlay-container gn-analytics-panel {
         flex: 1;
         min-height: 0;
       }
@@ -5564,6 +5613,12 @@ export class AppShell extends LitElement {
       about: () => {
         void this.showAboutDialog();
       },
+      // S5b: analytics left the right panel; the menu item opens the dialog
+      // that hosts it. Guarded like closeRepositoryTab — the native item also
+      // greys out with no repository (repositoryScoped).
+      showAnalytics: this.requiresRepository(() => {
+        dialogs.open('analytics');
+      }),
     };
   }
 
@@ -6657,6 +6712,29 @@ export class AppShell extends LitElement {
                           .repositoryPath=${this.activeRepository.repository.path}
                           @close=${() => { dialogs.close('terminalPanel'); }}
                         ></gn-terminal-panel>
+                      </div>
+                    `
+                  : ''}
+                <!--
+                  S5b: repository statistics behind the 'analytics' dialog.
+                  Mounted only while open — closing unmounts the panel, which
+                  stops the background statistics walk (Review Focus 5).
+                -->
+                ${dialogs.isOpen('analytics')
+                  ? html`
+                      <div class="analytics-overlay-container">
+                        <div class="analytics-overlay-header">
+                          <span class="analytics-overlay-title">Repository Analytics</span>
+                          <button
+                            class="analytics-overlay-close"
+                            title="Close"
+                            @click=${() => { dialogs.close('analytics'); }}
+                          >✕</button>
+                        </div>
+                        <gn-analytics-panel
+                          .repositoryPath=${this.activeRepository.repository.path}
+                          .active=${true}
+                        ></gn-analytics-panel>
                       </div>
                     `
                   : ''}

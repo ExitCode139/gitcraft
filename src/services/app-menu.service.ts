@@ -35,7 +35,8 @@ export type MenuShellActionId =
   | 'switchBranch'
   | 'commandPalette'
   | 'keyboardShortcuts'
-  | 'about';
+  | 'about'
+  | 'showAnalytics';
 
 export interface AppMenuAction {
   /** Menu item id, identical to the one in `src-tauri/src/menu.rs`. */
@@ -104,6 +105,9 @@ export const APP_MENU_ACTIONS: readonly AppMenuAction[] = [
   // no repository open the item would be a silent no-op that also armed the
   // panel flag for whichever repository the user opened next.
   { id: 'toggle-output-panel', paletteId: 'toggle-output-panel', repositoryScoped: true },
+  // S5b: repository statistics moved out of the right panel into a dialog.
+  // The numbers are meaningless with no repository, so the item greys out.
+  { id: 'show-analytics', shell: 'showAnalytics', repositoryScoped: true },
   {
     id: 'command-palette',
     shell: 'commandPalette',

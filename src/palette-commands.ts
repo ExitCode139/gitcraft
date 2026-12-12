@@ -478,6 +478,13 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
       action: shell.requiresRepository(() => { dialogs.open('repositoryHealth'); }),
     },
     {
+      id: 'show-analytics',
+      label: 'Show Repository Analytics',
+      category: 'action',
+      icon: 'activity',
+      action: shell.requiresRepository(() => { dialogs.open('analytics'); }),
+    },
+    {
       id: 'github',
       label: 'GitHub Integration',
       category: 'action',

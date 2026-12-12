@@ -90,6 +90,12 @@ export const DIALOG_REGISTRY = {
    * terminal.service.ts and are unaffected by the flag.
    */
   terminalPanel: { repoScoped: true },
+  /**
+   * S5b: repository statistics, hosted in an overlay inside the center pane.
+   * The panel mounts only while the dialog is open, so closing it stops the
+   * background statistics walk instead of hiding it (Review Focus 5).
+   */
+  analytics: { repoScoped: true },
   conflict: { repoScoped: true },
   reflog: { repoScoped: true },
   startAgent: { repoScoped: true },

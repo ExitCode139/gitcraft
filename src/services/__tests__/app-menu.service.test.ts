@@ -80,6 +80,7 @@ function shellHandlers(record: string[]): MenuShellHandlers {
     commandPalette: () => record.push('commandPalette'),
     keyboardShortcuts: () => record.push('keyboardShortcuts'),
     about: () => record.push('about'),
+    showAnalytics: () => record.push('showAnalytics'),
   };
 }
 
@@ -134,6 +135,8 @@ describe('app-menu service', () => {
         'close-repository-tab',
         // The output panel only exists inside the active-repository layout.
         'toggle-output-panel',
+        // Analytics is a repository statistic — meaningless with no repo.
+        'show-analytics',
       ]) {
         expect(scoped.has(id), `"${id}" must be repository-scoped`).to.be.true;
       }
@@ -247,6 +250,18 @@ describe('app-menu service', () => {
       const commands = [paletteCommand('clean', action)];
 
       expect(resolveMenuAction('clean', commands, shellHandlers([]))).to.equal(action);
+    });
+
+    it('routes the analytics item to its shell handler (S5b)', () => {
+      const record: string[] = [];
+      const action = resolveMenuAction('show-analytics', [], shellHandlers(record));
+
+      // Boolean form: a FAILING function-equality assertion makes the
+      // runner's failure-message serialization hang the browser (bisect
+      // proved it on `expect(null).to.equal(fn)`); compare with === instead.
+      expect(action === null, 'analytics menu item resolves').to.be.false;
+      action!();
+      expect(record).to.deep.equal(['showAnalytics']);
     });
 
     it('runs the shell handler for items with no palette twin', () => {
