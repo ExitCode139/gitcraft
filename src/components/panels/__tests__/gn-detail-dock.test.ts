@@ -12,7 +12,7 @@
  */
 
 import { expect, waitUntil } from '@open-wc/testing';
-import type { StatusEntry, CommitFileEntry } from '../../../types/git.types.ts';
+import type { StatusEntry, CommitFileEntry, Commit, RefInfo } from '../../../types/git.types.ts';
 
 let cbId = 0;
 const invokeHistory: Array<{ command: string; args?: unknown }> = [];
@@ -369,7 +369,7 @@ describe('gn-detail-dock watcher refresh (external editor changes)', () => {
 
   it('reloads on index-changed too', async () => {
     statusEntries = [];
-    const el = await mountWorking();
+    await mountWorking();
     const before = statusCalls();
 
     dispatchForTests({ repoPath: '/repo', eventType: 'index-changed', paths: [] });
@@ -420,5 +420,102 @@ describe('gn-detail-dock watcher refresh (external editor changes)', () => {
     await new Promise((r) => setTimeout(r, 450));
 
     expect(statusCalls(), 'commit mode does not re-pull status').to.equal(before);
+  });
+});
+
+describe('gn-detail-dock commit details header (S5b Task 6)', () => {
+  function makeCommit(oid: string): Commit {
+    const sig = { name: 'Test User', email: 'test@example.com', timestamp: 0 };
+    return {
+      oid,
+      shortId: oid.slice(0, 7),
+      message: 'summary\n',
+      summary: 'summary',
+      body: null,
+      author: sig,
+      committer: sig,
+      parentIds: [],
+      timestamp: 0,
+    };
+  }
+
+  it('hosts gn-commit-details with pass-through props when mode=commit and a commit is set', async () => {
+    const el = makeDock();
+    el.repositoryPath = '/repo';
+    el.mode = 'commit';
+    el.commit = makeCommit('abc123def4567890');
+    const refs: RefInfo[] = [];
+    el.refs = refs;
+    document.body.appendChild(el);
+    await el.updateComplete;
+    const details = el.shadowRoot!.querySelector('gn-commit-details') as unknown as {
+      repositoryPath: string;
+      commit: Commit | null;
+      refs: unknown[];
+    } | null;
+    expect(details, 'the header hosts the commit details panel').to.exist;
+    expect(details!.repositoryPath).to.equal('/repo');
+    expect(details!.commit?.oid).to.equal('abc123def4567890');
+    expect(details!.refs === refs, 'refs passed through by reference').to.be.true;
+    el.remove();
+  });
+
+  it('renders no header when mode=commit but no commit is selected', async () => {
+    const el = makeDock();
+    el.repositoryPath = '/repo';
+    el.mode = 'commit';
+    el.commit = null;
+    document.body.appendChild(el);
+    await el.updateComplete;
+    expect(
+      el.shadowRoot!.querySelector('gn-commit-details') === null,
+      'no details panel'
+    ).to.be.true;
+    expect(el.shadowRoot!.querySelector('.dock-commit-bar') === null, 'no title row either').to.be
+      .true;
+    el.remove();
+  });
+
+  it('renders no header in working mode even with a commit set', async () => {
+    const el = makeDock();
+    el.repositoryPath = '/repo';
+    el.mode = 'working';
+    el.commit = makeCommit('abc123def4567890');
+    document.body.appendChild(el);
+    await el.updateComplete;
+    expect(
+      el.shadowRoot!.querySelector('gn-commit-details') === null,
+      'working mode keeps the header away'
+    ).to.be.true;
+    el.remove();
+  });
+
+  it('collapses to the title row and expands back', async () => {
+    const el = makeDock();
+    el.repositoryPath = '/repo';
+    el.mode = 'commit';
+    el.commit = makeCommit('abc123def4567890');
+    document.body.appendChild(el);
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelector('gn-commit-details'), 'expanded by default').to.exist;
+
+    const bar = el.shadowRoot!.querySelector('.dock-commit-bar');
+    expect(bar, 'title row renders').to.exist;
+    expect(bar!.textContent).to.include('abc123d');
+    expect(bar!.textContent).to.include('summary');
+
+    bar!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await el.updateComplete;
+    expect(
+      el.shadowRoot!.querySelector('gn-commit-details') === null,
+      'collapsing unmounts the panel'
+    ).to.be.true;
+
+    el.shadowRoot!
+      .querySelector('.dock-commit-bar')!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelector('gn-commit-details'), 'clicking again expands').to.exist;
+    el.remove();
   });
 });

@@ -4,8 +4,10 @@
  * gn-commit-details owns the notes UI but has no toast of its own, so — like
  * `copy-sha` before it — it announces a successful write with a bubbling
  * `notes-changed` event and app-shell turns that into the confirmation the
- * user sees. This covers both halves: the handler's wording, and the binding
- * that actually carries the event from the panel to the handler.
+ * user sees. Since S5b Task 6 the panel lives in the detail dock's header
+ * (commit mode), not the right panel — this covers both halves: the handler's
+ * wording, and the binding that carries the event from the dock-hosted panel
+ * to the handler.
  */
 
 // ── Tauri mock (must be set before any imports) ────────────────────────────
@@ -20,7 +22,7 @@ import { expect, waitUntil } from '@open-wc/testing';
 import type { AppShell } from '../app-shell.ts';
 import '../app-shell.ts';
 import { uiStore, repositoryStore } from '../stores/index.ts';
-import type { Repository } from '../types/git.types.ts';
+import type { Repository, Commit } from '../types/git.types.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -51,6 +53,21 @@ function toastMessages(): string[] {
   return uiStore.getState().toasts.map((t) => t.message);
 }
 
+function makeCommit(oid: string): Commit {
+  const sig = { name: 'Test User', email: 'test@example.com', timestamp: 0 };
+  return {
+    oid,
+    shortId: oid.slice(0, 7),
+    message: 'summary\n',
+    summary: 'summary',
+    body: null,
+    author: sig,
+    committer: sig,
+    parentIds: [],
+    timestamp: 0,
+  };
+}
+
 describe('app-shell note-change feedback', () => {
   beforeEach(() => {
     uiStore.setState({ toasts: [] });
@@ -77,25 +94,38 @@ describe('app-shell note-change feedback', () => {
     });
   }
 
-  it('is wired to the panel: an event from the details panel reaches the handler', async () => {
+  it('is wired to the dock: a notes-changed from the dock-hosted details panel reaches the handler', async () => {
     const el = document.createElement('gn-app-shell') as AppShell;
     repositoryStore.getState().addRepository(mockRepo('/repo/one', 'one'), { activate: true });
     document.body.appendChild(el);
 
     try {
       await el.updateComplete;
-      (el as any).rightPanelVisible = true;
-      await el.updateComplete;
-      // The details panel lives inside the right panel's shadow root.
+      // The dock appears once the shell syncs the active repository from the
+      // store (zustand subscribes are change-only, so that sync is not
+      // synchronous with the append). The sync counts as a repo switch and
+      // clears selection state, so the commit selection is set AFTER it —
+      // the same order the user's gestures produce.
       await waitUntil(
-        () => el.shadowRoot!.querySelector('gn-right-panel') !== null,
-        'the right panel renders for an open repository',
+        () => el.shadowRoot!.querySelector('gn-detail-dock') !== null,
+        'the dock renders for an open repository',
       );
-      const rightPanel = el.shadowRoot!.querySelector('gn-right-panel');
-      await (rightPanel as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+      // S5b Task 6: the details panel lives in the detail dock's header —
+      // commit mode with a selected commit.
+      (el as any).selectedCommit = makeCommit('abc123def4567890');
+      (el as any).diffCommitFile = { commitOid: 'abc123def4567890', filePath: 'a.ts' };
+      await waitUntil(
+        () => {
+          const dock = el.shadowRoot!.querySelector('gn-detail-dock');
+          return dock?.shadowRoot?.querySelector('gn-commit-details') !== null;
+        },
+        'the dock header hosts the commit details panel',
+      );
+      const dock = el.shadowRoot!.querySelector('gn-detail-dock');
+      await (dock as unknown as { updateComplete: Promise<unknown> }).updateComplete;
 
-      const details = rightPanel!.shadowRoot!.querySelector('gn-commit-details');
-      expect(details, 'the commit details panel renders').to.exist;
+      const details = dock!.shadowRoot!.querySelector('gn-commit-details');
+      expect(details, 'the commit details panel renders in the dock header').to.exist;
 
       // Session restore may have toasted on mount; only the note matters here.
       uiStore.setState({ toasts: [] });

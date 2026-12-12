@@ -6752,6 +6752,8 @@ export class AppShell extends LitElement {
                   .fileColumnWidth=${this.detailDockFileWidth}
                   .title=${this.getDiffTitle()}
                   .path=${this.getDiffPath()}
+                  .commit=${this.selectedCommit}
+                  .refs=${this.selectedCommitRefs}
                   @close=${this.handleDockClose}
                   @dock-file-resize-start=${(e: CustomEvent<{ clientX: number }>) =>
                     this.handleDockFileResizeStart(e)}
@@ -6764,6 +6766,7 @@ export class AppShell extends LitElement {
                   @commit-selected=${this.handleFileHistoryCommitSelected}
                   @view-diff=${this.handleFileHistoryViewDiff}
                   @show-blame=${this.handleShowBlame}
+                  @notes-changed=${this.handleNotesChanged}
                 ></gn-detail-dock>
                 ${dialogs.isOpen('terminalPanel')
                   ? html`

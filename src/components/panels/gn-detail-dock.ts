@@ -26,12 +26,15 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { getStatus, getCommitFiles } from '../../services/git.service.ts';
 import * as watcherService from '../../services/watcher.service.ts';
-import type { StatusEntry, CommitFileEntry } from '../../types/git.types.ts';
+import type { StatusEntry, CommitFileEntry, Commit, RefInfo } from '../../types/git.types.ts';
 // The detail views are hosted INSIDE the dock (Task 4): the shell no longer
 // renders them as absolute overlays.
 import './gn-diff-view.ts';
 import './gn-blame-view.ts';
 import './gn-file-history.ts';
+// S5b Task 6: the commit-details surface (message/refs/notes) hosts inside
+// the dock's collapsible header — it left the right panel's Details tab.
+import './gn-commit-details.ts';
 
 @customElement('gn-detail-dock')
 export class GnDetailDock extends LitElement {
@@ -233,6 +236,61 @@ export class GnDetailDock extends LitElement {
         color: var(--color-text-tertiary, #9a9aa0);
         text-align: center;
       }
+
+      /* S5b Task 6: the commit-details header. Bounded so an expanded block
+         never starves the file list + detail content; gn-commit-details
+         scrolls inside its host. */
+      .dock-commit-header {
+        display: flex;
+        flex-direction: column;
+        flex-shrink: 0;
+        max-height: 55%;
+        min-height: 0;
+        border-bottom: 1px solid var(--color-border, #e2e2e5);
+      }
+
+      .dock-commit-bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 4px 12px;
+        background: var(--color-bg-tertiary, #ececee);
+        cursor: pointer;
+        flex-shrink: 0;
+        user-select: none;
+      }
+
+      .dock-commit-bar:hover {
+        background: var(--color-bg-hover, #ebebee);
+      }
+
+      .dock-commit-caret {
+        flex-shrink: 0;
+        font-size: 10px;
+        color: var(--color-text-secondary, #6b6b70);
+      }
+
+      .dock-commit-oid {
+        flex-shrink: 0;
+        font-size: 11px;
+        font-family: var(--font-mono, monospace);
+        color: var(--color-text-secondary, #6b6b70);
+      }
+
+      .dock-commit-subject {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--color-text-primary, #24242a);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .dock-commit-details-host {
+        flex: 1;
+        min-height: 0;
+        overflow: hidden;
+      }
     `,
   ];
 
@@ -242,6 +300,16 @@ export class GnDetailDock extends LitElement {
   @property() mode: 'working' | 'commit' = 'working';
 
   @property() commitOid: string | null = null;
+
+  /**
+   * S5b Task 6: the selected commit and its refs, hosted as a collapsible
+   * header block (gn-commit-details) while in commit mode — the metadata
+   * surface that used to live in the right panel's Details tab.
+   * `attribute: false`: object/array inputs, same as diffFile below.
+   */
+  @property({ attribute: false }) commit: Commit | null = null;
+  @property({ attribute: false }) refs: RefInfo[] = [];
+  @state() private commitHeaderCollapsed = false;
 
   /** Column width of the file list (Task 5 drives this from a drag handle). */
   @property({ type: Number }) fileColumnWidth = 280;
@@ -554,8 +622,59 @@ export class GnDetailDock extends LitElement {
     }
   }
 
+  /**
+   * S5b Task 6: collapsible commit-details header — the metadata surface
+   * (message, refs, notes) that lived in the right panel's Details tab.
+   * Shown in commit mode with a selected commit. Collapsing unmounts the
+   * panel (its notes surface rebuilds on re-expand); the block is capped
+   * so it never starves the file list + detail content below it.
+   */
+  private renderCommitHeader() {
+    const commit = this.commit;
+    if (!commit) return nothing;
+    return html`
+      <div class="dock-commit-header">
+        <div
+          class="dock-commit-bar"
+          role="button"
+          tabindex="0"
+          title=${this.commitHeaderCollapsed ? 'Expand commit details' : 'Collapse commit details'}
+          @click=${this.toggleCommitHeader}
+          @keydown=${(e: KeyboardEvent) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              this.toggleCommitHeader();
+            }
+          }}
+        >
+          <span class="dock-commit-caret">${this.commitHeaderCollapsed ? '▸' : '▾'}</span>
+          <span class="dock-commit-oid">${commit.shortId || commit.oid.slice(0, 7)}</span>
+          <span class="dock-commit-subject" title=${commit.summary}>${commit.summary}</span>
+        </div>
+        ${this.commitHeaderCollapsed
+          ? nothing
+          : html`
+              <div class="dock-commit-details-host">
+                <gn-commit-details
+                  .repositoryPath=${this.repositoryPath}
+                  .commit=${this.commit}
+                  .refs=${this.refs}
+                  .githubOwner=${''}
+                  .githubRepo=${''}
+                ></gn-commit-details>
+              </div>
+            `}
+      </div>
+    `;
+  }
+
+  private toggleCommitHeader(): void {
+    this.commitHeaderCollapsed = !this.commitHeaderCollapsed;
+  }
+
   render() {
     return html`
+      ${this.mode === 'commit' && this.commit ? this.renderCommitHeader() : nothing}
       <div class="dock-body">
         <div class="dock-files" style="width: ${this.fileColumnWidth}px">
           ${this.mode === 'commit' ? this.renderCommitList() : this.renderWorkingGroups()}
