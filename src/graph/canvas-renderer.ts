@@ -94,6 +94,8 @@ export interface RenderTheme {
   messageColor: string;
   /** S4a: neutral avatar background (initials/text sit on top) */
   avatarBg: string;
+  /** S4a: single accent color (HEAD pill, selection affordances) */
+  accentColor: string;
   /** Selected node color */
   selectedColor: string;
   /** Hovered node color */
@@ -153,7 +155,8 @@ const DEFAULT_CONFIG: RenderConfig = {
   minNodeRadius: 5,
   maxNodeRadius: 10,
   scaleNodesByCommitSize: true,
-  lineWidth: 2,
+  // S4a: restrained lanes — 1px edges instead of 2px.
+  lineWidth: 1,
   showLabels: false,
   showFps: false,
   showAvatars: false,
@@ -210,6 +213,7 @@ export function getThemeFromCSS(): RenderTheme {
     textColor: getCSSVar('--graph-text-color', '#c8c8c8'),
     messageColor: getCSSVar('--graph-message-color', '#e8eaed'),
     avatarBg: getCSSVar('--color-bg-tertiary', '#2a2d31'),
+    accentColor: getCSSVar('--color-accent', '#2e86eb'),
     selectedColor: getCSSVar('--graph-selected-color', '#ffffff'),
     hoveredColor: getCSSVar('--graph-hover-color', '#e0e0e0'),
     fpsColor: getCSSVar('--color-warning', '#fbbc04'),
@@ -262,6 +266,7 @@ const DEFAULT_THEME: RenderTheme = {
   textColor: '#c8c8c8',
   messageColor: '#e8eaed',
   avatarBg: '#2a2d31',
+  accentColor: '#2e86eb',
   selectedColor: '#ffffff',
   hoveredColor: '#e0e0e0',
   fpsColor: '#fbbc04',
@@ -1542,32 +1547,8 @@ export class CanvasRenderer {
   }
 
   /**
-   * Get a consistent color for a user based on their name
-   * Generates unique colors using HSL for better distribution
-   * Colors are muted so graph lane colors stand out more
-   */
-  private getUserColor(name: string): string {
-    // Generate hash using djb2 algorithm
-    let hash = 5381;
-    for (let i = 0; i < name.length; i++) {
-      hash = ((hash << 5) + hash) ^ name.charCodeAt(i);
-    }
-    hash = Math.abs(hash);
-
-    // Use golden ratio to spread hues evenly
-    // This ensures consecutive hash values produce visually distinct colors
-    const goldenRatio = 0.618033988749895;
-    const hue = ((hash * goldenRatio) % 1) * 360;
-
-    // Muted colors: lower saturation so graph colors pop
-    const saturation = 35;
-    const lightness = 45;
-
-    return `hsl(${Math.round(hue)}, ${saturation}%, ${lightness}%)`;
-  }
-
-  /**
-   * Draw the colored initials circle used when no avatar image is available
+   * Draw the initials circle used when no avatar image is available.
+   * S4a: neutral background + neutral initials — avatars carry no color.
    */
   private drawInitialsAvatar(
     centerX: number,
@@ -1576,14 +1557,13 @@ export class CanvasRenderer {
     size: number,
     author: string
   ): void {
-    const { ctx } = this;
-    const userColor = this.getUserColor(author);
+    const { ctx, theme } = this;
     ctx.beginPath();
     ctx.arc(centerX, centerY, radius - 1, 0, Math.PI * 2);
-    ctx.fillStyle = userColor;
+    ctx.fillStyle = theme.avatarBg;
     ctx.fill();
     const initials = this.getInitials(author);
-    ctx.fillStyle = this.getContrastingIconColor(userColor);
+    ctx.fillStyle = theme.textColor;
     ctx.font = `bold ${Math.floor(size * 0.45)}px -apple-system, BlinkMacSystemFont, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -1781,7 +1761,8 @@ export class CanvasRenderer {
       // Render commit message (full width now, refs are in separate column)
       const message = node.commit.message;
       ctx.font = '13px -apple-system, BlinkMacSystemFont, sans-serif';
-      ctx.fillStyle = laneColor;
+      // S4a color discipline: messages are always neutral, never lane-colored.
+      ctx.fillStyle = theme.messageColor;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
 
@@ -1904,6 +1885,13 @@ export class CanvasRenderer {
             const ref = item as RefInfo;
             const { bgColor, textColor } = this.getRefColors(ref);
 
+            // S4a: neutral (non-HEAD) chips are muted to 70% alpha; the HEAD
+            // pill stays fully opaque so the accent reads as the anchor.
+            const refBaseAlpha = ctx.globalAlpha;
+            if (!ref.isHead) {
+              ctx.globalAlpha = refBaseAlpha * 0.7;
+            }
+
             // Truncate label if needed (cached)
             const maxTextWidth = maxPillWidth - smallLabelPadding * 2 - iconWidth;
             const displayLabel = this.truncateToWidth(labelText, maxTextWidth);
@@ -1917,7 +1905,7 @@ export class CanvasRenderer {
 
             // Draw HEAD indicator
             if (ref.isHead) {
-              ctx.strokeStyle = theme.refColors.headText;
+              ctx.strokeStyle = textColor;
               ctx.lineWidth = 1.5;
               this.strokeRoundedRect(currentX, labelY - smallLabelHeight / 2, actualPillWidth, smallLabelHeight, 4);
             }
@@ -1937,6 +1925,7 @@ export class CanvasRenderer {
             ctx.textAlign = 'left';
             ctx.textBaseline = 'middle';
             ctx.fillText(displayLabel, textStartX, labelY);
+            ctx.globalAlpha = refBaseAlpha;
 
             // Store hitbox (include tag metadata for tooltips)
             this.refLabelHitboxes.push({
@@ -2310,56 +2299,19 @@ export class CanvasRenderer {
   private getRefColors(ref: RefInfo): { bgColor: string; textColor: string } {
     const { theme } = this;
 
+    // S4a color discipline: the HEAD pill is the only colored ref pill
+    // (single accent); every other ref renders as a neutral chip.
     if (ref.isHead) {
-      // HEAD gets special treatment - use local branch color with head indicator
       return {
-        bgColor: theme.refColors.localBranch,
-        textColor: theme.refColors.localBranchText,
+        bgColor: theme.accentColor,
+        textColor: '#ffffff',
       };
     }
 
-    switch (ref.refType) {
-      case 'localBranch':
-        return {
-          bgColor: theme.refColors.localBranch,
-          textColor: theme.refColors.localBranchText,
-        };
-      case 'remoteBranch':
-        return {
-          bgColor: theme.refColors.remoteBranch,
-          textColor: theme.refColors.remoteBranchText,
-        };
-      case 'tag': {
-        // Check if this is a version tag (semver pattern: v1.0.0, 1.0.0, etc.)
-        // Match semver-like version tags (e.g., v1.2.3, 1.0.0-beta.1, 2.0.0+build.123)
-        // Requires at least one alphanumeric after - or + to prevent matching "1.2.3-" or "1.2.3+"
-        const isVersionTag = /^v?\d+\.\d+(\.\d+)?(-[a-zA-Z0-9][a-zA-Z0-9.]*)?(\+[a-zA-Z0-9][a-zA-Z0-9.]*)?$/.test(ref.shorthand);
-
-        if (isVersionTag) {
-          // Version tags get special purple highlighting
-          return {
-            bgColor: theme.refColors.versionTag,
-            textColor: theme.refColors.versionTagText,
-          };
-        } else if (ref.isAnnotated) {
-          // Annotated tags are brighter/more vibrant
-          return {
-            bgColor: theme.refColors.annotatedTag,
-            textColor: theme.refColors.annotatedTagText,
-          };
-        }
-        // Lightweight tags use default tag color
-        return {
-          bgColor: theme.refColors.tag,
-          textColor: theme.refColors.tagText,
-        };
-      }
-      default:
-        return {
-          bgColor: theme.refColors.localBranch,
-          textColor: theme.refColors.localBranchText,
-        };
-    }
+    return {
+      bgColor: theme.avatarBg,
+      textColor: theme.textColor,
+    };
   }
 
   /**

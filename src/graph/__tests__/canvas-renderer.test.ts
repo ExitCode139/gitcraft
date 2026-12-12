@@ -602,7 +602,7 @@ describe('CanvasRenderer HEAD lane emphasis', () => {
       maxLane: 1,
     });
 
-    const baseWidth = 2; // DEFAULT_CONFIG.lineWidth
+    const baseWidth = 1; // DEFAULT_CONFIG.lineWidth (S4a: 1px lanes)
     const radius = renderer.getNodeRadius('c0');
 
     // Head-lane edge (colorIndex 0 -> #ff0000) is 1px thicker...
@@ -840,11 +840,11 @@ describe('CanvasRenderer merge emphasis', () => {
       originalStroke();
     };
 
-    // config.lineWidth defaults to 2, head lane = colorIndex 0:
-    // 1. head + normal      -> max(1, 2-0) + 1 = 3
-    // 2. head + merge       -> max(1, 2-1) + 1 = 2
-    // 3. non-head + normal  -> max(1, 2-0) + 0 = 2
-    // 4. non-head + merge   -> max(1, 2-1) + 0 = 1
+    // config.lineWidth defaults to 1 (S4a), head lane = colorIndex 0:
+    // 1. head + normal      -> max(1, 1-0) + 1 = 2
+    // 2. head + merge       -> max(1, 1-1) + 1 = 2  (floor clamps the merge nib)
+    // 3. non-head + normal  -> max(1, 1-0) + 0 = 1
+    // 4. non-head + merge   -> max(1, 1-1) + 0 = 1
     renderer.setHeadColorIndex(0);
     renderer.render({
       nodes: [],
@@ -881,7 +881,7 @@ describe('CanvasRenderer merge emphasis', () => {
       (s) => s.style === '#ff0000' || s.style === '#00ff00',
     );
     expect(edgeStrokes.length, 'fixture sanity: all four edges drawn').to.equal(4);
-    expect(edgeStrokes.map((s) => s.lineWidth)).to.deep.equal([3, 2, 2, 1]);
+    expect(edgeStrokes.map((s) => s.lineWidth)).to.deep.equal([2, 2, 1, 1]);
     expect(edgeStrokes.map((s) => s.dash)).to.deep.equal([[], [5, 4], [], [5, 4]]);
     renderer.destroy();
   });

@@ -1352,7 +1352,9 @@ export class GnGraphCanvas extends LitElement {
         rowHeight: this.ROW_HEIGHT,
         laneWidth: this.LANE_WIDTH,
         nodeRadius: this.NODE_RADIUS,
-        lineWidth: 2,
+        // S4a: restrained lanes — keep the export renderer in sync with the
+        // on-screen renderer (DEFAULT_CONFIG.lineWidth = 1).
+        lineWidth: 1,
         showLabels: true,
         showFps: false, // We show our own FPS
         refsColumnWidth: this.refsColumnWidth,
@@ -4062,7 +4064,7 @@ export class GnGraphCanvas extends LitElement {
         rowHeight: this.ROW_HEIGHT,
         laneWidth: this.LANE_WIDTH,
         nodeRadius: this.NODE_RADIUS,
-        lineWidth: 2,
+        lineWidth: 1,
         showLabels: true,
         showFps: false,
         fetchAvatars: false,
