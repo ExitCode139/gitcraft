@@ -46,7 +46,9 @@ export class GnLeftPanel extends LitElement {
         padding: 0 10px;
         font-size: var(--font-size-xs);
         font-weight: var(--font-weight-semibold);
-        letter-spacing: 0.02em;
+        /* S4a: de-emphasized group header — small-caps gray. */
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
         color: var(--color-text-secondary);
         background: var(--color-bg-tertiary);
         border-bottom: 1px solid var(--color-border);

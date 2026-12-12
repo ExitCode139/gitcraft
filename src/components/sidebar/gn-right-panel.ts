@@ -41,6 +41,8 @@ export class GnRightPanel extends LitElement {
         padding: 6px 12px;
         font-size: var(--font-size-xs);
         font-weight: var(--font-weight-medium);
+        /* S4a: de-emphasized group header. */
+        letter-spacing: 0.04em;
         color: var(--color-text-secondary);
         background: transparent;
         border: 1px solid transparent;
@@ -62,7 +64,8 @@ export class GnRightPanel extends LitElement {
       }
 
       .tab.active {
-        color: var(--color-primary);
+        /* S4a: single-accent discipline — active tab uses the accent. */
+        color: var(--color-accent);
         font-weight: var(--font-weight-semibold);
         background: var(--color-bg-primary);
         border-color: var(--color-border);
@@ -78,8 +81,8 @@ export class GnRightPanel extends LitElement {
       }
 
       .tab.active .badge {
-        background: var(--color-primary-bg);
-        color: var(--color-primary);
+        background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+        color: var(--color-accent);
       }
 
       .tab .indicator {

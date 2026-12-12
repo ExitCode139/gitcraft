@@ -232,10 +232,17 @@ describe('gn-graph-canvas', () => {
       const buttons = toolbar!.querySelectorAll('.toolbar-btn');
       expect(buttons.length).to.equal(6); // HEAD, Map, Columns, Branches, Export, Density
 
-      const buttonTexts = Array.from(buttons).map((b) => b.textContent?.trim());
-      expect(buttonTexts).to.include('Branches');
-      expect(buttonTexts).to.include('Export');
-      expect(buttonTexts).to.include('Density');
+      // S4a: icon-only buttons — the accessible name lives in aria-label
+      // (the query anchor for tests and visual checks).
+      const labels = Array.from(buttons).map((b) => b.getAttribute('aria-label'));
+      expect(labels).to.deep.equal([
+        'HEAD',
+        'Map',
+        'Columns',
+        'Branches',
+        'Export',
+        'Density',
+      ]);
     });
 
     it('shows error panel when no repository path is set', async () => {
@@ -267,7 +274,7 @@ describe('gn-graph-canvas', () => {
 
       const branchBtn = Array.from(
         el.shadowRoot!.querySelectorAll('.toolbar-btn')
-      ).find((b) => b.textContent?.trim().includes('Branches'));
+      ).find((b) => b.getAttribute('aria-label') === 'Branches');
       expect(branchBtn).to.not.be.undefined;
 
       branchBtn!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -283,7 +290,7 @@ describe('gn-graph-canvas', () => {
       // Open branch panel
       const branchBtn = Array.from(
         el.shadowRoot!.querySelectorAll('.toolbar-btn')
-      ).find((b) => b.textContent?.trim().includes('Branches'));
+      ).find((b) => b.getAttribute('aria-label') === 'Branches');
       branchBtn!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       await el.updateComplete;
 
@@ -304,7 +311,7 @@ describe('gn-graph-canvas', () => {
       // Open branch panel
       const branchBtn = Array.from(
         el.shadowRoot!.querySelectorAll('.toolbar-btn')
-      ).find((b) => b.textContent?.trim().includes('Branches'));
+      ).find((b) => b.getAttribute('aria-label') === 'Branches');
       branchBtn!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       await el.updateComplete;
 
@@ -338,7 +345,7 @@ describe('gn-graph-canvas', () => {
       // Open panel
       const branchBtn = Array.from(
         el.shadowRoot!.querySelectorAll('.toolbar-btn')
-      ).find((b) => b.textContent?.trim().includes('Branches'));
+      ).find((b) => b.getAttribute('aria-label') === 'Branches');
       branchBtn!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       await el.updateComplete;
 
@@ -370,7 +377,7 @@ describe('gn-graph-canvas', () => {
       // Open panel
       const branchBtn = Array.from(
         el.shadowRoot!.querySelectorAll('.toolbar-btn')
-      ).find((b) => b.textContent?.trim().includes('Branches'));
+      ).find((b) => b.getAttribute('aria-label') === 'Branches');
       branchBtn!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       await el.updateComplete;
 
@@ -401,7 +408,7 @@ describe('gn-graph-canvas', () => {
 
       const branchBtn = Array.from(
         el.shadowRoot!.querySelectorAll('.toolbar-btn')
-      ).find((b) => b.textContent?.trim().includes('Branches'));
+      ).find((b) => b.getAttribute('aria-label') === 'Branches');
 
       // Open
       branchBtn!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -542,7 +549,7 @@ describe('gn-graph-canvas', () => {
 
       const branchBtn = Array.from(
         el.shadowRoot!.querySelectorAll('.toolbar-btn')
-      ).find((b) => b.textContent?.trim().includes('Branches'));
+      ).find((b) => b.getAttribute('aria-label') === 'Branches');
       branchBtn!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       await el.updateComplete;
       expect(el.shadowRoot!.querySelector('.branch-panel')).to.not.be.null;
@@ -664,7 +671,7 @@ describe('gn-graph-canvas', () => {
 
       const exportBtn = Array.from(
         el.shadowRoot!.querySelectorAll('.toolbar-btn')
-      ).find((b) => b.textContent?.trim().includes('Export'));
+      ).find((b) => b.getAttribute('aria-label') === 'Export');
       expect(exportBtn).to.not.be.undefined;
 
       exportBtn!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -679,7 +686,7 @@ describe('gn-graph-canvas', () => {
 
       const exportBtn = Array.from(
         el.shadowRoot!.querySelectorAll('.toolbar-btn')
-      ).find((b) => b.textContent?.trim().includes('Export'));
+      ).find((b) => b.getAttribute('aria-label') === 'Export');
       exportBtn!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       await el.updateComplete;
 
@@ -699,7 +706,7 @@ describe('gn-graph-canvas', () => {
 
       const exportBtn = Array.from(
         el.shadowRoot!.querySelectorAll('.toolbar-btn')
-      ).find((b) => b.textContent?.trim().includes('Export'));
+      ).find((b) => b.getAttribute('aria-label') === 'Export');
 
       // Open
       exportBtn!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -716,8 +723,8 @@ describe('gn-graph-canvas', () => {
       const el = await renderCanvas();
 
       const buttons = el.shadowRoot!.querySelectorAll('.toolbar-btn');
-      const branchBtn = Array.from(buttons).find((b) => b.textContent?.trim().includes('Branches'));
-      const exportBtn = Array.from(buttons).find((b) => b.textContent?.trim().includes('Export'));
+      const branchBtn = Array.from(buttons).find((b) => b.getAttribute('aria-label') === 'Branches');
+      const exportBtn = Array.from(buttons).find((b) => b.getAttribute('aria-label') === 'Export');
 
       // Open export menu
       exportBtn!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -972,7 +979,7 @@ describe('gn-graph-canvas', () => {
 
       const columnsBtn = Array.from(
         el.shadowRoot!.querySelectorAll('.toolbar-btn')
-      ).find((b) => b.textContent?.trim().includes('Columns'));
+      ).find((b) => b.getAttribute('aria-label') === 'Columns');
       expect(columnsBtn).to.not.be.undefined;
 
       columnsBtn!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -1099,7 +1106,7 @@ describe('gn-graph-canvas', () => {
 
       const headBtn = Array.from(
         el.shadowRoot!.querySelectorAll('.toolbar-btn')
-      ).find((b) => b.textContent?.trim().includes('HEAD'));
+      ).find((b) => b.getAttribute('aria-label') === 'HEAD');
       expect(headBtn).to.not.be.undefined;
 
       headBtn!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -1120,7 +1127,7 @@ describe('gn-graph-canvas', () => {
 
       const headBtn = Array.from(
         el.shadowRoot!.querySelectorAll('.toolbar-btn')
-      ).find((b) => b.textContent?.trim().includes('HEAD'));
+      ).find((b) => b.getAttribute('aria-label') === 'HEAD');
       headBtn!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       await el.updateComplete;
 
@@ -1633,7 +1640,7 @@ describe('gn-graph-canvas', () => {
 
       const mapBtn = Array.from(
         el.shadowRoot!.querySelectorAll('.toolbar-btn')
-      ).find((b) => b.textContent?.trim().includes('Map'));
+      ).find((b) => b.getAttribute('aria-label') === 'Map');
       expect(mapBtn).to.not.be.undefined;
 
       mapBtn!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -2937,7 +2944,7 @@ describe('gn-graph-canvas', () => {
       const gate = new Promise<void>((resolve) => {
         releaseGate = resolve;
       });
-      let gateArmed = true;
+      const gateArmed = true;
       mockInvoke = async (command: string, args?: unknown) => {
         const a = args as { path?: string; skip?: number } | undefined;
         if (command === 'get_commit_history' && (a?.skip ?? 0) > 0 && gateArmed) {

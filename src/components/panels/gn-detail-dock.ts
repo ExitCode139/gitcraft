@@ -177,7 +177,8 @@ export class GnDetailDock extends LitElement {
 
       .group-count {
         font-weight: 500;
-        color: var(--color-text-tertiary, #9a9aa0);
+        /* S4a: counts recede to muted gray. */
+        color: var(--color-text-muted, #6b7075);
       }
 
       .dock-entry {

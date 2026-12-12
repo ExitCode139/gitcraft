@@ -460,15 +460,15 @@ export class GnGraphCanvas extends LitElement {
         display: flex;
         align-items: center;
         justify-content: center;
+        /* S4a: icon-only buttons — square, no text padding. */
+        width: 22px;
         height: 22px;
-        padding: 0 var(--spacing-xs);
-        gap: 4px;
+        padding: 0;
         border: 1px solid var(--color-border);
         border-radius: var(--radius-sm);
         background: var(--color-bg-secondary);
         color: var(--color-text-secondary);
         cursor: pointer;
-        font-size: 10px;
         transition: background 0.15s ease, color 0.15s ease;
       }
 
@@ -483,8 +483,10 @@ export class GnGraphCanvas extends LitElement {
       }
 
       .toolbar-btn.active {
-        background: var(--color-primary);
-        color: white;
+        /* S4a: active toggles use an accent tint, not a solid fill. */
+        background: color-mix(in srgb, var(--color-accent) 15%, transparent);
+        border-color: color-mix(in srgb, var(--color-accent) 40%, transparent);
+        color: var(--color-accent);
       }
 
       .branch-panel {
@@ -4645,6 +4647,7 @@ export class GnGraphCanvas extends LitElement {
           <div class="graph-toolbar">
             <button
               class="toolbar-btn"
+              aria-label="HEAD"
               title="Jump to HEAD"
               @click=${this.handleJumpToHeadClick}
             >
@@ -4656,10 +4659,10 @@ export class GnGraphCanvas extends LitElement {
                 <line x1="1" y1="12" x2="5" y2="12"></line>
                 <line x1="19" y1="12" x2="23" y2="12"></line>
               </svg>
-              HEAD
             </button>
             <button
               class="toolbar-btn ${this.showMinimap ? 'active' : ''}"
+              aria-label="Map"
               title="Toggle minimap"
               @click=${() => this.toggleMinimap()}
             >
@@ -4669,10 +4672,10 @@ export class GnGraphCanvas extends LitElement {
                 <line x1="19" y1="7" x2="19" y2="9"></line>
                 <line x1="19" y1="13" x2="19" y2="16"></line>
               </svg>
-              Map
             </button>
             <button
               class="toolbar-btn ${this.showColumnsMenu ? 'active' : ''}"
+              aria-label="Columns"
               title="Toggle optional columns"
               @click=${(e: MouseEvent) => {
                 this.columnsMenuRight = this.menuRightOffset(e);
@@ -4687,10 +4690,10 @@ export class GnGraphCanvas extends LitElement {
                 <line x1="9" y1="3" x2="9" y2="21"></line>
                 <line x1="15" y1="3" x2="15" y2="21"></line>
               </svg>
-              Columns
             </button>
             <button
               class="toolbar-btn ${this.showBranchPanel ? 'active' : ''}"
+              aria-label="Branches"
               title="Toggle branch visibility"
               @click=${() => { this.showBranchPanel = !this.showBranchPanel; this.showExportMenu = false; this.showColumnsMenu = false; this.showDensityMenu = false; }}
             >
@@ -4700,10 +4703,10 @@ export class GnGraphCanvas extends LitElement {
                 <circle cx="6" cy="18" r="3"></circle>
                 <path d="M18 9a9 9 0 01-9 9"></path>
               </svg>
-              Branches
             </button>
             <button
               class="toolbar-btn ${this.showExportMenu ? 'active' : ''}"
+              aria-label="Export"
               title="Export graph"
               @click=${(e: MouseEvent) => {
                 this.exportMenuRight = this.menuRightOffset(e);
@@ -4718,10 +4721,10 @@ export class GnGraphCanvas extends LitElement {
                 <polyline points="7 10 12 15 17 10"></polyline>
                 <line x1="12" y1="15" x2="12" y2="3"></line>
               </svg>
-              Export
             </button>
             <button
               class="toolbar-btn ${this.showDensityMenu ? 'active' : ''}"
+              aria-label="Density"
               title=${msg('Row density')}
               @click=${(e: MouseEvent) => {
                 this.densityMenuRight = this.menuRightOffset(e);
@@ -4737,7 +4740,6 @@ export class GnGraphCanvas extends LitElement {
                 <line x1="4" y1="15" x2="20" y2="15"></line>
                 <line x1="4" y1="20" x2="20" y2="20"></line>
               </svg>
-              Density
             </button>
           </div>
 
