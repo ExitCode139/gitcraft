@@ -3,8 +3,9 @@
  *
  * The panel is a tree, not a section wall: Workspace mode entries
  * (Working Copy / History / Stashes / Pull Requests), History-expandable
- * children (Branches / Tags / Remotes), a collapsed-by-default "more" group
- * (Worktrees / Submodules / Git Flow) and a bottom Settings node.
+ * children (Branches / Tags), a collapsed-by-default "more" group
+ * (Worktrees / Submodules / Git Flow), an independent Remotes section at the
+ * bottom (Tower Focus) and a bottom Settings node.
  *
  * Coverage transferred OUT of this file (recorded in the commit message):
  * gn-file-tree / gn-stash-list / gn-pull-request-list hosts move to the
@@ -345,12 +346,29 @@ describe('gn-left-panel tree', () => {
       expect(fired).to.be.true;
     });
 
+    it('Remotes is an independent bottom section, not a History child', async () => {
+      const el = await renderPanel();
+      const header = nodeHeader(el, 'remotes');
+      expect(header, 'remotes header exists').to.exist;
+      // Boolean form on purpose: a failing `.to.be.null` with a DOM element as
+      // the actual value hangs the test browser during chai serialization.
+      expect(
+        header.closest('.tree-children') === null,
+        'not nested in any expandable group'
+      ).to.be.true;
+      const labels = Array.from(el.shadowRoot!.querySelectorAll('.tree-group-label'));
+      expect(
+        labels.some((l) => l.textContent?.trim() === 'Remote'),
+        'a dedicated Remote group label'
+      ).to.be.true;
+    });
+
     it('passes manage-remotes and manage-submodules through to the host', async () => {
       const el = await renderPanel();
       const internal = el as unknown as { expandedSections: Set<string> };
-      // history must stay expanded: its children unmount when collapsed,
-      // so gn-remote-list only exists while history is open.
-      internal.expandedSections = new Set(['history', 'remotes', 'submodules']);
+      // Remotes is an independent bottom section now (Tower Focus); it and the
+      // submodules list mount regardless of group expansion.
+      internal.expandedSections = new Set(['remotes', 'submodules']);
       await el.updateComplete;
 
       let remotes = false;

@@ -405,21 +405,6 @@ export class GnLeftPanel extends LitElement {
                       ></gn-tag-list>
                     </div>
                   </div>
-                  <div class="tree-child">
-                    <header
-                      class="tree-node-header"
-                      data-node="remotes"
-                      @click=${() => this.toggleSection('remotes')}
-                    >
-                      ${this.renderChevron(remotesExpanded)}
-                      <span class="title">Remotes</span>
-                    </header>
-                    <div class="tree-body ${remotesExpanded ? '' : 'collapsed'}">
-                      <gn-remote-list
-                        .repositoryPath=${this.repositoryPath}
-                      ></gn-remote-list>
-                    </div>
-                  </div>
                 </div>
               `
             : nothing}
@@ -510,6 +495,27 @@ export class GnLeftPanel extends LitElement {
                 .repositoryPath=${this.repositoryPath}
               ></gn-gitflow-panel>
             </div>
+          </div>
+        </div>
+
+        <!-- Tower Focus: Remotes is an independent bottom section (local
+             above, remote below — the Tower left-column split), no longer a
+             History child. ONE template position for gn-remote-list. -->
+        <div class="tree-group-label">Remote</div>
+
+        <div class="tree-child">
+          <header
+            class="tree-node-header"
+            data-node="remotes"
+            @click=${() => this.toggleSection('remotes')}
+          >
+            ${this.renderChevron(remotesExpanded)}
+            <span class="title">Remotes</span>
+          </header>
+          <div class="tree-body ${remotesExpanded ? '' : 'collapsed'}">
+            <gn-remote-list
+              .repositoryPath=${this.repositoryPath}
+            ></gn-remote-list>
           </div>
         </div>
 
