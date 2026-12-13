@@ -5060,6 +5060,20 @@ export class AppShell extends LitElement {
   };
 
   /**
+   * tag-selected raised inside the center tags pane: reveal the tag's target
+   * commit in the graph. The graph is hidden in tags mode, so switch mode
+   * FIRST — revealing inside the display:none canvas would land nowhere
+   * visible (the old aside binding did exactly that from the left panel).
+   */
+  private handleCenterTagSelected = (e: CustomEvent<{ tag: Tag }>): void => {
+    this.handleModeChange(new CustomEvent('mode-change', { detail: 'graph' }));
+    const targetOid = e.detail.tag.targetOid;
+    if (targetOid) {
+      this.revealCommitInGraph(targetOid);
+    }
+  };
+
+  /**
    * S4b-5: the working-copy view's Commit button announces success on this
    * window channel. Two refreshes follow — the narrow one (a debounced
    * status re-read, the same channel squash / restore-file / AI staging use)
@@ -5078,13 +5092,6 @@ export class AppShell extends LitElement {
     if (dialogs.isOpen('blame') && this.blameFile) return 'blame';
     if (dialogs.isOpen('fileHistory') && this.fileHistoryPath) return 'fileHistory';
     return 'none';
-  }
-
-  private handleTagSelected(e: CustomEvent<{ tag: Tag }>): void {
-    const tag = e.detail.tag;
-    if (tag.targetOid) {
-      this.revealCommitInGraph(tag.targetOid);
-    }
   }
 
   private handleBranchSelected(e: CustomEvent<{ branch: Branch }>): void {
@@ -6522,12 +6529,9 @@ export class AppShell extends LitElement {
               <aside
                 class="left-panel ${this.leftPanelVisible ? '' : 'hidden'}"
                 style="width: ${this.leftPanelWidth}px"
-                @tag-selected=${this.handleTagSelected}
                 @branch-selected=${this.handleBranchSelected}
                 @repository-changed=${(e: CustomEvent<{ repositoryPath?: string }>) =>
                   this.refreshConflictDialogRepo(e.detail?.repositoryPath ?? null)}
-                @create-tag=${(e: CustomEvent<{ targetRef?: string }>) =>
-                  this.createTagDialog?.open(e.detail?.targetRef)}
                 @create-branch=${(e: CustomEvent<{ startPoint?: string }>) =>
                   this.createBranchDialog?.open(e.detail?.startPoint)}
                 @interactive-rebase=${(e: CustomEvent<{ onto?: string }>) => {
@@ -6710,6 +6714,7 @@ export class AppShell extends LitElement {
                           .repositoryPath=${this.activeRepository.repository.path}
                           @tags-changed=${this.handleCenterListRefresh}
                           @tag-checkout=${this.handleCenterListRefresh}
+                          @tag-selected=${this.handleCenterTagSelected}
                           @create-tag=${(e: CustomEvent<{ targetRef?: string }>) =>
                             this.createTagDialog?.open(e.detail?.targetRef)}
                         ></gn-tag-list>

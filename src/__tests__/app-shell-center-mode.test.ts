@@ -306,6 +306,49 @@ describe('app-shell center-pane mode', () => {
     expect(opensAfter, 'no re-open on tags round-trip').to.equal(opensBefore);
   });
 
+  it('tag host follows the active repository path on a tab switch', async () => {
+    const el = await mountShell();
+    (el as any).handleModeChange(
+      new CustomEvent('mode-change', { detail: 'tags' })
+    );
+    await el.updateComplete;
+
+    (el as any).activeRepository = { repository: mockRepo('/repo/other', 'other') };
+    await el.updateComplete;
+
+    const tagHost = el.shadowRoot!.querySelector('gn-tag-list') as any;
+    expect(tagHost, 'tag host still mounted').to.exist;
+    expect(tagHost.repositoryPath, 'host repinned to new repo').to.equal(
+      '/repo/other'
+    );
+  });
+
+  it('tag-selected in the tags pane switches to graph and reveals the commit', async () => {
+    const el = await mountShell();
+    (el as any).handleModeChange(
+      new CustomEvent('mode-change', { detail: 'tags' })
+    );
+    await el.updateComplete;
+
+    // Reveal must land on a VISIBLE graph — the bare aside handler revealed
+    // inside the hidden canvas; the center handler switches mode first.
+    let revealed: unknown = 'not-called';
+    (el as any).revealCommitInGraph = (oid: string) => { revealed = oid; };
+
+    const tagHost = el.shadowRoot!.querySelector('gn-tag-list')!;
+    tagHost.dispatchEvent(
+      new CustomEvent('tag-selected', {
+        detail: { tag: { name: 'v1', targetOid: 'abc123' } },
+        bubbles: true,
+        composed: true,
+      })
+    );
+    await el.updateComplete;
+
+    expect((el as any).centerMode, 'mode switched to graph').to.equal('graph');
+    expect(revealed, 'commit revealed in the graph').to.equal('abc123');
+  });
+
   it('stash host follows the active repository path on a tab switch', async () => {
     const el = await mountShell();
     (el as any).handleModeChange(
