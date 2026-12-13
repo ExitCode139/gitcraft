@@ -61,11 +61,31 @@ pub struct CleanupCandidate {
 ///
 /// A branch can appear multiple times if it matches more than one category.
 /// Protected branches (matching branch rules with `prevent_deletion`) are flagged.
+///
+/// # Two-tier scan
+///
+/// Remote branches are scanned in two tiers because deep merge detection costs
+/// a full merge-base per branch, which is pathological on repos with thousands
+/// of remote refs:
+///
+/// - **Cheap pass** (`deep` omitted / `false`, the default): builds one
+///   reachability set from HEAD and classifies a remote branch as merged only
+///   when its tip is reachable (ancestor-merged — the same semantics as
+///   `git branch -d`). Stale/gone checks are unchanged (tip timestamp + config).
+///   Remote rows carry no ahead/behind (computing it needs a merge-base per
+///   branch, the exact cost this avoids).
+/// - **Deep pass** (`deep = true`): additionally runs the full rebase/squash
+///   detector and ahead/behind for remote rows. Caller-driven (the cleanup
+///   dialog's explicit action), never at startup.
+///
+/// Local branches always get full detection in both passes (few branches).
 #[command]
 pub async fn get_cleanup_candidates(
     path: String,
     stale_days: Option<i64>,
+    deep: Option<bool>,
 ) -> Result<Vec<CleanupCandidate>> {
+    let deep = deep.unwrap_or(false);
     crate::utils::blocking_git(move || {
         let repo = git2::Repository::open(Path::new(&path))?;
         let mut candidates = Vec::new();
@@ -104,6 +124,12 @@ pub async fn get_cleanup_candidates(
 
         let config = repo.config().ok();
         let mut merge_detector = MergeDetector::new(&repo, head_oid);
+
+        // One reachability pass from HEAD backs the cheap pass's ancestor test
+        // for every remote branch (O(1) set lookup each) instead of a
+        // per-branch merge-base. Bounded by the repo's commit count, computed
+        // once.
+        let reachable = reachable_oid_set(&repo, head_oid)?;
 
         for branch_result in repo.branches(Some(git2::BranchType::Local))? {
             let (branch, _) = branch_result?;
@@ -297,14 +323,24 @@ pub async fn get_cleanup_candidates(
 
             let protected = is_protected(&name) || is_protected(&shorthand);
 
-            // Compare remote branch against HEAD so the UI knows whether deleting the
-            // remote branch would discard commits not in the current branch.
-            let ahead_behind = repo
-                .graph_ahead_behind(branch_oid, head_oid)
-                .ok()
-                .map(|(ahead, behind)| AheadBehind { ahead, behind });
-
-            let merge_kind = merge_detector.detect(branch_oid).unwrap_or(None);
+            // Cheap pass: ancestor test via the reachability set (no
+            // merge-base). Deep pass: full detector for non-ancestors plus
+            // ahead/behind relative to HEAD so the UI can flag unpushed work.
+            let is_ancestor = reachable.contains(&branch_oid);
+            let ahead_behind = if deep {
+                repo.graph_ahead_behind(branch_oid, head_oid)
+                    .ok()
+                    .map(|(ahead, behind)| AheadBehind { ahead, behind })
+            } else {
+                None
+            };
+            let merge_kind = if is_ancestor {
+                Some(MergeKind::Ancestor)
+            } else if deep {
+                merge_detector.detect(branch_oid).unwrap_or(None)
+            } else {
+                None
+            };
             let is_merged = merge_kind.is_some();
 
             let is_stale = stale_days > 0
@@ -338,6 +374,24 @@ pub async fn get_cleanup_candidates(
         Ok(candidates)
     })
     .await
+}
+
+/// Collect every commit OID reachable from `head` into a set (one unsorted
+/// revwalk). Backs the cheap cleanup pass's O(1) ancestor test per remote
+/// branch, replacing a per-branch merge-base.
+fn reachable_oid_set(
+    repo: &git2::Repository,
+    head: git2::Oid,
+) -> std::result::Result<std::collections::HashSet<git2::Oid>, git2::Error> {
+    let mut walk = repo.revwalk()?;
+    walk.push(head)?;
+    let mut set = std::collections::HashSet::new();
+    for oid in walk {
+        if let Ok(o) = oid {
+            set.insert(o);
+        }
+    }
+    Ok(set)
 }
 
 #[cfg(test)]
@@ -384,7 +438,7 @@ mod tests {
     #[tokio::test]
     async fn test_get_cleanup_candidates_empty_repo() {
         let repo = TestRepo::with_initial_commit();
-        let result = get_cleanup_candidates(repo.path_str(), None).await;
+        let result = get_cleanup_candidates(repo.path_str(), None, None).await;
         assert!(result.is_ok());
         assert!(result.unwrap().is_empty());
     }
@@ -397,7 +451,7 @@ mod tests {
         repo.create_branch("feature-done");
         repo.create_commit("Another commit", &[("file.txt", "content")]);
 
-        let result = get_cleanup_candidates(repo.path_str(), None).await;
+        let result = get_cleanup_candidates(repo.path_str(), None, None).await;
         assert!(result.is_ok());
         let candidates = result.unwrap();
         assert!(
@@ -411,7 +465,7 @@ mod tests {
     #[tokio::test]
     async fn test_get_cleanup_candidates_skips_head() {
         let repo = TestRepo::with_initial_commit();
-        let result = get_cleanup_candidates(repo.path_str(), None).await;
+        let result = get_cleanup_candidates(repo.path_str(), None, None).await;
         assert!(result.is_ok());
         let candidates = result.unwrap();
         // HEAD branch should never appear
@@ -427,7 +481,7 @@ mod tests {
         repo.create_branch("old-branch");
 
         // stale_days=0 disables stale detection
-        let result = get_cleanup_candidates(repo.path_str(), Some(0)).await;
+        let result = get_cleanup_candidates(repo.path_str(), Some(0), None).await;
         assert!(result.is_ok());
         let candidates = result.unwrap();
         assert!(
@@ -446,7 +500,7 @@ mod tests {
         repo.create_branch("b1");
         repo.create_branch("b2");
 
-        let result = get_cleanup_candidates(repo.path_str(), Some(0)).await;
+        let result = get_cleanup_candidates(repo.path_str(), Some(0), None).await;
         assert!(result.is_ok());
         let candidates = result.unwrap();
         assert!(
@@ -491,7 +545,7 @@ mod tests {
         repo.create_commit("wip 2", &[("wip2.txt", "two")]);
         repo.checkout_branch("main");
 
-        let result = get_cleanup_candidates(repo.path_str(), Some(0)).await;
+        let result = get_cleanup_candidates(repo.path_str(), Some(0), None).await;
         assert!(result.is_ok());
         let candidates = result.unwrap();
         let gone = candidates
@@ -517,7 +571,7 @@ mod tests {
         repo.create_commit("WIP commit", &[("wip.txt", "wip content")]);
         repo.checkout_branch("main");
 
-        let result = get_cleanup_candidates(repo.path_str(), Some(0)).await;
+        let result = get_cleanup_candidates(repo.path_str(), Some(0), None).await;
         assert!(result.is_ok());
         let candidates = result.unwrap();
         // feature-wip should NOT appear as merged
@@ -565,7 +619,7 @@ mod tests {
             .unwrap();
         }
 
-        let candidates = get_cleanup_candidates(test_repo.path_str(), Some(0))
+        let candidates = get_cleanup_candidates(test_repo.path_str(), Some(0), None)
             .await
             .expect("should return candidates");
 
@@ -598,7 +652,7 @@ mod tests {
         repo.create_commit("main moves", &[("m.txt", "m")]);
         repo.squash_onto_head(tip, base);
 
-        let candidates = get_cleanup_candidates(repo.path_str(), Some(0))
+        let candidates = get_cleanup_candidates(repo.path_str(), Some(0), None)
             .await
             .unwrap();
         let merged = candidates
@@ -621,7 +675,7 @@ mod tests {
         repo.cherry_pick_onto_head(c1);
         repo.cherry_pick_onto_head(c2);
 
-        let candidates = get_cleanup_candidates(repo.path_str(), Some(0))
+        let candidates = get_cleanup_candidates(repo.path_str(), Some(0), None)
             .await
             .unwrap();
         let merged = candidates
@@ -637,7 +691,7 @@ mod tests {
         repo.create_branch("plain");
         repo.create_commit("main moves", &[("m.txt", "m")]);
 
-        let candidates = get_cleanup_candidates(repo.path_str(), Some(0))
+        let candidates = get_cleanup_candidates(repo.path_str(), Some(0), None)
             .await
             .unwrap();
         let merged = candidates
@@ -655,12 +709,112 @@ mod tests {
         repo.create_commit("wip", &[("w.txt", "w")]);
         repo.checkout_branch("main");
 
-        let candidates = get_cleanup_candidates(repo.path_str(), Some(0))
+        let candidates = get_cleanup_candidates(repo.path_str(), Some(0), None)
             .await
             .unwrap();
         assert!(candidates
             .iter()
             .filter(|c| c.name == "old")
             .all(|c| c.merge_kind.is_none()));
+    }
+
+    #[tokio::test]
+    async fn test_remote_branch_at_head_is_merged_in_cheap_scan() {
+        // A remote branch whose tip is reachable from HEAD is "merged" in the
+        // cheap pass (one reachability set, no per-branch merge-base).
+        let repo = TestRepo::with_initial_commit();
+        let head = repo.head_oid();
+        repo.create_remote_branch("same", head);
+        repo.create_commit("main moves", &[("f.txt", "x")]); // origin/same is now an ancestor
+
+        let result = get_cleanup_candidates(repo.path_str(), None, None)
+            .await
+            .unwrap();
+        let row = result
+            .iter()
+            .find(|c| c.name == "origin/same")
+            .expect("origin/same should be a candidate");
+        assert_eq!(row.category, "merged");
+        assert_eq!(row.merge_kind, Some(MergeKind::Ancestor));
+        // Cheap pass never computes ahead/behind for remote rows.
+        assert!(row.ahead_behind.is_none());
+    }
+
+    #[tokio::test]
+    async fn test_remote_squash_merged_needs_deep_scan() {
+        // A squash-merged remote branch is not an ancestor of HEAD: the cheap
+        // pass must not claim it merged, and the deep pass must detect it.
+        let t = TestRepo::with_initial_commit();
+        let main = t.current_branch();
+        let base = t.head_oid();
+        t.create_branch("feature");
+        t.checkout_branch("feature");
+        t.create_commit("feat 1", &[("a.txt", "a1")]);
+        // Two commits so the squash lands as ONE commit whose patch-id matches
+        // neither individually (otherwise the rebase check fires first).
+        let tip = t.create_commit("feat 2", &[("a.txt", "a2"), ("b.txt", "b")]);
+        t.checkout_branch(&main);
+        t.create_remote_branch("feature", tip);
+        t.squash_onto_head(tip, base);
+
+        // Cheap pass: not an ancestor -> no merged candidate for origin/feature.
+        let cheap = get_cleanup_candidates(t.path_str(), Some(0), None)
+            .await
+            .unwrap();
+        assert!(
+            !cheap
+                .iter()
+                .any(|c| c.name == "origin/feature" && c.category == "merged"),
+            "cheap pass must not report squash-merged remote branches as merged"
+        );
+
+        // Deep pass: squash-merged is detected.
+        let deep = get_cleanup_candidates(t.path_str(), Some(0), Some(true))
+            .await
+            .unwrap();
+        let row = deep
+            .iter()
+            .find(|c| c.name == "origin/feature")
+            .expect("origin/feature should be a deep-scan candidate");
+        assert_eq!(row.category, "merged");
+        assert_eq!(row.merge_kind, Some(MergeKind::Squash));
+    }
+
+    #[tokio::test]
+    async fn test_remote_unrelated_history_is_not_merged() {
+        // A remote ref with no merge base against HEAD must never be reported
+        // merged, in either pass, and must not panic.
+        let repo = TestRepo::with_initial_commit();
+        let orphan = {
+            let r = repo.repo();
+            let tree_id = {
+                let builder = r.treebuilder(None).unwrap();
+                builder.write().unwrap()
+            };
+            let tree = r.find_tree(tree_id).unwrap();
+            let sig = git2::Signature::now("t", "t@t").unwrap();
+            r.commit(None, &sig, &sig, "unrelated", &tree, &[])
+                .unwrap()
+        };
+        repo.repo()
+            .reference(
+                "refs/remotes/origin/orphan",
+                orphan,
+                true,
+                "unrelated remote branch",
+            )
+            .unwrap();
+
+        for deep in [None, Some(true)] {
+            let result = get_cleanup_candidates(repo.path_str(), Some(0), deep)
+                .await
+                .unwrap();
+            assert!(
+                !result
+                    .iter()
+                    .any(|c| c.name == "origin/orphan" && c.category == "merged"),
+                "unrelated-history remote branch must not be reported merged (deep={deep:?})"
+            );
+        }
     }
 }
