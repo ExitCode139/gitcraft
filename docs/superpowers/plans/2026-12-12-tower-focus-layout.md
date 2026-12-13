@@ -208,7 +208,7 @@ Run: `npx.cmd web-test-runner`（全量，0 败）；`npx.cmd tsc --noEmit`（0�
 
 spec 状态节改「已实现（待用户验收）」；DESIGN-P1.md（或 DESIGN.md 合适位置）补一行收官记录：默认落点 working-copy / dock 右列 / Remotes 独立分区，提交清单。
 
-- [ ] **Step 4: 重建 + 装机 + Commit + Push**
+- [x] **Step 4: 重建 + 装机 + Commit + Push**
 
 Run: `Get-Process gitcraft`（有进程先告知用户再动）；`npm.cmd run tauri:build`（判据 `Finished 2 bundles`）；NSIS `/S` 安装到 `$env:LOCALAPPDATA\GitCraft\gitcraft.exe`；时间戳核验 = HEAD。
 
