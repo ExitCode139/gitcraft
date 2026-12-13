@@ -129,6 +129,10 @@ describe('app-shell right-panel retirement (S5b Task 8)', () => {
   // ── Staging shortcuts reroute to the working-copy view ────────────────────
 
   it('stage-all switches to working-copy mode and stages every non-conflicted unstaged file', async () => {
+    // Seed a non-wc stored mode: the dispatcher persists only on an actual
+    // switch (default landing is now working-copy, so from the default there
+    // is nothing to persist).
+    localStorage.setItem(MODE_KEY, 'graph');
     mockInvoke = (command: string) => {
       if (command === 'get_status') {
         return Promise.resolve([

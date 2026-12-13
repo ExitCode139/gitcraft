@@ -245,7 +245,8 @@ import {
 /**
  * S5a: the center pane's four modes. The left panel's navigation tree
  * announces one of these via `mode-change`; anything else (corrupt storage,
- * stale build) clamps to 'graph' rather than stranding the user.
+ * stale build) clamps to 'working-copy' (the default landing) rather than
+ * stranding the user.
  */
 const CENTER_MODES = ['graph', 'working-copy', 'stashes', 'pull-requests'] as const;
 type CenterMode = (typeof CENTER_MODES)[number];
@@ -988,11 +989,11 @@ export class AppShell extends LitElement {
   @state() private leftPanelVisible = true;
   // Center-pane mode (S4b-1, four values since S5a): the left panel's tree
   // announces the requested pane. Persisted per install; any value outside
-  // the four-mode whitelist clamps to 'graph' rather than stranding the user
-  // in an unknown pane.
+  // the four-mode whitelist clamps to 'working-copy' (the default landing)
+  // rather than stranding the user in an unknown pane.
   @state() private centerMode: CenterMode = (() => {
-    const stored = loadString('gitcraft-center-mode', 'graph');
-    return CENTER_MODE_SET.has(stored) ? (stored as CenterMode) : 'graph';
+    const stored = loadString('gitcraft-center-mode', 'working-copy');
+    return CENTER_MODE_SET.has(stored) ? (stored as CenterMode) : 'working-copy';
   })();
   @state() private globalLoading = false;
 

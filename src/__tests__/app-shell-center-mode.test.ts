@@ -3,8 +3,9 @@
  * drives `.center-panel.center-wc`, which hides the graph, dock, and right
  * aside (display:none, never unmounted) in favour of the working-copy view.
  *
- * The mode survives restarts via localStorage; corrupt values clamp to 'graph'
- * rather than stranding the user in an unknown pane.
+ * The mode survives restarts via localStorage; corrupt values clamp to
+ * 'working-copy' (the default landing) rather than stranding the user in an
+ * unknown pane.
  */
 
 // ── Tauri mock (must be set before any imports) ────────────────────────────
@@ -72,21 +73,25 @@ describe('app-shell center-pane mode', () => {
     invokeCalls.length = 0;
   });
 
-  it('renders the graph pane by default (no center-wc class)', async () => {
+  it('renders the working-copy pane by default (no stored mode)', async () => {
     const el = await mountShell();
     const center = el.shadowRoot!.querySelector('.center-panel');
     expect(center).to.exist;
-    expect(center!.classList.contains('center-wc')).to.be.false;
-    expect(el.shadowRoot!.querySelector('.graph-area')).to.exist;
+    expect(
+      center!.classList.contains('center-wc'),
+      'default landing is working-copy'
+    ).to.be.true;
+    const graphArea = el.shadowRoot!.querySelector('.graph-area') as HTMLElement;
+    expect(graphArea, 'graph area stays mounted').to.exist;
+    expect(getComputedStyle(graphArea).display, 'graph hidden in default wc').to.equal(
+      'none'
+    );
   });
 
-  it('clamps a corrupt stored mode back to graph', async () => {
+  it('clamps a corrupt stored mode to working-copy', async () => {
     localStorage.setItem(MODE_KEY, 'banana');
     const el = await mountShell();
-    const center = el.shadowRoot!.querySelector('.center-panel');
-    expect(center!.classList.contains('center-wc')).to.be.false;
-    const graphArea = el.shadowRoot!.querySelector('.graph-area') as HTMLElement;
-    expect(getComputedStyle(graphArea).display).to.not.equal('none');
+    expect((el as any).centerMode, 'centerMode clamped').to.equal('working-copy');
   });
 
   it('hides the graph pane when the stored mode is working-copy', async () => {
@@ -149,10 +154,10 @@ describe('app-shell center-pane mode', () => {
 
   // ── P1-S5 Task 2: four-mode center pane (S5a) ───────────────────────────
 
-  it('clamps a bogus persisted mode to graph (four-value whitelist)', async () => {
+  it('clamps a bogus persisted mode to working-copy (four-value whitelist)', async () => {
     localStorage.setItem(MODE_KEY, 'bogus');
     const el = await mountShell();
-    expect((el as any).centerMode, 'centerMode clamped').to.equal('graph');
+    expect((el as any).centerMode, 'centerMode clamped').to.equal('working-copy');
   });
 
   it('ignores an invalid mode-change detail', async () => {
@@ -161,7 +166,7 @@ describe('app-shell center-pane mode', () => {
       new CustomEvent('mode-change', { detail: 'bogus' })
     );
     await el.updateComplete;
-    expect((el as any).centerMode, 'mode unchanged').to.equal('graph');
+    expect((el as any).centerMode, 'mode unchanged').to.equal('working-copy');
     expect(
       localStorage.getItem(MODE_KEY) === 'bogus',
       'invalid mode not persisted'
