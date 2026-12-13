@@ -786,92 +786,151 @@ pub struct CommitStats {
 
 /// Get stats (additions/deletions) for multiple commits in bulk
 /// This is optimized for the graph view to show commit sizes
+///
+/// Per-commit tree diffs are parallelized across worker threads (each with
+/// its own `Repository` handle): a serial 100-commit batch cost ~13 s on
+/// large repos, dominated by find_commit + tree diff + rename detection.
+/// Results keep REQUEST order; failed commits are still skipped, and the
+/// skip counters / WARN log keep their exact shape.
 #[command]
 pub async fn get_commits_stats(path: String, commit_oids: Vec<String>) -> Result<Vec<CommitStats>> {
+    let total = commit_oids.len();
+    if total == 0 {
+        return Ok(Vec::new());
+    }
     crate::utils::blocking_git(move || {
-        let repo = git2::Repository::open(Path::new(&path))?;
-        let mut results = Vec::with_capacity(commit_oids.len());
-        let mut skipped_oid_parse = 0;
-        let mut skipped_commit_find = 0;
-        let mut skipped_tree = 0;
-        let mut skipped_diff = 0;
-        let mut skipped_stats = 0;
-        let mut zero_stats = 0;
+        let worker_count = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(1)
+            .clamp(1, 8)
+            .min(total);
+        let chunk_size = total.div_ceil(worker_count);
 
-        for oid_str in &commit_oids {
-            let oid = match git2::Oid::from_str(oid_str) {
-                Ok(o) => o,
-                Err(_) => {
-                    skipped_oid_parse += 1;
-                    continue;
+        // Per worker: (index, stats) pairs for its successful commits plus
+        // local skip counters [oid_parse, commit_find, tree, diff, stats, zero].
+        let mut worker_outputs: Vec<(Vec<(usize, CommitStats)>, [usize; 6])> =
+            Vec::with_capacity(worker_count);
+        {
+            std::thread::scope(|scope| {
+                let mut handles = Vec::with_capacity(worker_count);
+                for chunk_start in (0..total).step_by(chunk_size) {
+                    let chunk_end = (chunk_start + chunk_size).min(total);
+                    let worker_path = path.clone();
+                    let worker_oids: Vec<String> = commit_oids[chunk_start..chunk_end].to_vec();
+                    handles.push(scope.spawn(move || {
+                        let repo = git2::Repository::open(Path::new(&worker_path))?;
+                        let mut out: Vec<(usize, CommitStats)> = Vec::new();
+                        let mut counters = [0usize; 6];
+                        for (offset, oid_str) in worker_oids.iter().enumerate() {
+                            let index = chunk_start + offset;
+                            let oid = match git2::Oid::from_str(oid_str) {
+                                Ok(o) => o,
+                                Err(_) => {
+                                    counters[0] += 1;
+                                    continue;
+                                }
+                            };
+
+                            let commit = match repo.find_commit(oid) {
+                                Ok(c) => c,
+                                Err(_) => {
+                                    counters[1] += 1;
+                                    continue;
+                                }
+                            };
+
+                            let parent = commit.parent(0).ok();
+                            let parent_tree = parent.as_ref().and_then(|p| p.tree().ok());
+                            let commit_tree = match commit.tree() {
+                                Ok(t) => t,
+                                Err(_) => {
+                                    counters[2] += 1;
+                                    continue;
+                                }
+                            };
+
+                            let mut diff =
+                                match repo.diff_tree_to_tree(parent_tree.as_ref(), Some(&commit_tree), None)
+                                {
+                                    Ok(d) => d,
+                                    Err(_) => {
+                                        counters[3] += 1;
+                                        continue;
+                                    }
+                                };
+
+                            // Detect renames so a pure rename reports 0/0 like git, rather than
+                            // over-counting the full file as +N/-N (delete + add).
+                            if detect_renames(&mut diff).is_err() {
+                                counters[3] += 1;
+                                continue;
+                            }
+
+                            let (additions, deletions, files_changed) = match diff.stats() {
+                                Ok(s) => (s.insertions(), s.deletions(), s.files_changed()),
+                                Err(e) => {
+                                    // Stats can fail for binary-only diffs or very large diffs
+                                    // Return 0/0/0 instead of skipping to avoid missing commits
+                                    tracing::debug!(
+                                        "get_commits_stats: stats failed for {}: {}",
+                                        oid_str,
+                                        e
+                                    );
+                                    counters[4] += 1;
+                                    (0, 0, 0)
+                                }
+                            };
+
+                            // Track commits with zero stats (may be merge commits or empty commits)
+                            if additions == 0 && deletions == 0 && files_changed == 0 {
+                                counters[5] += 1;
+                            }
+
+                            out.push((
+                                index,
+                                CommitStats {
+                                    oid: oid_str.clone(),
+                                    additions,
+                                    deletions,
+                                    files_changed,
+                                },
+                            ));
+                        }
+                        Ok::<(Vec<(usize, CommitStats)>, [usize; 6]), git2::Error>((out, counters))
+                    }));
                 }
-            };
 
-            let commit = match repo.find_commit(oid) {
-                Ok(c) => c,
-                Err(_) => {
-                    skipped_commit_find += 1;
-                    continue;
+                for handle in handles {
+                    let joined = handle
+                        .join()
+                        .map_err(|_| git2::Error::from_str("get_commits_stats worker panicked"))?;
+                    worker_outputs.push(joined?);
                 }
-            };
-
-            let parent = commit.parent(0).ok();
-            let parent_tree = parent.as_ref().and_then(|p| p.tree().ok());
-            let commit_tree = match commit.tree() {
-                Ok(t) => t,
-                Err(_) => {
-                    skipped_tree += 1;
-                    continue;
-                }
-            };
-
-            let mut diff = match repo.diff_tree_to_tree(parent_tree.as_ref(), Some(&commit_tree), None)
-            {
-                Ok(d) => d,
-                Err(_) => {
-                    skipped_diff += 1;
-                    continue;
-                }
-            };
-
-            // Detect renames so a pure rename reports 0/0 like git, rather than
-            // over-counting the full file as +N/-N (delete + add).
-            if detect_renames(&mut diff).is_err() {
-                skipped_diff += 1;
-                continue;
-            }
-
-            let (additions, deletions, files_changed) = match diff.stats() {
-                Ok(s) => (s.insertions(), s.deletions(), s.files_changed()),
-                Err(e) => {
-                    // Stats can fail for binary-only diffs or very large diffs
-                    // Return 0/0/0 instead of skipping to avoid missing commits
-                    tracing::debug!("get_commits_stats: stats failed for {}: {}", oid_str, e);
-                    skipped_stats += 1;
-                    (0, 0, 0)
-                }
-            };
-
-            // Track commits with zero stats (may be merge commits or empty commits)
-            if additions == 0 && deletions == 0 && files_changed == 0 {
-                zero_stats += 1;
-            }
-
-            results.push(CommitStats {
-                oid: oid_str.clone(),
-                additions,
-                deletions,
-                files_changed,
-            });
+                Ok::<_, git2::Error>(())
+            })?;
         }
 
+        // Re-collect in REQUEST order: workers report their absolute indices.
+        let mut slots: Vec<Option<CommitStats>> = vec![None; total];
+        let mut counters = [0usize; 6];
+        for (out, worker_counters) in worker_outputs {
+            for i in 0..6 {
+                counters[i] += worker_counters[i];
+            }
+            for (index, stats) in out {
+                slots[index] = Some(stats);
+            }
+        }
+        let results: Vec<CommitStats> = slots.into_iter().flatten().collect();
+
+        let [skipped_oid_parse, skipped_commit_find, skipped_tree, skipped_diff, skipped_stats, zero_stats] = counters;
         let total_skipped =
             skipped_oid_parse + skipped_commit_find + skipped_tree + skipped_diff + skipped_stats;
         if total_skipped > 0 || zero_stats > 0 {
             tracing::warn!(
                 "get_commits_stats: processed {}/{} commits for {}. Skipped: oid_parse={}, commit_find={}, tree={}, diff={}, stats={}. Zero stats: {}",
                 results.len(),
-                commit_oids.len(),
+                total,
                 path,
                 skipped_oid_parse,
                 skipped_commit_find,
@@ -1867,6 +1926,58 @@ mod tests {
         assert!(result.is_ok());
         // Invalid OIDs are skipped
         assert!(result.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn test_get_commits_stats_preserves_order_and_counts_across_workers() {
+        // 24 commits, each adding a new file with a known line count. With
+        // enough commits to fan out across worker threads, results must still
+        // arrive in input order with exact per-commit counts.
+        let repo = TestRepo::with_initial_commit();
+        let mut oids: Vec<String> = Vec::new();
+        let mut expected: Vec<usize> = Vec::new();
+        for i in 0..24usize {
+            let lines: String = (1..=i + 1)
+                .map(|n| format!("line {n}"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            let oid = repo.create_commit(&format!("commit {i}"), &[(&format!("f{i}.txt"), &lines)]);
+            oids.push(oid.to_string());
+            expected.push(i + 1);
+        }
+        // Shuffle the request order relative to history order to prove the
+        // result order follows the REQUEST, not the walk.
+        oids.reverse();
+        expected.reverse();
+
+        let result = get_commits_stats(repo.path_str(), oids.clone()).await.unwrap();
+
+        assert_eq!(result.len(), oids.len());
+        for (i, stat) in result.iter().enumerate() {
+            assert_eq!(stat.oid, oids[i], "result order must match request order");
+            assert_eq!(
+                stat.additions, expected[i],
+                "commit {i} additions must be exact"
+            );
+            assert_eq!(stat.deletions, 0);
+            assert_eq!(stat.files_changed, 1);
+        }
+    }
+
+    #[tokio::test]
+    async fn test_get_commits_stats_empty_and_single() {
+        // Worker-count edge cases: empty input short-circuits; a single oid
+        // (fewer commits than workers) still produces correct stats.
+        let repo = TestRepo::with_initial_commit();
+        let empty = get_commits_stats(repo.path_str(), vec![]).await.unwrap();
+        assert!(empty.is_empty());
+
+        let oid = repo.create_commit("single", &[("s.txt", "a\nb\nc")]);
+        let single =
+            get_commits_stats(repo.path_str(), vec![oid.to_string()]).await.unwrap();
+        assert_eq!(single.len(), 1);
+        assert_eq!(single[0].oid, oid.to_string());
+        assert_eq!(single[0].additions, 3);
     }
 
     #[tokio::test]
