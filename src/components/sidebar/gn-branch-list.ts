@@ -171,6 +171,13 @@ export class GnBranchList extends LitElement {
         background: var(--color-bg-hover);
       }
 
+      /* The default 28px offset is tuned for the toolbar row; the tree-embed
+         wrapper has no in-flow height until the filter/cleanup rows open, so
+         anchor the menu to the wrapper top instead. */
+      :host([tree-embed]) .sort-menu {
+        top: 0;
+      }
+
       /* Cleanup candidates as a tree-row-styled action row (tree-embed mode
          has no toolbar to host the cleanup button). */
       .cleanup-row {
@@ -3078,7 +3085,7 @@ export class GnBranchList extends LitElement {
                   class="branch-item stack-branch ${entry.isHead ? 'active' : ''}"
                   role="listitem"
                   data-branch=${entry.name}
-                  style="padding-left: ${8 + entry.depth * 12}px"
+                  style="padding-left: ${(this.treeEmbed ? 24 : 8) + entry.depth * 12}px"
                   title=${entry.parentMissing
                     ? `${entry.name}: its parent ${entry.parent} no longer exists`
                     : `${entry.name}, stacked on ${entry.parent}`}

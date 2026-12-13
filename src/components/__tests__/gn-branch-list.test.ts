@@ -264,6 +264,34 @@ describe('gn-branch-list', () => {
       expect(el.shadowRoot!.querySelector('.sort-menu'), 'sort menu shows').to.exist;
     });
 
+    it('tree-embed sort menu anchors to the body top, not 28px below it', async () => {
+      // The 28px offset is tuned for the toolbar; the tree-embed wrapper has
+      // no in-flow height until the filter/cleanup rows open, so the menu
+      // would float over the first branch row.
+      const el = await renderTreeEmbed();
+      el.toggleSortMenu();
+      await el.updateComplete;
+      const menu = el.shadowRoot!.querySelector('.sort-menu') as HTMLElement;
+      expect(menu, 'menu shows').to.exist;
+      expect(getComputedStyle(menu).top, 'anchored at the wrapper top').to.equal('0px');
+    });
+
+    it('tree-embed stack rows start at the tree indent, keeping depth steps', async () => {
+      const el = await renderTreeEmbed();
+      (el as unknown as { stacks: unknown[] }).stacks = [{
+        base: 'main',
+        branches: [
+          { name: 'feature-x', parent: 'main', depth: 1, ahead: 1, behind: 0, isHead: false, parentMissing: false },
+          { name: 'feature/one', parent: 'feature-x', depth: 2, ahead: 1, behind: 0, isHead: false, parentMissing: false },
+        ],
+      }];
+      await el.updateComplete;
+      const rows = el.shadowRoot!.querySelectorAll('.stack-branch') as NodeListOf<HTMLElement>;
+      expect(rows.length, 'stack rows render (stacks group is expanded by default)').to.equal(2);
+      expect(getComputedStyle(rows[0]).paddingLeft, 'depth 1 = tree indent + one step').to.equal('36px');
+      expect(getComputedStyle(rows[1]).paddingLeft, 'depth 2 steps one more').to.equal('48px');
+    });
+
     it('tree-embed cleanup candidates render a .cleanup-row action row, not a toolbar', async () => {
       const el = await renderTreeEmbed();
       (el as unknown as { cleanupCandidateNames: Set<string> }).cleanupCandidateNames =
