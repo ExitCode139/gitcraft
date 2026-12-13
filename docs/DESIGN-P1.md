@@ -228,6 +228,14 @@ S1 Task 4 把 diff 迁入 dock 时，`@file-edited`/`@status-changed` 的绑定�
 - 验证：全量回归 **7294/7294**（366 文件，0 败）；typecheck 0 错；eslint 0/0；ipc-contract 15/15；cargo menu 13/13；cargo test pty 112/112。
 - **整片审查**（4c2ab8b..387fae6，抽验全过 + headless Chromium 几何复现）：Critical 0、Important 1、Minor 0。Important = WC 行菜单水平钳制公式差一个菜单宽度（translateX(-100%) 下渲染右缘 == style.left，写 `r.left + dx` 实际平移 `dx − width`；源头为计划草稿缺陷，四边 containment 断言测不出）——已修 `e3d1030`：改 `r.right + dx` + 测试补精确钳制目标断言（红 180px 偏差→绿），全量 7294/7294。修复后重建装机与 HEAD 一致。
 
+### Tower Focus 布局片实施状态（2026-12-12）
+
+- **实现完成**（待用户验收）。动机：对照 Tower 截图，「关注文件修改时 diff 要占最大篇幅，而非被图谱统治」。设计 `docs/superpowers/specs/2026-12-12-tower-focus-layout-design.md`，计划 `docs/superpowers/plans/2026-12-12-tower-focus-layout.md`。
+- 三处改动：① 默认落点 `graph` → `working-copy`（仅无存储值时；存量存储值仍优先）；② 详情 dock 从图谱下方移为 `.main-content` 右侧全高列（`detailDockWidth` + 新键 `gn-detail-dock-width`，默认 360/钳制 240–640；resize 翻转为水平拖，向左拖 = 加宽；仅 graph 模式可见，display:none 不卸载；旧键 `gn-detail-dock-height` 随改名退场）；③ 左列 Remotes 从 History 子节点移为底部独立分区（"Remote" 组标签，与顶部 "Workspace" 同款）。
+- 测试环境发现：`expect(DOM元素).to.be.null` 失败时 chai 序列化元素会挂死测试浏览器（确定性复现）——断言一律用布尔风格 `expect(x === null, msg).to.be.true`（gn-left-panel 测试已记注释）。
+- 提交：`202da23`（默认落点）/ `0d0b201`（dock 右列）/ `bc58434`（Remotes 分区）。
+- 验证：全量回归 **7298/7298**（366 文件，0 败）；typecheck 0 错；eslint 0/0；死键 `gn-detail-dock-height` grep 归零。
+
 ## 8. 法律红线（延续）
 
 - gitnado MIT LICENSE + Copyright (c) 2025 Ben Hegarty + NOTICE 保留。
