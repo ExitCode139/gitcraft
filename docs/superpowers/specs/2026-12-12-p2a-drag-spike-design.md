@@ -70,6 +70,53 @@ DESIGN.md §7.2 把拖拽称为「Tower 的灵魂，优先级最高」；§9 风
 
 ## 8. Spike 结论
 
+### Q1：canvas 能否做拖拽源（程序化探针，2026-12-13）
+
+**结论：机制可行。** `<canvas draggable="true">` 的 dragstart 事件携带 `clientX/clientY`，
+处理器可用拖拽时刻坐标走 hit-test 映射解析出提交并 `setData` 载荷——`spike-drag-probe.test.ts`
+三例全绿：① canvas 承载 `draggable=true`；② 合成 dragstart（50,50）→ hit-map 解析出
+`abc123def456` → `application/json` 载荷可读回；③ hit-map 未命中时不写载荷（drop 仍可发生在他处，
+空载荷不阻塞）。
+
+**证据级别**：程序化探针（合成 DragEvent + 最小 canvas 替身，未挂真实 gn-graph-canvas——其
+hitTest 为 private 且需完整仓库态）。「原生鼠标拖拽从 canvas 发起」是 Chromium 对
+`draggable=true` 元素的既定行为，标注为**推断**，P2b 首次集成时手测确认。
+
+**对 P2b 的含义**：cherry-pick 拖拽源（提交→分支）与 reorder 拖拽源（提交→提交）=
+canvas dragstart + hitTest 模式成立；真实集成时 hitTest 需暴露为 public 或经组件方法封装
+（渲染层不动的约束下，封装一个 `resolveCommitAt(x, y)` 只读接口即可）。
+
+### Q3：跨 shadow 边界落点（程序化探针，2026-12-13）
+
+**结论：处理器/wiring 模式可行。** 组件 A（shadow 内 draggable item）dragstart 写共享
+DataTransfer → 组件 B（shadow 内 drop target）dragover `preventDefault()` + drop 读回
+`text/plain` 载荷——`spike-drag-probe.test.ts` 跨 shadow 派发全链生效（A 写 `commit:abc123`，
+B 读回同值；dragover 被 preventDefault，drop 得以触发）。同时证实宿主级 `querySelector`
+不穿透 shadow（须逐层进入，与 P2b 事件绑定「绑在元素自身」的既有模式一致）。
+
+**证据级别**：程序化探针（合成事件跨 shadow 派发）；原生拖拽的 retargeting（事件跨
+shadow root 投递到落点元素）是 Chromium 标准行为，标注**推断**，P2b 集成手测确认。
+既有参照：gn-branch-list 的分支→分支拖拽已在产品内工作（组件内，DESIGN 侦察已验证）。
+
+**对 P2b 的含义**：图谱（shadow）→分支列表（shadow）的跨组件拖拽无平台障碍；绑定模式
+沿用现有 makeDraggable/makeDropZone 即可，drop 侧读 dataTransfer 无跨边界损耗。
+
+### Q4：affordance 可行性（程序化探针 + 静态事实，2026-12-13）
+
+**结论：三件套全部可用，其中 setDragImage 的原生拖影效果需集成手测。**
+① `DataTransfer.prototype.setDragImage` 存在（typeof === 'function'）；
+② dragstart handler 内对 2×2 canvas 调 `setDragImage(ghost, 0, 0)` **不抛**
+（观察记录：`outcome: ok`——合成 drag 无活跃拖拽会话，调用被接受；原生拖拽会话下的
+实际拖影渲染是**推断**可行，P2b 集成手测确认）；
+③ dragover 内 `dropEffect = 'none'`（禁止态）赋值后可读回（`dt.dropEffect === 'none'`）——
+禁止态光标可经 dropEffect + CSS `cursor: not-allowed` 类切换实现（CSS 层静态事实，无平台风险）。
+
+**证据级别**：①③ 程序化探针实证；② 调用不抛为探针实证、原生拖影渲染为推断。
+
+**对 P2b 的含义**：Tower 式手感三件套（落点高亮 = dragover 加 CSS 类；禁止态光标 =
+dropEffect + not-allowed；自定义拖影 = setDragImage 拿 canvas 自身渲染做拖影）无平台缺口；
+拖影在 P2b 首个集成片手测确认。
+
 ### Q5：reorder 后端能力盘点（静态盘点，2026-12-13）
 
 **能力清单**（命令名 → 位置 → 前端封装）：
