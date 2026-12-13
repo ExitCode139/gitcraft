@@ -185,6 +185,100 @@ describe('gn-branch-list', () => {
     window.localStorage.clear();
   });
 
+  // ── tree-embed mode (Local body of the left tree) ────────────────────────
+  describe('tree-embed mode', () => {
+    async function renderTreeEmbed(): Promise<GnBranchList> {
+      const el = await fixture<GnBranchList>(
+        html`<gn-branch-list
+          .repositoryPath=${REPO_PATH}
+          .treeEmbed=${true}
+        ></gn-branch-list>`
+      );
+      await el.updateComplete;
+      await new Promise((r) => setTimeout(r, 50));
+      await el.updateComplete;
+      return el;
+    }
+
+    it('tree-embed HEAD row uses a hover-level background, not the primary band', async () => {
+      const el = await renderTreeEmbed();
+      // tokens.css defines the palette on :root, which the test page never
+      // loads — set distinguishable values on the element so shadow content
+      // inherits them (custom properties cross the shadow boundary).
+      el.style.setProperty('--color-bg-hover', 'rgb(10, 20, 30)');
+      el.style.setProperty('--color-primary-bg', 'rgb(40, 50, 60)');
+      const active = el.shadowRoot!.querySelector('.branch-item.active') as HTMLElement;
+      expect(active, 'HEAD row still marked active').to.exist;
+      const actual = getComputedStyle(active).backgroundColor;
+      expect(actual, 'hover-level background').to.equal('rgb(10, 20, 30)');
+      expect(actual, 'not the primary band').to.not.equal('rgb(40, 50, 60)');
+    });
+
+    it('tree-embed owner mode renders no .controls row', async () => {
+      const el = await renderTreeEmbed();
+      expect(
+        el.shadowRoot!.querySelector('.controls') === null,
+        'the standalone toolbar row is gone in tree-embed mode'
+      ).to.be.true;
+    });
+
+    it('owner mode without treeEmbed keeps the .controls row', async () => {
+      const el = await renderBranchList();
+      expect(el.shadowRoot!.querySelector('.controls'), 'toolbar stays').to.exist;
+    });
+
+    it('view mode keeps its always-on filter bar and 10px indent', async () => {
+      const el = await renderRemoteView();
+      expect(el.shadowRoot!.querySelector('.filter-bar'), 'filter bar always on').to.exist;
+      const row = el.shadowRoot!.querySelector('.branch-item') as HTMLElement;
+      expect(getComputedStyle(row).paddingLeft, 'remote rows keep 10px').to.equal('10px');
+    });
+
+    it('tree-embed branch rows indent to 24px', async () => {
+      const el = await renderTreeEmbed();
+      const row = el.shadowRoot!.querySelector('.branch-item') as HTMLElement;
+      expect(getComputedStyle(row).paddingLeft, 'tree-aligned indent').to.equal('24px');
+    });
+
+    it('tree-embed filter bar is hidden until toggleFilter, then shows and hides', async () => {
+      const el = await renderTreeEmbed();
+      expect(
+        el.shadowRoot!.querySelector('.filter-bar') === null,
+        'no filter bar before opening'
+      ).to.be.true;
+      el.toggleFilter();
+      await el.updateComplete;
+      expect(el.shadowRoot!.querySelector('.filter-bar'), 'filter bar shows').to.exist;
+      el.toggleFilter();
+      await el.updateComplete;
+      expect(
+        el.shadowRoot!.querySelector('.filter-bar') === null,
+        'filter bar hides again'
+      ).to.be.true;
+    });
+
+    it('tree-embed toggleSortMenu shows the sort menu anchored in the body', async () => {
+      const el = await renderTreeEmbed();
+      el.toggleSortMenu();
+      await el.updateComplete;
+      expect(el.shadowRoot!.querySelector('.sort-menu'), 'sort menu shows').to.exist;
+    });
+
+    it('tree-embed cleanup candidates render a .cleanup-row action row, not a toolbar', async () => {
+      const el = await renderTreeEmbed();
+      (el as unknown as { cleanupCandidateNames: Set<string> }).cleanupCandidateNames =
+        new Set(['gone-branch']);
+      await el.updateComplete;
+
+      const row = el.shadowRoot!.querySelector('.cleanup-row') as HTMLElement;
+      expect(row, 'cleanup action row renders').to.exist;
+      expect(
+        el.shadowRoot!.querySelector('.controls') === null,
+        'still no toolbar'
+      ).to.be.true;
+    });
+  });
+
   // ── 1. Rendering ──────────────────────────────────────────────────────
   describe('rendering', () => {
     it('renders local branches as .branch-item elements', async () => {

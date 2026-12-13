@@ -159,6 +159,45 @@ export class GnBranchList extends LitElement {
         color: var(--color-primary);
       }
 
+      /* Tree-embedded mode (Local body of the left panel): align rows to the
+         tree child indent; the HEAD row drops the full-width primary band —
+         that band is the mode row's language, not a subtree's. Primary
+         icon + text still mark the current branch. */
+      :host([tree-embed]) .branch-item {
+        padding-left: 24px;
+      }
+
+      :host([tree-embed]) .branch-item.active {
+        background: var(--color-bg-hover);
+      }
+
+      /* Cleanup candidates as a tree-row-styled action row (tree-embed mode
+         has no toolbar to host the cleanup button). */
+      .cleanup-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+        min-height: 26px;
+        padding: 2px 10px 2px 24px;
+        border: none;
+        background: transparent;
+        color: var(--color-warning);
+        font-size: var(--font-size-sm);
+        cursor: pointer;
+        text-align: left;
+      }
+
+      .cleanup-row:hover {
+        background: var(--color-bg-hover);
+      }
+
+      .cleanup-row svg {
+        width: 14px;
+        height: 14px;
+        flex-shrink: 0;
+      }
+
       .branch-icon {
         width: 14px;
         height: 14px;
@@ -645,6 +684,17 @@ export class GnBranchList extends LitElement {
 
   /** View-mode data source (all branches, local + remote); see remoteName. */
   @property({ attribute: false }) branches: Branch[] | null = null;
+
+  /**
+   * TREE-EMBEDDED owner mode (the Local body of the left panel): the
+   * standalone toolbar row is dropped — filter/sort/create live on the
+   * panel's Local header (Task: Local header actions) and call the public
+   * toggleFilter/toggleSortMenu — branch rows align to the tree indent, and
+   * the HEAD row loses the full-width primary band. Reflected so scoped
+   * `:host([tree-embed])` CSS applies; view-mode (remoteName) instances and
+   * every other mount keep the classic rendering.
+   */
+  @property({ type: Boolean, reflect: true, attribute: 'tree-embed' }) treeEmbed = false;
 
   @state() private localBranches: Branch[] = [];
   /** Declared stacks of dependent branches (roadmap 4.3). */
@@ -1319,14 +1369,16 @@ export class GnBranchList extends LitElement {
     this.filterText = '';
   }
 
-  private toggleFilter(): void {
+  /** Public: the left panel's Local header filter action calls this. */
+  toggleFilter(): void {
     this.showFilter = !this.showFilter;
     if (!this.showFilter) {
       this.filterText = '';
     }
   }
 
-  private toggleSortMenu(): void {
+  /** Public: the left panel's Local header sort action calls this. */
+  toggleSortMenu(): void {
     this.showSortMenu = !this.showSortMenu;
   }
 
@@ -2866,37 +2918,43 @@ export class GnBranchList extends LitElement {
             <line x1="5" y1="12" x2="19" y2="12"></line>
           </svg>
         </button>
-        ${this.showSortMenu ? html`
-          <div class="sort-menu" role="menu" aria-label="Sort options" @click=${(e: Event) => e.stopPropagation()}>
-            <button class="sort-option ${this.sortMode === 'name' ? 'active' : ''}" role="menuitem" @click=${() => this.setSortMode('name')}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <path d="M4 6h7M4 12h5M4 18h3M17 6v12M14 18l3 3 3-3"></path>
-              </svg>
-              Name (A-Z)
-            </button>
-            <button class="sort-option ${this.sortMode === 'date' ? 'active' : ''}" role="menuitem" @click=${() => this.setSortMode('date')}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                <line x1="16" y1="2" x2="16" y2="6"></line>
-                <line x1="8" y1="2" x2="8" y2="6"></line>
-                <line x1="3" y1="10" x2="21" y2="10"></line>
-              </svg>
-              Date (Newest)
-            </button>
-            <button class="sort-option ${this.sortMode === 'date-asc' ? 'active' : ''}" role="menuitem" @click=${() => this.setSortMode('date-asc')}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                <line x1="16" y1="2" x2="16" y2="6"></line>
-                <line x1="8" y1="2" x2="8" y2="6"></line>
-                <line x1="3" y1="10" x2="21" y2="10"></line>
-              </svg>
-              Date (Oldest)
-            </button>
-          </div>
-        ` : nothing}
+        ${this.renderSortMenu()}
       </div>
       ${this.showFilter ? this.renderFilterBar() : nothing}
     `;
+  }
+
+  /** Sort menu markup, shared by the normal-mode toolbar and tree-embed
+   *  mode (which anchors it at the top of the list body instead). */
+  private renderSortMenu() {
+    return this.showSortMenu ? html`
+      <div class="sort-menu" role="menu" aria-label="Sort options" @click=${(e: Event) => e.stopPropagation()}>
+        <button class="sort-option ${this.sortMode === 'name' ? 'active' : ''}" role="menuitem" @click=${() => this.setSortMode('name')}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M4 6h7M4 12h5M4 18h3M17 6v12M14 18l3 3 3-3"></path>
+          </svg>
+          Name (A-Z)
+        </button>
+        <button class="sort-option ${this.sortMode === 'date' ? 'active' : ''}" role="menuitem" @click=${() => this.setSortMode('date')}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+            <line x1="16" y1="2" x2="16" y2="6"></line>
+            <line x1="8" y1="2" x2="8" y2="6"></line>
+            <line x1="3" y1="10" x2="21" y2="10"></line>
+          </svg>
+          Date (Newest)
+        </button>
+        <button class="sort-option ${this.sortMode === 'date-asc' ? 'active' : ''}" role="menuitem" @click=${() => this.setSortMode('date-asc')}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+            <line x1="16" y1="2" x2="16" y2="6"></line>
+            <line x1="8" y1="2" x2="8" y2="6"></line>
+            <line x1="3" y1="10" x2="21" y2="10"></line>
+          </svg>
+          Date (Oldest)
+        </button>
+      </div>
+    ` : nothing;
   }
 
   /** The filter input row, shared by the owner controls and view mode. */
@@ -3064,6 +3122,49 @@ export class GnBranchList extends LitElement {
                 ${visible.map((b) => this.renderBranchItem(b))}
               </ul>
             `}
+        ${this.renderContextMenu()}
+      `;
+    }
+
+    if (this.treeEmbed) {
+      // TREE-EMBEDDED: no toolbar row (the panel's Local header owns the
+      // actions); filter bar and sort menu appear only while open, the sort
+      // menu anchors to this relative wrapper, and cleanup candidates render
+      // as a tree-row-styled action row.
+      const showCleanup = this.localBranches.length > 0
+        && (this.getCleanupCandidateCount() > 0 || this.cleanupCheckFailed);
+      return html`
+        <div style="position: relative;">
+          ${this.showFilter ? this.renderFilterBar() : nothing}
+          ${this.renderSortMenu()}
+          ${showCleanup ? html`
+            <button class="cleanup-row" @click=${this.handleOpenCleanupDialog}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <polyline points="3 6 5 6 21 6"></polyline>
+                <path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"></path>
+              </svg>
+              Clean up
+              ${this.cleanupCheckFailed
+                ? nothing
+                : html`<span class="badge">${this.getCleanupCandidateCount()}</span>`}
+            </button>
+          ` : nothing}
+        </div>
+
+        ${this.renderStacks()}
+
+        ${(() => {
+          const visible = this.sortBranches(this.filterBranches(this.localBranches));
+          return visible.length > 0
+            ? html`
+                <div class="local-section">
+                  <ul class="branch-list" role="list">
+                    ${visible.map((b) => this.renderBranchItem(b))}
+                  </ul>
+                </div>
+              `
+            : nothing;
+        })()}
         ${this.renderContextMenu()}
       `;
     }
