@@ -235,6 +235,7 @@ S1 Task 4 把 diff 迁入 dock 时，`@file-edited`/`@status-changed` 的绑定�
 - 测试环境发现：`expect(DOM元素).to.be.null` 失败时 chai 序列化元素会挂死测试浏览器（确定性复现）——断言一律用布尔风格 `expect(x === null, msg).to.be.true`（gn-left-panel 测试已记注释）。
 - 提交：`202da23`（默认落点）/ `0d0b201`（dock 右列）/ `bc58434`（Remotes 分区）。
 - 验证：全量回归 **7298/7298**（366 文件，0 败）；typecheck 0 错；eslint 0/0；死键 `gn-detail-dock-height` grep 归零。
+- 验证：全量回归 **7298/7298**（366 文件，0 败）；typecheck 0 错；eslint 0/0；死键 `gn-detail-dock-height` grep 归零。
 
 ## 8. 法律红线（延续）
 
