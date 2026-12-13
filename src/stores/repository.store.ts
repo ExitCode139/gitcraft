@@ -2,6 +2,7 @@ import { createStore } from 'zustand/vanilla';
 import { persist } from 'zustand/middleware';
 import type { Repository, Branch, Remote, Tag, Stash, StatusEntry } from '../types/git.types.ts';
 import { commitsStore } from './commits.store.ts';
+import { clearCleanupScanResult } from '../services/cleanup-scan.service.ts';
 
 export interface RecentRepository {
   path: string;
@@ -204,6 +205,9 @@ export const repositoryStore = createStore<RepositoryState>()(
         });
 
         commitsStore.getState().evictRepo(path);
+        // The repo's cleanup-scan badge result belongs to this tab: drop it
+        // so reopening the same path never shows a stale count.
+        clearCleanupScanResult(path);
         const nextActive = get().getActiveRepository();
         commitsStore.getState().setActiveRepo(nextActive?.repository.path ?? null);
       },

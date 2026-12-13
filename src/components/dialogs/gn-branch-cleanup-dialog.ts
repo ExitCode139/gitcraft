@@ -902,6 +902,9 @@ export class GnBranchCleanupDialog extends LitElement {
       }
       console.error('Failed to load cleanup data:', err);
       this.loadFailed = true;
+      // Mirror the failure into the published scan result so the sidebar
+      // badge stops claiming the last successful scan is current.
+      publishCleanupScanResult(repoPath, { names: new Set(), failed: true });
       showToast('Failed to load cleanup data', 'error');
     } finally {
       if (gen === this.loadGeneration) {
