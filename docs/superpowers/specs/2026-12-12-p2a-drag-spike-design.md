@@ -67,3 +67,25 @@ DESIGN.md §7.2 把拖拽称为「Tower 的灵魂，优先级最高」；§9 风
 
 仅 Q2：探针构建装机后，用户从资源管理器拖 1-2 个文件进窗口，回报结果。其余全部
 程序化 + 静态。
+
+## 8. Spike 结论
+
+### Q5：reorder 后端能力盘点（静态盘点，2026-12-13）
+
+**能力清单**（命令名 → 位置 → 前端封装）：
+
+| 能力 | 后端命令 | 前端封装 |
+|---|---|---|
+| 提交重排（非交互重放） | `reorder_commits`（rewrite/history_rewrite.rs:246，lib.rs:535 注册） | `reorderCommits`（services/git/branches-tags.ts:414）✓ |
+| 交互式 rebase 执行 | `execute_interactive_rebase`（merge/rebase.rs:780；todo 字符串 + GIT_SEQUENCE_EDITOR + tempfile，flag-like ref 拒绝） | `executeInteractiveRebase`（services/git/merge-rebase.ts:144）✓ |
+| rebase 计划预览 | `get_rebase_commits`（merge/rebase.rs:703）/ `preview_rebase`（merge.rs:728） | `getRebaseCommits`（merge-rebase.ts:129）✓ |
+| todo 列表读写 | `get_rebase_todo` / `update_rebase_todo`（rewrite.rs:193/:244） | `getRebaseTodo` / `updateRebaseTodo`（merge-rebase.ts:165/:171）✓ |
+| rebase 状态/续行/中止/跳过 | `get_rebase_state` / `continue_rebase` / `abort_rebase` / `skip_rebase_commit` | `getRebaseState`（merge-rebase.ts:159）等 ✓ |
+| cherry-pick 族 | `cherry_pick` / `cherry_pick_range` / `cherry_pick_from_branch` / `continue/skip/abort_cherry_pick`（rewrite/cherry_pick_revert.rs:398–1007） | 服务层在位（git-command-format.ts:289–300 映射 + 服务封装）✓ |
+| sequence editor 工具链 | `utils/editor_command.rs`（GIT_SEQUENCE_EDITOR/GIT_EDITOR 命令构造；amend_create.rs:676/698/949 与 merge/rebase.rs:802–811 在用） | —（后端内部） |
+
+**结论**：**reorder 后端就绪，无缺口**。`reorder_commits` 为专用重排命令（cherry-pick 式重放到 base，返回 `ReorderResult { success, new_tip, reordered_count, has_conflicts }`，带 operation-in-progress 与 clean-worktree 双守卫）；交互式 rebase 机制（todo 读写 + GIT_SEQUENCE_EDITOR + execute_interactive_rebase）亦完整。前端封装 `reorderCommits` 已存在但**尚无任何 UI 调用点**（grep 仅服务定义与测试）——拖拽重排是纯前端工程，无后端前置。
+
+**证据级别**：静态盘点（grep + 源码阅读，未实跑）。`reorder_commits` 的冲突路径行为（`has_conflicts` 语义）若 P2b 要用，集成时以 Rust 测试 `test_reorder_commits_reverse_two`（rewrite_tests.rs:1363）与实跑复核。
+
+**对 P2b 的含义**：拖提交排序可直接用 `reorderCommits`（无需先补后端）；cherry-pick 拖拽（提交→分支）用 `cherry_pick`/`cherry_pick_from_branch` 族。切片排序上 reorder 无后端阻塞，可与 cherry-pick 拖拽并行或后置，取决于冲突 UX 的打磨成本。
