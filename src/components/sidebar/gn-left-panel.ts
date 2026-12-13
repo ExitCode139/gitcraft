@@ -9,7 +9,7 @@ import './gn-tag-list.ts';
 import './gn-remote-list.ts';
 import './gn-submodule-list.ts';
 import './gn-gitflow-panel.ts';
-import type { Branch } from '../../types/git.types.ts';
+
 
 /**
  * Left panel — Tower-style navigation tree (P1-S5 Task 1).
@@ -154,22 +154,7 @@ export class GnLeftPanel extends LitElement {
         padding-left: 14px;
       }
 
-      .tree-branch-row {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        height: 24px;
-        padding: 0 10px 0 24px;
-        font-size: var(--font-size-xs);
-        color: var(--color-text-secondary);
-        user-select: none;
-      }
 
-      .tree-branch-row .icon {
-        width: 12px;
-        height: 12px;
-        flex-shrink: 0;
-      }
 
       /* Collapsed child bodies stay mounted (single-template-position rule):
          hidden with CSS, never torn down, so embedded dialogs survive. */
@@ -238,7 +223,7 @@ export class GnLeftPanel extends LitElement {
   /** Which pane the center area shows (S5a: four modes). The shell owns persistence. */
   @property({ type: String })
   centerMode: 'graph' | 'working-copy' | 'stashes' | 'pull-requests' = 'graph';
-  @state() private currentBranch: Branch | null = null;
+
   @state() private worktreeCount: number = 0;
   @state() private tagCount: number = 0;
   @state() private submoduleCount: number = 0;
@@ -281,7 +266,6 @@ export class GnLeftPanel extends LitElement {
     const initialState = repositoryStore.getState();
     const activeRepo = initialState.getActiveRepository();
     this.repositoryPath = activeRepo?.repository.path ?? null;
-    this.currentBranch = activeRepo?.currentBranch ?? null;
     if (this.repositoryPath) {
       this.expandedSections = this.loadExpansionFor(this.repositoryPath);
     }
@@ -300,7 +284,7 @@ export class GnLeftPanel extends LitElement {
           : new Set(GnLeftPanel.DEFAULT_SECTIONS);
       }
       this.repositoryPath = nextPath;
-      this.currentBranch = activeRepo?.currentBranch ?? null;
+
     });
   }
 
@@ -354,14 +338,6 @@ export class GnLeftPanel extends LitElement {
           ${historyExpanded
             ? html`
                 <div class="tree-children">
-                  ${this.currentBranch
-                    ? html`
-                        <div class="tree-branch-row">
-                          ${renderModeIcon('branch')}
-                          <span>${this.currentBranch.name}</span>
-                        </div>
-                      `
-                    : nothing}
                   <div class="tree-child">
                     <header
                       class="tree-node-header"

@@ -217,7 +217,7 @@ describe('gn-left-panel tree', () => {
       expect(el.shadowRoot!.querySelector('gn-branch-list')).to.equal(branchList);
     });
 
-    it('shows the current branch row from the store', async () => {
+    it('renders no pinned current-branch row (the Local list is the single source)', async () => {
       repositoryStore.getState().setCurrentBranch({
         name: 'main',
         shorthand: 'main',
@@ -228,35 +228,9 @@ describe('gn-left-panel tree', () => {
         isStale: false,
       });
       const el = await renderPanel();
-      const row = el.shadowRoot!.querySelector('.tree-branch-row');
-      expect(row, 'branch row').to.exist;
-      expect(row!.textContent).to.include('main');
-    });
-
-    it('hides the branch row when no branch is known', async () => {
-      // gn-branch-list mirrors `branches.find(isHead)` into the store
-      // (gn-branch-list.ts:1229), so "no branch known" means the load
-      // itself must find no HEAD branch — override the default mock.
-      mockInvoke = async (command: string) => {
-        switch (command) {
-          case 'get_branches':
-            return [];
-          case 'get_stashes':
-            return [];
-          case 'get_tags':
-            return [];
-          case 'get_remotes':
-            return [];
-          case 'get_status':
-            return [];
-          default:
-            return null;
-        }
-      };
-      const el = await renderPanel();
       expect(
         el.shadowRoot!.querySelector('.tree-branch-row') === null,
-        'branch row hidden when no branch is known'
+        'no pinned current-branch row even when the store knows the branch'
       ).to.be.true;
     });
 
