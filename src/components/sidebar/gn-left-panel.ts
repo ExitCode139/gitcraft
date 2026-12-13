@@ -360,7 +360,7 @@ export class GnLeftPanel extends LitElement {
                       @click=${() => this.toggleSection('branches')}
                     >
                       ${this.renderChevron(branchesExpanded)}
-                      <span class="title">Branches</span>
+                      <span class="title">Local</span>
                     </header>
                     <div class="tree-body ${branchesExpanded ? '' : 'collapsed'}">
                       <gn-branch-list
@@ -500,9 +500,8 @@ export class GnLeftPanel extends LitElement {
 
         <!-- Tower Focus: Remotes is an independent bottom section (local
              above, remote below — the Tower left-column split), no longer a
-             History child. ONE template position for gn-remote-list. -->
-        <div class="tree-group-label">Remote</div>
-
+             History child. ONE template position for gn-remote-list; its
+             header IS the section label, so no separate group label. -->
         <div class="tree-child">
           <header
             class="tree-node-header"
@@ -510,7 +509,7 @@ export class GnLeftPanel extends LitElement {
             @click=${() => this.toggleSection('remotes')}
           >
             ${this.renderChevron(remotesExpanded)}
-            <span class="title">Remotes</span>
+            <span class="title">Remote</span>
           </header>
           <div class="tree-body ${remotesExpanded ? '' : 'collapsed'}">
             <gn-remote-list

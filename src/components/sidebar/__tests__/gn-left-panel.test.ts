@@ -346,7 +346,7 @@ describe('gn-left-panel tree', () => {
       expect(fired).to.be.true;
     });
 
-    it('Remotes is an independent bottom section, not a History child', async () => {
+    it('section headers read Local and Remote, with no duplicate group label', async () => {
       const el = await renderPanel();
       const header = nodeHeader(el, 'remotes');
       expect(header, 'remotes header exists').to.exist;
@@ -356,11 +356,19 @@ describe('gn-left-panel tree', () => {
         header.closest('.tree-children') === null,
         'not nested in any expandable group'
       ).to.be.true;
+
+      expect(
+        nodeHeader(el, 'branches').querySelector('.title')!.textContent!.trim()
+      ).to.equal('Local');
+      expect(
+        header.querySelector('.title')!.textContent!.trim()
+      ).to.equal('Remote');
+
       const labels = Array.from(el.shadowRoot!.querySelectorAll('.tree-group-label'));
       expect(
         labels.some((l) => l.textContent?.trim() === 'Remote'),
-        'a dedicated Remote group label'
-      ).to.be.true;
+        'the section header itself is the Remote label — no duplicate div'
+      ).to.be.false;
     });
 
     it('passes manage-remotes and manage-submodules through to the host', async () => {
