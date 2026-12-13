@@ -116,7 +116,7 @@ describe('app-shell center-pane mode', () => {
   });
 
   it('always lands on working-copy at startup from any stored mode', async () => {
-    for (const stored of ['graph', 'stashes', 'pull-requests']) {
+    for (const stored of ['graph', 'stashes', 'pull-requests', 'tags']) {
       localStorage.clear();
       localStorage.setItem(MODE_KEY, stored);
       const el = await mountShell();
@@ -250,6 +250,60 @@ describe('app-shell center-pane mode', () => {
     expect(prHost, 'PR host mounted').to.exist;
     expect((prHost as any).expanded, 'expanded lazy-load trigger').to.be.true;
     expect((prHost as any).repositoryPath).to.equal('/repo/active');
+  });
+
+  it('tags mode mounts the tag host, hides the graph, and routes create-tag', async () => {
+    const el = await mountShell();
+    (el as any).handleModeChange(
+      new CustomEvent('mode-change', { detail: 'tags' })
+    );
+    await el.updateComplete;
+
+    const center = el.shadowRoot!.querySelector('.center-panel') as HTMLElement;
+    expect(
+      center.classList.contains('center-hidden-graph'),
+      'hidden-graph class in tags mode'
+    ).to.be.true;
+    const graphArea = el.shadowRoot!.querySelector('.graph-area') as HTMLElement;
+    expect(getComputedStyle(graphArea).display, 'graph hidden').to.equal('none');
+
+    const tagHost = el.shadowRoot!.querySelector('gn-tag-list');
+    expect(tagHost, 'tag host mounted').to.exist;
+    expect((tagHost as any).repositoryPath).to.equal('/repo/active');
+
+    // The center pane must wire create-tag itself: the left-panel binding
+    // does not cover events raised inside the center.
+    const dlg = (el as any).createTagDialog as { open?: (t?: string) => void } | undefined;
+    expect(dlg, 'create-tag dialog present').to.exist;
+    let opened: unknown = 'not-called';
+    dlg!.open = (target?: string) => { opened = target ?? null; };
+    tagHost!.dispatchEvent(
+      new CustomEvent('create-tag', {
+        detail: { targetRef: 'v9' },
+        bubbles: true,
+        composed: true,
+      })
+    );
+    await el.updateComplete;
+    expect(opened, 'create-tag routed to the dialog with its targetRef').to.equal('v9');
+  });
+
+  it('tags round-trip adds no open_repository invoke', async () => {
+    const el = await mountShell();
+    const opensBefore = invokeCalls.filter((c) => c === 'open_repository').length;
+
+    (el as any).handleModeChange(
+      new CustomEvent('mode-change', { detail: 'tags' })
+    );
+    await el.updateComplete;
+    (el as any).handleModeChange(
+      new CustomEvent('mode-change', { detail: 'working-copy' })
+    );
+    await el.updateComplete;
+    await new Promise((r) => setTimeout(r, 50));
+
+    const opensAfter = invokeCalls.filter((c) => c === 'open_repository').length;
+    expect(opensAfter, 'no re-open on tags round-trip').to.equal(opensBefore);
   });
 
   it('stash host follows the active repository path on a tab switch', async () => {

@@ -105,6 +105,7 @@ import './components/sidebar/gn-commit-panel.ts';
 import './components/mcp/gn-mcp-consent-dialog.ts';
 import './components/sidebar/gn-left-panel.ts';
 import './components/sidebar/gn-stash-list.ts';
+import './components/sidebar/gn-tag-list.ts';
 import './components/sidebar/gn-pull-request-list.ts';
 // SPIKE-PROBE: remove before P2b — P2a Q2 native file drag-in probe.
 import './__tests__/spike-dropzone-probe.ts';
@@ -249,7 +250,7 @@ import {
  * stale build) clamps to 'working-copy' (the default landing) rather than
  * stranding the user.
  */
-const CENTER_MODES = ['graph', 'working-copy', 'stashes', 'pull-requests'] as const;
+const CENTER_MODES = ['graph', 'working-copy', 'stashes', 'pull-requests', 'tags'] as const;
 type CenterMode = (typeof CENTER_MODES)[number];
 const CENTER_MODE_SET: ReadonlySet<string> = new Set<string>(CENTER_MODES);
 
@@ -5048,7 +5049,7 @@ export class AppShell extends LitElement {
    * window repository-refresh; the center pane has no aside wrapper, so the
    * window channel alone is the whole path.)
    */
-  private handleCenterStashRefresh = (e: Event): void => {
+  private handleCenterListRefresh = (e: Event): void => {
     const repoPath = (e as CustomEvent<{ repositoryPath?: string }>).detail
       ?.repositoryPath;
     window.dispatchEvent(
@@ -6685,9 +6686,9 @@ export class AppShell extends LitElement {
                       <div class="center-mode-pane">
                         <gn-stash-list
                           .repositoryPath=${this.activeRepository.repository.path}
-                          @stash-applied=${this.handleCenterStashRefresh}
-                          @stash-created=${this.handleCenterStashRefresh}
-                          @stash-dropped=${this.handleCenterStashRefresh}
+                          @stash-applied=${this.handleCenterListRefresh}
+                          @stash-created=${this.handleCenterListRefresh}
+                          @stash-dropped=${this.handleCenterListRefresh}
                         ></gn-stash-list>
                       </div>
                     `
@@ -6699,6 +6700,19 @@ export class AppShell extends LitElement {
                           .repositoryPath=${this.activeRepository.repository.path}
                           .expanded=${true}
                         ></gn-pull-request-list>
+                      </div>
+                    `
+                  : ''}
+                ${this.centerMode === 'tags'
+                  ? html`
+                      <div class="center-mode-pane">
+                        <gn-tag-list
+                          .repositoryPath=${this.activeRepository.repository.path}
+                          @tags-changed=${this.handleCenterListRefresh}
+                          @tag-checkout=${this.handleCenterListRefresh}
+                          @create-tag=${(e: CustomEvent<{ targetRef?: string }>) =>
+                            this.createTagDialog?.open(e.detail?.targetRef)}
+                        ></gn-tag-list>
                       </div>
                     `
                   : ''}
