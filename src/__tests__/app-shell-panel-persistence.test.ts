@@ -117,16 +117,7 @@ describe('app-shell panel persistence', () => {
 
 describe('app-shell detail dock geometry (Task 5)', () => {
   /** Drive the shared resize machinery without real pointer events. */
-  function dragVertical(el: AppShell, startY: number, endY: number) {
-    const shell = el as any;
-    shell.handleResizeStart({ preventDefault() {}, clientX: 0, clientY: startY }, 'dock');
-    shell.resizePendingClientX = 0;
-    shell.resizePendingClientY = endY;
-    shell.applyPendingResize();
-    shell.handleResizeEnd();
-  }
-
-  function dragHorizontal(el: AppShell, type: 'dockFile', startX: number, endX: number) {
+  function dragHorizontal(el: AppShell, type: 'dock' | 'dockFile', startX: number, endX: number) {
     const shell = el as any;
     shell.handleResizeStart({ preventDefault() {}, clientX: startX, clientY: 0 }, type);
     shell.resizePendingClientX = endX;
@@ -135,26 +126,27 @@ describe('app-shell detail dock geometry (Task 5)', () => {
     shell.handleResizeEnd();
   }
 
-  it('dock height drag persists to gn-detail-dock-height and clamps to [120,600]', () => {
+  it('dock width drag persists to gn-detail-dock-width and clamps to [240,640]', () => {
     const el = createAppShell();
-    // Dragging UP grows the dock (the graph pane above keeps its height and
-    // the divider follows the pointer): delta -360 from default 240 → 600.
-    dragVertical(el, 460, 100);
-    expect((el as any).detailDockHeight).to.equal(600);
-    expect(localStorage.getItem('gn-detail-dock-height')).to.equal('600');
-    // Far overshoot downward clamps at 120, never writes garbage.
-    dragVertical(el, 100, 100000);
-    expect((el as any).detailDockHeight).to.equal(120);
-    // Upward overshoot clamps at 600.
-    dragVertical(el, 460, -10000);
-    expect((el as any).detailDockHeight).to.equal(600);
-    expect(localStorage.getItem('gn-detail-dock-height')).to.equal('600');
+    // Dragging LEFT grows the dock: it sits right of the divider, so moving
+    // the divider away from it (leftward) hands that space to the dock.
+    // delta -700 from default 360 → overshoot, clamps at 640.
+    dragHorizontal(el, 'dock', 1000, 300);
+    expect((el as any).detailDockWidth).to.equal(640);
+    expect(localStorage.getItem('gn-detail-dock-width')).to.equal('640');
+    // Far overshoot rightward clamps at 240, never writes garbage.
+    dragHorizontal(el, 'dock', 300, 100000);
+    expect((el as any).detailDockWidth).to.equal(240);
+    // Leftward overshoot clamps at 640.
+    dragHorizontal(el, 'dock', 1000, -10000);
+    expect((el as any).detailDockWidth).to.equal(640);
+    expect(localStorage.getItem('gn-detail-dock-width')).to.equal('640');
   });
 
-  it('stored out-of-range dock height falls back to 240', () => {
-    localStorage.setItem('gn-detail-dock-height', '9999');
+  it('stored out-of-range dock width falls back to 360', () => {
+    localStorage.setItem('gn-detail-dock-width', '9999');
     const el = createAppShell();
-    expect((el as any).detailDockHeight).to.equal(240);
+    expect((el as any).detailDockWidth).to.equal(360);
   });
 
   it('dock file column width persists to gn-dock-file-width, clamps [200,400]', () => {
@@ -165,6 +157,9 @@ describe('app-shell detail dock geometry (Task 5)', () => {
   });
 
   it('detail dock visibility toggles from the palette and persists', async () => {
+    // The dock only shows in graph mode (Tower-focus layout); seed it so the
+    // visibility toggle — not the mode gate — is what this test drives.
+    localStorage.setItem('gitcraft-center-mode', 'graph');
     const el = createAppShell(true);
     document.body.appendChild(el);
     try {

@@ -415,13 +415,23 @@ export class AppShell extends LitElement {
         position: relative;
       }
 
-      /* S4b-1/S5a: non-graph modes hide the graph pane and the detail dock —
-         display:none, never unmounted (same guardrail as the dock's own
-         visibility: listeners and state survive). working-copy additionally
+      /* S4b-1/S5a: non-graph modes hide the graph pane — display:none, never
+         unmounted (same guardrail as the dock's own visibility: listeners and
+         state survive). The detail dock left this rule with the Tower Focus
+         layout: it is now a sibling of .center-panel and gates its own
+         visibility inline (graph mode only). working-copy additionally
          carries its legacy .center-wc class (S4b-1 compatibility). */
-      .center-panel.center-hidden-graph .graph-area,
-      .center-panel.center-hidden-graph gn-detail-dock {
+      .center-panel.center-hidden-graph .graph-area {
         display: none;
+      }
+
+      /* Tower Focus: the detail dock is a full-height right column (a sibling
+         of .center-panel inside .main-content); flex stretch gives it the
+         full height, its inline style gives width + visibility. */
+      .main-content > gn-detail-dock {
+        flex-shrink: 0;
+        border-left: 1px solid var(--color-border);
+        overflow: hidden;
       }
 
       /* S5a: full-pane hosts for the stashes / pull-requests modes. */
@@ -979,7 +989,7 @@ export class AppShell extends LitElement {
   // Detail dock geometry (P1-S1 Task 5): height under the graph, file-column
   // width inside the dock, and visibility (hidden ≠ unmounted — the dock keeps
   // its listeners and scroll position while hidden).
-  @state() private detailDockHeight = loadNumber('gn-detail-dock-height', 240, 120, 600);
+  @state() private detailDockWidth = loadNumber('gn-detail-dock-width', 360, 240, 640);
   @state() private detailDockFileWidth = loadNumber('gn-dock-file-width', 280, 200, 400);
   @state() private detailDockVisible = loadBoolean('gn-detail-dock-visible', true);
   // Expanded output panel height (Task 6 renders the container with this).
@@ -4669,10 +4679,10 @@ export class AppShell extends LitElement {
     this.resizeStartPos = e.clientX;
     this.resizeStartPosY = e.clientY;
     if (type === 'left') this.resizeStartValue = this.leftPanelWidth;
-    else if (type === 'dock') this.resizeStartValue = this.detailDockHeight;
+    else if (type === 'dock') this.resizeStartValue = this.detailDockWidth;
     else if (type === 'dockFile') this.resizeStartValue = this.detailDockFileWidth;
     else this.resizeStartValue = this.outputPanelHeight;
-    this.classList.add('resizing', type === 'dock' ? 'resizing-v' : 'resizing-h');
+    this.classList.add('resizing', 'resizing-h');
 
     startDividerDrag();
     document.addEventListener('mousemove', this.boundHandleMouseMove);
@@ -4725,10 +4735,9 @@ export class AppShell extends LitElement {
     if (this.resizing === 'left') {
       this.leftPanelWidth = Math.max(200, Math.min(520, this.resizeStartValue + deltaX));
     } else if (this.resizing === 'dock') {
-      // Dragging UP grows the dock (it sits under the graph): the pointer
-      // drives the divider, so moving it away from the dock (upward) hands
-      // that space to the dock.
-      this.detailDockHeight = Math.max(120, Math.min(600, this.resizeStartValue - deltaY));
+      // Dragging LEFT grows the dock: it sits right of the divider, so moving
+      // the divider away from the dock (leftward) hands that space to it.
+      this.detailDockWidth = Math.max(240, Math.min(640, this.resizeStartValue - deltaX));
     } else if (this.resizing === 'dockFile') {
       // Dragging RIGHT widens the dock's file column (content shrinks).
       this.detailDockFileWidth = Math.max(200, Math.min(400, this.resizeStartValue + deltaX));
@@ -4748,7 +4757,7 @@ export class AppShell extends LitElement {
     this.applyPendingResize();
     const finishedSide = this.resizing;
     this.resizing = null;
-    this.classList.remove('resizing', 'resizing-h', 'resizing-v');
+    this.classList.remove('resizing', 'resizing-h');
     document.removeEventListener('mousemove', this.boundHandleMouseMove);
     document.removeEventListener('mouseup', this.boundHandleMouseUp);
     endDividerDrag();
@@ -4758,7 +4767,7 @@ export class AppShell extends LitElement {
     if (finishedSide === 'left') {
       saveNumber('gn-left-panel-width', this.leftPanelWidth);
     } else if (finishedSide === 'dock') {
-      saveNumber('gn-detail-dock-height', this.detailDockHeight);
+      saveNumber('gn-detail-dock-width', this.detailDockWidth);
     } else if (finishedSide === 'dockFile') {
       saveNumber('gn-dock-file-width', this.detailDockFileWidth);
     } else if (finishedSide === 'output') {
@@ -6673,64 +6682,6 @@ export class AppShell extends LitElement {
                     `
                   : ''}
 
-                <!--
-                  Detail dock: file list + diff/blame/file-history, docked
-                  under the graph (replaces the old absolute .diff-area
-                  overlays). Mounted permanently — conditional unmounting
-                  dead-letters the dock's keyboard dispatches (guardrail);
-                  hiding it sets display:none, it is never unmounted.
-                  The dialogStore flags keep their semantics; this template
-                  only maps them onto the dock's "view" property.
-                  S5b Task 8: mode/commitOid are selectedCommit-driven (the
-                  right panel's Details tab is gone — graph selection is the
-                  commit-browsing entry), and select-commit /
-                  show-file-history / copy-sha are heard here: gn-commit-details
-                  lives in the dock header now and its events bubble composed
-                  out of the dock's shadow root.
-                -->
-                ${this.detailDockVisible
-                  ? html`
-                      <div
-                        class="resize-handle-v ${this.resizing === 'dock' ? 'dragging' : ''}"
-                        title="Resize detail pane"
-                        @mousedown=${(e: MouseEvent) => this.handleResizeStart(e, 'dock')}
-                      ></div>
-                    `
-                  : ''}
-                <gn-detail-dock
-                  style="height: ${this.detailDockHeight}px;${this.detailDockVisible ? '' : ' display: none;'}"
-                  .repositoryPath=${this.activeRepository.repository.path}
-                  .mode=${this.diffCommitFile || this.selectedCommit ? 'commit' : 'working'}
-                  .commitOid=${this.diffCommitFile?.commitOid ?? this.selectedCommit?.oid ?? null}
-                  .view=${this.getDockView()}
-                  .diffFile=${this.diffFile}
-                  .diffCommitFile=${this.diffCommitFile}
-                  .hasPartialStaging=${this.diffFilePartiallyStaged}
-                  .blameFilePath=${this.blameFile}
-                  .blameCommitOid=${this.blameCommitOid}
-                  .fileHistoryPath=${this.fileHistoryPath}
-                  .fileColumnWidth=${this.detailDockFileWidth}
-                  .title=${this.getDiffTitle()}
-                  .path=${this.getDiffPath()}
-                  .commit=${this.selectedCommit}
-                  .refs=${this.selectedCommitRefs}
-                  @close=${this.handleDockClose}
-                  @dock-file-resize-start=${(e: CustomEvent<{ clientX: number }>) =>
-                    this.handleDockFileResizeStart(e)}
-                  @file-edited=${() => this.refreshWorkingTreeState()}
-                  @status-changed=${() => this.refreshWorkingTreeState()}
-                  @file-cleared=${this.handleCloseDiff}
-                  @file-selected=${this.handleFileSelected}
-                  @commit-file-selected=${this.handleCommitFileSelected}
-                  @commit-click=${this.handleBlameCommitClick}
-                  @commit-selected=${this.handleFileHistoryCommitSelected}
-                  @view-diff=${this.handleFileHistoryViewDiff}
-                  @show-blame=${this.handleShowBlame}
-                  @notes-changed=${this.handleNotesChanged}
-                  @select-commit=${this.handleSelectCommit}
-                  @show-file-history=${this.handleShowFileHistory}
-                  @copy-sha=${this.handleCopySha}
-                ></gn-detail-dock>
                 ${dialogs.isOpen('terminalPanel')
                   ? html`
                       <div class="terminal-panel-container">
@@ -6791,6 +6742,64 @@ export class AppShell extends LitElement {
                     `
                   : ''}
               </main>
+
+              <!--
+                Tower Focus: the detail dock is a full-height right column — a
+                sibling of the center panel, not a child (it used to sit under
+                the graph). Mounted permanently: conditional unmounting
+                dead-letters the dock's keyboard dispatches (guardrail), so
+                non-graph modes hide it with display:none, never unmount it.
+                Width drags horizontally and persists as gn-detail-dock-width.
+                The dialogStore flags keep their semantics; this template only
+                maps them onto the dock's "view" property. mode/commitOid are
+                selectedCommit-driven (graph selection is the commit-browsing
+                entry), and select-commit / show-file-history / copy-sha are
+                heard here: gn-commit-details lives in the dock header and its
+                events bubble composed out of the dock's shadow root.
+              -->
+              ${this.centerMode === 'graph' && this.detailDockVisible
+                ? html`
+                    <div
+                      class="resize-handle-h ${this.resizing === 'dock' ? 'dragging' : ''}"
+                      title="Resize detail pane"
+                      @mousedown=${(e: MouseEvent) => this.handleResizeStart(e, 'dock')}
+                    ></div>
+                  `
+                : ''}
+              <gn-detail-dock
+                style="width: ${this.detailDockWidth}px;${this.centerMode === 'graph' && this.detailDockVisible ? '' : ' display: none;'}"
+                .repositoryPath=${this.activeRepository.repository.path}
+                .mode=${this.diffCommitFile || this.selectedCommit ? 'commit' : 'working'}
+                .commitOid=${this.diffCommitFile?.commitOid ?? this.selectedCommit?.oid ?? null}
+                .view=${this.getDockView()}
+                .diffFile=${this.diffFile}
+                .diffCommitFile=${this.diffCommitFile}
+                .hasPartialStaging=${this.diffFilePartiallyStaged}
+                .blameFilePath=${this.blameFile}
+                .blameCommitOid=${this.blameCommitOid}
+                .fileHistoryPath=${this.fileHistoryPath}
+                .fileColumnWidth=${this.detailDockFileWidth}
+                .title=${this.getDiffTitle()}
+                .path=${this.getDiffPath()}
+                .commit=${this.selectedCommit}
+                .refs=${this.selectedCommitRefs}
+                @close=${this.handleDockClose}
+                @dock-file-resize-start=${(e: CustomEvent<{ clientX: number }>) =>
+                  this.handleDockFileResizeStart(e)}
+                @file-edited=${() => this.refreshWorkingTreeState()}
+                @status-changed=${() => this.refreshWorkingTreeState()}
+                @file-cleared=${this.handleCloseDiff}
+                @file-selected=${this.handleFileSelected}
+                @commit-file-selected=${this.handleCommitFileSelected}
+                @commit-click=${this.handleBlameCommitClick}
+                @commit-selected=${this.handleFileHistoryCommitSelected}
+                @view-diff=${this.handleFileHistoryViewDiff}
+                @show-blame=${this.handleShowBlame}
+                @notes-changed=${this.handleNotesChanged}
+                @select-commit=${this.handleSelectCommit}
+                @show-file-history=${this.handleShowFileHistory}
+                @copy-sha=${this.handleCopySha}
+              ></gn-detail-dock>
             </div>
 
             <!--

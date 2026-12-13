@@ -241,5 +241,42 @@ describe('app-shell center-pane mode', () => {
     const opensAfter = invokeCalls.filter((c) => c === 'open_repository').length;
     expect(opensAfter, 'no re-open on stashes round-trip').to.equal(opensBefore);
   });
+
+  // ── Tower Focus: detail dock as a full-height right column ───────────────
+
+  it('dock is a direct child of .main-content, not of .center-panel', async () => {
+    const el = await mountShell();
+    (el as any).handleModeChange(
+      new CustomEvent('mode-change', { detail: 'graph' })
+    );
+    await el.updateComplete;
+    expect(
+      el.shadowRoot!.querySelector('.main-content > gn-detail-dock'),
+      'dock sits beside the center panel'
+    ).to.exist;
+    expect(
+      el.shadowRoot!.querySelector('.center-panel > gn-detail-dock'),
+      'dock no longer lives inside the center panel'
+    ).to.be.null;
+  });
+
+  it('dock hidden but mounted in working-copy mode', async () => {
+    const el = await mountShell(); // default landing is working-copy
+    const dock = el.shadowRoot!.querySelector('gn-detail-dock') as HTMLElement;
+    expect(dock, 'dock stays mounted (never unmounted)').to.exist;
+    expect(getComputedStyle(dock).display, 'hidden in wc mode').to.equal('none');
+  });
+
+  it('dock visible in graph mode', async () => {
+    const el = await mountShell();
+    (el as any).handleModeChange(
+      new CustomEvent('mode-change', { detail: 'graph' })
+    );
+    await el.updateComplete;
+    const dock = el.shadowRoot!.querySelector('gn-detail-dock') as HTMLElement;
+    expect(getComputedStyle(dock).display, 'visible in graph mode').to.not.equal(
+      'none'
+    );
+  });
 });
 /* eslint-enable @typescript-eslint/no-explicit-any */
