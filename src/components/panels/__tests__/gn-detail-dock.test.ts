@@ -625,3 +625,32 @@ describe('gn-detail-dock GitHub repo detection (S5 final-review fix)', () => {
     el.remove();
   });
 });
+
+describe('gn-detail-dock right-column geometry (Tower Focus)', () => {
+  it('keeps a usable detail pane when the dock is narrower than the file column', async () => {
+    // Tower Focus made the dock a resizable right column with a 240px floor,
+    // while the file column defaults to 280px. Without shrink allowances the
+    // file column starves the detail pane to zero width (the old under-graph
+    // layout could never get this narrow). The file column yields first; the
+    // detail pane keeps its 80px floor.
+    const el = makeDock();
+    el.repositoryPath = '/repo';
+    el.mode = 'working';
+    el.fileColumnWidth = 280;
+    el.style.width = '240px';
+    document.body.appendChild(el);
+    await el.updateComplete;
+
+    const files = el.shadowRoot!.querySelector('.dock-files') as HTMLElement;
+    const content = el.shadowRoot!.querySelector('.dock-content') as HTMLElement;
+    expect(
+      files.getBoundingClientRect().width,
+      'file column yields under a narrow dock'
+    ).to.be.lessThan(280);
+    expect(
+      content.getBoundingClientRect().width,
+      'detail pane stays usable'
+    ).to.be.at.least(80);
+    el.remove();
+  });
+});

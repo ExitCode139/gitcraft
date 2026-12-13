@@ -1,6 +1,6 @@
 /**
  * Panel geometry persistence — the single localStorage contract for the P1
- * layout shell (panel widths, dock height, visibility flags).
+ * layout shell (panel widths, detail-dock width, visibility flags).
  *
  * Every value is defensively loaded: corrupt, non-finite, or out-of-range
  * stored values fall back to the caller's default instead of bricking the

@@ -427,9 +427,16 @@ export class AppShell extends LitElement {
 
       /* Tower Focus: the detail dock is a full-height right column (a sibling
          of .center-panel inside .main-content); flex stretch gives it the
-         full height, its inline style gives width + visibility. */
+         full height, its inline style gives width + visibility. It may shrink
+         under horizontal pressure (a too-narrow window) so its right edge is
+         never clipped — yielding stops at the 240px floor, mirroring the left
+         panel's behavior. border-top: 0 kills the under-graph era's :host
+         border (the outer rule outranks the component's :host specificity);
+         the toolbar's border-bottom already draws the seam. */
       .main-content > gn-detail-dock {
-        flex-shrink: 0;
+        flex-shrink: 1;
+        min-width: 240px;
+        border-top: 0;
         border-left: 1px solid var(--color-border);
         overflow: hidden;
       }
@@ -681,7 +688,9 @@ export class AppShell extends LitElement {
         background: var(--color-primary);
       }
 
-      /* Vertical divider above the detail dock (P1-S1 Task 5). */
+      /* Vertical divider above the output panel (P1-S1 Task 5; it used to sit
+         above the detail dock, which moved out to the right column in the
+         Tower Focus layout). */
       .resize-handle-v {
         height: 4px;
         cursor: row-resize;
@@ -5014,8 +5023,10 @@ export class AppShell extends LitElement {
   /**
    * S4b-1: the left panel's mode announcement (S5a: four values). The panel
    * only announces the request; the shell owns the mode, persists it, and the
-   * template maps it onto `.center-panel` (graph/dock hidden via CSS in
-   * non-graph modes, never unmounted; stashes/PR modes mount their host).
+   * template maps it onto `.center-panel` (graph hidden via CSS in non-graph
+   * modes, never unmounted; stashes/PR modes mount their host). The detail
+   * dock lives outside `.center-panel` and gates its own visibility inline
+   * (Tower Focus: graph mode only).
    */
   private handleModeChange(e: Event): void {
     const mode = (e as CustomEvent).detail;

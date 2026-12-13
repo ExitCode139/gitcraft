@@ -10,6 +10,8 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-12-tower-focus-layout-design.md`
 
+> **审查修订（2026-12-12，whole-branch review）**：Task 2 的 dock 右列样式 `flex-shrink: 0` 经审改为 `flex-shrink: 1; min-width: 240px`——graph 模式水平预算在 OS 最小窗口（800px）下全 min 需求 848px，原值会让 dock 右缘被裁；改为可让位（止于 240px 地板，镜像左面板行为），残余由左面板吸收（记入 ledger 裁决）。连带：`.dock-files` 允许收缩 + `.dock-content` min-width 80px（dock 组件两处 CSS，审建议方向）；dock 列 `border-top: 0` 消双缝；三处过期注释改写。
+
 ## Global Constraints
 
 - 零新增后端 Rust 命令。
@@ -41,7 +43,7 @@
 - Consumes: 无
 - Produces: 默认 centerMode = 'working-copy'（无存储值时）；后续任务与用户验收依赖此首印象。
 
-- [ ] **Step 1: 改测试到期望（红）**
+- [x] **Step 1: 改测试到期望（红）**
 
 `src/__tests__/app-shell-center-mode.test.ts` 四处更新（意图不变，期望值随新默认）：
 1. `:75` 「renders the graph pane by default」→ 改名「renders the working-copy pane by default (no storage)」：断言 `.center-panel` 含 `center-wc` 类、`.graph-area` 存在但 `display: none`。
@@ -50,21 +52,21 @@
 4. `:158` 「ignores an invalid mode-change detail」→ 无效 detail 后模式保持 `'working-copy'`（不再断言 'graph'）。
 文件头注释（:6-7）「corrupt values clamp to 'graph'」→ 改 'working-copy'。
 
-- [ ] **Step 2: 跑测试验证红**
+- [x] **Step 2: 跑测试验证红**
 
 Run: `npx.cmd web-test-runner src/__tests__/app-shell-center-mode.test.ts 2>&1 | Select-String -Pattern 'passed|failed'`
 Expected: FAIL（旧代码回退 'graph'）。
 
-- [ ] **Step 3: 实现**
+- [x] **Step 3: 实现**
 
 `src/app-shell.ts:994`：`loadString('gitcraft-center-mode', 'graph')` → `'working-copy'`。
 同文件 `:245-249`（CENTER_MODES 注释「clamps to 'graph'」）与 `:990-992`（「clamps to 'graph' rather than stranding」）注释同步改 'working-copy'。白名单钳制逻辑本身不动。
 
-- [ ] **Step 4: 跑测试验证绿**
+- [x] **Step 4: 跑测试验证绿**
 
 Run: 同 Step 2。Expected: PASS（全文件）。
 
-- [ ] **Step 5: 验证 + Commit**
+- [x] **Step 5: 验证 + Commit**
 
 Run: `npx.cmd tsc --noEmit`（0 错）；`npx.cmd eslint src/app-shell.ts src/__tests__/app-shell-center-mode.test.ts`（0/0）。
 
@@ -87,7 +89,7 @@ git commit -m "feat(layout): default landing pane is working-copy"
 - Consumes: Task 1 的默认值（graph 模式需经 mode-change 到达）。
 - Produces: `detailDockWidth` 状态 + `gn-detail-dock-width` 持久化键（min 240 / max 640 / 默认 360）；dock 为 `.main-content` 直接子节点。
 
-- [ ] **Step 1: 写/改测试（红）**
+- [x] **Step 1: 写/改测试（红）**
 
 a) `app-shell-panel-persistence.test.ts:138-157`「dock height drag persists…」→「dock width drag persists to gn-detail-dock-width and clamps to [240,640]」：
 - 断言 `(el as any).detailDockWidth`（新名）；拖动模拟按现有测试的驱动方式（直接设 resizeStartValue + applyPendingResize 或既有模式）；钳制：负值 → 240、超大值 → 640、缺省存储 → 360。
@@ -99,12 +101,12 @@ b) `app-shell-center-mode.test.ts` 新增 describe「detail dock placement」：
 - 「dock visible in graph mode」：切 graph 后 display 非 none。
 （挂载方式复用本文件 mountShell 模式。）
 
-- [ ] **Step 2: 跑测试验证红**
+- [x] **Step 2: 跑测试验证红**
 
 Run: `npx.cmd web-test-runner src/__tests__/app-shell-panel-persistence.test.ts src/__tests__/app-shell-center-mode.test.ts 2>&1 | Select-String -Pattern 'passed|failed'`
 Expected: FAIL（旧键/旧方位/旧状态名）。
 
-- [ ] **Step 3: 实现——状态与 resize 语义**
+- [x] **Step 3: 实现——状态与 resize 语义**
 
 `src/app-shell.ts`：
 - `:981`：`@state() private detailDockHeight = loadNumber('gn-detail-dock-height', 240, 120, 600)` → `@state() private detailDockWidth = loadNumber('gn-detail-dock-width', 360, 240, 640)`。
@@ -114,7 +116,7 @@ Expected: FAIL（旧键/旧方位/旧状态名）。
 - `:4760`：`saveNumber('gn-detail-dock-width', this.detailDockWidth)`。
 - 全文 grep `detailDockHeight` 与 `gn-detail-dock-height` 归零（含注释）。
 
-- [ ] **Step 4: 实现——模板与 CSS**
+- [x] **Step 4: 实现——模板与 CSS**
 
 - 模板：把 `:6690-6732` 的 resize handle + `gn-detail-dock` 整块从 `.center-panel` 内部（mode panes 之后）移到 `.main-content` 内、`</main>` 之后（center-panel 的兄弟节点）。terminal-panel 与 analytics 覆盖层留在 center-panel 不动。
 - handle：类 `.resize-handle-v` → `.resize-handle-h`（col-resize），`title="Resize detail pane"` 不变，mousedown 绑定不变。
@@ -123,17 +125,17 @@ Expected: FAIL（旧键/旧方位/旧状态名）。
 - CSS 新增右列样式：`.main-content > gn-detail-dock { flex-shrink: 0; border-left: 1px solid var(--color-border); overflow: hidden; }`（高度由 flex stretch 自动全高）。
 - `:437` 过期注释（「draggable via the .resize-handle-v above it」）与 `:673` 注释（「Vertical divider above the detail dock」）同步改写。
 
-- [ ] **Step 5: grep 残留检查**
+- [x] **Step 5: grep 残留检查**
 
 Run: `Select-String -Path src\**\*.ts -Pattern 'detailDockHeight|gn-detail-dock-height|center-panel gn-detail-dock' -Recurse` 等价 grep（用 grep 工具）。
 Expected: 0 命中（测试文件里的旧断言若漏改会在此暴露）。
 
-- [ ] **Step 6: 跑测试验证绿（含受影响文件）**
+- [x] **Step 6: 跑测试验证绿（含受影响文件）**
 
 Run: `npx.cmd web-test-runner src/__tests__/app-shell-panel-persistence.test.ts src/__tests__/app-shell-center-mode.test.ts src/__tests__/app-shell-right-panel-retirement.test.ts src/__tests__/app-shell-working-tree-refresh.test.ts 2>&1 | Select-String -Pattern 'passed|failed'`
 Expected: PASS。若 `right-panel-retirement.test.ts:124` 的 `.resize-handle-h` 计数断言因新 handle 变化：按实际清单更新期望值（graph 模式默认可见时 = left handle + dock handle）。
 
-- [ ] **Step 7: 验证 + Commit**
+- [x] **Step 7: 验证 + Commit**
 
 Run: `npx.cmd tsc --noEmit`；`npx.cmd eslint src/app-shell.ts src/__tests__/app-shell-panel-persistence.test.ts src/__tests__/app-shell-center-mode.test.ts`（0/0）。
 
@@ -154,25 +156,25 @@ git commit -m "feat(layout): detail dock becomes full-height right column"
 - Consumes: 无（独立于 Task 2）。
 - Produces: 导航树结构「Workspace 组（上）→ … → Remote 组标签 + Remotes 分区（下）」；'remotes' 展开键与 gn-remote-list 事件不变。
 
-- [ ] **Step 1: 定位既有测试（红基线）**
+- [x] **Step 1: 定位既有测试（红基线）**
 
 Run: grep 工具在 `src/components/sidebar/__tests__/` 与 `src/__tests__/` 搜 `remotes`（gn-left-panel 相关）。
 - 若有断言「remotes 在 history children 内」的测试 → 改期望为独立分区（红）。
 - 若无 → 新增测试：挂载 gn-left-panel（repositoryPath 已设），断言：`[data-node="remotes"]` 存在、其祖先链不含 History 的 `.tree-children`、存在 `.tree-group-label` 文本为 "Remote"。
 
-- [ ] **Step 2: 跑测试验证红**
+- [x] **Step 2: 跑测试验证红**
 
 Run: 对应测试文件。Expected: FAIL。
 
-- [ ] **Step 3: 实现——移动块**
+- [x] **Step 3: 实现——移动块**
 
 `gn-left-panel.ts`：把 `:408-422` 的 Remotes `tree-child` 块（header + tree-body + gn-remote-list）从 History 的 `.tree-children` 内删除，插入 `.tree-more` 结束（:514）之后、`.tree-spacer`（:516）之前，前置 `<div class="tree-group-label">Remote</div>`（与顶部 "Workspace" 标签同款式）。块内容逐字保留（data-node="remotes"、toggleSection('remotes')、chevron、gn-remote-list 绑定）。单模板位置规则：gn-remote-list 仍唯一挂载点。
 
-- [ ] **Step 4: 跑测试验证绿**
+- [x] **Step 4: 跑测试验证绿**
 
 Run: 同 Step 2。Expected: PASS。
 
-- [ ] **Step 5: 验证 + Commit**
+- [x] **Step 5: 验证 + Commit**
 
 Run: `npx.cmd tsc --noEmit`；`npx.cmd eslint src/components/sidebar/gn-left-panel.ts <测试文件>`（0/0）。
 
@@ -193,16 +195,16 @@ git commit -m "feat(layout): remotes as independent section at sidebar bottom"
 - Consumes: Task 1–3 全部落地。
 - Produces: 装机版 = HEAD；用户对照 Tower 截图验收。
 
-- [ ] **Step 1: 死键残留终检**
+- [x] **Step 1: 死键残留终检**
 
 Run: grep `gn-detail-dock-height` 全 src（应为 0——Task 2 已换键；此处为收官双保险）。
 Expected: 0 命中。
 
-- [ ] **Step 2: 全量门禁**
+- [x] **Step 2: 全量门禁**
 
 Run: `npx.cmd web-test-runner`（全量，0 败）；`npx.cmd tsc --noEmit`（0）；`npx.cmd eslint src/app-shell.ts src/components/sidebar/gn-left-panel.ts`（0/0）。
 
-- [ ] **Step 3: 文档定稿**
+- [x] **Step 3: 文档定稿**
 
 spec 状态节改「已实现（待用户验收）」；DESIGN-P1.md（或 DESIGN.md 合适位置）补一行收官记录：默认落点 working-copy / dock 右列 / Remotes 独立分区，提交清单。
 

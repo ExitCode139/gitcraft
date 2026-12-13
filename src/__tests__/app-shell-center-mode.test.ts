@@ -254,10 +254,12 @@ describe('app-shell center-pane mode', () => {
       el.shadowRoot!.querySelector('.main-content > gn-detail-dock'),
       'dock sits beside the center panel'
     ).to.exist;
+    // Boolean form on purpose: a failing `.to.be.null` with a DOM element as
+    // the actual value hangs the test browser during chai serialization.
     expect(
-      el.shadowRoot!.querySelector('.center-panel > gn-detail-dock'),
+      el.shadowRoot!.querySelector('.center-panel > gn-detail-dock') === null,
       'dock no longer lives inside the center panel'
-    ).to.be.null;
+    ).to.be.true;
   });
 
   it('dock hidden but mounted in working-copy mode', async () => {
@@ -276,6 +278,52 @@ describe('app-shell center-pane mode', () => {
     const dock = el.shadowRoot!.querySelector('gn-detail-dock') as HTMLElement;
     expect(getComputedStyle(dock).display, 'visible in graph mode').to.not.equal(
       'none'
+    );
+  });
+
+  // Review Focus 2 names wc/stashes/PR explicitly — pin all three non-graph
+  // modes, not just the default landing.
+  it('dock hidden but mounted in stashes mode', async () => {
+    const el = await mountShell();
+    (el as any).handleModeChange(
+      new CustomEvent('mode-change', { detail: 'stashes' })
+    );
+    await el.updateComplete;
+    const dock = el.shadowRoot!.querySelector('gn-detail-dock') as HTMLElement;
+    expect(dock, 'dock stays mounted (never unmounted)').to.exist;
+    expect(getComputedStyle(dock).display, 'hidden in stashes mode').to.equal(
+      'none'
+    );
+  });
+
+  it('dock hidden but mounted in pull-requests mode', async () => {
+    const el = await mountShell();
+    (el as any).handleModeChange(
+      new CustomEvent('mode-change', { detail: 'pull-requests' })
+    );
+    await el.updateComplete;
+    const dock = el.shadowRoot!.querySelector('gn-detail-dock') as HTMLElement;
+    expect(dock, 'dock stays mounted (never unmounted)').to.exist;
+    expect(
+      getComputedStyle(dock).display,
+      'hidden in pull-requests mode'
+    ).to.equal('none');
+  });
+
+  it('dock yields under horizontal pressure instead of being clipped', async () => {
+    // Review ruling (width budget): the dock is the rightmost flex-shrink:0
+    // column; without an explicit shrink allowance a too-narrow window clips
+    // its right edge. It must yield like the left panel does, stopping at its
+    // 240px floor.
+    const el = await mountShell();
+    (el as any).handleModeChange(
+      new CustomEvent('mode-change', { detail: 'graph' })
+    );
+    await el.updateComplete;
+    const dock = el.shadowRoot!.querySelector('gn-detail-dock') as HTMLElement;
+    expect(getComputedStyle(dock).flexShrink, 'dock can shrink').to.equal('1');
+    expect(getComputedStyle(dock).minWidth, 'yielding stops at the floor').to.equal(
+      '240px'
     );
   });
 });

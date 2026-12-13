@@ -56,7 +56,10 @@ export class GnDetailDock extends LitElement {
       }
 
       .dock-files {
-        flex-shrink: 0;
+        /* Tower Focus: the dock is a resizable right column (240px floor) while
+           this column defaults to 280px — let it yield under a narrow dock so
+           the detail pane keeps its floor instead of collapsing to zero. */
+        flex-shrink: 1;
         overflow-y: auto;
         min-height: 0;
         border-right: 1px solid var(--color-border, #e2e2e5);
@@ -66,7 +69,7 @@ export class GnDetailDock extends LitElement {
         flex: 1;
         display: flex;
         flex-direction: column;
-        min-width: 0;
+        min-width: 80px;
         min-height: 0;
         overflow: hidden;
         background: var(--color-bg-primary, #ffffff);
