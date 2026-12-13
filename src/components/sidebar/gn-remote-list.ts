@@ -14,6 +14,9 @@ import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import { showToast } from '../../services/notification.service.ts';
 import type { Remote } from '../../types/git.types.ts';
+import type { Branch } from '../../types/git.types.ts';
+import { repositoryStore } from '../../stores/repository.store.ts';
+import './gn-branch-list.ts';
 
 interface ContextMenuState {
   visible: boolean;
@@ -34,23 +37,51 @@ export class GnRemoteList extends LitElement {
         display: flex;
         flex-direction: column;
         gap: 1px;
-        padding: 4px var(--spacing-sm, 8px);
         font-size: var(--font-size-sm, 12px);
+      }
+      .remote-row-header {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 4px var(--spacing-sm, 8px);
         cursor: pointer;
         user-select: none;
+        /* Full-bleed focusable row: an inset focus ring the scroll container
+           cannot clip (mirrors the branch-list group-header convention). */
+        --gn-focus-ring-offset: -2px;
       }
-      .remote-row:hover {
+      .remote-row-header:hover {
         background: var(--color-surface-hover, rgba(255, 255, 255, 0.06));
+      }
+      .remote-chevron {
+        flex: none;
+        width: 12px;
+        height: 12px;
+        transition: transform 0.15s ease;
+      }
+      .remote-chevron.expanded {
+        transform: rotate(90deg);
       }
       .remote-name {
         font-weight: 600;
       }
       .remote-url {
+        flex: 1;
+        min-width: 0;
         color: var(--color-text-muted, #888);
         font-size: 11px;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+      }
+      .remote-count {
+        flex: none;
+        padding: 0 6px;
+        border-radius: 8px;
+        background: var(--color-surface-hover, rgba(255, 255, 255, 0.08));
+        color: var(--color-text-muted, #888);
+        font-size: 10px;
+        line-height: 16px;
       }
       .empty-hint,
       .error-hint {
@@ -102,6 +133,17 @@ export class GnRemoteList extends LitElement {
   };
   private busy = false;
 
+  /**
+   * The owner branch list's mirror of this repo's branches (local + remote),
+   * subscribed from repositoryStore. Remotes never fetch: an expanded row
+   * feeds its VIEW-mode gn-branch-list from here.
+   */
+  @state() private branches: Branch[] | null = null;
+
+  /** Remote rows collapsed per repo path (session-only; expanded by default). */
+  private collapsed = new Map<string, Set<string>>();
+  private unsubscribeRepo: (() => void) | null = null;
+
   private onDocClick = (): void => {
     if (this.contextMenu.visible) {
       this.contextMenu = { ...this.contextMenu, visible: false };
@@ -111,17 +153,63 @@ export class GnRemoteList extends LitElement {
   connectedCallback(): void {
     super.connectedCallback();
     document.addEventListener('click', this.onDocClick);
+    this.unsubscribeRepo = repositoryStore.subscribe(() => this.syncBranches());
+    this.syncBranches();
     void this.load();
   }
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
     document.removeEventListener('click', this.onDocClick);
+    this.unsubscribeRepo?.();
+    this.unsubscribeRepo = null;
   }
 
   override willUpdate(changed: Map<string, unknown>): void {
     if (changed.has('repositoryPath') && this.repositoryPath) {
+      this.syncBranches();
       void this.load();
+    }
+  }
+
+  private syncBranches(): void {
+    const path = this.repositoryPath;
+    if (!path) {
+      this.branches = null;
+      return;
+    }
+    const entry = repositoryStore
+      .getState()
+      .openRepositories.find((r) => r.repository.path === path);
+    this.branches = entry?.branches ?? null;
+  }
+
+  private isCollapsed(name: string): boolean {
+    return this.collapsed.get(this.repositoryPath ?? '')?.has(name) ?? false;
+  }
+
+  private toggleRemote(name: string): void {
+    const key = this.repositoryPath ?? '';
+    const set = this.collapsed.get(key) ?? new Set<string>();
+    if (set.has(name)) set.delete(name);
+    else set.add(name);
+    this.collapsed.set(key, set);
+    // Force a render: the set is mutated in place, not a @state.
+    this.requestUpdate();
+  }
+
+  private remoteBranchCount(remote: Remote): number {
+    return (
+      this.branches?.filter(
+        (b) => b.isRemote && b.name.startsWith(`${remote.name}/`)
+      ).length ?? 0
+    );
+  }
+
+  private handleRemoteKeydown(e: KeyboardEvent, remote: Remote): void {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      this.toggleRemote(remote.name);
     }
   }
 
@@ -221,13 +309,40 @@ export class GnRemoteList extends LitElement {
         ? html`<div class="empty-hint">No remotes</div>`
         : this.remotes.map(
             (remote) => html`
-              <div
-                class="remote-row"
-                @contextmenu=${(e: MouseEvent) =>
-                  this.handleContextMenu(e, remote)}
-              >
-                <span class="remote-name">${remote.name}</span>
-                <span class="remote-url">${remote.url}</span>
+              <div class="remote-row">
+                <div
+                  class="remote-row-header"
+                  role="button"
+                  tabindex="0"
+                  aria-expanded=${!this.isCollapsed(remote.name)}
+                  title=${remote.name}
+                  @click=${() => this.toggleRemote(remote.name)}
+                  @keydown=${(e: KeyboardEvent) =>
+                    this.handleRemoteKeydown(e, remote)}
+                  @contextmenu=${(e: MouseEvent) =>
+                    this.handleContextMenu(e, remote)}
+                >
+                  <svg
+                    class="remote-chevron ${this.isCollapsed(remote.name) ? '' : 'expanded'}"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    aria-hidden="true"
+                  >
+                    <polyline points="9 18 15 12 9 6"></polyline>
+                  </svg>
+                  <span class="remote-name">${remote.name}</span>
+                  <span class="remote-url">${remote.url}</span>
+                  <span class="remote-count">${this.remoteBranchCount(remote)}</span>
+                </div>
+                ${!this.isCollapsed(remote.name) && this.branches
+                  ? html`<gn-branch-list
+                      .repositoryPath=${this.repositoryPath ?? ''}
+                      .branches=${this.branches}
+                      .remoteName=${remote.name}
+                    ></gn-branch-list>`
+                  : ''}
               </div>
             `
           )}

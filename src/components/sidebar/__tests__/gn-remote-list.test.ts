@@ -57,7 +57,7 @@ async function renderList(): Promise<GnRemoteList> {
 }
 
 function rowsOf(el: GnRemoteList): HTMLElement[] {
-  return Array.from(el.shadowRoot!.querySelectorAll('.remote-row'));
+  return Array.from(el.shadowRoot!.querySelectorAll('.remote-row-header'));
 }
 
 describe('gn-remote-list', () => {
