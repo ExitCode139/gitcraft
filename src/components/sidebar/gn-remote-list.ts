@@ -334,7 +334,7 @@ export class GnRemoteList extends LitElement {
                   </svg>
                   <span class="remote-name">${remote.name}</span>
                   <span class="remote-url">${remote.url}</span>
-                  <span class="remote-count">${this.remoteBranchCount(remote)}</span>
+                  <span class="remote-count">${this.branches ? this.remoteBranchCount(remote) : ''}</span>
                 </div>
                 ${!this.isCollapsed(remote.name) && this.branches
                   ? html`<gn-branch-list

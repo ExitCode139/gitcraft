@@ -136,4 +136,64 @@ describe('gn-branch-list view mode (one remote, flat)', () => {
       'no second get_branches from the view instance'
     ).to.be.true;
   });
+
+  it('hosts no cleanup dialog and ignores open-branch-cleanup', async () => {
+    // Every expanded remote embeds a view instance; if each rendered its own
+    // cleanup dialog, the palette's single open-branch-cleanup event would
+    // fan out into N+1 stacked modals.
+    const el = await mountView('origin');
+    expect(
+      el.shadowRoot!.querySelector('gn-branch-cleanup-dialog') === null,
+      'view mode renders no cleanup dialog'
+    ).to.be.true;
+
+    window.dispatchEvent(new CustomEvent('open-branch-cleanup'));
+    await new Promise((r) => setTimeout(r, 0));
+    await el.updateComplete;
+    expect(
+      el.shadowRoot!.querySelector('gn-branch-cleanup-dialog') === null,
+      'the external open event opens nothing in a view instance'
+    ).to.be.true;
+  });
+
+  it('collapse/remount cycles never fetch and never ask the owner', async () => {
+    // gn-remote-list unmounts the embedded list on collapse and remounts it
+    // on expand; the mount gate (viewInteractive) must keep that cycle free
+    // of scans — otherwise every click re-triggers an owner get_branches.
+    const el = await mountView('origin');
+    const refreshes: unknown[] = [];
+    const onRefresh = (): void => { refreshes.push(1); };
+    window.addEventListener('repository-refresh', onRefresh);
+    invokeCalls.length = 0;
+
+    el.remove();
+    document.body.append(el);
+    await el.updateComplete;
+    await new Promise((r) => setTimeout(r, 0));
+    await el.updateComplete;
+    window.removeEventListener('repository-refresh', onRefresh);
+
+    expect(
+      invokeCalls.filter((c) => c.command === 'get_branches').length === 0,
+      'remounting a view instance never fetches'
+    ).to.be.true;
+    expect(refreshes.length === 0, 'remounting never asks the owner to rescan').to.be.true;
+    expect(rowNames(el)).to.deep.equal(['a', 'feature/b']);
+  });
+
+  it('ignores untagged repository-refresh without fetching', async () => {
+    const el = await mountView('origin');
+    invokeCalls.length = 0;
+
+    window.dispatchEvent(
+      new CustomEvent('repository-refresh', { detail: { repoPath: REPO_PATH } })
+    );
+    await new Promise((r) => setTimeout(r, 0));
+    await el.updateComplete;
+
+    expect(
+      invokeCalls.length === 0,
+      'the view reacts only to its branches prop, never by fetching'
+    ).to.be.true;
+  });
 });

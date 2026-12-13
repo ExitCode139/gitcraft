@@ -46,12 +46,6 @@ import {
 
 type BranchSortMode = 'name' | 'date' | 'date-asc';
 
-interface LocalBranchGroup {
-  prefix: string | null; // null means no prefix (e.g., main, develop)
-  displayName: string;
-  branches: Branch[];
-}
-
 interface ContextMenuState {
   visible: boolean;
   x: number;
@@ -380,15 +374,6 @@ export class GnBranchList extends LitElement {
         border-bottom: 1px solid var(--color-border);
       }
 
-      .local-header-title {
-        font-size: 11px;
-        font-weight: var(--font-weight-semibold);
-        color: var(--color-text-muted);
-        text-transform: uppercase;
-        letter-spacing: 0.03em;
-        white-space: nowrap;
-      }
-
       .cleanup-btn {
         display: inline-flex;
         align-items: center;
@@ -661,7 +646,7 @@ export class GnBranchList extends LitElement {
   /** View-mode data source (all branches, local + remote); see remoteName. */
   @property({ attribute: false }) branches: Branch[] | null = null;
 
-  @state() private localBranchGroups: LocalBranchGroup[] = [];
+  @state() private localBranches: Branch[] = [];
   /** Declared stacks of dependent branches (roadmap 4.3). */
   @state() private stacks: Stack[] = [];
   @state() private stacksError: string | null = null;
@@ -798,8 +783,17 @@ export class GnBranchList extends LitElement {
     // None of these handlers depend on branch data being present.
     document.addEventListener('click', this.handleDocumentClick);
     document.addEventListener('keydown', this.handleKeydown);
-    window.addEventListener('open-branch-cleanup', this.handleExternalCleanupOpen);
     window.addEventListener('repository-refresh', this.handleRepositoryRefresh);
+    // View instances host no cleanup dialog (the OWNER's is the only one;
+    // N expanded remotes must not fan the palette's single open event into
+    // N+1 stacked modals), so they register neither the open listener nor
+    // the scan-result subscription that feeds its badge.
+    if (!this.remoteName) {
+      window.addEventListener('open-branch-cleanup', this.handleExternalCleanupOpen);
+      this.cleanupScanUnsubscribe = subscribeCleanupScanResults((repoPath) => {
+        this.applyPublishedCleanupResult(repoPath);
+      });
+    }
     // Close the branch-cleanup dialog when its pinned repo's tab is closed: its
     // Delete force-deletes branches + prunes remotes on the PINNED repo, so a
     // dialog left floating over another tab would run against a repository
@@ -829,13 +823,12 @@ export class GnBranchList extends LitElement {
         },
       });
     });
-    // Cleanup badge updates: the dialog publishes scan results; re-apply when
-    // one lands for the repo this panel currently shows.
-    this.cleanupScanUnsubscribe = subscribeCleanupScanResults((repoPath) => {
-      this.applyPublishedCleanupResult(repoPath);
-    });
+    // (The cleanup-scan subscription is registered above, owner instances
+    // only: a view instance has no badge and no dialog to feed.)
     await this.loadBranches();
-    void this.detectProvider();
+    // Provider detection labels the create-request entry, which only LOCAL
+    // rows show — a view instance would pay the lookup for nothing.
+    if (!this.remoteName) void this.detectProvider();
     // Past the mount load: from here on a view instance's load requests mean
     // "something changed", and they become owner-refresh dispatches.
     this.viewInteractive = true;
@@ -850,7 +843,9 @@ export class GnBranchList extends LitElement {
     this.viewInteractive = false;
     document.removeEventListener('click', this.handleDocumentClick);
     document.removeEventListener('keydown', this.handleKeydown);
-    window.removeEventListener('open-branch-cleanup', this.handleExternalCleanupOpen);
+    if (!this.remoteName) {
+      window.removeEventListener('open-branch-cleanup', this.handleExternalCleanupOpen);
+    }
     window.removeEventListener('repository-refresh', this.handleRepositoryRefresh);
     this.storeUnsubscribe?.();
     this.storeUnsubscribe = undefined;
@@ -869,6 +864,9 @@ export class GnBranchList extends LitElement {
   };
 
   private handleExternalCleanupOpen = (): void => {
+    // Defensive: view instances never register for this event, and a stray
+    // dispatch must not open a second dialog over the owner's.
+    if (this.remoteName) return;
     this.handleOpenCleanupDialog();
   };
 
@@ -924,7 +922,7 @@ export class GnBranchList extends LitElement {
       this.contextMenu = { ...this.contextMenu, visible: false };
       // Clear previous repo's branches immediately so a failed or slow load on
       // the newly selected tab never displays the old repository's branches.
-      this.localBranchGroups = [];
+      this.localBranches = [];
       this.stacks = [];
       this.stacksError = null;
       this.localBranchesByName = new Map();
@@ -1043,9 +1041,7 @@ export class GnBranchList extends LitElement {
    * the remote.
    */
   private suggestBaseBranch(sourceBranch: string): string | undefined {
-    const localNames = new Set(
-      this.localBranchGroups.flatMap((group) => group.branches.map((b) => b.shorthand)),
-    );
+    const localNames = new Set(this.localBranches.map((b) => b.shorthand));
     return ['main', 'master', 'develop', 'trunk'].find(
       (name) => name !== sourceBranch && localNames.has(name),
     );
@@ -1185,7 +1181,7 @@ export class GnBranchList extends LitElement {
 
       if (!branchesResult.success) {
         if (isCurrent) {
-          this.localBranchGroups = [];
+          this.localBranches = [];
           this.stacks = [];
           this.localBranchesByName = new Map();
           this.worktreesByBranch = new Map();
@@ -1234,36 +1230,13 @@ export class GnBranchList extends LitElement {
         this.stacksError = stacksResult?.error?.message ?? 'Failed to load stacks';
       }
 
-      // Group local branches by prefix (feature/, fix/, hotfix/, etc.)
-      const localGroupMap = new Map<string | null, Branch[]>();
-
-      for (const branch of localBranches) {
-        const slashIndex = branch.name.indexOf('/');
-        const prefix = slashIndex > 0 ? branch.name.substring(0, slashIndex) : null;
-
-        if (!localGroupMap.has(prefix)) {
-          localGroupMap.set(prefix, []);
-        }
-        localGroupMap.get(prefix)!.push(branch);
-      }
-
-      // Sort groups: ungrouped first, then alphabetically by prefix
-      const sortedPrefixes = Array.from(localGroupMap.keys()).sort((a, b) => {
-        if (a === null) return -1;
-        if (b === null) return 1;
-        return a.localeCompare(b);
+      // ONE flat list (the Local block renders without prefix groups);
+      // HEAD first, then alphabetically.
+      this.localBranches = [...localBranches].sort((a, b) => {
+        if (a.isHead) return -1;
+        if (b.isHead) return 1;
+        return a.name.localeCompare(b.name);
       });
-
-      this.localBranchGroups = sortedPrefixes.map((prefix) => ({
-        prefix,
-        displayName: prefix ?? 'Branches',
-        branches: localGroupMap.get(prefix)!.sort((a, b) => {
-          // Sort HEAD branch first, then alphabetically
-          if (a.isHead) return -1;
-          if (b.isHead) return 1;
-          return a.name.localeCompare(b.name);
-        }),
-      }));
 
       // The Stacks overlay is the only remaining collapsible group.
       const newExpandedGroups = new Set(this.expandedGroups);
@@ -2284,7 +2257,7 @@ export class GnBranchList extends LitElement {
   private renderBranchItem(branch: Branch) {
     const displayName = branch.shorthand;
 
-    const isDragging = this.draggingBranch?.name === branch.name;
+    const isDragging = this.activeDragBranch?.name === branch.name;
     const isDropTarget = this.dropTargetBranch?.name === branch.name;
     const dropClass = isDropTarget ? `drop-target drop-target-${this.dropAction}` : '';
     const staleClass = this.isBranchStale(branch) ? 'stale' : '';
@@ -2349,8 +2322,14 @@ export class GnBranchList extends LitElement {
   }
 
   private handleDragOver(e: DragEvent, branch: Branch): void {
+    // Cross-instance drags: local and remote rows live in DIFFERENT
+    // gn-branch-list instances now, so `draggingBranch` (instance state) is
+    // null here even while the user IS dragging a branch. dragDropService is
+    // global and carries the drag item — fall back to it, or a drag begun
+    // over a remote row silently no-ops on every local target.
+    const source = this.activeDragBranch;
     // Can't drop on self or HEAD
-    if (!this.draggingBranch || this.draggingBranch.name === branch.name) return;
+    if (!source || source.name === branch.name) return;
 
     e.preventDefault();
     e.dataTransfer!.dropEffect = 'move';
@@ -2359,9 +2338,17 @@ export class GnBranchList extends LitElement {
     this.dropAction = e.altKey ? 'rebase' : 'merge';
   }
 
+  /** The branch being dragged, from this instance or any other. */
+  private get activeDragBranch(): Branch | null {
+    if (this.draggingBranch) return this.draggingBranch;
+    const current = dragDropService.getCurrentDrag();
+    return current?.type === 'branch' ? (current.data as Branch) : null;
+  }
+
   private handleDragEnter(e: DragEvent, branch: Branch): void {
+    const source = this.activeDragBranch;
     // Can't drop on self
-    if (!this.draggingBranch || this.draggingBranch.name === branch.name) return;
+    if (!source || source.name === branch.name) return;
 
     e.preventDefault();
     this.dropTargetBranch = branch;
@@ -2382,7 +2369,9 @@ export class GnBranchList extends LitElement {
   private async handleDrop(e: DragEvent, targetBranch: Branch): Promise<void> {
     e.preventDefault();
 
-    const sourceBranch = this.draggingBranch;
+    // Fallback to the global drag item: the source row may live in another
+    // list instance (remote -> local drag-merge).
+    const sourceBranch = this.activeDragBranch;
     if (!sourceBranch || sourceBranch.name === targetBranch.name) return;
 
     // Every context-menu handler beside this one takes `operationInProgress`
@@ -2820,11 +2809,10 @@ export class GnBranchList extends LitElement {
   }
 
   private renderControls() {
-    const showCleanup = this.localBranchGroups.length > 0
+    const showCleanup = this.localBranches.length > 0
       && (this.getCleanupCandidateCount() > 0 || this.cleanupCheckFailed);
     return html`
       <div class="controls local-header" style="position: relative;">
-        <span class="local-header-title">Local</span>
         ${showCleanup ? html`
           <button
             class="cleanup-btn"
@@ -2947,12 +2935,17 @@ export class GnBranchList extends LitElement {
     // discard an in-progress rebase plan the user built before switching
     // tabs. Keeping them at a stable template position preserves the element
     // instances across loading/error toggles.
-    const dialogs = html`
-      <gn-branch-cleanup-dialog
-        .repositoryPath=${this.repositoryPath}
-        @cleanup-complete=${this.handleCleanupComplete}
-      ></gn-branch-cleanup-dialog>
-    `;
+    // View instances host NO dialog: with remotes defaulting to expanded,
+    // rendering one per embedded list would stack N+1 cleanup modals when
+    // the palette fires its single open-branch-cleanup event.
+    const dialogs = this.remoteName
+      ? nothing
+      : html`
+          <gn-branch-cleanup-dialog
+            .repositoryPath=${this.repositoryPath}
+            @cleanup-complete=${this.handleCleanupComplete}
+          ></gn-branch-cleanup-dialog>
+        `;
 
     // ONE stable outer template: the dialogs sit at a FIXED position and the
     // loading/error/content choice is a nested conditional slot. Returning
@@ -3064,9 +3057,13 @@ export class GnBranchList extends LitElement {
       );
       return html`
         ${this.renderFilterBar()}
-        <ul class="branch-list" role="list">
-          ${visible.map((b) => this.renderBranchItem(b))}
-        </ul>
+        ${visible.length === 0
+          ? html`<div class="empty">No branches on ${this.remoteName}</div>`
+          : html`
+              <ul class="branch-list" role="list">
+                ${visible.map((b) => this.renderBranchItem(b))}
+              </ul>
+            `}
         ${this.renderContextMenu()}
       `;
     }
@@ -3079,9 +3076,7 @@ export class GnBranchList extends LitElement {
       <!-- Local branches: ONE flat list. Remote branches live exclusively in
            the REMOTE block (gn-remote-list embedded view instances). -->
       ${(() => {
-        const visible = this.sortBranches(
-          this.filterBranches(this.localBranchGroups.flatMap((g) => g.branches))
-        );
+        const visible = this.sortBranches(this.filterBranches(this.localBranches));
         return visible.length > 0
           ? html`
               <div class="local-section">

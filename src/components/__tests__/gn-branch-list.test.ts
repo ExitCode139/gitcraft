@@ -1033,8 +1033,8 @@ describe('gn-branch-list', () => {
 
       // The visible panel keeps the ACTIVE repo's branches
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const groups = (el as any).localBranchGroups as Array<{ branches: Branch[] }>;
-      const names = groups.flatMap((g) => g.branches.map((b) => b.name));
+      const locals = (el as any).localBranches as Branch[];
+      const names = locals.map((b) => b.name);
       expect(names).to.deep.equal(['fresh-branch']);
 
       // ...and the store keeps the NEWEST result for that repo — the

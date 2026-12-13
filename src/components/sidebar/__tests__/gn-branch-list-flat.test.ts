@@ -24,6 +24,7 @@ const invokeCalls: Array<{ command: string; args?: unknown }> = [];
 
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
 import { expect, fixture, html } from '@open-wc/testing';
+import { dragDropService } from '../../../services/drag-drop.service.ts';
 import type { GnBranchList } from '../gn-branch-list.ts';
 import '../gn-branch-list.ts';
 
@@ -130,5 +131,34 @@ describe('gn-branch-list owner layout (flat local)', () => {
     input!.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
     await el.updateComplete;
     expect(rowNames(el)).to.deep.equal(['main', 'feature/x']);
+  });
+
+  it('accepts a drag started in ANOTHER list instance', async () => {
+    // Local and remote rows live in different gn-branch-list instances now;
+    // a drag begun over a remote row must still highlight a local drop
+    // target (dragDropService is global, instance state is not).
+    const el = await mount();
+    const remoteDrag: MockBranch = {
+      name: 'origin/a',
+      shorthand: 'a',
+      isHead: false,
+      isRemote: true,
+      upstream: null,
+      targetOid: 'x1',
+      aheadBehind: null,
+      isStale: false,
+    };
+    dragDropService.startDrag({ type: 'branch', data: remoteDrag });
+
+    const target = Array.from(
+      el.shadowRoot!.querySelectorAll('.branch-item')
+    ).find((r) => r.textContent!.includes('feature/x'))!;
+    const dt = new DataTransfer();
+    target.dispatchEvent(new DragEvent('dragenter', { bubbles: true, composed: true, dataTransfer: dt }));
+    target.dispatchEvent(new DragEvent('dragover', { bubbles: true, composed: true, dataTransfer: dt }));
+    await el.updateComplete;
+
+    expect(target.classList.contains('drop-target'), 'remote drag highlights a local row').to.be.true;
+    dragDropService.endDrag();
   });
 });
