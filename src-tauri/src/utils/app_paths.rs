@@ -11,8 +11,8 @@ use crate::error::{GitCraftError, Result};
 /// Directory name under the platform config/data roots and inside a git dir.
 pub const APP_DIR_NAME: &str = "gitcraft";
 
-/// The bundle identifier the app ships with.
-pub const APP_IDENTIFIER: &str = "io.github.hegsie.gitcraft";
+/// The bundle identifier the app ships with (must match `tauri.conf.json`).
+pub const APP_IDENTIFIER: &str = "dev.gitcraft.desktop";
 
 /// `base/gitcraft`. Does not create the directory.
 pub fn app_subdir(base: &Path) -> PathBuf {
