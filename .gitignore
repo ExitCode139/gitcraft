@@ -26,6 +26,7 @@ npm-debug.log*
 
 # Tauri
 src-tauri/target/
+src-tauri/target-sym/
 
 # Test
 coverage/
