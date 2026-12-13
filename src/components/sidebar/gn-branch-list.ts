@@ -711,6 +711,18 @@ export class GnBranchList extends LitElement {
 
   @property({ type: String }) repositoryPath: string = '';
 
+  /**
+   * VIEW MODE: when set, this instance renders exactly ONE remote's branches
+   * as a flat list and NEVER fetches. The data belongs to the owner instance
+   * (which mirrors every load into repositoryStore); the embedded list
+   * receives it through `branches`, so expanding a remote on a repo with
+   * thousands of remote refs costs zero extra scans.
+   */
+  @property({ attribute: 'remote-name' }) remoteName: string | null = null;
+
+  /** View-mode data source (all branches, local + remote); see remoteName. */
+  @property({ attribute: false }) branches: Branch[] | null = null;
+
   @state() private localBranchGroups: LocalBranchGroup[] = [];
   @state() private remoteGroups: BranchGroup[] = [];
   /** Declared stacks of dependent branches (roadmap 4.3). */
@@ -883,6 +895,9 @@ export class GnBranchList extends LitElement {
     });
     await this.loadBranches();
     void this.detectProvider();
+    // Past the mount load: from here on a view instance's load requests mean
+    // "something changed", and they become owner-refresh dispatches.
+    this.viewInteractive = true;
   }
 
   disconnectedCallback(): void {
@@ -891,6 +906,7 @@ export class GnBranchList extends LitElement {
     this.unsubscribeRefOps = undefined;
     this.cleanupScanUnsubscribe?.();
     this.cleanupScanUnsubscribe = undefined;
+    this.viewInteractive = false;
     document.removeEventListener('click', this.handleDocumentClick);
     document.removeEventListener('keydown', this.handleKeydown);
     window.removeEventListener('open-branch-cleanup', this.handleExternalCleanupOpen);
@@ -903,6 +919,8 @@ export class GnBranchList extends LitElement {
     const detail = (e as CustomEvent<{ repoPath?: string; source?: string }>).detail;
     if (detail?.source === 'sidebar-panel') return;
     if (detail?.repoPath && detail.repoPath !== this.repositoryPath) return;
+    // View instances react only to their `branches` prop; the owner reloads.
+    if (this.remoteName) return;
     this.loadBranches();
     // Adding or re-pointing a remote changes the answer, and a stale "no
     // provider" would silently keep the create-request entry disabled.
@@ -980,8 +998,13 @@ export class GnBranchList extends LitElement {
       this.prProvider = null;
       this.prProviderResolved = false;
       if (this.repositoryPath) {
-        await this.loadBranches();
-        await this.detectProvider();
+        // View instances get their data via the `branches` prop (the host
+        // re-syncs it per repo path); they must not ask the owner to scan on
+        // a tab switch.
+        if (!this.remoteName) {
+          await this.loadBranches();
+          await this.detectProvider();
+        }
       }
     }
   }
@@ -1158,6 +1181,9 @@ export class GnBranchList extends LitElement {
   // can't catch A -> B -> A switches reordering two loads for A)
   private branchesLoadSeq = new Map<string, number>();
   private cleanupScanUnsubscribe?: () => void;
+  /** View instances: true between connected and disconnected. Mount loads
+   *  happen with it false so expanding a remote never triggers an owner scan. */
+  private viewInteractive = false;
 
   /** Re-apply the last published cleanup-scan result for a repo. */
   private applyPublishedCleanupResult(repoPath: string | null): void {
@@ -1175,6 +1201,19 @@ export class GnBranchList extends LitElement {
    * cleanup-scan.service — empty (badge hidden) until a scan has run.
    */
   private async loadBranches(): Promise<void> {
+    // View instances never fetch: their data arrives via the `branches` prop
+    // (owner instance's repositoryStore mirror). While MOUNTING (flag false) a
+    // load request is ignored — asking the owner to scan on every expansion
+    // would undo the startup-performance work. Once interactive, any load
+    // request means something changed underneath (a mutation): hand the
+    // reload to the owner, whose store write feeds this list back.
+    if (this.remoteName) {
+      // Nothing to fetch, so the loading placeholder must not stick.
+      this.loading = false;
+      if (this.viewInteractive) this.dispatchOwnerRefresh(this.repositoryPath);
+      return;
+    }
+
     if (!this.repositoryPath) return;
     // Captured before the await so a mid-flight tab switch still writes the
     // result to the repo it was loaded FROM
@@ -1972,6 +2011,14 @@ export class GnBranchList extends LitElement {
       detail: { repositoryPath: repoPath },
       bubbles: true,
       composed: true,
+    }));
+  }
+
+  /** Ask the OWNER instance (the only one that fetches) to reload this repo.
+   *  No `source` tag: the owner's refresh handler ignores 'sidebar-panel'. */
+  private dispatchOwnerRefresh(repoPath: string): void {
+    window.dispatchEvent(new CustomEvent('repository-refresh', {
+      detail: { repoPath },
     }));
   }
 
@@ -3131,30 +3178,35 @@ export class GnBranchList extends LitElement {
           </div>
         ` : nothing}
       </div>
-      ${this.showFilter ? html`
-        <div class="filter-bar">
-          <svg style="width:14px;height:14px;color:var(--color-text-muted);margin-right:4px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <circle cx="11" cy="11" r="8"></circle>
-            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-          </svg>
-          <input
-            class="filter-input"
-            type="text"
-            placeholder="Filter branches..."
-            aria-label="Filter branches"
-            .value=${this.filterText}
-            @input=${this.handleFilterInput}
-          />
-          ${this.filterText ? html`
-            <button class="filter-clear" aria-label="Clear filter" @click=${this.clearFilter}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <line x1="18" y1="6" x2="6" y2="18"></line>
-                <line x1="6" y1="6" x2="18" y2="18"></line>
-              </svg>
-            </button>
-          ` : nothing}
-        </div>
-      ` : nothing}
+      ${this.showFilter ? this.renderFilterBar() : nothing}
+    `;
+  }
+
+  /** The filter input row, shared by the owner controls and view mode. */
+  private renderFilterBar() {
+    return html`
+      <div class="filter-bar">
+        <svg style="width:14px;height:14px;color:var(--color-text-muted);margin-right:4px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+        <input
+          class="filter-input"
+          type="text"
+          placeholder="Filter branches..."
+          aria-label="Filter branches"
+          .value=${this.filterText}
+          @input=${this.handleFilterInput}
+        />
+        ${this.filterText ? html`
+          <button class="filter-clear" aria-label="Clear filter" @click=${this.clearFilter}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        ` : nothing}
+      </div>
     `;
   }
 
@@ -3272,6 +3324,24 @@ export class GnBranchList extends LitElement {
   }
 
   private renderBody(): ReturnType<typeof html> {
+    // VIEW MODE: one remote's branches, flat, data from the host prop.
+    if (this.remoteName) {
+      const visible = this.sortBranches(
+        this.filterBranches(
+          (this.branches ?? []).filter(
+            (b) => b.isRemote && b.name.startsWith(`${this.remoteName}/`)
+          )
+        )
+      );
+      return html`
+        ${this.renderFilterBar()}
+        <ul class="branch-list" role="list">
+          ${visible.map((b) => this.renderBranchItem(b))}
+        </ul>
+        ${this.renderContextMenu()}
+      `;
+    }
+
     return html`
       ${this.renderControls()}
 
