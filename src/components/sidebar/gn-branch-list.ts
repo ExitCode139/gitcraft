@@ -2,6 +2,10 @@ import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state, query } from 'lit/decorators.js';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
+import {
+  getCleanupScanResult,
+  subscribeCleanupScanResults,
+} from '../../services/cleanup-scan.service.ts';
 import { showConfirm, showPrompt } from '../../services/dialog.service.ts';
 import { mergePreviewSummary } from '../../utils/merge-preview.ts';
 import { showToast } from '../../services/notification.service.ts';
@@ -872,6 +876,11 @@ export class GnBranchList extends LitElement {
         },
       });
     });
+    // Cleanup badge updates: the dialog publishes scan results; re-apply when
+    // one lands for the repo this panel currently shows.
+    this.cleanupScanUnsubscribe = subscribeCleanupScanResults((repoPath) => {
+      this.applyPublishedCleanupResult(repoPath);
+    });
     await this.loadBranches();
     void this.detectProvider();
   }
@@ -880,6 +889,8 @@ export class GnBranchList extends LitElement {
     super.disconnectedCallback();
     this.unsubscribeRefOps?.();
     this.unsubscribeRefOps = undefined;
+    this.cleanupScanUnsubscribe?.();
+    this.cleanupScanUnsubscribe = undefined;
     document.removeEventListener('click', this.handleDocumentClick);
     document.removeEventListener('keydown', this.handleKeydown);
     window.removeEventListener('open-branch-cleanup', this.handleExternalCleanupOpen);
@@ -1146,30 +1157,23 @@ export class GnBranchList extends LitElement {
   // NEWER load for the same path started meanwhile (path equality alone
   // can't catch A -> B -> A switches reordering two loads for A)
   private branchesLoadSeq = new Map<string, number>();
-  private inFlightCleanupScan = new Map<
-    string,
-    { days: number; promise: ReturnType<typeof gitService.getCleanupCandidates> }
-  >();
+  private cleanupScanUnsubscribe?: () => void;
 
-  private getCoalescedCleanupCandidates(
-    repoPath: string,
-    staleBranchDays: number,
-  ): ReturnType<typeof gitService.getCleanupCandidates> {
-    const existing = this.inFlightCleanupScan.get(repoPath);
-    if (existing && existing.days === staleBranchDays) {
-      return existing.promise;
-    }
-    const promise = gitService
-      .getCleanupCandidates(repoPath, staleBranchDays)
-      .finally(() => {
-        if (this.inFlightCleanupScan.get(repoPath)?.promise === promise) {
-          this.inFlightCleanupScan.delete(repoPath);
-        }
-      });
-    this.inFlightCleanupScan.set(repoPath, { days: staleBranchDays, promise });
-    return promise;
+  /** Re-apply the last published cleanup-scan result for a repo. */
+  private applyPublishedCleanupResult(repoPath: string | null): void {
+    if (!repoPath || repoPath !== this.repositoryPath) return;
+    const cached = getCleanupScanResult(repoPath);
+    this.cleanupCandidateNames = cached ? new Set(cached.names) : new Set();
+    this.cleanupCheckFailed = cached?.failed ?? false;
   }
 
+  /**
+   * The cleanup scan runs NO MORE automatically here: `get_cleanup_candidates`
+   * with deep merge detection burned hours of CPU on repos with thousands of
+   * remote refs (startup performance investigation, 2026-12-13). The badge
+   * now mirrors the last result published by the cleanup dialog via
+   * cleanup-scan.service — empty (badge hidden) until a scan has run.
+   */
   private async loadBranches(): Promise<void> {
     if (!this.repositoryPath) return;
     // Captured before the await so a mid-flight tab switch still writes the
@@ -1182,15 +1186,6 @@ export class GnBranchList extends LitElement {
     this.error = null;
 
     try {
-      // Kick off cleanup candidate scanning in parallel, but do NOT block
-      // rendering the branch list on it: `getCleanupCandidates` runs merge
-      // detection across every branch only for the "Clean up" header badge,
-      // while `getBranches`, `getRemotes`, and `getStacks` are fast metadata
-      // reads that should populate the sidebar immediately.
-      const cleanupPromise = this.getCoalescedCleanupCandidates(
-        loadedPath,
-        settingsStore.getState().staleBranchDays,
-      );
       const [branchesResult, remotesResult, stacksResult, worktreesResult] = await Promise.all([
         gitService.getBranches(loadedPath),
         gitService.getRemotes(loadedPath),
@@ -1370,18 +1365,11 @@ export class GnBranchList extends LitElement {
         };
       });
 
-      // Clear loading state immediately so the branch list renders without
-      // waiting for the background cleanup-candidate scan to finish.
       this.loading = false;
 
-      const cleanupResult = await cleanupPromise;
-      if (this.branchesLoadSeq.get(loadedPath) !== seq || this.repositoryPath !== loadedPath) {
-        return;
-      }
-      this.cleanupCheckFailed = !cleanupResult.success;
-      this.cleanupCandidateNames = cleanupResult.success && cleanupResult.data
-        ? new Set(cleanupResult.data.map(c => c.name))
-        : new Set();
+      // Badge mirrors the last cleanup-scan result published for this repo
+      // (the dialog scans on demand); nothing is scanned from here.
+      this.applyPublishedCleanupResult(loadedPath);
 
     } catch (err) {
       if (this.repositoryPath === loadedPath) {

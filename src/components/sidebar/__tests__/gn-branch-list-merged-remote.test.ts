@@ -31,6 +31,10 @@ import { expect, fixture, html } from '@open-wc/testing';
 import type { GnBranchList } from '../gn-branch-list.ts';
 import '../gn-branch-list.ts';
 import { repositoryStore } from '../../../stores/repository.store.ts';
+import {
+  publishCleanupScanResult,
+  clearCleanupScanResult,
+} from '../../../services/cleanup-scan.service.ts';
 import type { Repository } from '../../../types/git.types.ts';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
@@ -77,6 +81,17 @@ async function createComponent(
     if (command === 'plugin:dialog|message') return Promise.resolve('Ok');
     return Promise.resolve(null);
   };
+  // The badge is driven by published scan results (the dialog scans on
+  // demand); seed the published result the way a real scan would publish it.
+  clearCleanupScanResult(REPO_PATH);
+  if (failCleanup) {
+    publishCleanupScanResult(REPO_PATH, { names: new Set(), failed: true });
+  } else if (cleanupCandidates.length > 0) {
+    publishCleanupScanResult(REPO_PATH, {
+      names: new Set(cleanupCandidates.map((c) => c.name)),
+      failed: false,
+    });
+  }
   const el = await fixture<GnBranchList>(
     html`<gn-branch-list .repositoryPath=${REPO_PATH}></gn-branch-list>`
   );

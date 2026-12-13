@@ -126,15 +126,28 @@ export async function deleteRemoteBranch(
  * Get branches that are candidates for cleanup (merged, stale, gone).
  * Merge detection is server-side: ancestry plus rebase-/squash-merge detection
  * (patch-id and tree comparison), reported per candidate as `mergeKind`.
+ *
+ * Two-tier scan: the default (cheap) pass classifies ancestor-merged/stale/gone
+ * via a single reachability set — seconds even on repos with thousands of
+ * remote refs. `deep` additionally runs rebase/squash detection and
+ * ahead/behind for remote rows (one merge-base each); pass it only from the
+ * cleanup dialog's explicit "Check rebase/squash merges" action.
  */
 export async function getCleanupCandidates(
   path: string,
   staleDays?: number,
+  deep?: boolean,
 ): Promise<CommandResult<CleanupCandidate[]>> {
-  return invokeCommand<CleanupCandidate[]>("get_cleanup_candidates", {
-    path,
-    staleDays,
-  });
+  const args: { path: string; staleDays?: number; deep?: boolean } = { path };
+  if (staleDays !== undefined) {
+    args.staleDays = staleDays;
+  }
+  if (deep !== undefined) {
+    args.deep = deep;
+  }
+  return surfaceBackendRefusal(
+    await invokeCommand<CleanupCandidate[]>("get_cleanup_candidates", args),
+  );
 }
 
 export async function renameBranch(
