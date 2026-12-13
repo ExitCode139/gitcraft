@@ -1,10 +1,13 @@
 /**
- * Two branch-list defects.
+ * Collapse-state persistence for the branch list's remaining collapsible
+ * group (the Stacks overlay) + a track-remote-branch defect fix.
  *
  * 1. Collapsed groups re-expanded on every refresh. loadBranches auto-expands
  *    every group it finds, and it runs after every checkout, delete, rename,
  *    merge and rebase, and on every repository-refresh event — so a collapsed
- *    group snapped back open the moment the user did anything.
+ *    group snapped back open the moment the user did anything. Local/remote
+ *    prefix groups are gone (sidebar Local/Remote split); this now guards the
+ *    Stacks group that kept the machinery.
  *
  * 2. "Track remote branch" left the UI stale when set-upstream failed. The
  *    branch had already been created, but the refresh was skipped, so the
@@ -86,16 +89,16 @@ describe('gn-branch-list group collapse state', () => {
     const el = await createList();
 
     // Collapse the prefix group the way a click does.
-    (el as any).toggleGroup('local-feature');
+    (el as any).toggleGroup('stacks');
     await el.updateComplete;
-    expect((el as any).expandedGroups.has('local-feature'), 'collapsed').to.be.false;
+    expect((el as any).expandedGroups.has('stacks'), 'collapsed').to.be.false;
 
     // Any mutation triggers this; previously it forced the group open again.
     await (el as any).loadBranches();
     await el.updateComplete;
 
     expect(
-      (el as any).expandedGroups.has('local-feature'),
+      (el as any).expandedGroups.has('stacks'),
       'a deliberately collapsed group must stay collapsed',
     ).to.be.false;
   });
@@ -103,22 +106,22 @@ describe('gn-branch-list group collapse state', () => {
   it('re-expands a group the user opens again, and keeps it open', async () => {
     const el = await createList();
 
-    (el as any).toggleGroup('local-feature');
+    (el as any).toggleGroup('stacks');
     await el.updateComplete;
-    (el as any).toggleGroup('local-feature');
+    (el as any).toggleGroup('stacks');
     await el.updateComplete;
 
     await (el as any).loadBranches();
     await el.updateComplete;
 
-    expect((el as any).expandedGroups.has('local-feature')).to.be.true;
+    expect((el as any).expandedGroups.has('stacks')).to.be.true;
   });
 
   it('still auto-expands a group seen for the first time', async () => {
     const el = await createList();
 
     expect(
-      (el as any).expandedGroups.has('local-feature'),
+      (el as any).expandedGroups.has('stacks'),
       'new groups open by default',
     ).to.be.true;
   });
@@ -129,9 +132,9 @@ describe('gn-branch-list group collapse state', () => {
   it('does not carry a collapse into another repository', async () => {
     const el = await createList();
 
-    (el as any).toggleGroup('local-feature');
+    (el as any).toggleGroup('stacks');
     await el.updateComplete;
-    expect((el as any).expandedGroups.has('local-feature'), 'collapsed in repo A').to.be.false;
+    expect((el as any).expandedGroups.has('stacks'), 'collapsed in repo A').to.be.false;
 
     // User switches tabs; the same component now shows another repository.
     el.repositoryPath = '/test/other-repo';
@@ -140,7 +143,7 @@ describe('gn-branch-list group collapse state', () => {
     await el.updateComplete;
 
     expect(
-      (el as any).expandedGroups.has('local-feature'),
+      (el as any).expandedGroups.has('stacks'),
       'a group collapsed in repo A must still open by default in repo B',
     ).to.be.true;
   });
@@ -148,7 +151,7 @@ describe('gn-branch-list group collapse state', () => {
   it('remembers the collapse when the user comes back to that repository', async () => {
     const el = await createList();
 
-    (el as any).toggleGroup('local-feature');
+    (el as any).toggleGroup('stacks');
     await el.updateComplete;
 
     el.repositoryPath = '/test/other-repo';
@@ -162,7 +165,7 @@ describe('gn-branch-list group collapse state', () => {
     await el.updateComplete;
 
     expect(
-      (el as any).expandedGroups.has('local-feature'),
+      (el as any).expandedGroups.has('stacks'),
       'returning to repo A must find the group as the user left it',
     ).to.be.false;
   });

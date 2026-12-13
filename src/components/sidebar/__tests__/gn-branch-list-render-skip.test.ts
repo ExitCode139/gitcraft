@@ -91,7 +91,7 @@ describe('gn-branch-list render-skipping (divider-drag jank fix)', () => {
   it('marks branch rows content-visibility auto so offscreen rows skip layout', async () => {
     const el = await renderBranchList();
     const items = el.shadowRoot!.querySelectorAll('.branch-item');
-    expect(items.length).to.be.greaterThanOrEqual(3);
+    expect(items.length).to.be.greaterThanOrEqual(2);
     for (const item of items) {
       const cs = getComputedStyle(item as Element);
       expect(cs.contentVisibility).to.equal('auto');
@@ -111,8 +111,9 @@ describe('gn-branch-list render-skipping (divider-drag jank fix)', () => {
   it('keeps every row in the DOM (skipping is render-only, not virtualization)', async () => {
     const el = await renderBranchList();
     const items = el.shadowRoot!.querySelectorAll('.branch-item');
-    // 2 local (main, feature-x) + 2 remote (develop, release/1.85 subgroup)
-    expect(items.length).to.equal(4);
+    // Owner list is local-only now: 2 local (main, feature-x). Remote rows
+    // render in the REMOTE block's view-mode instances, same .branch-item CSS.
+    expect(items.length).to.equal(2);
     // Rows stay clickable targets: the HEAD row carries .active.
     expect(el.shadowRoot!.querySelector('.branch-item.active')).to.not.be.null;
   });

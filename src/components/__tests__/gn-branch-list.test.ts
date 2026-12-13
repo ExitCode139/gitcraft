@@ -160,6 +160,21 @@ async function renderBranchList(): Promise<GnBranchList> {
   return el;
 }
 
+/** VIEW MODE instance: one remote's branches (the REMOTE block's embedded list). */
+async function renderRemoteView(): Promise<GnBranchList> {
+  const el = await fixture<GnBranchList>(
+    html`<gn-branch-list
+      .repositoryPath=${REPO_PATH}
+      .branches=${allBranches}
+      .remoteName=${'origin'}
+    ></gn-branch-list>`
+  );
+  await el.updateComplete;
+  await new Promise((r) => setTimeout(r, 50));
+  await el.updateComplete;
+  return el;
+}
+
 // ── Tests ──────────────────────────────────────────────────────────────────
 describe('gn-branch-list', () => {
   beforeEach(() => {
@@ -196,14 +211,12 @@ describe('gn-branch-list', () => {
       expect(behindSpan!.textContent).to.include('1');
     });
 
-    it('renders remote branches in separate .group sections', async () => {
+    it('does not render remote branches (they live in the REMOTE block)', async () => {
       const el = await renderBranchList();
-      const groups = el.shadowRoot!.querySelectorAll('.group');
-      expect(groups.length).to.be.greaterThanOrEqual(1);
-      // Remote group should contain remote branch names
-      const groupName = groups[0].querySelector('.group-name');
-      expect(groupName).to.not.be.null;
-      expect(groupName!.textContent).to.include('origin');
+      const remoteRows = Array.from(
+        el.shadowRoot!.querySelectorAll('.branch-item')
+      ).filter((item) => item.getAttribute('title')?.includes('origin/'));
+      expect(remoteRows.length, 'no remote rows in the owner list').to.equal(0);
     });
   });
 
@@ -364,59 +377,27 @@ describe('gn-branch-list', () => {
     });
   });
 
-  // ── 4. Group display ─────────────────────────────────────────────────
-  describe('group display', () => {
-    it('branches with prefix show in .subgroup with .subgroup-header', async () => {
+  // ── 4. Flat local display (sidebar Local/Remote split) ────────────────────
+  describe('flat local display', () => {
+    it('prefixed branches appear as full-shorthand rows in one flat list', async () => {
       const el = await renderBranchList();
 
-      // feature/one and feature/two should create a 'feature' subgroup
-      const subgroups = el.shadowRoot!.querySelectorAll('.subgroup');
-      expect(subgroups.length).to.be.greaterThanOrEqual(1);
-
-      const subgroupHeaders = el.shadowRoot!.querySelectorAll('.subgroup-header');
-      const featureHeader = Array.from(subgroupHeaders).find((h) =>
-        h.querySelector('.subgroup-name')?.textContent?.includes('feature')
-      );
-      expect(featureHeader).to.not.be.undefined;
+      const names = Array.from(
+        el.shadowRoot!.querySelectorAll('.branch-item .branch-name')
+      ).map((n) => n.textContent!.trim());
+      expect(names).to.include('feature/one');
+      expect(names).to.include('feature/two');
+      // One flat list carries every local branch, HEAD first.
+      const lists = el.shadowRoot!.querySelectorAll('.branch-list');
+      expect(lists.length).to.equal(1);
+      expect(lists[0].querySelector('.branch-item.active')!.textContent).to.include('main');
     });
 
-    it('click .subgroup-header toggles group collapse', async () => {
+    it('has no collapsible prefix groups anywhere', async () => {
       const el = await renderBranchList();
 
-      // Find the feature subgroup header
-      const subgroupHeaders = el.shadowRoot!.querySelectorAll('.subgroup-header');
-      const featureHeader = Array.from(subgroupHeaders).find((h) =>
-        h.querySelector('.subgroup-name')?.textContent?.includes('feature')
-      ) as HTMLElement;
-      expect(featureHeader).to.not.be.undefined;
-
-      // Initially expanded (chevron should have .expanded class)
-      let chevron = featureHeader.querySelector('.chevron');
-      expect(chevron!.classList.contains('expanded')).to.be.true;
-
-      // Click to collapse
-      featureHeader.click();
-      await el.updateComplete;
-
-      chevron = featureHeader.querySelector('.chevron');
-      expect(chevron!.classList.contains('expanded')).to.be.false;
-
-      // Click again to expand
-      featureHeader.click();
-      await el.updateComplete;
-
-      chevron = featureHeader.querySelector('.chevron');
-      expect(chevron!.classList.contains('expanded')).to.be.true;
-    });
-
-    it('group shows count in .group-count', async () => {
-      const el = await renderBranchList();
-
-      // Remote group should show count
-      const groupCount = el.shadowRoot!.querySelector('.group .group-count');
-      expect(groupCount).to.not.be.null;
-      // We have 2 remote branches (origin/develop, origin/main)
-      expect(groupCount!.textContent?.trim()).to.equal('2');
+      expect(el.shadowRoot!.querySelector('.subgroup-header')).to.be.null;
+      expect(el.shadowRoot!.querySelector('.subgroup')).to.be.null;
     });
   });
 
@@ -472,8 +453,8 @@ describe('gn-branch-list', () => {
       expect(menuTexts.some((t) => t?.includes('Delete'))).to.be.false;
     });
 
-    it('right-click remote branch shows Track this branch', async () => {
-      const el = await renderBranchList();
+    it('right-click remote branch shows Track this branch (view mode)', async () => {
+      const el = await renderRemoteView();
 
       // Find a remote branch item
       const branchItems = el.shadowRoot!.querySelectorAll('.branch-item');
@@ -524,7 +505,7 @@ describe('gn-branch-list', () => {
     });
 
     it('compare-branch carries the FULL remote name for a remote branch', async () => {
-      const el = await renderBranchList();
+      const el = await renderRemoteView();
 
       const remoteItem = Array.from(el.shadowRoot!.querySelectorAll('.branch-item')).find(
         (item) => item.getAttribute('title')?.includes('origin/')

@@ -46,19 +46,6 @@ import {
 
 type BranchSortMode = 'name' | 'date' | 'date-asc';
 
-interface BranchSubgroup {
-  prefix: string | null;
-  displayName: string;
-  branches: Branch[];
-}
-
-interface BranchGroup {
-  name: string;
-  branches: Branch[];
-  subgroups?: BranchSubgroup[];
-  expanded: boolean;
-}
-
 interface LocalBranchGroup {
   prefix: string | null; // null means no prefix (e.g., main, develop)
   displayName: string;
@@ -121,12 +108,6 @@ export class GnBranchList extends LitElement {
         transform: rotate(90deg);
       }
 
-      .group-icon {
-        width: 16px;
-        height: 16px;
-        color: var(--color-text-muted);
-      }
-
       .group-name {
         flex: 1;
         font-weight: var(--font-weight-medium);
@@ -168,49 +149,6 @@ export class GnBranchList extends LitElement {
            min-height above and is only the first-paint estimate. */
         content-visibility: auto;
         contain-intrinsic-size: auto 26px;
-      }
-
-      .branch-item.nested {
-        padding-left: 24px;
-      }
-
-      .subgroup {
-        margin-left: 0;
-      }
-
-      /* Full-bleed row inside a scrolling list: draw the shared keyboard
-         focus ring inside the row so the scroll container cannot clip it. */
-      .subgroup-header {
-        --gn-focus-ring-offset: -2px;
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        min-height: 26px;
-        padding: 2px 10px;
-        cursor: pointer;
-        user-select: none;
-        font-size: var(--font-size-sm);
-        color: var(--color-text-secondary);
-      }
-
-      .subgroup-header:hover {
-        background: var(--color-bg-hover);
-      }
-
-      .subgroup-name {
-        flex: 1;
-        font-weight: var(--font-weight-medium);
-      }
-
-      .subgroup .chevron {
-        width: 14px;
-        height: 14px;
-      }
-
-      .prefix-icon {
-        width: 14px;
-        height: 14px;
-        color: var(--color-text-muted);
       }
 
       .branch-item:hover,
@@ -724,7 +662,6 @@ export class GnBranchList extends LitElement {
   @property({ attribute: false }) branches: Branch[] | null = null;
 
   @state() private localBranchGroups: LocalBranchGroup[] = [];
-  @state() private remoteGroups: BranchGroup[] = [];
   /** Declared stacks of dependent branches (roadmap 4.3). */
   @state() private stacks: Stack[] = [];
   @state() private stacksError: string | null = null;
@@ -736,9 +673,13 @@ export class GnBranchList extends LitElement {
   @state() private worktreesByBranch = new Map<string, Worktree>();
   @state() private loading = true;
   @state() private error: string | null = null;
-  @state() private expandedGroups = new Set<string>(['local', 'local-ungrouped', 'stacks']);
+  @state() private expandedGroups = new Set<string>(['stacks']);
   /**
    * Groups the user deliberately collapsed, keyed by repository.
+   *
+   * Only the Stacks overlay uses group collapse state now (local branches
+   * render flat, remote branches live in gn-remote-list); the machinery stays
+   * for that section.
    *
    * loadBranches auto-expands every group it finds, and it runs after every
    * mutation and every refresh event — so without a record of intent, a
@@ -984,7 +925,6 @@ export class GnBranchList extends LitElement {
       // Clear previous repo's branches immediately so a failed or slow load on
       // the newly selected tab never displays the old repository's branches.
       this.localBranchGroups = [];
-      this.remoteGroups = [];
       this.stacks = [];
       this.stacksError = null;
       this.localBranchesByName = new Map();
@@ -1246,7 +1186,6 @@ export class GnBranchList extends LitElement {
       if (!branchesResult.success) {
         if (isCurrent) {
           this.localBranchGroups = [];
-          this.remoteGroups = [];
           this.stacks = [];
           this.localBranchesByName = new Map();
           this.worktreesByBranch = new Map();
@@ -1326,83 +1265,10 @@ export class GnBranchList extends LitElement {
         }),
       }));
 
-      // Auto-expand prefix groups that have branches
+      // The Stacks overlay is the only remaining collapsible group.
       const newExpandedGroups = new Set(this.expandedGroups);
-      // The always-present groups are re-derived too, so their state follows
-      // the repository being shown rather than the last one.
-      this.autoExpandGroup(newExpandedGroups, 'local');
       this.autoExpandGroup(newExpandedGroups, 'stacks');
-      this.autoExpandGroup(newExpandedGroups, 'local-ungrouped');
-      for (const prefix of sortedPrefixes) {
-        if (prefix !== null) {
-          this.autoExpandGroup(newExpandedGroups, `local-${prefix}`);
-        }
-      }
       this.expandedGroups = newExpandedGroups;
-
-      // Group remote branches by remote name, then by prefix
-      const remoteBranches = branches.filter((b) => b.isRemote);
-      const remoteMap = new Map<string, Branch[]>();
-
-      for (const branch of remoteBranches) {
-        // Extract remote name from origin/main -> origin
-        // or refs/remotes/origin/main -> origin
-        const parts = branch.name.split('/');
-        // If it starts with refs/remotes/, the remote is at index 2, otherwise index 0
-        const remoteName = parts[0] === 'refs' ? parts[2] : parts[0];
-
-        if (!remoteMap.has(remoteName)) {
-          remoteMap.set(remoteName, []);
-        }
-        remoteMap.get(remoteName)!.push(branch);
-      }
-
-      // For each remote, group branches by prefix
-      this.remoteGroups = Array.from(remoteMap.entries()).map(([name, branches]) => {
-        // Group branches by prefix within this remote
-        const prefixMap = new Map<string | null, Branch[]>();
-
-        for (const branch of branches) {
-          // shorthand is already stripped of remote name (e.g., "feature/my-fix" not "origin/feature/my-fix")
-          const slashIndex = branch.shorthand.indexOf('/');
-          const prefix = slashIndex > 0 ? branch.shorthand.substring(0, slashIndex) : null;
-
-          if (!prefixMap.has(prefix)) {
-            prefixMap.set(prefix, []);
-          }
-          prefixMap.get(prefix)!.push(branch);
-        }
-
-        // Sort prefixes: ungrouped first, then alphabetically
-        const sortedPrefixes = Array.from(prefixMap.keys()).sort((a, b) => {
-          if (a === null) return -1;
-          if (b === null) return 1;
-          return a.localeCompare(b);
-        });
-
-        // Create subgroups
-        const subgroups = sortedPrefixes.map((prefix) => ({
-          prefix,
-          displayName: prefix ?? 'branches',
-          branches: prefixMap.get(prefix)!.sort((a, b) => a.shorthand.localeCompare(b.shorthand)),
-        }));
-
-        // Auto-expand remote groups and prefix subgroups the user has not
-        // deliberately collapsed.
-        this.autoExpandGroup(this.expandedGroups, `remote-${name}`);
-        for (const prefix of sortedPrefixes) {
-          if (prefix !== null) {
-            this.autoExpandGroup(this.expandedGroups, `remote-${name}-${prefix}`);
-          }
-        }
-
-        return {
-          name,
-          branches,
-          subgroups,
-          expanded: true,
-        };
-      });
 
       this.loading = false;
 
@@ -2415,12 +2281,8 @@ export class GnBranchList extends LitElement {
     return upstreamBranch !== branch.shorthand;
   }
 
-  private renderBranchItem(branch: Branch, nested = false, stripPrefix: string | null = null) {
-    // Determine display name: strip prefix if provided
-    let displayName = branch.shorthand;
-    if (stripPrefix && displayName.startsWith(stripPrefix + '/')) {
-      displayName = displayName.substring(stripPrefix.length + 1);
-    }
+  private renderBranchItem(branch: Branch) {
+    const displayName = branch.shorthand;
 
     const isDragging = this.draggingBranch?.name === branch.name;
     const isDropTarget = this.dropTargetBranch?.name === branch.name;
@@ -2434,7 +2296,7 @@ export class GnBranchList extends LitElement {
 
     return html`
       <li
-        class="branch-item ${branch.isHead ? 'active' : ''} ${nested ? 'nested' : ''} ${isDragging ? 'dragging' : ''} ${dropClass} ${staleClass} ${hiddenClass} ${this.contextMenu.visible && this.contextMenu.branch?.name === branch.name ? 'context-target' : ''}"
+        class="branch-item ${branch.isHead ? 'active' : ''} ${isDragging ? 'dragging' : ''} ${dropClass} ${staleClass} ${hiddenClass} ${this.contextMenu.visible && this.contextMenu.branch?.name === branch.name ? 'context-target' : ''}"
         role="listitem"
         draggable=${!branch.isHead && !this.operationInProgress ? 'true' : 'false'}
         @click=${() => this.handleBranchClick(branch)}
@@ -2747,139 +2609,6 @@ export class GnBranchList extends LitElement {
           );
         }
       }
-    }
-  }
-
-  private renderLocalGroup(group: LocalBranchGroup) {
-    const filteredBranches = this.sortBranches(this.filterBranches(group.branches));
-
-    // Skip empty groups when filtering
-    if (filteredBranches.length === 0 && this.filterText) return nothing;
-
-    // For ungrouped branches (no prefix), render them directly
-    if (group.prefix === null) {
-      return html`
-        <ul class="branch-list" role="list">
-          ${filteredBranches.map((b) => this.renderBranchItem(b))}
-        </ul>
-      `;
-    }
-
-    // For prefix groups, render as collapsible subgroup
-    const groupId = `local-${group.prefix}`;
-    const expanded = this.expandedGroups.has(groupId);
-
-    return html`
-      <div class="subgroup">
-        <div class="subgroup-header"
-          role="button"
-          tabindex="0"
-          aria-expanded=${expanded}
-          aria-label="${group.displayName} branch group, ${filteredBranches.length} branches"
-          @click=${() => this.toggleGroup(groupId)}
-          @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.toggleGroup(groupId); } }}
-        >
-          <svg class="chevron ${expanded ? 'expanded' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polyline points="9 18 15 12 9 6"></polyline>
-          </svg>
-          ${this.renderPrefixIcon(group.prefix)}
-          <span class="subgroup-name">${group.displayName}</span>
-          <span class="group-count">${filteredBranches.length}</span>
-        </div>
-        ${expanded ? html`
-          <ul class="branch-list" role="list">
-            ${filteredBranches.map((b) => this.renderBranchItem(b, true, group.prefix))}
-          </ul>
-        ` : nothing}
-      </div>
-    `;
-  }
-
-  private renderRemoteSubgroup(remoteName: string, subgroup: BranchSubgroup) {
-    const filteredBranches = this.sortBranches(this.filterBranches(subgroup.branches));
-
-    // Skip empty groups when filtering
-    if (filteredBranches.length === 0 && this.filterText) return nothing;
-
-    // For ungrouped branches (no prefix), render them directly
-    if (subgroup.prefix === null) {
-      return html`
-        <ul class="branch-list" role="list">
-          ${filteredBranches.map((b) => this.renderBranchItem(b))}
-        </ul>
-      `;
-    }
-
-    // For prefix groups, render as collapsible subgroup
-    const groupId = `remote-${remoteName}-${subgroup.prefix}`;
-    const expanded = this.expandedGroups.has(groupId);
-
-    return html`
-      <div class="subgroup">
-        <div class="subgroup-header"
-          role="button"
-          tabindex="0"
-          aria-expanded=${expanded}
-          aria-label="${subgroup.displayName} branch group, ${filteredBranches.length} branches"
-          @click=${() => this.toggleGroup(groupId)}
-          @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.toggleGroup(groupId); } }}
-        >
-          <svg class="chevron ${expanded ? 'expanded' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polyline points="9 18 15 12 9 6"></polyline>
-          </svg>
-          ${this.renderPrefixIcon(subgroup.prefix)}
-          <span class="subgroup-name">${subgroup.displayName}</span>
-          <span class="group-count">${filteredBranches.length}</span>
-        </div>
-        ${expanded ? html`
-          <ul class="branch-list" role="list">
-            ${filteredBranches.map((b) => this.renderBranchItem(b, true, subgroup.prefix))}
-          </ul>
-        ` : nothing}
-      </div>
-    `;
-  }
-
-  private renderPrefixIcon(prefix: string) {
-    // Different icons for common prefixes
-    switch (prefix.toLowerCase()) {
-      case 'feature':
-        return html`<svg class="prefix-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
-        </svg>`;
-      case 'fix':
-      case 'bugfix':
-      case 'hotfix':
-        return html`<svg class="prefix-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M4.93 4.93l4.24 4.24"></path>
-          <path d="M14.83 9.17l4.24-4.24"></path>
-          <path d="M14.83 14.83l4.24 4.24"></path>
-          <path d="M9.17 14.83l-4.24 4.24"></path>
-          <circle cx="12" cy="12" r="4"></circle>
-        </svg>`;
-      case 'release':
-        return html`<svg class="prefix-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <circle cx="12" cy="12" r="10"></circle>
-          <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
-        </svg>`;
-      case 'chore':
-        return html`<svg class="prefix-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <circle cx="12" cy="12" r="3"></circle>
-          <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z"></path>
-        </svg>`;
-      case 'copilot':
-      case 'ai':
-      case 'claude':
-        // Sparkles icon for AI-generated branches
-        return html`<svg class="prefix-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M12 3l1.5 4.5L18 9l-4.5 1.5L12 15l-1.5-4.5L6 9l4.5-1.5L12 3z"></path>
-          <path d="M5 16l1 3 3 1-3 1-1 3-1-3-3-1 3-1 1-3z"></path>
-          <path d="M19 13l.5 1.5 1.5.5-1.5.5-.5 1.5-.5-1.5-1.5-.5 1.5-.5.5-1.5z"></path>
-        </svg>`;
-      default:
-        return html`<svg class="prefix-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"></path>
-        </svg>`;
     }
   }
 
@@ -3347,45 +3076,22 @@ export class GnBranchList extends LitElement {
 
       ${this.renderStacks()}
 
-      <!-- Local branches -->
-      ${this.localBranchGroups.length > 0 ? html`
-        <div class="local-section">
-          ${this.localBranchGroups.map((group) => this.renderLocalGroup(group))}
-        </div>
-      ` : nothing}
-
-      <!-- Remote branches -->
-      ${this.remoteGroups.map((group) => {
-        const groupId = `remote-${group.name}`;
-        const expanded = this.expandedGroups.has(groupId);
-
-        return html`
-          <div class="group">
-            <div class="group-header"
-              role="button"
-              tabindex="0"
-              aria-expanded=${expanded}
-              aria-label="${group.name} remote, ${group.branches.length} branches"
-              @click=${() => this.toggleGroup(groupId)}
-              @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.toggleGroup(groupId); } }}
-            >
-              <svg class="chevron ${expanded ? 'expanded' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <polyline points="9 18 15 12 9 6"></polyline>
-              </svg>
-              <svg class="group-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="12" cy="12" r="10"></circle>
-                <line x1="2" y1="12" x2="22" y2="12"></line>
-                <path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"></path>
-              </svg>
-              <span class="group-name">${group.name}</span>
-              <span class="group-count">${group.branches.length}</span>
-            </div>
-            ${expanded ? html`
-              ${group.subgroups?.map((subgroup) => this.renderRemoteSubgroup(group.name, subgroup))}
-            ` : nothing}
-          </div>
-        `;
-      })}
+      <!-- Local branches: ONE flat list. Remote branches live exclusively in
+           the REMOTE block (gn-remote-list embedded view instances). -->
+      ${(() => {
+        const visible = this.sortBranches(
+          this.filterBranches(this.localBranchGroups.flatMap((g) => g.branches))
+        );
+        return visible.length > 0
+          ? html`
+              <div class="local-section">
+                <ul class="branch-list" role="list">
+                  ${visible.map((b) => this.renderBranchItem(b))}
+                </ul>
+              </div>
+            `
+          : nothing;
+      })()}
 
       ${this.renderContextMenu()}
     `;

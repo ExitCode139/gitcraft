@@ -24,6 +24,7 @@ import { expect, fixture, html } from '@open-wc/testing';
 import { LitElement, html as litHtml } from 'lit';
 import { sharedStyles, focusRingStyles, reducedMotionStyles } from '../shared-styles.ts';
 import '../../components/sidebar/gn-branch-list.ts';
+import '../../components/sidebar/gn-remote-list.ts';
 import '../../components/common/gn-progress-indicator.ts';
 
 function sheetsOf(root: ShadowRoot): CSSStyleSheet[] {
@@ -151,6 +152,15 @@ describe('shared accessibility styles', () => {
       );
       expect(rule, 'gn-branch-list has no .group-header rule').to.exist;
       expect(rule?.style.getPropertyValue('--gn-focus-ring-offset').trim()).to.equal('-2px');
+
+      // The REMOTE block's expandable row is the other full-bleed focusable
+      // row in the sidebar (sidebar Local/Remote split).
+      const remote = await fixture<LitElement>(html`<gn-remote-list></gn-remote-list>`);
+      const remoteRule = styleRules(remote.shadowRoot as ShadowRoot).find(
+        (r) => r.selectorText === '.remote-row-header'
+      );
+      expect(remoteRule, 'gn-remote-list has no .remote-row-header rule').to.exist;
+      expect(remoteRule?.style.getPropertyValue('--gn-focus-ring-offset').trim()).to.equal('-2px');
     });
   });
 
