@@ -1122,6 +1122,20 @@ export class GnTagList extends LitElement {
     return html`
       <div class="controls" style="position: relative;">
         <button
+          class="controls-btn"
+          title="Create tag"
+          aria-label="Create tag"
+          @click=${() =>
+            this.dispatchEvent(
+              new CustomEvent('create-tag', { bubbles: true, composed: true })
+            )}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <line x1="12" y1="5" x2="12" y2="19"></line>
+            <line x1="5" y1="12" x2="19" y2="12"></line>
+          </svg>
+        </button>
+        <button
           class="controls-btn ${this.showFilter ? 'active' : ''}"
           title="Filter tags"
           aria-label="Filter tags"

@@ -93,6 +93,21 @@ describe('gn-tag-list', () => {
       expect(tagItems.length).to.equal(mockTags.length);
     });
 
+    it('the controls bar has a create-tag button dispatching create-tag', async () => {
+      // The left tree's create-tag + went away with the inline body; the
+      // list owns the entry now so a first tag is creatable on an empty repo.
+      const el = await renderTagList();
+      let fired = 0;
+      el.addEventListener('create-tag', () => { fired++; });
+
+      const btn = Array.from(el.shadowRoot!.querySelectorAll('.controls-btn'))
+        .find((b) => b.getAttribute('title') === 'Create tag') as HTMLElement;
+      expect(btn, 'create button exists').to.exist;
+      btn.click();
+      await el.updateComplete;
+      expect(fired).to.equal(1);
+    });
+
     it('each tag shows .tag-name with tag name text', async () => {
       const el = await renderTagList();
 
@@ -139,7 +154,7 @@ describe('gn-tag-list', () => {
       expect(el.shadowRoot!.querySelector('.filter-bar')).to.be.null;
 
       // Click the filter controls-btn
-      const filterBtn = el.shadowRoot!.querySelectorAll('.controls-btn')[0] as HTMLButtonElement;
+      const filterBtn = el.shadowRoot!.querySelector('.controls-btn[title="Filter tags"]') as HTMLButtonElement;
       filterBtn.click();
       await el.updateComplete;
 
@@ -150,7 +165,7 @@ describe('gn-tag-list', () => {
       const el = await renderTagList();
 
       // Open filter
-      const filterBtn = el.shadowRoot!.querySelectorAll('.controls-btn')[0] as HTMLButtonElement;
+      const filterBtn = el.shadowRoot!.querySelector('.controls-btn[title="Filter tags"]') as HTMLButtonElement;
       filterBtn.click();
       await el.updateComplete;
 
@@ -171,7 +186,7 @@ describe('gn-tag-list', () => {
       const el = await renderTagList();
 
       // Open filter and type
-      const filterBtn = el.shadowRoot!.querySelectorAll('.controls-btn')[0] as HTMLButtonElement;
+      const filterBtn = el.shadowRoot!.querySelector('.controls-btn[title="Filter tags"]') as HTMLButtonElement;
       filterBtn.click();
       await el.updateComplete;
 
@@ -198,8 +213,7 @@ describe('gn-tag-list', () => {
 
       expect(el.shadowRoot!.querySelector('.sort-menu')).to.be.null;
 
-      // Sort button is the second controls-btn
-      const sortBtn = el.shadowRoot!.querySelectorAll('.controls-btn')[1] as HTMLButtonElement;
+      const sortBtn = el.shadowRoot!.querySelector('.controls-btn[title="Sort tags"]') as HTMLButtonElement;
       sortBtn.click();
       await el.updateComplete;
 
@@ -210,7 +224,7 @@ describe('gn-tag-list', () => {
       const el = await renderTagList();
 
       // Open sort menu
-      const sortBtn = el.shadowRoot!.querySelectorAll('.controls-btn')[1] as HTMLButtonElement;
+      const sortBtn = el.shadowRoot!.querySelector('.controls-btn[title="Sort tags"]') as HTMLButtonElement;
       sortBtn.click();
       await el.updateComplete;
 
@@ -235,7 +249,7 @@ describe('gn-tag-list', () => {
       const el = await renderTagList();
 
       // Open sort menu
-      const sortBtn = el.shadowRoot!.querySelectorAll('.controls-btn')[1] as HTMLButtonElement;
+      const sortBtn = el.shadowRoot!.querySelector('.controls-btn[title="Sort tags"]') as HTMLButtonElement;
       sortBtn.click();
       await el.updateComplete;
 
