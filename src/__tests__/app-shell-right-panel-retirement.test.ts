@@ -129,10 +129,6 @@ describe('app-shell right-panel retirement (S5b Task 8)', () => {
   // ── Staging shortcuts reroute to the working-copy view ────────────────────
 
   it('stage-all switches to working-copy mode and stages every non-conflicted unstaged file', async () => {
-    // Seed a non-wc stored mode: the dispatcher persists only on an actual
-    // switch (default landing is now working-copy, so from the default there
-    // is nothing to persist).
-    localStorage.setItem(MODE_KEY, 'graph');
     mockInvoke = (command: string) => {
       if (command === 'get_status') {
         return Promise.resolve([
@@ -144,6 +140,15 @@ describe('app-shell right-panel retirement (S5b Task 8)', () => {
       return Promise.resolve(null);
     };
     const el = await mountShell();
+
+    // Startup is pinned to working-copy (Tower-focus ruling), so seed a stored
+    // mode no longer produces a non-wc starting state. Move into graph mode
+    // in-session instead: the dispatcher persists only on an actual switch, so
+    // this is what gives it a real switch to perform and persist.
+    (el as any).handleModeChange(
+      new CustomEvent('mode-change', { detail: 'graph' })
+    );
+    await el.updateComplete;
 
     (el as any).handleStageAll();
 

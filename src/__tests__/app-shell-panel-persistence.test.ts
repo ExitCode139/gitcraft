@@ -157,12 +157,17 @@ describe('app-shell detail dock geometry (Task 5)', () => {
   });
 
   it('detail dock visibility toggles from the palette and persists', async () => {
-    // The dock only shows in graph mode (Tower-focus layout); seed it so the
-    // visibility toggle — not the mode gate — is what this test drives.
-    localStorage.setItem('gitcraft-center-mode', 'graph');
     const el = createAppShell(true);
     document.body.appendChild(el);
     try {
+      await el.updateComplete;
+      // The dock only shows in graph mode (Tower-focus layout). Startup is
+      // pinned to working-copy now, so seed-a-stored-mode no longer reaches
+      // graph; switch in-session instead. This drives the visibility toggle —
+      // not the mode gate — which is what this test pins.
+      (el as any).handleModeChange(
+        new CustomEvent('mode-change', { detail: 'graph' })
+      );
       await el.updateComplete;
       const cmd = (el as any)
         .getPaletteCommands()

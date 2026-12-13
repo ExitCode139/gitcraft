@@ -3,9 +3,11 @@
  * drives `.center-panel.center-wc`, which hides the graph, dock, and right
  * aside (display:none, never unmounted) in favour of the working-copy view.
  *
- * The mode survives restarts via localStorage; corrupt values clamp to
- * 'working-copy' (the default landing) rather than stranding the user in an
- * unknown pane.
+ * Tower-focus layout ruling (2026-12-13): the startup landing is ALWAYS the
+ * working-copy (review + commit) workspace. The stored mode is ignored at
+ * startup — a user who once visited History must not be stranded in the graph
+ * view on every subsequent launch. In-session mode switching still works and
+ * still persists, but only the startup landing is pinned.
  */
 
 // ── Tauri mock (must be set before any imports) ────────────────────────────
@@ -92,6 +94,37 @@ describe('app-shell center-pane mode', () => {
     localStorage.setItem(MODE_KEY, 'banana');
     const el = await mountShell();
     expect((el as any).centerMode, 'centerMode clamped').to.equal('working-copy');
+  });
+
+  // Tower-focus layout ruling: the app must ALWAYS land on the working-copy
+  // (review + commit) workspace at startup. The center mode is no longer
+  // restored from localStorage — a user who once visited History must not be
+  // stranded in the graph view on every subsequent launch. In-session mode
+  // switching still works; only the startup landing is pinned.
+  it('always lands on working-copy at startup even when another mode is stored', async () => {
+    localStorage.setItem(MODE_KEY, 'graph');
+    const el = await mountShell();
+    expect(
+      (el as any).centerMode,
+      'startup mode forced to working-copy regardless of stored value'
+    ).to.equal('working-copy');
+    const center = el.shadowRoot!.querySelector('.center-panel');
+    expect(
+      center!.classList.contains('center-wc'),
+      'working-copy pane is the active one'
+    ).to.be.true;
+  });
+
+  it('always lands on working-copy at startup from any stored mode', async () => {
+    for (const stored of ['graph', 'stashes', 'pull-requests']) {
+      localStorage.clear();
+      localStorage.setItem(MODE_KEY, stored);
+      const el = await mountShell();
+      expect(
+        (el as any).centerMode,
+        `stored '${stored}' must not override the working-copy landing`
+      ).to.equal('working-copy');
+    }
   });
 
   it('hides the graph pane when the stored mode is working-copy', async () => {

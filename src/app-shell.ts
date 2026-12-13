@@ -23,7 +23,6 @@ import {
   saveNumber,
   loadBoolean,
   saveBoolean,
-  loadString,
   saveString,
 } from './utils/panel-persistence.ts';
 import { sweepRepoScopedDialogs } from './utils/repo-scoped-dialogs.ts';
@@ -1009,13 +1008,16 @@ export class AppShell extends LitElement {
   // Panel visibility
   @state() private leftPanelVisible = true;
   // Center-pane mode (S4b-1, four values since S5a): the left panel's tree
-  // announces the requested pane. Persisted per install; any value outside
-  // the four-mode whitelist clamps to 'working-copy' (the default landing)
-  // rather than stranding the user in an unknown pane.
-  @state() private centerMode: CenterMode = (() => {
-    const stored = loadString('gitcraft-center-mode', 'working-copy');
-    return CENTER_MODE_SET.has(stored) ? (stored as CenterMode) : 'working-copy';
-  })();
+  // announces the requested pane.
+  //
+  // Tower-focus layout ruling (2026-12-13): the app's primary task is
+  // reviewing changes and committing, so the startup landing is ALWAYS the
+  // working-copy workspace — never the graph/history view. The previous
+  // behaviour restored the last mode from localStorage, which stranded users
+  // in the graph view on every launch after a single History click. The
+  // stored value is still written (see handleModeChange) for forward
+  // compatibility, but the startup initializer deliberately ignores it.
+  @state() private centerMode: CenterMode = 'working-copy';
   @state() private globalLoading = false;
 
   // Resize state
