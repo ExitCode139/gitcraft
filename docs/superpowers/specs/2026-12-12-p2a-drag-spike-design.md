@@ -117,6 +117,30 @@ shadow root 投递到落点元素）是 Chromium 标准行为，标注**推断**
 dropEffect + not-allowed；自定义拖影 = setDragImage 拿 canvas 自身渲染做拖影）无平台缺口；
 拖影在 P2b 首个集成片手测确认。
 
+### Q2：原生文件拖入 WebView2（用户手测——**结论待回报**）
+
+**探针设计**（`src/__tests__/spike-dropzone-probe.ts`，app-shell 临时挂载，收官前移除）：
+双通道记录 + 屏显自足——
+- **HTML5 通道**：window `dragenter`（按 `dataTransfer.types` 含 `Files` 过滤，应用内分支
+  拖拽不触发）→ 全屏覆盖层 + 3s 无 drop 超时消息；覆盖层 `dragover` preventDefault +
+  `drop` 读文件名屏显。
+- **Tauri 通道**：`getCurrentWebview().onDragDropEvent`（镜像 window-drop.service.ts 的
+  既有监听形态——生产代码本就为仓库文件夹拖入注册了该监听）；enter/over/drop/leave
+  各自屏显一行。双通道才能区分「Tauri 拦截（HTML5 静默）」vs「双静默（WebView2 配置）」
+  vs「双达」。
+- 可见性纪律：drag 之外组件渲染 nothing（不可见不可点）；drop 结果出现后覆盖层
+  `pointer-events: none`（结果可读且应用可用）。零 git 行为。
+
+**屏显通道对照表**（用户回报口径）：
+| 屏幕文字 | 含义 |
+|---|---|
+| `File drop received: <names> (N files)` | HTML5 drop 可达，Tauri 未拦截 |
+| `Tauri window event: over` / `Tauri drop: <paths>`（无 HTML5 行） | Tauri 拦截，HTML5 drop 不可达 |
+| `No HTML5 file drop received within 3s` | 拖拽进入 HTML5 但 drop 未投递 |
+| 什么都没显示 | 双通道静默（更底层拦截或 WebView2 配置） |
+
+**结论**：待用户手测回报（证据级别 = 用户手测；探针已装机 2026-12-13 00:34:06）。
+
 ### Q5：reorder 后端能力盘点（静态盘点，2026-12-13）
 
 **能力清单**（命令名 → 位置 → 前端封装）：

@@ -107,6 +107,8 @@ import './components/mcp/gn-mcp-consent-dialog.ts';
 import './components/sidebar/gn-left-panel.ts';
 import './components/sidebar/gn-stash-list.ts';
 import './components/sidebar/gn-pull-request-list.ts';
+// SPIKE-PROBE: remove before P2b — P2a Q2 native file drag-in probe.
+import './__tests__/spike-dropzone-probe.ts';
 import './components/dialogs/gn-settings-dialog.ts';
 import './components/dialogs/gn-modal.ts';
 import './components/dialogs/gn-conflict-resolution-dialog.ts';
@@ -7558,6 +7560,10 @@ export class AppShell extends LitElement {
         .operations=${this.progressOperations}
         @cancel-operation=${this.handleCancelOperation}
       ></gn-progress-indicator>
+
+      <!-- SPIKE-PROBE: remove before P2b — P2a Q2 native file drag-in probe
+           (window dragenter overlay + Tauri drag-drop recorder). -->
+      <spike-dropzone-probe></spike-dropzone-probe>
     `;
   }
 }
