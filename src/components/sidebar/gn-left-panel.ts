@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
+import { customElement, property, state, query } from 'lit/decorators.js';
+import type { GnBranchList } from './gn-branch-list.ts';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { loadJson, saveJson } from '../../utils/panel-persistence.ts';
 import { repositoryStore } from '../../stores/index.ts';
@@ -232,6 +233,10 @@ export class GnLeftPanel extends LitElement {
   @state() private submoduleCount: number = 0;
   @state() private expandedSections = new Set<string>(GnLeftPanel.DEFAULT_SECTIONS);
 
+  /** The embedded Local branch list; the header actions drive its filter and
+   *  sort state directly (tree-embed mode moved those actions here). */
+  @query('gn-branch-list') private branchList?: GnBranchList;
+
   private unsubscribe?: () => void;
 
   /**
@@ -348,10 +353,45 @@ export class GnLeftPanel extends LitElement {
                     >
                       ${this.renderChevron(branchesExpanded)}
                       <span class="title">Local</span>
+                      <button
+                        class="section-action"
+                        title="Filter branches"
+                        aria-label="Filter branches"
+                        @click=${this.handleLocalFilter}
+                      >
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                          <circle cx="11" cy="11" r="8"></circle>
+                          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                        </svg>
+                      </button>
+                      <button
+                        class="section-action"
+                        title="Sort branches"
+                        aria-label="Sort branches"
+                        @click=${this.handleLocalSort}
+                      >
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                          <line x1="4" y1="6" x2="20" y2="6"></line>
+                          <line x1="4" y1="12" x2="16" y2="12"></line>
+                          <line x1="4" y1="18" x2="12" y2="18"></line>
+                        </svg>
+                      </button>
+                      <button
+                        class="section-action"
+                        title="Create branch"
+                        aria-label="Create branch"
+                        @click=${this.handleLocalCreate}
+                      >
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                          <line x1="12" y1="5" x2="12" y2="19"></line>
+                          <line x1="5" y1="12" x2="19" y2="12"></line>
+                        </svg>
+                      </button>
                     </header>
                     <div class="tree-body ${branchesExpanded ? '' : 'collapsed'}">
                       <gn-branch-list
                         .repositoryPath=${this.repositoryPath}
+                        .treeEmbed=${true}
                         @branch-checkout=${this.handleBranchCheckout}
                         @branches-changed=${this.handleBranchesChanged}
                       ></gn-branch-list>
@@ -518,6 +558,34 @@ export class GnLeftPanel extends LitElement {
 
   private handleBranchesChanged(e?: Event): void {
     this.forwardRefresh(e);
+  }
+
+  /** Local header actions — stopPropagation keeps the header's own
+   *  expand/collapse toggle from firing alongside them. */
+  private handleLocalFilter(e: Event): void {
+    e.stopPropagation();
+    if (!this.expandedSections.has('branches')) {
+      this.toggleSection('branches');
+    }
+    this.branchList?.toggleFilter();
+  }
+
+  private handleLocalSort(e: Event): void {
+    e.stopPropagation();
+    if (!this.expandedSections.has('branches')) {
+      this.toggleSection('branches');
+    }
+    this.branchList?.toggleSortMenu();
+  }
+
+  private handleLocalCreate(e: Event): void {
+    e.stopPropagation();
+    // The aside's existing @create-branch binding opens THE dialog.
+    this.dispatchEvent(new CustomEvent('create-branch', {
+      bubbles: true,
+      composed: true,
+      detail: { startPoint: undefined },
+    }));
   }
 
   private handleWorktreesChanged(e?: Event): void {

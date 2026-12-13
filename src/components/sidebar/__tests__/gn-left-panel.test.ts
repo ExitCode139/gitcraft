@@ -287,6 +287,72 @@ describe('gn-left-panel tree', () => {
     });
   });
 
+  // ── Local header actions ─────────────────────────────────────────────────
+  describe('Local header actions', () => {
+    function actionButton(el: GnLeftPanel, title: string): HTMLElement {
+      const btn = Array.from(nodeHeader(el, 'branches').querySelectorAll('.section-action'))
+        .find((b) => b.getAttribute('title') === title) as HTMLElement;
+      expect(btn, `${title} action`).to.exist;
+      return btn;
+    }
+
+    it('Local header carries filter/sort/create hover actions', async () => {
+      const el = await renderPanel();
+      for (const title of ['Filter branches', 'Sort branches', 'Create branch']) {
+        actionButton(el, title);
+      }
+    });
+
+    it('create action dispatches create-branch without toggling expansion', async () => {
+      const el = await renderPanel();
+      let fired = 0;
+      el.addEventListener('create-branch', () => { fired++; });
+      actionButton(el, 'Create branch').click();
+      await el.updateComplete;
+      expect(fired).to.equal(1);
+      const internal = el as unknown as { expandedSections: Set<string> };
+      expect(internal.expandedSections.has('branches'), 'expansion untouched').to.be.false;
+    });
+
+    it('filter action opens the embedded list filter bar and does not toggle expansion', async () => {
+      const el = await renderPanel();
+      nodeHeader(el, 'branches').click(); // expand Local
+      await el.updateComplete;
+      const internal = el as unknown as { expandedSections: Set<string> };
+      expect(internal.expandedSections.has('branches')).to.be.true;
+
+      actionButton(el, 'Filter branches').click();
+      await el.updateComplete;
+      const list = el.shadowRoot!.querySelector('gn-branch-list') as HTMLElement;
+      expect(list.shadowRoot!.querySelector('.filter-bar'), 'filter bar opens').to.exist;
+      expect(internal.expandedSections.has('branches'), 'expansion untouched').to.be.true;
+
+      actionButton(el, 'Filter branches').click();
+      await el.updateComplete;
+      expect(list.shadowRoot!.querySelector('.filter-bar') === null, 'filter bar closes').to.be.true;
+    });
+
+    it('sort action opens the embedded list sort menu', async () => {
+      const el = await renderPanel();
+      nodeHeader(el, 'branches').click();
+      await el.updateComplete;
+      actionButton(el, 'Sort branches').click();
+      await el.updateComplete;
+      const list = el.shadowRoot!.querySelector('gn-branch-list') as HTMLElement;
+      expect(list.shadowRoot!.querySelector('.sort-menu'), 'sort menu opens').to.exist;
+    });
+
+    it('filter action on a collapsed Local expands it first', async () => {
+      const el = await renderPanel();
+      actionButton(el, 'Filter branches').click();
+      await el.updateComplete;
+      const internal = el as unknown as { expandedSections: Set<string> };
+      expect(internal.expandedSections.has('branches'), 'Local expanded').to.be.true;
+      const list = el.shadowRoot!.querySelector('gn-branch-list') as HTMLElement;
+      expect(list.shadowRoot!.querySelector('.filter-bar'), 'filter bar visible').to.exist;
+    });
+  });
+
   // ── More group ───────────────────────────────────────────────────────────
   describe('more group', () => {
     it('worktrees/submodules/gitflow are collapsed by default', async () => {
