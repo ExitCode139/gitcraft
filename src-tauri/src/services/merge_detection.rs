@@ -72,8 +72,13 @@ impl<'repo> MergeDetector<'repo> {
     }
 
     /// Determine whether `branch` has been merged into `self.target`, and how.
+    ///
+    /// Computes the merge base between `branch` and `target` exactly once and
+    /// reuses it for both the ancestry check and the squash comparison
+    /// (previously `graph_descendant_of` recomputed the same merge base
+    /// internally, doubling the cost of every ancestor test).
     pub fn detect(&mut self, branch: Oid) -> Result<Option<MergeKind>, git2::Error> {
-        if branch == self.target || self.repo.graph_descendant_of(self.target, branch)? {
+        if branch == self.target {
             return Ok(Some(MergeKind::Ancestor));
         }
 
@@ -83,6 +88,12 @@ impl<'repo> MergeDetector<'repo> {
             Err(e) if e.code() == git2::ErrorCode::NotFound => return Ok(None),
             Err(e) => return Err(e),
         };
+
+        // merge_base == branch  <=>  branch is an ancestor of target
+        // (same semantics as the former graph_descendant_of(target, branch)).
+        if merge_base == branch {
+            return Ok(Some(MergeKind::Ancestor));
+        }
 
         if self.is_rebase_merged(branch)? {
             return Ok(Some(MergeKind::Rebase));
