@@ -24,6 +24,10 @@ let mockInvoke: MockInvoke = () => Promise.resolve(null);
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
 import { expect, fixture, html, waitUntil } from '@open-wc/testing';
 import * as pullRequestService from '../../../services/pull-request.service.ts';
+import {
+  getCleanupScanResult,
+  clearCleanupScanResult,
+} from '../../../services/cleanup-scan.service.ts';
 import { settingsStore } from '../../../stores/settings.store.ts';
 import { uiStore } from '../../../stores/ui.store.ts';
 import type { CleanupCandidate } from '../../../types/git.types.ts';
@@ -34,6 +38,7 @@ import type { GnBranchCleanupDialog } from '../gn-branch-cleanup-dialog.ts';
 
 // ── Test data ──────────────────────────────────────────────────────────────
 const REPO_PATH = '/test/repo';
+const DEEP_REPO_PATH = '/test/repo-deep-check';
 
 function createCandidate(
   name: string,
@@ -1921,8 +1926,146 @@ describe('gn-branch-cleanup-dialog (fixture)', () => {
       }
 
       // Dismiss button now reads Close
-      const secondaryBtn = el.shadowRoot!.querySelector('.btn-secondary') as HTMLButtonElement;
+      const secondaryBtn = el.shadowRoot!.querySelector('.footer-actions .btn-secondary') as HTMLButtonElement;
       expect(secondaryBtn.textContent?.trim()).to.equal('Close');
     });
+  });
+});
+
+/**
+ * Deep-check contract (startup performance fix): the dialog's default load
+ * runs the CHEAP scan (no `deep` arg); the explicit "Check rebase/squash
+ * merges" action runs the deep pass; every successful load publishes its
+ * candidate names for the sidebar badge.
+ */
+describe('gn-branch-cleanup-dialog deep check', () => {
+  beforeEach(() => {
+    clearHistory();
+    pullRequestService.invalidateProviderDetection();
+    clearCleanupScanResult(DEEP_REPO_PATH);
+  });
+
+  afterEach(() => {
+    clearCleanupScanResult(DEEP_REPO_PATH);
+  });
+
+  async function renderAndOpenDeep(
+    responders: Record<string, (args?: unknown) => unknown>,
+  ): Promise<GnBranchCleanupDialog> {
+    mockInvoke = async (command: string, args?: unknown) => {
+      if (responders[command]) return responders[command](args);
+      if (command === 'plugin:dialog|message') return confirmResult(true);
+      return null;
+    };
+    const el = await fixture<GnBranchCleanupDialog>(
+      html`<gn-branch-cleanup-dialog .repositoryPath=${DEEP_REPO_PATH}></gn-branch-cleanup-dialog>`,
+    );
+    await el.updateComplete;
+    el.open();
+    await settle(el);
+    return el;
+  }
+
+  it('opens with the cheap scan (deep absent or falsy)', async () => {
+    await renderAndOpenDeep({
+      get_cleanup_candidates: () => [createCandidate('feature/a', 'merged')],
+    });
+
+    const calls = findCommands('get_cleanup_candidates');
+    expect(calls.length).to.equal(1);
+    const deep = (calls[0].args as { deep?: boolean } | undefined)?.deep;
+    expect(deep === undefined || deep === false, 'initial load must not request the deep pass').to
+      .be.true;
+  });
+
+  it('the deep-check button re-runs the scan with deep: true and merges results', async () => {
+    let deepRequested = false;
+    const el = await renderAndOpenDeep({
+      get_cleanup_candidates: (args) => {
+        if ((args as { deep?: boolean })?.deep === true) {
+          deepRequested = true;
+          return [
+            createCandidate('feature/a', 'merged'),
+            createCandidate('feature/squashed', 'merged', { mergeKind: 'squash' }),
+          ];
+        }
+        return [createCandidate('feature/a', 'merged')];
+      },
+    });
+
+    expect(
+      (el as unknown as { mergedBranches: unknown[] }).mergedBranches.length,
+    ).to.equal(1);
+
+    const btn = el.shadowRoot!.querySelector('.deep-check-btn') as HTMLButtonElement;
+    expect(btn !== null, 'deep-check button rendered').to.be.true;
+    expect(btn.textContent!.trim()).to.equal('Check rebase/squash merges');
+    btn.click();
+    await settle(el);
+    await settle(el);
+
+    expect(deepRequested, 'deep scan was requested').to.be.true;
+    const deepCalls = findCommands('get_cleanup_candidates').filter(
+      (c) => (c.args as { deep?: boolean } | undefined)?.deep === true,
+    );
+    expect(deepCalls.length).to.equal(1);
+    const names = (el as unknown as { mergedBranches: Array<{ branch: { name: string } }> })
+      .mergedBranches.map((b) => b.branch.name);
+    expect(names).to.include('feature/squashed');
+  });
+
+  it('publishes scan results for the sidebar badge after a successful load', async () => {
+    await renderAndOpenDeep({
+      get_cleanup_candidates: () => [
+        createCandidate('feature/a', 'merged'),
+        createCandidate('feature/b', 'stale'),
+      ],
+    });
+
+    const published = getCleanupScanResult(DEEP_REPO_PATH);
+    expect(published !== undefined, 'scan result published').to.be.true;
+    expect([...published!.names].sort()).to.deep.equal(['feature/a', 'feature/b']);
+    expect(published!.failed).to.equal(false);
+  });
+
+  it('publishes a failed scan as failed, not as empty', async () => {
+    await renderAndOpenDeep({
+      get_cleanup_candidates: () => {
+        throw new Error('scan failed');
+      },
+    });
+
+    const published = getCleanupScanResult(DEEP_REPO_PATH);
+    expect(published !== undefined, 'failed scan published').to.be.true;
+    expect(published!.failed).to.equal(true);
+    expect(published!.names.size).to.equal(0);
+  });
+
+  it('a late deep result after close does not overwrite the lists', async () => {
+    let resolveDeep!: (value: CleanupCandidate[]) => void;
+    const deepPromise = new Promise<CleanupCandidate[]>((r) => {
+      resolveDeep = r;
+    });
+    const el = await renderAndOpenDeep({
+      get_cleanup_candidates: (args) =>
+        (args as { deep?: boolean })?.deep === true
+          ? deepPromise
+          : [createCandidate('feature/a', 'merged')],
+    });
+
+    const btn = el.shadowRoot!.querySelector('.deep-check-btn') as HTMLButtonElement;
+    btn.click();
+    await settle(el);
+
+    // Close while the deep scan is in flight.
+    el.close();
+    await settle(el);
+
+    resolveDeep([createCandidate('feature/late', 'merged')]);
+    await settle(el);
+
+    const names = (el as unknown as { mergedBranches: Array<{ branch: { name: string } }> })
+      .mergedBranches.map((b) => b.branch.name);
+    expect(names.includes('feature/late'), 'late result must be dropped').to.be.false;
   });
 });

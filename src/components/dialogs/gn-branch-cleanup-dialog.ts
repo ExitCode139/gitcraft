@@ -18,6 +18,7 @@ import { showConfirm } from '../../services/dialog.service.ts';
 import { showToast } from '../../services/notification.service.ts';
 import { openExternalUrl } from '../../utils/external-link.ts';
 import { settingsStore } from '../../stores/settings.store.ts';
+import { publishCleanupScanResult } from '../../services/cleanup-scan.service.ts';
 import type { Branch, CleanupCandidate, CleanupMergeKind } from '../../types/git.types.ts';
 import './gn-modal.ts';
 import type { GnModal } from './gn-modal.ts';
@@ -79,6 +80,13 @@ export class GnBranchCleanupDialog extends LitElement {
         border-bottom: 1px solid var(--color-border);
         padding: 0 var(--spacing-md);
         gap: 0;
+      }
+
+      .deep-check-btn {
+        margin-left: auto;
+        align-self: center;
+        font-size: var(--font-size-xs);
+        padding: var(--spacing-xs) var(--spacing-sm);
       }
 
       .tab {
@@ -626,6 +634,7 @@ export class GnBranchCleanupDialog extends LitElement {
   @state() private selectedBranches = new Set<string>();
   @state() private activeTab: CleanupTab = 'merged';
   @state() private deleting = false;
+  @state() private deepChecking = false;
   @state() private pruneRemotes = true;
   @state() private prProviderTarget: PullRequestProviderTarget | null = null;
   @state() private prLookupDone = false;
@@ -695,7 +704,35 @@ export class GnBranchCleanupDialog extends LitElement {
     this.deleteCompletedCounts = null;
   }
 
-  private async loadCleanupData(preserveSelection = false): Promise<void> {
+  /**
+   * Explicit deep pass: re-run the scan with rebase/squash detection for
+   * remote branches the cheap pass could not classify. The dialog stays
+   * responsive (loading spinner + disabled button); late results are still
+   * guarded by the loadGeneration/isOpen checks inside loadCleanupData.
+   */
+  private async handleDeepCheck(): Promise<void> {
+    if (this.deepChecking) return;
+    this.deepChecking = true;
+    try {
+      await this.loadCleanupData(false, true);
+    } finally {
+      this.deepChecking = false;
+    }
+  }
+
+  /**
+   * Load cleanup candidates for the pinned repo.
+   *
+   * Default (`deep = false`) runs the CHEAP pass: one reachability set from
+   * HEAD, seconds even on repos with thousands of remote refs. `deep = true`
+   * additionally runs rebase/squash detection and ahead/behind per remote
+   * branch (one merge-base each) — only from the explicit deep-check action,
+   * never on open.
+   *
+   * Every settled load publishes its result (success or failure) so the
+   * sidebar's Clean up badge can mirror the last scan without scanning.
+   */
+  private async loadCleanupData(preserveSelection = false, deep = false): Promise<void> {
     const repoPath = this.pinnedRepoPath;
     const gen = ++this.loadGeneration;
     this.loading = true;
@@ -705,6 +742,7 @@ export class GnBranchCleanupDialog extends LitElement {
       const result = await gitService.getCleanupCandidates(
         repoPath,
         staleBranchDays,
+        deep || undefined,
       );
       if (gen !== this.loadGeneration || !this.isOpen || this.pinnedRepoPath !== repoPath) {
         return;
@@ -718,10 +756,15 @@ export class GnBranchCleanupDialog extends LitElement {
         // sidebar badge stopped telling that lie; the surface it opens must
         // not repeat it.
         this.loadFailed = true;
+        publishCleanupScanResult(repoPath, { names: new Set(), failed: true });
         this.loading = false;
         return;
       }
       this.loadFailed = false;
+      publishCleanupScanResult(repoPath, {
+        names: new Set(result.data.map((c) => c.name)),
+        failed: false,
+      });
 
       // Build CleanupBranch entries from backend candidates
       const merged: CleanupBranch[] = [];
@@ -1860,6 +1903,14 @@ export class GnBranchCleanupDialog extends LitElement {
           ${this.renderTab('merged', 'Merged', this.mergedBranches.length)}
           ${this.renderTab('stale', 'Stale', this.staleBranches.length)}
           ${this.renderTab('gone', 'Gone Upstream', this.goneUpstreamBranches.length)}
+          <button
+            class="btn btn-secondary deep-check-btn"
+            title="Runs deeper rebase/squash merge detection for branches not already recognized as merged. Slower on large repositories."
+            @click=${this.handleDeepCheck}
+            ?disabled=${this.loading || this.deepChecking || this.deleting}
+          >
+            ${this.deepChecking ? 'Checking…' : 'Check rebase/squash merges'}
+          </button>
         </div>
 
         ${this.renderProgressBanner()}
