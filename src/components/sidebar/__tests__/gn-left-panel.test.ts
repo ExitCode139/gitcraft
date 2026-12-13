@@ -3,9 +3,9 @@
  *
  * The panel is a tree, not a section wall: Workspace mode entries
  * (Working Copy / History / Stashes / Pull Requests), History-expandable
- * children (Branches / Tags), a collapsed-by-default "more" group
- * (Worktrees / Submodules / Git Flow), an independent Remotes section at the
- * bottom (Tower Focus) and a bottom Settings node.
+ * children (Local / a Tags mode entry / Remote), a collapsed-by-default
+ * "more" group (Worktrees / Submodules / Git Flow), an independent Remotes
+ * section at the bottom (Tower Focus) and a bottom Settings node.
  *
  * Coverage transferred OUT of this file (recorded in the commit message):
  * gn-file-tree / gn-stash-list / gn-pull-request-list hosts move to the
@@ -397,6 +397,22 @@ describe('gn-left-panel tree', () => {
 
   // ── Expansion persistence ────────────────────────────────────────────────
   describe('expansion persistence', () => {
+    it('a stale stored tags key stays inert (no inline list, no crash)', async () => {
+      // Pre-cleanup builds stored 'tags' as an expandable section; nothing
+      // reads it anymore, so restoring it must neither crash nor resurrect
+      // an inline tag list.
+      localStorage.setItem(
+        'gn-sidebar-tree-expanded',
+        JSON.stringify({ [REPO_PATH]: ['history', 'tags'] })
+      );
+      const el = await renderPanel();
+      expect(
+        el.shadowRoot!.querySelector('gn-tag-list') === null,
+        'no inline tag list even with a stored tags key'
+      ).to.be.true;
+      expect(nodeHeader(el, 'tags'), 'Tags row still renders as mode entry').to.exist;
+    });
+
     it('persists the expanded nodes per repository under gn-sidebar-tree-expanded', async () => {
       const el = await renderPanel();
       const toggleSection = (el as unknown as {

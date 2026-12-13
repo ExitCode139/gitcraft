@@ -5,20 +5,19 @@ import { loadJson, saveJson } from '../../utils/panel-persistence.ts';
 import { repositoryStore } from '../../stores/index.ts';
 import './gn-branch-list.ts';
 import './gn-worktree-list.ts';
-
 import './gn-remote-list.ts';
 import './gn-submodule-list.ts';
 import './gn-gitflow-panel.ts';
-
 
 /**
  * Left panel — Tower-style navigation tree (P1-S5 Task 1).
  *
  * Workspace mode entries (Working Copy / History / Stashes / Pull Requests),
- * History-expandable children (Branches / Tags / Remotes), a
+ * History-expandable children (Local / Tags mode entry / Remote), a
  * collapsed-by-default "more" group (Worktrees / Submodules / Git Flow) and a
  * bottom Settings node. The panel announces mode requests and forwards list
- * events; the shell owns persistence and the center-pane layout.
+ * events; the shell owns persistence and the center-pane layout. Tags is a
+ * center-mode entry, not an inline list.
  */
 @customElement('gn-left-panel')
 export class GnLeftPanel extends LitElement {
@@ -160,8 +159,6 @@ export class GnLeftPanel extends LitElement {
         padding-left: 14px;
       }
 
-
-
       /* Collapsed child bodies stay mounted (single-template-position rule):
          hidden with CSS, never torn down, so embedded dialogs survive. */
       .tree-body.collapsed {
@@ -226,7 +223,7 @@ export class GnLeftPanel extends LitElement {
   ];
 
   @state() private repositoryPath: string | null = null;
-  /** Which pane the center area shows (S5a: four modes). The shell owns persistence. */
+  /** Which pane the center area shows (five modes incl. tags). The shell owns persistence. */
   @property({ type: String })
   centerMode: 'graph' | 'working-copy' | 'stashes' | 'pull-requests' | 'tags' = 'graph';
 
@@ -523,8 +520,6 @@ export class GnLeftPanel extends LitElement {
     this.forwardRefresh(e);
   }
 
-
-
   private handleWorktreesChanged(e?: Event): void {
     this.forwardRefresh(e);
   }
@@ -532,8 +527,6 @@ export class GnLeftPanel extends LitElement {
   private handleWorktreeCountChanged(e: CustomEvent<{ count: number }>): void {
     this.worktreeCount = e.detail.count;
   }
-
-
 
   private handleSubmoduleCountChanged(e: CustomEvent<{ count: number }>): void {
     this.submoduleCount = e.detail.count;
@@ -576,8 +569,6 @@ export class GnLeftPanel extends LitElement {
     );
   }
 
-
-
   private renderChevron(expanded: boolean) {
     return html`
       <svg class="chevron ${expanded ? 'expanded' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -605,16 +596,6 @@ function renderModeIcon(kind: string) {
           <circle cx="18" cy="12" r="2"></circle>
           <path d="M6 8v8"></path>
           <path d="M8 6h6a2 2 0 0 1 2 2v2"></path>
-        </svg>
-      `;
-    case 'branch':
-      return html`
-        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <circle cx="6" cy="6" r="2"></circle>
-          <circle cx="6" cy="18" r="2"></circle>
-          <circle cx="18" cy="6" r="2"></circle>
-          <path d="M6 8v8"></path>
-          <path d="M18 8v2a4 4 0 0 1-4 4H8"></path>
         </svg>
       `;
     case 'stashes':
