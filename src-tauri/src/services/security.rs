@@ -2948,10 +2948,18 @@ mod tests {
         use crate::services::security::url_host;
         use crate::services::update_service::{guard_update_endpoints, shipped_update_endpoints};
 
-        let endpoints = shipped_update_endpoints();
-        let host = url_host(&endpoints[0]).expect("the configured endpoint has a host");
+        // Pin against a synthetic endpoint with a known host: the shipped
+        // config currently carries NO endpoints (no GitCraft release host is
+        // configured yet — pointing at the upstream's would be wrong), and an
+        // empty list exercises the fail-closed branch instead of the
+        // per-host one. What must hold either way: an allowlist that cannot
+        // see the destination refuses.
+        let endpoints = vec!["https://releases.update-host.test/latest.json".to_string()];
+        let host = url_host(&endpoints[0]).expect("the endpoint has a host");
 
         {
+            // "example.test" neither equals nor parent-matches the endpoint's
+            // host (releases.update-host.test).
             let _guard = test_support::allowlist(&["example.test"]);
             expect_blocked(guard_update_endpoints(&endpoints), "check_for_update");
         }
@@ -2961,6 +2969,15 @@ mod tests {
         // name.
         let _guard = test_support::allowlist(&[host.as_str()]);
         assert!(guard_update_endpoints(&endpoints).is_ok());
+
+        // And the SHIPPED list stays fail-closed under any allowlist while it
+        // is empty (unresolved destination), so this test never silently
+        // re-couples to whatever the shipping config happens to contain.
+        let shipped = shipped_update_endpoints();
+        if shipped.is_empty() {
+            let _guard = test_support::allowlist(&["example.test"]);
+            expect_blocked(guard_update_endpoints(&shipped), "check_for_update");
+        }
     }
 
     #[tokio::test]
