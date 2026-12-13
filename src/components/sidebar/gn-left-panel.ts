@@ -145,6 +145,15 @@ export class GnLeftPanel extends LitElement {
         padding-left: 24px;
       }
 
+      /* Remote rows tuck in one level under the 'Remote' section header:
+         without this the 'origin' row sits at the same left edge as the
+         header and reads as a sibling competing with it. 14px aligns the
+         remote rows (and their embedded branch lists) with the tree's
+         child indent. */
+      .remote-body {
+        padding-left: 14px;
+      }
+
       .tree-branch-row {
         display: flex;
         align-items: center;
@@ -511,7 +520,7 @@ export class GnLeftPanel extends LitElement {
             ${this.renderChevron(remotesExpanded)}
             <span class="title">Remote</span>
           </header>
-          <div class="tree-body ${remotesExpanded ? '' : 'collapsed'}">
+          <div class="tree-body remote-body ${remotesExpanded ? '' : 'collapsed'}">
             <gn-remote-list
               .repositoryPath=${this.repositoryPath}
             ></gn-remote-list>

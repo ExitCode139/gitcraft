@@ -371,6 +371,21 @@ describe('gn-left-panel tree', () => {
       ).to.be.false;
     });
 
+    it('nests remote rows one level under the Remote section header', async () => {
+      // Without the indent, `origin` sits at the same left edge as the
+      // `Remote` header and reads as a sibling competing with it; the user
+      // asked for the remote rows to tuck in one level (Tower hierarchy).
+      const el = await renderPanel();
+      const list = el.shadowRoot!.querySelector('gn-remote-list')!;
+      const body = list.closest('.tree-body') as HTMLElement;
+      expect(body, 'remote list lives in a tree-body').to.exist;
+      expect(
+        body.classList.contains('remote-body'),
+        'the remote subtree body carries the indent class'
+      ).to.be.true;
+      expect(getComputedStyle(body).paddingLeft).to.equal('14px');
+    });
+
     it('passes manage-remotes and manage-submodules through to the host', async () => {
       const el = await renderPanel();
       const internal = el as unknown as { expandedSections: Set<string> };
