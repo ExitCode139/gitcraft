@@ -5,7 +5,7 @@ import { loadJson, saveJson } from '../../utils/panel-persistence.ts';
 import { repositoryStore } from '../../stores/index.ts';
 import './gn-branch-list.ts';
 import './gn-worktree-list.ts';
-import './gn-tag-list.ts';
+
 import './gn-remote-list.ts';
 import './gn-submodule-list.ts';
 import './gn-gitflow-panel.ts';
@@ -145,6 +145,12 @@ export class GnLeftPanel extends LitElement {
         padding-left: 24px;
       }
 
+      /* Mode entries that live inside History's children (Tags) align with
+         the child-row indent instead of the top-level mode indent. */
+      .tree-children .tree-mode {
+        padding-left: 24px;
+      }
+
       /* Remote rows tuck in one level under the 'Remote' section header:
          without this the 'origin' row sits at the same left edge as the
          header and reads as a sibling competing with it. 14px aligns the
@@ -222,10 +228,10 @@ export class GnLeftPanel extends LitElement {
   @state() private repositoryPath: string | null = null;
   /** Which pane the center area shows (S5a: four modes). The shell owns persistence. */
   @property({ type: String })
-  centerMode: 'graph' | 'working-copy' | 'stashes' | 'pull-requests' = 'graph';
+  centerMode: 'graph' | 'working-copy' | 'stashes' | 'pull-requests' | 'tags' = 'graph';
 
   @state() private worktreeCount: number = 0;
-  @state() private tagCount: number = 0;
+
   @state() private submoduleCount: number = 0;
   @state() private expandedSections = new Set<string>(GnLeftPanel.DEFAULT_SECTIONS);
 
@@ -275,7 +281,6 @@ export class GnLeftPanel extends LitElement {
       const nextPath = activeRepo?.repository.path ?? null;
       if (nextPath !== this.repositoryPath) {
         this.worktreeCount = 0;
-        this.tagCount = 0;
         this.submoduleCount = 0;
         // Expansion memory is per repo: switching tabs swaps the set,
         // never carries repo A's sections onto repo B.
@@ -300,7 +305,7 @@ export class GnLeftPanel extends LitElement {
 
     const historyExpanded = this.expandedSections.has('history');
     const branchesExpanded = this.expandedSections.has('branches');
-    const tagsExpanded = this.expandedSections.has('tags');
+
     const remotesExpanded = this.expandedSections.has('remotes');
     const worktreesExpanded = this.expandedSections.has('worktrees');
     const submodulesExpanded = this.expandedSections.has('submodules');
@@ -355,41 +360,19 @@ export class GnLeftPanel extends LitElement {
                       ></gn-branch-list>
                     </div>
                   </div>
-                  <div class="tree-child">
-                    <header
-                      class="tree-node-header"
-                      data-node="tags"
-                      @click=${() => this.toggleSection('tags')}
-                    >
-                      ${this.renderChevron(tagsExpanded)}
-                      <span class="title">Tags</span>
-                      ${this.tagCount > 0 ? html`<span class="count">${this.tagCount}</span>` : ''}
-                      <button
-                        class="section-action"
-                        title="Create tag"
-                        @click=${this.handleCreateTag}
-                      >
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                          <line x1="12" y1="5" x2="12" y2="19"></line>
-                          <line x1="5" y1="12" x2="19" y2="12"></line>
-                        </svg>
-                      </button>
-                    </header>
-                    <!-- ONE template position, hidden with CSS when empty
-                         (single-template-position rule: gn-tag-list carries
-                         an embedded create-tag dialog that must survive). -->
-                    <div
-                      class="tree-body ${tagsExpanded ? '' : 'collapsed'}"
-                      style=${this.tagCount > 0 ? '' : 'display: none;'}
-                    >
-                      <gn-tag-list
-                        .repositoryPath=${this.repositoryPath}
-                        @tags-changed=${this.handleTagsChanged}
-                        @tag-checkout=${this.handleTagCheckout}
-                        @tag-count-changed=${this.handleTagCountChanged}
-                      ></gn-tag-list>
-                    </div>
-                  </div>
+                  <!-- Tags is a CENTER-MODE entry (the tag list renders in
+                       the center pane, like Stashes / Pull Requests), not an
+                       inline expandable child. -->
+                  <button
+                    class="tree-mode ${this.centerMode === 'tags' ? 'active' : ''}"
+                    data-node="tags"
+                    data-mode="tags"
+                    title="Show tags in the center pane"
+                    @click=${() => this.handleModeChange('tags')}
+                  >
+                    ${renderModeIcon('tag')}
+                    <span class="title">Tags</span>
+                  </button>
                 </div>
               `
             : nothing}
@@ -540,13 +523,7 @@ export class GnLeftPanel extends LitElement {
     this.forwardRefresh(e);
   }
 
-  private handleTagsChanged(e?: Event): void {
-    this.forwardRefresh(e);
-  }
 
-  private handleTagCheckout(e?: Event): void {
-    this.forwardRefresh(e);
-  }
 
   private handleWorktreesChanged(e?: Event): void {
     this.forwardRefresh(e);
@@ -556,9 +533,7 @@ export class GnLeftPanel extends LitElement {
     this.worktreeCount = e.detail.count;
   }
 
-  private handleTagCountChanged(e: CustomEvent<{ count: number }>): void {
-    this.tagCount = e.detail.count;
-  }
+
 
   private handleSubmoduleCountChanged(e: CustomEvent<{ count: number }>): void {
     this.submoduleCount = e.detail.count;
@@ -601,15 +576,7 @@ export class GnLeftPanel extends LitElement {
     );
   }
 
-  private handleCreateTag(e: Event): void {
-    e.stopPropagation();
-    // Dispatch event for app-shell to handle (the dialog in gn-tag-list may
-    // be hidden inside a collapsed body).
-    this.dispatchEvent(new CustomEvent('create-tag', {
-      bubbles: true,
-      composed: true,
-    }));
-  }
+
 
   private renderChevron(expanded: boolean) {
     return html`
@@ -667,6 +634,13 @@ function renderModeIcon(kind: string) {
           <path d="M6 8v8"></path>
           <path d="M13 6l3-3 3 3"></path>
           <path d="M16 3v8a4 4 0 0 1-4 4h-2"></path>
+        </svg>
+      `;
+    case 'tag':
+      return html`
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
+          <line x1="7" y1="7" x2="7.01" y2="7"></line>
         </svg>
       `;
     case 'settings':

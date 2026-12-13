@@ -101,11 +101,12 @@ describe('gn-left-panel tree', () => {
 
   // ── Mode entries ─────────────────────────────────────────────────────────
   describe('mode entries', () => {
-    it('renders exactly four mode entries in pinned order', async () => {
+    it('renders the mode entries in pinned order (Tags now a mode entry)', async () => {
       const el = await renderPanel();
       expect(treeModes(el).map(b => b.getAttribute('data-mode'))).to.deep.equal([
         'working-copy',
         'graph',
+        'tags',
         'stashes',
         'pull-requests',
       ]);
@@ -118,7 +119,7 @@ describe('gn-left-panel tree', () => {
         details.push((e as CustomEvent).detail);
       });
 
-      treeModes(el)[2].click();
+      treeModes(el)[3].click();
       await el.updateComplete;
       treeModes(el)[0].click();
       await el.updateComplete;
@@ -134,10 +135,11 @@ describe('gn-left-panel tree', () => {
       await el.updateComplete;
 
       const modes = treeModes(el);
-      expect(modes[2].classList.contains('active')).to.be.true;
+      expect(modes[3].classList.contains('active')).to.be.true;
       expect(modes[0].classList.contains('active')).to.be.false;
       expect(modes[1].classList.contains('active')).to.be.false;
-      expect(modes[3].classList.contains('active')).to.be.false;
+      expect(modes[2].classList.contains('active')).to.be.false;
+      expect(modes[4].classList.contains('active')).to.be.false;
     });
 
     it('the S4b segmented mode switch is gone', async () => {
@@ -234,7 +236,7 @@ describe('gn-left-panel tree', () => {
       ).to.be.true;
     });
 
-    it('forwards branch and tag events as repository-changed', async () => {
+    it('forwards branch events as repository-changed', async () => {
       const el = await renderPanel();
       let fired = 0;
       el.addEventListener('repository-changed', () => { fired++; });
@@ -242,37 +244,46 @@ describe('gn-left-panel tree', () => {
       const handlers = el as unknown as {
         handleBranchCheckout: () => void;
         handleBranchesChanged: () => void;
-        handleTagsChanged: () => void;
-        handleTagCheckout: () => void;
       };
       handlers.handleBranchCheckout();
       handlers.handleBranchesChanged();
-      handlers.handleTagsChanged();
-      handlers.handleTagCheckout();
-      expect(fired).to.equal(4);
+      expect(fired).to.equal(2);
     });
 
-    it('keeps the create-tag action in the Tags child header and dispatches create-tag', async () => {
+    it('Tags is a center-mode entry: click dispatches mode-change tags, no inline list', async () => {
       const el = await renderPanel();
-      let fired = false;
-      el.addEventListener('create-tag', () => { fired = true; });
-
-      const action = nodeHeader(el, 'tags').querySelector('.section-action') as HTMLElement;
-      expect(action, 'create tag action').to.exist;
-      action.click();
+      let mode: unknown = null;
+      el.addEventListener('mode-change', ((e: CustomEvent) => { mode = e.detail; }) as EventListener);
+      nodeHeader(el, 'tags').click();
       await el.updateComplete;
-      expect(fired).to.be.true;
+      expect(mode).to.equal('tags');
+      expect(
+        el.shadowRoot!.querySelector('gn-tag-list') === null,
+        'the left panel hosts no tag list'
+      ).to.be.true;
+      expect(
+        nodeHeader(el, 'tags').querySelector('.section-action') === null,
+        'no create-tag + on the tree row (the list owns it now)'
+      ).to.be.true;
     });
 
-    it('updates the tag count badge on tag-count-changed', async () => {
-      const el = await renderPanel();
-      const internal = el as unknown as { tagCount: number };
-      internal.tagCount = 7;
+    it('Tags row marks active from centerMode and hides with collapsed History', async () => {
+      const el = await fixture<GnLeftPanel>(
+        html`<gn-left-panel .centerMode=${'tags'}></gn-left-panel>`
+      );
+      await new Promise((r) => setTimeout(r, 50));
       await el.updateComplete;
+      expect(
+        nodeHeader(el, 'tags').classList.contains('active'),
+        'active class when the center shows tags'
+      ).to.be.true;
 
-      const badge = nodeHeader(el, 'tags').querySelector('.count');
-      expect(badge, 'count badge').to.exist;
-      expect(badge!.textContent!.trim()).to.equal('7');
+      nodeHeader(el, 'history').click();
+      await el.updateComplete;
+      expect(
+        el.shadowRoot!.querySelector('[data-node=\'tags\']') === null,
+        'Tags stays a History child'
+      ).to.be.true;
     });
   });
 
@@ -392,14 +403,14 @@ describe('gn-left-panel tree', () => {
         toggleSection: (section: string) => void;
       }).toggleSection.bind(el);
 
-      toggleSection('tags');
+      toggleSection('worktrees');
       const stored = JSON.parse(localStorage.getItem('gn-sidebar-tree-expanded') ?? '{}');
-      expect(stored[REPO_PATH]).to.include('tags');
+      expect(stored[REPO_PATH]).to.include('worktrees');
 
       // A fresh mount for the SAME repo restores the stored expansion.
       const el2 = await renderPanel();
       const internal2 = el2 as unknown as { expandedSections: Set<string> };
-      expect(internal2.expandedSections.has('tags')).to.be.true;
+      expect(internal2.expandedSections.has('worktrees')).to.be.true;
       expect(internal2.expandedSections.has('history')).to.be.true;
     });
 
@@ -408,7 +419,7 @@ describe('gn-left-panel tree', () => {
       const toggleSection = (el as unknown as {
         toggleSection: (section: string) => void;
       }).toggleSection.bind(el);
-      toggleSection('tags');
+      toggleSection('worktrees');
 
       repositoryStore.getState().addRepository({
         path: '/test/repo2',
@@ -425,7 +436,7 @@ describe('gn-left-panel tree', () => {
       repositoryStore.getState().setActiveByPath('/test/repo2');
       const el2 = await renderPanel();
       const internal2 = el2 as unknown as { expandedSections: Set<string> };
-      expect(internal2.expandedSections.has('tags')).to.be.false;
+      expect(internal2.expandedSections.has('worktrees')).to.be.false;
       expect(internal2.expandedSections.has('history')).to.be.true;
     });
 
@@ -455,11 +466,11 @@ describe('gn-left-panel tree', () => {
       }).toggleSection.bind(el);
       const internal = el as unknown as { expandedSections: Set<string> };
 
-      expect(internal.expandedSections.has('tags')).to.be.false;
-      toggleSection('tags');
-      expect(internal.expandedSections.has('tags')).to.be.true;
-      toggleSection('tags');
-      expect(internal.expandedSections.has('tags')).to.be.false;
+      expect(internal.expandedSections.has('worktrees')).to.be.false;
+      toggleSection('worktrees');
+      expect(internal.expandedSections.has('worktrees')).to.be.true;
+      toggleSection('worktrees');
+      expect(internal.expandedSections.has('worktrees')).to.be.false;
     });
   });
 
