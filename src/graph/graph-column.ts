@@ -44,6 +44,13 @@ export interface GraphColumnParams {
    * minimum wins then.
    */
   maxWidth: number;
+  /**
+   * Tower-focus layout ruling (2026-12-13): when true the graph lanes are
+   * hidden and History reads as a pure commit list. The column collapses to
+   * zero width — ignoring the minimum-lane floor — so every text column
+   * anchors to the left padding. Defaults to false (lanes visible).
+   */
+  hidden?: boolean;
 }
 
 export interface GraphColumnLayout {
@@ -64,8 +71,22 @@ export interface GraphColumnLayout {
  * narrow graphs look exactly as they did before the cap existed.
  */
 export function computeGraphColumnLayout(params: GraphColumnParams): GraphColumnLayout {
-  const { maxLane, laneWidth, left, preferredWidth, maxWidth } = params;
+  const { maxLane, laneWidth, left, preferredWidth, maxWidth, hidden = false } = params;
   const fullLaneWidth = (Math.max(0, maxLane) + 1) * laneWidth;
+
+  // Graph lanes hidden (Tower-style commit list): the column collapses to zero
+  // width so the text columns anchor to the left padding. The minimum-lane
+  // floor and the scroll range do not apply — there is nothing to show or scroll.
+  if (hidden) {
+    return {
+      left,
+      right: left,
+      width: 0,
+      fullLaneWidth,
+      maxScrollLeft: 0,
+    };
+  }
+
   const minWidth = Math.min(fullLaneWidth, MIN_VISIBLE_LANES * laneWidth);
   const capped = Math.min(fullLaneWidth, preferredWidth, maxWidth);
   const width = Math.max(minWidth, Math.floor(capped));

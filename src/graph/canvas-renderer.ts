@@ -76,6 +76,16 @@ export interface RenderConfig {
    */
   graphColumnWidth: number | null;
   /**
+   * Tower-focus layout ruling (2026-12-13): when false the graph-lane column
+   * is hidden and History reads as a pure commit list (Tower-style). The lane
+   * column collapses to zero width, edges/nodes/fades are not painted, and the
+   * GRAPH column header is dropped; the commit-text columns anchor to the
+   * collapsed column's right edge and shift left automatically. Defaults to
+   * true (the component still renders the graph for its own tests and any
+   * future opt-in); the app shell passes false.
+   */
+  showGraphLanes: boolean;
+  /**
    * Display density tier. Derives which right-hand columns are drawn:
    * compact drops the avatar/stats/time columns, rich adds a SHA column and
    * forces the author column on. Default 'standard' (all current behavior).
@@ -169,6 +179,7 @@ const DEFAULT_CONFIG: RenderConfig = {
   refsColumnWidth: 200,
   statsColumnWidth: 80,
   graphColumnWidth: null,
+  showGraphLanes: true,
   showAuthorColumn: false,
   showDateColumn: false,
   density: 'standard',
@@ -932,6 +943,7 @@ export class CanvasRenderer {
       left,
       preferredWidth,
       maxWidth: this.getMaxGraphColumnWidth(left),
+      hidden: !this.config.showGraphLanes,
     });
   }
 
@@ -1141,21 +1153,29 @@ export class CanvasRenderer {
     // span the whole canvas) are painted outside that clip
     const column = this.getGraphColumnLayout(data.maxLane, data.offsetX);
     const scrollLeft = clampScrollLeft(column, data.scrollLeft);
+    const showLanes = this.config.showGraphLanes;
     const overflows = column.maxScrollLeft > 0;
     if (overflows) this.clipToGraphColumn(column);
 
-    // Draw edges (behind nodes)
-    this.renderEdges(data, column, scrollLeft);
+    // Tower-focus layout ruling (2026-12-13): when the lanes are hidden, skip
+    // the graph shapes entirely. The commit-text columns (renderRefLabels
+    // below) still paint, anchored to the collapsed column's right edge, so
+    // History reads as a pure commit list.
+    if (showLanes) {
+      // Draw edges (behind nodes)
+      this.renderEdges(data, column, scrollLeft);
 
-    // Draw nodes
-    this.renderNodes(data, column, scrollLeft);
+      // Draw nodes
+      this.renderNodes(data, column, scrollLeft);
+    }
 
     if (overflows) ctx.restore();
 
-    // Draw ref labels (on top of nodes)
+    // Draw ref labels (on top of nodes) — the commit-list columns
+    // (refs/message/avatar/author/date/stats), kept even when lanes are hidden.
     this.renderRefLabels(data, column);
 
-    this.renderGraphColumnFades(column, scrollLeft);
+    if (showLanes) this.renderGraphColumnFades(column, scrollLeft);
 
     // Restore context (remove clipping)
     ctx.restore();
@@ -1215,25 +1235,28 @@ export class CanvasRenderer {
     ctx.globalAlpha = 0.5;
     ctx.textBaseline = 'middle';
 
-    // Graph header - centered over the graph column
-    const graphCenterX = column.left + column.width / 2;
-    ctx.textAlign = 'center';
-    ctx.fillText('GRAPH', graphCenterX, headerY);
+    // Graph header - centered over the graph column. Skipped when the lanes
+    // are hidden (Tower-focus layout ruling): there is no graph column to label.
+    if (this.config.showGraphLanes) {
+      const graphCenterX = column.left + column.width / 2;
+      ctx.textAlign = 'center';
+      ctx.fillText('GRAPH', graphCenterX, headerY);
 
-    // "N more" hints for lanes scrolled out of the column. Only when the
-    // column is wide enough that they do not collide with the GRAPH label.
-    const graphLabelWidth = ctx.measureText('GRAPH').width;
-    if (column.width >= graphLabelWidth + 2 * 56) {
-      ctx.font = '9px -apple-system, BlinkMacSystemFont, sans-serif';
-      if (hidden.left > 0) {
-        ctx.textAlign = 'left';
-        ctx.fillText(`◂ ${hidden.left} more`, column.left + 2, headerY);
+      // "N more" hints for lanes scrolled out of the column. Only when the
+      // column is wide enough that they do not collide with the GRAPH label.
+      const graphLabelWidth = ctx.measureText('GRAPH').width;
+      if (column.width >= graphLabelWidth + 2 * 56) {
+        ctx.font = '9px -apple-system, BlinkMacSystemFont, sans-serif';
+        if (hidden.left > 0) {
+          ctx.textAlign = 'left';
+          ctx.fillText(`◂ ${hidden.left} more`, column.left + 2, headerY);
+        }
+        if (hidden.right > 0) {
+          ctx.textAlign = 'right';
+          ctx.fillText(`${hidden.right} more ▸`, column.right - 2, headerY);
+        }
+        ctx.font = 'bold 10px -apple-system, BlinkMacSystemFont, sans-serif';
       }
-      if (hidden.right > 0) {
-        ctx.textAlign = 'right';
-        ctx.fillText(`${hidden.right} more ▸`, column.right - 2, headerY);
-      }
-      ctx.font = 'bold 10px -apple-system, BlinkMacSystemFont, sans-serif';
     }
 
     // SHA header (rich density) — left aligned over the SHA column

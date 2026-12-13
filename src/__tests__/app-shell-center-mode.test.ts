@@ -137,6 +137,18 @@ describe('app-shell center-pane mode', () => {
     expect(getComputedStyle(graphArea).display).to.equal('none');
   });
 
+  // Tower-focus layout ruling (2026-12-13): the graph canvas hides its lane
+  // column so History reads as a pure commit list (Tower-style). The shell
+  // passes showGraphLanes=false down to it.
+  it('passes showGraphLanes=false to the graph canvas (Tower-style commit list)', async () => {
+    const el = await mountShell();
+    const canvas = el.shadowRoot!.querySelector('gn-graph-canvas') as unknown as {
+      showGraphLanes: boolean;
+    };
+    expect(canvas, 'graph canvas mounted').to.exist;
+    expect(canvas.showGraphLanes, 'graph lanes hidden').to.be.false;
+  });
+
   // ── Task 9 (S4b-5): refresh wiring ───────────────────────────────────────
 
   it('center-wc keeps gn-graph-canvas mounted under a display:none ancestor', async () => {

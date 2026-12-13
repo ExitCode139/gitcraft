@@ -212,6 +212,30 @@ describe('CanvasRenderer state getters', () => {
   });
 });
 
+describe('CanvasRenderer hidden graph lanes', () => {
+  // Tower-focus layout ruling (2026-12-13): showGraphLanes=false collapses the
+  // lane column so History reads as a pure commit list; the text columns anchor
+  // to the (now zero-width) column's right edge and shift left automatically.
+  it('collapses the graph column to zero width when showGraphLanes is false', () => {
+    const renderer = makeRenderer({ showGraphLanes: false });
+    const column = renderer.getGraphColumnLayout(10, 8);
+
+    expect(column.width, 'no lane area').to.equal(0);
+    expect(column.right, 'text columns anchor to the padding').to.equal(8);
+    expect(column.maxScrollLeft, 'no horizontal scroll').to.equal(0);
+    renderer.destroy();
+  });
+
+  it('keeps a visible graph column by default', () => {
+    const renderer = makeRenderer();
+    const column = renderer.getGraphColumnLayout(10, 8);
+
+    expect(column.width, 'lanes stay visible by default').to.be.greaterThan(0);
+    expect(column.right, 'text columns start after the lanes').to.be.greaterThan(8);
+    renderer.destroy();
+  });
+});
+
 describe('CanvasRenderer contrast color', () => {
   type ContrastInternals = {
     getContrastingIconColor(bgColor: string): string;

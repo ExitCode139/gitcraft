@@ -115,6 +115,40 @@ describe('computeGraphColumnLayout', () => {
   it('exports the automatic share used for the default width', () => {
     expect(AUTO_GRAPH_COLUMN_SHARE).to.be.greaterThan(0).and.lessThan(1);
   });
+
+  // Tower-focus layout ruling (2026-12-13): the graph lanes can be hidden so
+  // History reads as a pure commit list. The column then collapses to zero
+  // width and every text column anchors to the left padding.
+  it('collapses to zero width when the graph lanes are hidden', () => {
+    const layout = computeGraphColumnLayout({
+      maxLane: 79,
+      laneWidth: LANE,
+      left: LEFT,
+      preferredWidth: 300,
+      maxWidth: 600,
+      hidden: true,
+    });
+
+    expect(layout.width, 'no lane area').to.equal(0);
+    expect(layout.right, 'text columns anchor to the left edge').to.equal(LEFT);
+    expect(layout.left).to.equal(LEFT);
+    expect(layout.maxScrollLeft, 'nothing to scroll horizontally').to.equal(0);
+  });
+
+  it('hidden ignores the minimum-lane floor', () => {
+    // Without the collapse, a tiny maxWidth would still keep MIN_VISIBLE_LANES
+    // visible; hidden must drop the column regardless.
+    const layout = computeGraphColumnLayout({
+      maxLane: 79,
+      laneWidth: LANE,
+      left: LEFT,
+      preferredWidth: 900,
+      maxWidth: 5,
+      hidden: true,
+    });
+
+    expect(layout.width, 'floor does not apply when hidden').to.equal(0);
+  });
 });
 
 describe('laneScreenX', () => {

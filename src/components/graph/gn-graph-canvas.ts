@@ -706,6 +706,14 @@ export class GnGraphCanvas extends LitElement {
   @property({ type: Number }) commitCount = 1000;
   @property({ type: String }) repositoryPath = '';
   @property({ type: Object }) searchFilter: { query: string; author: string; dateFrom: string; dateTo: string; filePath: string; branch: string } | null = null;
+  /**
+   * Tower-focus layout ruling (2026-12-13): when false the graph-lane column
+   * is hidden and the canvas reads as a pure commit list (Tower-style). The
+   * app shell passes false; the default keeps the graph for this component's
+   * own tests and any future opt-in. Reversible — the graph rendering is fully
+   * retained, only demoted.
+   */
+  @property({ type: Boolean }) showGraphLanes = true;
 
   @state() private layout: GraphLayout | null = null;
   @state() private selectedNode: LayoutNode | null = null; // Primary selection (for details panel)
@@ -1362,6 +1370,7 @@ export class GnGraphCanvas extends LitElement {
         refsColumnWidth: this.refsColumnWidth,
         statsColumnWidth: this.statsColumnWidth,
         graphColumnWidth: this.graphColumnWidth,
+        showGraphLanes: this.showGraphLanes,
         showAuthorColumn: this.showAuthorColumn,
         showDateColumn: this.showDateColumn,
         density: this.density,
@@ -4072,6 +4081,9 @@ export class GnGraphCanvas extends LitElement {
         fetchAvatars: false,
         refsColumnWidth: this.refsColumnWidth,
         statsColumnWidth: this.statsColumnWidth,
+        // The export mirrors the on-screen renderer, including the Tower-focus
+        // hidden-lanes decision, so the PNG matches what the user sees.
+        showGraphLanes: this.showGraphLanes,
         showAuthorColumn: this.showAuthorColumn,
         showDateColumn: this.showDateColumn,
         // The export inherits the on-screen density tier's visual
@@ -4293,8 +4305,16 @@ export class GnGraphCanvas extends LitElement {
    * strip, resized column, new lanes) its thumb has to be moved to the
    * current position.
    */
-  protected updated(): void {
+  protected updated(changedProperties: Map<string, unknown>): void {
     this.positionHscrollThumb();
+    // Keep the renderer in sync if the hidden-lanes decision changes at
+    // runtime. The app shell sets showGraphLanes once; this guards against a
+    // later toggle so the canvas re-lays-out and re-paints immediately.
+    if (changedProperties.has('showGraphLanes')) {
+      this.renderer?.setConfig({ showGraphLanes: this.showGraphLanes });
+      this.renderer?.markDirty();
+      this.scheduleRender();
+    }
   }
 
   private renderGraph(): void {
@@ -4514,7 +4534,7 @@ export class GnGraphCanvas extends LitElement {
             aria-label="${this.canvasAriaLabel()}"
           ></canvas>
 
-          ${this.showMinimap
+          ${this.showMinimap && this.showGraphLanes
             ? html`
                 <canvas
                   class="minimap-canvas"
