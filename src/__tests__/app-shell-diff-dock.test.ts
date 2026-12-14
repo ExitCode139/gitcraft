@@ -128,7 +128,10 @@ describe('app-shell diff-in-dock', () => {
 
       (el as any).handleCloseDiff();
       await el.updateComplete;
-      expect(dockEl.mode, 'back to the working list when the diff closes').to.equal('working');
+      // Tower layout (G1): this shell sits in working-copy mode with no
+      // selection — closing the diff returns the dock to the empty-state
+      // prompt (the old 'working' idle only applies in graph mode).
+      expect(dockEl.mode, 'back to the G1 idle state when the diff closes').to.equal('empty');
     } finally {
       el.remove();
     }

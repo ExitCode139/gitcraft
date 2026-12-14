@@ -405,11 +405,13 @@ describe('app-shell center-pane mode', () => {
     ).to.be.true;
   });
 
-  it('dock hidden but mounted in working-copy mode', async () => {
+  // Tower layout (G1, 2026-12-14): the dock is visible in EVERY center mode;
+  // display:none exists only as the detailDockVisible escape hatch.
+  it('dock visible in working-copy mode', async () => {
     const el = await mountShell(); // default landing is working-copy
     const dock = el.shadowRoot!.querySelector('gn-detail-dock') as HTMLElement;
     expect(dock, 'dock stays mounted (never unmounted)').to.exist;
-    expect(getComputedStyle(dock).display, 'hidden in wc mode').to.equal('none');
+    expect(getComputedStyle(dock).display, 'visible in wc mode').to.not.equal('none');
   });
 
   it('dock visible in graph mode', async () => {
@@ -424,9 +426,9 @@ describe('app-shell center-pane mode', () => {
     );
   });
 
-  // Review Focus 2 names wc/stashes/PR explicitly — pin all three non-graph
-  // modes, not just the default landing.
-  it('dock hidden but mounted in stashes mode', async () => {
+  // Review Focus 2 (G1) names wc/stashes/PR explicitly — pin all three
+  // non-graph modes, not just the default landing.
+  it('dock visible in stashes mode', async () => {
     const el = await mountShell();
     (el as any).handleModeChange(
       new CustomEvent('mode-change', { detail: 'stashes' })
@@ -434,12 +436,12 @@ describe('app-shell center-pane mode', () => {
     await el.updateComplete;
     const dock = el.shadowRoot!.querySelector('gn-detail-dock') as HTMLElement;
     expect(dock, 'dock stays mounted (never unmounted)').to.exist;
-    expect(getComputedStyle(dock).display, 'hidden in stashes mode').to.equal(
+    expect(getComputedStyle(dock).display, 'visible in stashes mode').to.not.equal(
       'none'
     );
   });
 
-  it('dock hidden but mounted in pull-requests mode', async () => {
+  it('dock visible in pull-requests mode', async () => {
     const el = await mountShell();
     (el as any).handleModeChange(
       new CustomEvent('mode-change', { detail: 'pull-requests' })
@@ -449,25 +451,87 @@ describe('app-shell center-pane mode', () => {
     expect(dock, 'dock stays mounted (never unmounted)').to.exist;
     expect(
       getComputedStyle(dock).display,
-      'hidden in pull-requests mode'
-    ).to.equal('none');
+      'visible in pull-requests mode'
+    ).to.not.equal('none');
   });
 
   it('dock yields under horizontal pressure instead of being clipped', async () => {
     // Review ruling (width budget): the dock is the rightmost flex-shrink:0
     // column; without an explicit shrink allowance a too-narrow window clips
     // its right edge. It must yield like the left panel does, stopping at its
-    // 240px floor.
+    // 240px floor. G1 makes the dock visible in every mode, so the budget is
+    // pinned in graph AND working-copy.
+    const el = await mountShell();
+    for (const mode of ['graph', 'working-copy']) {
+      (el as any).handleModeChange(
+        new CustomEvent('mode-change', { detail: mode })
+      );
+      await el.updateComplete;
+      const dock = el.shadowRoot!.querySelector('gn-detail-dock') as HTMLElement;
+      expect(getComputedStyle(dock).flexShrink, `dock can shrink (${mode})`).to.equal('1');
+      expect(getComputedStyle(dock).minWidth, `yielding stops at the floor (${mode})`).to.equal(
+        '240px'
+      );
+    }
+  });
+
+  // ── Tower layout (G1): dock content rules ────────────────────────────────
+
+  it('dock shows the empty-state prompt in working-copy mode with no selection', async () => {
+    const el = await mountShell();
+    const dock = el.shadowRoot!.querySelector('gn-detail-dock') as unknown as {
+      mode: string;
+      shadowRoot: ShadowRoot | null;
+    };
+    expect(dock.mode, 'empty mode drives the prompt').to.equal('empty');
+    expect(
+      dock.shadowRoot!.textContent,
+      'prompt copy is pinned'
+    ).to.include('Select a commit to see its details');
+  });
+
+  it('dock keeps the working file list in graph mode with no selection', async () => {
     const el = await mountShell();
     (el as any).handleModeChange(
       new CustomEvent('mode-change', { detail: 'graph' })
     );
     await el.updateComplete;
-    const dock = el.shadowRoot!.querySelector('gn-detail-dock') as HTMLElement;
-    expect(getComputedStyle(dock).flexShrink, 'dock can shrink').to.equal('1');
-    expect(getComputedStyle(dock).minWidth, 'yielding stops at the floor').to.equal(
-      '240px'
+    const dock = el.shadowRoot!.querySelector('gn-detail-dock') as unknown as {
+      mode: string;
+    };
+    expect(
+      dock.mode,
+      'graph mode with no selection keeps the shipped working list'
+    ).to.equal('working');
+  });
+
+  it('dock shows commit content in working-copy mode when a commit is selected', async () => {
+    const el = await mountShell();
+    (el as any).handleModeChange(
+      new CustomEvent('mode-change', { detail: 'graph' })
     );
+    await el.updateComplete;
+    const canvas = el.shadowRoot!.querySelector('gn-graph-canvas')!;
+    canvas.dispatchEvent(
+      new CustomEvent('commit-selected', {
+        detail: {
+          commit: { oid: 'abc1234def', summary: 'Selected commit' },
+          commits: [],
+          refs: [],
+        },
+        bubbles: true,
+        composed: true,
+      })
+    );
+    await el.updateComplete;
+    (el as any).handleModeChange(
+      new CustomEvent('mode-change', { detail: 'working-copy' })
+    );
+    await el.updateComplete;
+    const dock = el.shadowRoot!.querySelector('gn-detail-dock') as unknown as {
+      mode: string;
+    };
+    expect(dock.mode, 'selection follows the user across modes').to.equal('commit');
   });
 });
 /* eslint-enable @typescript-eslint/no-explicit-any */

@@ -118,12 +118,14 @@ describe('app-shell right-panel retirement (S5b Task 8)', () => {
     ).to.be.true;
   });
 
-  it('leaves only the left panel resize handle', async () => {
+  it('leaves the left panel and detail-dock resize handles only', async () => {
     const el = await mountShell();
+    // Tower layout (G1): the dock's resize handle renders in every mode now
+    // (left panel + dock = 2); the retired right panel's handle is still gone.
     expect(
       el.shadowRoot!.querySelectorAll('.resize-handle-h').length,
-      'the right panel drag handle retired with it'
-    ).to.equal(1);
+      'left panel + detail dock; the right panel handle retired with it'
+    ).to.equal(2);
   });
 
   // ── Staging shortcuts reroute to the working-copy view ────────────────────
@@ -255,7 +257,7 @@ describe('app-shell right-panel retirement (S5b Task 8)', () => {
     expect(dock.commit?.oid, 'the header hosts the selected commit').to.equal('abc123def4567890');
   });
 
-  it('deselecting the commit returns the dock to working mode', async () => {
+  it('deselecting the commit returns the dock to the mode idle state', async () => {
     const el = await mountShell();
     const commit = makeCommit('abc123def4567890');
 
@@ -273,7 +275,9 @@ describe('app-shell right-panel retirement (S5b Task 8)', () => {
     await el.updateComplete;
 
     const dock = el.shadowRoot!.querySelector('gn-detail-dock') as any;
-    expect(dock.mode, 'no commit selected — back to the live status list').to.equal('working');
+    // Tower layout (G1): the shell lands on working-copy, where the idle dock
+    // is the empty-state prompt; graph mode keeps the live status list.
+    expect(dock.mode, 'no commit selected in wc mode — the G1 empty prompt').to.equal('empty');
     expect(dock.commitOid).to.equal(null);
   });
 });

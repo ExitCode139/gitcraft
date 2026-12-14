@@ -654,3 +654,29 @@ describe('gn-detail-dock right-column geometry (Tower Focus)', () => {
     el.remove();
   });
 });
+
+describe('gn-detail-dock modes (Tower layout G1)', () => {
+  it("renders the empty-state prompt in 'empty' mode", async () => {
+    const el = makeDock();
+    el.repositoryPath = '/repo';
+    el.mode = 'empty';
+    document.body.appendChild(el);
+    await el.updateComplete;
+    // No file column, no detail content, no header — just the prompt.
+    expect(
+      el.shadowRoot!.querySelector('.dock-body') === null,
+      'no dock body in empty mode'
+    ).to.be.true;
+    const placeholder = el.shadowRoot!.querySelector('.dock-placeholder');
+    expect(placeholder, 'empty-state prompt shown').to.exist;
+    expect(
+      placeholder!.textContent,
+      'prompt copy is pinned'
+    ).to.include('Select a commit to see its details');
+    expect(
+      invokeHistory.some((c) => c.command === 'get_status'),
+      'empty mode must not fetch working status'
+    ).to.be.false;
+    el.remove();
+  });
+});

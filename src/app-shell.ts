@@ -6782,7 +6782,10 @@ export class AppShell extends LitElement {
                 sibling of the center panel, not a child (it used to sit under
                 the graph). Mounted permanently: conditional unmounting
                 dead-letters the dock's keyboard dispatches (guardrail), so
-                non-graph modes hide it with display:none, never unmount it.
+                hiding it (the detailDockVisible escape hatch) uses
+                display:none, never unmounts it. Tower layout (G1, 2026-12-14):
+                the dock is VISIBLE IN EVERY MODE; a non-graph mode with no
+                selection shows its 'empty' prompt instead of the working list.
                 Width drags horizontally and persists as gn-detail-dock-width.
                 The dialogStore flags keep their semantics; this template only
                 maps them onto the dock's "view" property. mode/commitOid are
@@ -6791,7 +6794,7 @@ export class AppShell extends LitElement {
                 heard here: gn-commit-details lives in the dock header and its
                 events bubble composed out of the dock's shadow root.
               -->
-              ${this.centerMode === 'graph' && this.detailDockVisible
+              ${this.detailDockVisible
                 ? html`
                     <div
                       class="resize-handle-h ${this.resizing === 'dock' ? 'dragging' : ''}"
@@ -6801,9 +6804,13 @@ export class AppShell extends LitElement {
                   `
                 : ''}
               <gn-detail-dock
-                style="width: ${this.detailDockWidth}px;${this.centerMode === 'graph' && this.detailDockVisible ? '' : ' display: none;'}"
+                style="width: ${this.detailDockWidth}px;${this.detailDockVisible ? '' : ' display: none;'}"
                 .repositoryPath=${this.activeRepository.repository.path}
-                .mode=${this.diffCommitFile || this.selectedCommit ? 'commit' : 'working'}
+                .mode=${this.diffCommitFile || this.selectedCommit
+                  ? 'commit'
+                  : this.centerMode === 'graph' || this.diffFile
+                    ? 'working'
+                    : 'empty'}
                 .commitOid=${this.diffCommitFile?.commitOid ?? this.selectedCommit?.oid ?? null}
                 .view=${this.getDockView()}
                 .diffFile=${this.diffFile}

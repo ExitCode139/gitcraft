@@ -3,8 +3,9 @@
  *
  * Two responsibilities:
  * 1. A READ-ONLY file list with two modes ('working' = git status grouped
- *    into Staged/Unstaged/Untracked; 'commit' = one commit's file list).
- *    Staging actions arrive in P2.
+ *    into Staged/Unstaged/Untracked; 'commit' = one commit's file list) plus
+ *    a display-only 'empty' prompt (Tower layout G1: non-graph modes with no
+ *    selection). Staging actions arrive in P2.
  * 2. Hosting the detail views (diff / blame / file history) that used to be
  *    absolute overlays over the center panel. The shell keeps the dialogStore
  *    flags as the source of truth and maps them onto `view`; close/refresh
@@ -300,7 +301,7 @@ export class GnDetailDock extends LitElement {
   @property() repositoryPath = '';
 
   /** 'working' = live git status; 'commit' = the file list of one commit. */
-  @property() mode: 'working' | 'commit' = 'working';
+  @property() mode: 'working' | 'commit' | 'empty' = 'working';
 
   @property() commitOid: string | null = null;
 
@@ -475,9 +476,11 @@ export class GnDetailDock extends LitElement {
     }
     if (this.mode === 'commit') {
       await this.loadCommitFiles();
-    } else {
+    } else if (this.mode === 'working') {
       await this.loadWorking();
     }
+    // 'empty' (Tower layout G1) fetches nothing: the shell shows a prompt
+    // instead of a file list, so no status/commit-files call is made.
   }
 
   private async loadWorking(): Promise<void> {
@@ -722,6 +725,13 @@ export class GnDetailDock extends LitElement {
   }
 
   render() {
+    // Tower layout (G1): 'empty' is the always-visible dock's nothing-to-show
+    // state (non-graph modes without a selection) — a prompt only. No file
+    // column, no header, no fetch: the loaders below are keyed on
+    // 'working'/'commit' and never run for 'empty'.
+    if (this.mode === 'empty') {
+      return html`<div class="dock-placeholder">Select a commit to see its details</div>`;
+    }
     return html`
       ${this.mode === 'commit' && this.commit ? this.renderCommitHeader() : nothing}
       <div class="dock-body">
