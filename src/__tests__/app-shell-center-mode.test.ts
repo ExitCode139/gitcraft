@@ -18,6 +18,10 @@ let cbId = 0;
 const invokeCalls: string[] = [];
 const mockInvoke: MockInvoke = (command: string) => {
   invokeCalls.push(command);
+  // G4 drill-down file click needs a real file list; see commitFilesOverride.
+  if (command === 'get_commit_files' && commitFilesOverride) {
+    return Promise.resolve(commitFilesOverride);
+  }
   return Promise.resolve(null);
 };
 
@@ -30,6 +34,7 @@ const mockInvoke: MockInvoke = (command: string) => {
 import { expect, fixture, html } from '@open-wc/testing';
 import type { AppShell } from '../app-shell.ts';
 import '../app-shell.ts';
+import type { CommitFileEntry } from '../types/git.types.ts';
 import { uiStore, repositoryStore } from '../stores/index.ts';
 import { searchIndexService } from '../services/search-index.service.ts';
 import { clearAllCaches } from '../services/cache.service.ts';
@@ -53,6 +58,13 @@ function mockRepo(path: string, name: string) {
   };
 }
 
+/**
+ * Per-test fixture for get_commit_files (G4 drill-down file click). Null =
+ * the default null-mock behavior; only tests that need the detail view's
+ * file list set this, and beforeEach resets it.
+ */
+let commitFilesOverride: CommitFileEntry[] | null = null;
+
 async function mountShell(): Promise<AppShell> {
   const el = await fixture<AppShell>(html`<gn-app-shell></gn-app-shell>`);
   // The main layout only renders with an active repository (same guard the
@@ -73,6 +85,7 @@ describe('app-shell center-pane mode', () => {
     searchIndexService.invalidate();
     clearAllCaches();
     invokeCalls.length = 0;
+    commitFilesOverride = null;
   });
 
   it('renders the working-copy pane by default (no stored mode)', async () => {
@@ -742,6 +755,155 @@ describe('app-shell center-pane mode', () => {
       .toasts.find((t) => t.message.includes('not loaded'));
     expect(toast, 'the unloaded-oid miss is reported').to.exist;
     expect(toast!.type).to.equal('info');
+  });
+
+  // ── Tower layout (G4): double-click commit drill-down ─────────────────────
+
+  const DRILL_OID = 'd'.repeat(40);
+
+  /** commit-open is bound on the <gn-graph-canvas> element — dispatch there. */
+  function openDrillDown(el: AppShell, oid: string = DRILL_OID): void {
+    el.shadowRoot!.querySelector('gn-graph-canvas')!.dispatchEvent(
+      new CustomEvent('commit-open', {
+        detail: { oid },
+        bubbles: true,
+        composed: true,
+      })
+    );
+  }
+
+  it('commit-open mounts the detail view and hides (not unmounts) the canvas', async () => {
+    const el = await mountShell();
+    openDrillDown(el);
+    await settleShell(el);
+
+    const graphArea = el.shadowRoot!.querySelector('.graph-area')!;
+    const detail = graphArea.querySelector('gn-commit-detail-view') as any;
+    expect(detail, 'detail view mounted inside .graph-area').to.exist;
+    expect(detail.commitOid, 'bound to the drilled oid').to.equal(DRILL_OID);
+
+    const canvas = el.shadowRoot!.querySelector('gn-graph-canvas') as HTMLElement;
+    expect(canvas, 'canvas stays mounted (keep-alive)').to.exist;
+    expect(canvas.style.display, 'canvas hidden, not unmounted').to.equal('none');
+  });
+
+  it('back-to-history returns to the list', async () => {
+    const el = await mountShell();
+    openDrillDown(el);
+    await settleShell(el);
+
+    const detail = el.shadowRoot!.querySelector('gn-commit-detail-view') as any;
+    const back = detail.shadowRoot!.querySelector('.cdv-back') as HTMLElement;
+    back.click();
+    await settleShell(el);
+
+    expect(
+      el.shadowRoot!.querySelector('gn-commit-detail-view') === null,
+      'detail view gone'
+    ).to.be.true;
+    const canvas = el.shadowRoot!.querySelector('gn-graph-canvas') as HTMLElement;
+    expect(canvas.style.display, 'canvas visible again').to.not.equal('none');
+  });
+
+  it('mode switch clears the drill-down', async () => {
+    const el = await mountShell();
+    openDrillDown(el);
+    await settleShell(el);
+
+    (el as any).handleModeChange(
+      new CustomEvent('mode-change', { detail: 'working-copy' })
+    );
+    await settleShell(el);
+
+    expect(
+      el.shadowRoot!.querySelector('gn-commit-detail-view') === null,
+      'detail view gone after the mode switch'
+    ).to.be.true;
+    expect(
+      (el.shadowRoot!.querySelector('gn-graph-canvas') as HTMLElement).style.display,
+      'canvas visible again'
+    ).to.not.equal('none');
+  });
+
+  it('History header click clears the drill-down', async () => {
+    const el = await mountShell();
+    // The left panel renders its tree from repositoryStore (reset in
+    // beforeEach) — seed it so the History header exists to click. The path
+    // matches mountShell's direct assignment, so the store subscription sees
+    // no repo change and clears nothing.
+    repositoryStore.getState().addRepository(mockRepo('/repo/active', 'active') as any);
+    repositoryStore.getState().setActiveByPath('/repo/active');
+    await settleShell(el);
+
+    openDrillDown(el);
+    await settleShell(el);
+    expect(
+      el.shadowRoot!.querySelector('gn-commit-detail-view'),
+      'drill-down open before the click'
+    ).to.exist;
+
+    const leftPanel = el.shadowRoot!.querySelector('gn-left-panel')!;
+    const historyHeader = leftPanel.shadowRoot!.querySelector(
+      "[data-node='history']"
+    ) as HTMLElement;
+    expect(historyHeader, 'History header rendered').to.exist;
+    historyHeader.click();
+    await settleShell(el);
+
+    expect(
+      el.shadowRoot!.querySelector('gn-commit-detail-view') === null,
+      'clicking History leaves the drill-down'
+    ).to.be.true;
+  });
+
+  it('file click routes the diff to the dock', async () => {
+    commitFilesOverride = [
+      { path: 'src/a.ts', oldPath: null, status: 'modified', additions: 3, deletions: 1 },
+    ];
+    const el = await mountShell();
+    openDrillDown(el);
+    await settleShell(el);
+
+    // The detail view fetched the file list through the override above —
+    // wait for the row, then click it (the REAL row path, not a synthetic
+    // event dispatch).
+    const detail = el.shadowRoot!.querySelector('gn-commit-detail-view') as any;
+    let row: Element | null = null;
+    for (let i = 0; i < 60 && !row; i++) {
+      row = detail.shadowRoot!.querySelector('.cdv-file');
+      if (!row) await new Promise((r) => setTimeout(r, 20));
+    }
+    expect(row, 'the file row rendered').to.exist;
+    (row as HTMLElement).click();
+    await settleShell(el);
+
+    const dock = el.shadowRoot!.querySelector('gn-detail-dock') as any;
+    expect(dock.mode, 'dock switched to commit mode').to.equal('commit');
+    expect(dock.view, 'dock shows the diff view').to.equal('diff');
+    expect((el as any).diffCommitFile).to.deep.equal({
+      commitOid: DRILL_OID,
+      filePath: 'src/a.ts',
+    });
+  });
+
+  it('repo switch clears the drill-down', async () => {
+    const el = await mountShell();
+    openDrillDown(el);
+    await settleShell(el);
+    expect(
+      el.shadowRoot!.querySelector('gn-commit-detail-view'),
+      'drill-down open before the switch'
+    ).to.exist;
+
+    // addRepository activates the new repo by default — THAT is the switch
+    // (a subsequent setActiveByPath on the same path would be a no-op).
+    repositoryStore.getState().addRepository(mockRepo('/repo/other', 'other') as any);
+    await settleShell(el);
+
+    expect(
+      el.shadowRoot!.querySelector('gn-commit-detail-view') === null,
+      'the drill-down died with the tab switch'
+    ).to.be.true;
   });
 });
 /* eslint-enable @typescript-eslint/no-explicit-any */

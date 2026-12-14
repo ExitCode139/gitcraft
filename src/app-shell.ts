@@ -86,6 +86,7 @@ function operationLabel(state: RepositoryState): string {
 import './components/toolbar/gn-toolbar.ts';
 import './components/welcome/gn-welcome.ts';
 import './components/graph/gn-graph-canvas.ts';
+import './components/graph/gn-commit-detail-view.ts';
 import './components/panels/gn-diff-view.ts';
 import type { GnDiffView } from './components/panels/gn-diff-view.ts';
 import './components/panels/gn-detail-dock.ts';
@@ -598,6 +599,13 @@ export class AppShell extends LitElement {
         min-height: 0;
       }
 
+      /* Tower layout (G4): the drill-down fills the same flex column the
+         canvas occupied while it was open. */
+      .graph-area > gn-commit-detail-view {
+        flex: 1;
+        min-height: 0;
+      }
+
       .ref-filter-chip {
         display: flex;
         align-items: center;
@@ -1056,6 +1064,12 @@ export class AppShell extends LitElement {
   @state() private activeRefFilter:
     | { refType: 'localBranch' | 'remoteBranch' | 'tag'; name: string; oid: string }
     | null = null;
+
+  // Tower layout (G4): the commit drill-down. When set, .graph-area swaps the
+  // (kept-alive, hidden) canvas for gn-commit-detail-view. Cleared by the back
+  // button, any valid mode switch, and the repo-switch block. NOT persisted —
+  // a drill-down is a session gesture, like the selection.
+  @state() private openCommitOid: string | null = null;
   // Expanded output panel height (Task 6 renders the container with this).
   @state() private outputPanelHeight = loadNumber('gn-output-panel-height', 240, 120, 600);
 
@@ -2226,6 +2240,9 @@ export class AppShell extends LitElement {
         // Tower layout (G3): a ref filter is repo-scoped — the previous repo's
         // branch/tag means nothing here, so the filter dies with the tab switch.
         this.activeRefFilter = null;
+        // Tower layout (G4): same for the drill-down — the drilled commit is
+        // from the previous repo and its detail view would fetch there.
+        this.openCommitOid = null;
         // The graph clears its own selection on a repository switch without
         // announcing it (there is no commit to announce), so the multi-select
         // list has to be dropped here or the next repo's commit menu would
@@ -5093,6 +5110,11 @@ export class AppShell extends LitElement {
     const mode = (e as CustomEvent).detail;
     if (typeof mode !== 'string' || !CENTER_MODE_SET.has(mode)) return;
     this.centerMode = mode as CenterMode;
+    // Tower layout (G4): any VALID mode switch leaves the commit drill-down —
+    // this one line covers the reveal, branch-click, and History-header paths
+    // (all of them announce a mode). Invalid modes return earlier and must NOT
+    // clear: a rejected announcement changes nothing.
+    this.openCommitOid = null;
     saveString('gitcraft-center-mode', this.centerMode);
   }
 
@@ -5176,6 +5198,22 @@ export class AppShell extends LitElement {
     await this.updateComplete;
     await this.graphCanvas?.updateComplete;
     this.revealCommitInGraph(e.detail.oid);
+  };
+
+  /**
+   * Tower layout (G4): the canvas announces a double-clicked row; the shell
+   * swaps the graph area to the commit's detail view (the canvas stays
+   * mounted, hidden — a view swap, not a navigation). The two clicks that
+   * precede the dblclick still select the row, so `selectedCommit` feeds the
+   * detail view's header when the shell has it.
+   */
+  private handleCommitOpen = (e: CustomEvent<{ oid: string }>): void => {
+    this.openCommitOid = e.detail.oid;
+  };
+
+  /** "← Back to history" in the detail view: return to the commit list. */
+  private handleBackToHistory = (): void => {
+    this.openCommitOid = null;
   };
 
   /**
@@ -6788,6 +6826,8 @@ export class AppShell extends LitElement {
                     repositoryPath=${this.activeRepository.repository.path}
                     .searchFilter=${this.searchFilter}
                     .refFilter=${this.activeRefFilter}
+                    style=${this.openCommitOid ? 'display: none;' : ''}
+                    @commit-open=${this.handleCommitOpen}
                     @commit-selected=${this.handleCommitSelected}
                     @commit-context-menu=${this.handleCommitContextMenu}
                     @ref-context-menu=${this.handleRefContextMenu}
@@ -6796,6 +6836,21 @@ export class AppShell extends LitElement {
                     @graph-notice=${this.handleGraphNotice}
                     @graph-commits-changed=${this.handleGraphCommitsChanged}
                   ></gn-graph-canvas>
+                  ${this.openCommitOid
+                    ? html`
+                        <!-- Tower layout (G4): the commit drill-down. The canvas
+                             above stays mounted (hidden) — this is a view swap,
+                             not a navigation; Back / mode switch / repo switch
+                             all return to the list. -->
+                        <gn-commit-detail-view
+                          .repositoryPath=${this.activeRepository.repository.path}
+                          .commitOid=${this.openCommitOid}
+                          .commit=${this.selectedCommit}
+                          @back-to-history=${this.handleBackToHistory}
+                          @commit-file-selected=${this.handleCommitFileSelected}
+                        ></gn-commit-detail-view>
+                      `
+                    : ''}
                 </div>
 
                 <!-- S4b-1: working-copy pane. Mounted only in wc mode; the

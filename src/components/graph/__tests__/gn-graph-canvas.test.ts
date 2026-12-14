@@ -3656,4 +3656,107 @@ describe('Ctrl/Cmd+C clipboard copy', () => {
     });
 });
 
+// ── Tower layout (G4): double-click commit drill-down ──────────────────────
+
+describe('gn-graph-canvas dblclick (G4 commit-open)', () => {
+  beforeEach(() => {
+    clearHistory();
+    setupDefaultMocks();
+  });
+
+  /** Geometry the row hit-test needs, read off the instance without `any`. */
+  type CanvasInternals = {
+    HEADER_HEIGHT: number;
+    PADDING: number;
+    ROW_HEIGHT: number;
+    sortedNodesByRow: Array<{ oid: string; row: number }>;
+  };
+
+  /** Viewport Y at the top quarter of row `row` (round-trips to that row). */
+  function rowY(el: GnGraphCanvas, canvas: HTMLElement, row: number): number {
+    const geo = el as unknown as CanvasInternals;
+    return (
+      canvas.getBoundingClientRect().top +
+      geo.HEADER_HEIGHT +
+      geo.PADDING +
+      row * geo.ROW_HEIGHT +
+      Math.floor(geo.ROW_HEIGHT / 4)
+    );
+  }
+
+  it('dblclick on a row dispatches commit-open with the row oid', async () => {
+    const el = await renderCanvas(10);
+    const canvas = el.shadowRoot!.querySelector('canvas')!;
+
+    const events: Array<{ oid: string }> = [];
+    el.addEventListener('commit-open', (e) => {
+      events.push((e as CustomEvent<{ oid: string }>).detail);
+    });
+
+    canvas.dispatchEvent(
+      new MouseEvent('dblclick', {
+        bubbles: true,
+        cancelable: true,
+        clientX: canvas.getBoundingClientRect().left + 60,
+        clientY: rowY(el, canvas, 0),
+      })
+    );
+
+    expect(events, 'one commit-open dispatched').to.have.lengthOf(1);
+    expect(events[0].oid).to.equal(
+      (el as unknown as CanvasInternals).sortedNodesByRow[0].oid
+    );
+  });
+
+  it('dblclick on empty canvas dispatches nothing', async () => {
+    const el = await renderCanvas(10);
+    const canvas = el.shadowRoot!.querySelector('canvas')!;
+
+    let fired = false;
+    el.addEventListener('commit-open', () => {
+      fired = true;
+    });
+
+    canvas.dispatchEvent(
+      new MouseEvent('dblclick', {
+        bubbles: true,
+        cancelable: true,
+        clientX: canvas.getBoundingClientRect().left + 60,
+        // Far below the three loaded rows — no node, no event.
+        clientY: rowY(el, canvas, 50),
+      })
+    );
+
+    expect(fired, 'no commit-open outside a row').to.be.false;
+  });
+
+  it('single click still dispatches commit-selected', async () => {
+    const el = await renderCanvas(10);
+    const canvas = el.shadowRoot!.querySelector('canvas')!;
+
+    const selected: Array<{ oid: string | null }> = [];
+    el.addEventListener('commit-selected', (e) => {
+      const detail = (e as CustomEvent<{ commit: { oid: string } | null }>).detail;
+      selected.push({ oid: detail.commit?.oid ?? null });
+    });
+
+    canvas.dispatchEvent(
+      new MouseEvent('click', {
+        bubbles: true,
+        cancelable: true,
+        clientX: canvas.getBoundingClientRect().left + 60,
+        clientY: rowY(el, canvas, 0),
+      })
+    );
+
+    expect(
+      selected,
+      'the click path is untouched by the dblclick handler'
+    ).to.have.lengthOf(1);
+    expect(selected[0].oid).to.equal(
+      (el as unknown as CanvasInternals).sortedNodesByRow[0].oid
+    );
+  });
+});
+
 

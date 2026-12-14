@@ -1264,6 +1264,8 @@ export class GnGraphCanvas extends LitElement {
     // Mouse interactions
     this.canvasEl.addEventListener('mousemove', this.handleMouseMove);
     this.canvasEl.addEventListener('click', this.handleClick);
+    // Tower layout (G4): double-click a row to drill into its file detail.
+    this.canvasEl.addEventListener('dblclick', this.handleDblClick);
     this.canvasEl.addEventListener('mouseleave', this.handleMouseLeave);
     this.canvasEl.addEventListener('contextmenu', this.handleContextMenu);
 
@@ -1288,6 +1290,7 @@ export class GnGraphCanvas extends LitElement {
     this.scrollEl?.removeEventListener('scroll', this.handleNativeScroll);
     this.canvasEl?.removeEventListener('mousemove', this.handleMouseMove);
     this.canvasEl?.removeEventListener('click', this.handleClick);
+    this.canvasEl?.removeEventListener('dblclick', this.handleDblClick);
     this.canvasEl?.removeEventListener('mouseleave', this.handleMouseLeave);
     this.canvasEl?.removeEventListener('contextmenu', this.handleContextMenu);
     this.canvasEl?.removeEventListener('keydown', this.handleKeyDown);
@@ -2639,6 +2642,25 @@ export class GnGraphCanvas extends LitElement {
     this.renderer?.markDirty();
     this.scheduleRender();
   }
+
+  /**
+   * Tower layout (G4): double-click on a commit row announces `commit-open`
+   * so the shell can swap the graph for the commit's file detail view. The
+   * two clicks that precede a dblclick still run handleClick (selecting the
+   * row) — intended, same as the prototype; selection is what feeds the
+   * detail view's header. Empty space is a no-op.
+   */
+  private handleDblClick = (e: MouseEvent): void => {
+    const result = this.hitTest(e);
+    if (result.type !== 'node') return;
+    this.dispatchEvent(
+      new CustomEvent('commit-open', {
+        detail: { oid: result.node.oid },
+        bubbles: true,
+        composed: true,
+      })
+    );
+  };
 
   private handleRangeSelect(endNode: LayoutNode): void {
     if (!this.lastClickedNode) return;
