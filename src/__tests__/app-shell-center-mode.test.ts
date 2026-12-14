@@ -151,11 +151,11 @@ describe('app-shell center-pane mode', () => {
   });
 
   // Graph lane removal (2026-12-14): the lane graph is gone entirely, so
-  // gn-graph-canvas is ALWAYS a pure commit list (Tower-style) — the
+  // ui-commit-list is ALWAYS a pure commit list (Tower-style) — the
   // showGraphLanes toggle no longer exists.
   it('graph canvas has no showGraphLanes toggle (lane graph removed)', async () => {
     const el = await mountShell();
-    const canvas = el.shadowRoot!.querySelector('gn-graph-canvas') as unknown as Record<
+    const canvas = el.shadowRoot!.querySelector('ui-commit-list') as unknown as Record<
       string,
       unknown
     >;
@@ -165,10 +165,10 @@ describe('app-shell center-pane mode', () => {
 
   // ── Task 9 (S4b-5): refresh wiring ───────────────────────────────────────
 
-  it('center-wc keeps gn-graph-canvas mounted under a display:none ancestor', async () => {
+  it('center-wc keeps ui-commit-list mounted under a display:none ancestor', async () => {
     localStorage.setItem(MODE_KEY, 'working-copy');
     const el = await mountShell();
-    const canvas = el.shadowRoot!.querySelector('gn-graph-canvas');
+    const canvas = el.shadowRoot!.querySelector('ui-commit-list');
     expect(canvas, 'graph canvas stays mounted in wc mode').to.exist;
     const graphArea = el.shadowRoot!.querySelector('.graph-area') as HTMLElement;
     expect(getComputedStyle(graphArea).display).to.equal('none');
@@ -358,7 +358,7 @@ describe('app-shell center-pane mode', () => {
       center!.classList.contains('center-hidden-graph'),
       'the graph becomes the visible pane'
     ).to.be.false;
-    const canvas = el.shadowRoot!.querySelector('gn-graph-canvas') as any;
+    const canvas = el.shadowRoot!.querySelector('ui-commit-list') as any;
     expect(canvas.refFilter).to.deep.equal({
       refType: 'tag',
       name: 'v1.0',
@@ -379,7 +379,7 @@ describe('app-shell center-pane mode', () => {
     const chip = el.shadowRoot!.querySelector('.ref-filter-chip');
     expect(chip, 'the chip names the branch').to.exist;
     expect(chip!.textContent).to.include('History: feature');
-    let canvas = el.shadowRoot!.querySelector('gn-graph-canvas') as any;
+    let canvas = el.shadowRoot!.querySelector('ui-commit-list') as any;
     expect(canvas.refFilter.refType, 'a local branch filters localBranch').to.equal(
       'localBranch'
     );
@@ -389,7 +389,7 @@ describe('app-shell center-pane mode', () => {
     // canvas walk can tell them apart later.
     selectBranch(el, 'origin/main', 'bbb123def456', true);
     await settleShell(el);
-    canvas = el.shadowRoot!.querySelector('gn-graph-canvas') as any;
+    canvas = el.shadowRoot!.querySelector('ui-commit-list') as any;
     expect(canvas.refFilter.refType).to.equal('remoteBranch');
     expect(canvas.refFilter.name).to.equal('origin/main');
   });
@@ -411,7 +411,7 @@ describe('app-shell center-pane mode', () => {
       el.shadowRoot!.querySelector('.ref-filter-chip') === null,
       'the chip is gone'
     ).to.be.true;
-    const canvas = el.shadowRoot!.querySelector('gn-graph-canvas') as any;
+    const canvas = el.shadowRoot!.querySelector('ui-commit-list') as any;
     expect(canvas.refFilter, 'the canvas filter is cleared').to.equal(null);
   });
 
@@ -464,7 +464,7 @@ describe('app-shell center-pane mode', () => {
     const chip = el.shadowRoot!.querySelector('.ref-filter-chip');
     expect(chip, 'the chip survives the round-trip').to.exist;
     expect(chip!.textContent).to.include('History: feature');
-    const canvas = el.shadowRoot!.querySelector('gn-graph-canvas') as any;
+    const canvas = el.shadowRoot!.querySelector('ui-commit-list') as any;
     expect(canvas.refFilter.name, 'the filter binding is unchanged').to.equal('feature');
   });
 
@@ -479,11 +479,11 @@ describe('app-shell center-pane mode', () => {
     expect(toast, 'the older-than toast fires').to.exist;
     expect(toast!.type).to.equal('info');
 
-    const canvas = el.shadowRoot!.querySelector('gn-graph-canvas') as any;
+    const canvas = el.shadowRoot!.querySelector('ui-commit-list') as any;
     expect(
-      canvas.sortedNodesByRow,
-      'the tip is outside the loaded window — nothing to lay out'
-    ).to.have.length(0);
+      canvas.hasLoadedCommit('deadbeefdeadbeef'),
+      'the tip is outside the loaded window — nothing to narrow to'
+    ).to.be.false;
     expect(
       el.shadowRoot!.querySelector('.ref-filter-chip'),
       'the chip still shows so the user can clear it'
@@ -680,7 +680,7 @@ describe('app-shell center-pane mode', () => {
       new CustomEvent('mode-change', { detail: 'graph' })
     );
     await el.updateComplete;
-    const canvas = el.shadowRoot!.querySelector('gn-graph-canvas')!;
+    const canvas = el.shadowRoot!.querySelector('ui-commit-list')!;
     canvas.dispatchEvent(
       new CustomEvent('commit-selected', {
         detail: {
@@ -761,9 +761,9 @@ describe('app-shell center-pane mode', () => {
 
   const DRILL_OID = 'd'.repeat(40);
 
-  /** commit-open is bound on the <gn-graph-canvas> element — dispatch there. */
+  /** commit-open is bound on the <ui-commit-list> element — dispatch there. */
   function openDrillDown(el: AppShell, oid: string = DRILL_OID): void {
-    el.shadowRoot!.querySelector('gn-graph-canvas')!.dispatchEvent(
+    el.shadowRoot!.querySelector('ui-commit-list')!.dispatchEvent(
       new CustomEvent('commit-open', {
         detail: { oid },
         bubbles: true,
@@ -782,7 +782,7 @@ describe('app-shell center-pane mode', () => {
     expect(detail, 'detail view mounted inside .graph-area').to.exist;
     expect(detail.commitOid, 'bound to the drilled oid').to.equal(DRILL_OID);
 
-    const canvas = el.shadowRoot!.querySelector('gn-graph-canvas') as HTMLElement;
+    const canvas = el.shadowRoot!.querySelector('ui-commit-list') as HTMLElement;
     expect(canvas, 'canvas stays mounted (keep-alive)').to.exist;
     expect(canvas.style.display, 'canvas hidden, not unmounted').to.equal('none');
   });
@@ -801,7 +801,7 @@ describe('app-shell center-pane mode', () => {
       el.shadowRoot!.querySelector('gn-commit-detail-view') === null,
       'detail view gone'
     ).to.be.true;
-    const canvas = el.shadowRoot!.querySelector('gn-graph-canvas') as HTMLElement;
+    const canvas = el.shadowRoot!.querySelector('ui-commit-list') as HTMLElement;
     expect(canvas.style.display, 'canvas visible again').to.not.equal('none');
   });
 
@@ -820,7 +820,7 @@ describe('app-shell center-pane mode', () => {
       'detail view gone after the mode switch'
     ).to.be.true;
     expect(
-      (el.shadowRoot!.querySelector('gn-graph-canvas') as HTMLElement).style.display,
+      (el.shadowRoot!.querySelector('ui-commit-list') as HTMLElement).style.display,
       'canvas visible again'
     ).to.not.equal('none');
   });

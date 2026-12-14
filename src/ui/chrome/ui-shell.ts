@@ -86,7 +86,10 @@ import './ui-menubar.ts';
 import './ui-toolbar.ts';
 import './ui-statusbar.ts';
 import '../../components/welcome/gn-welcome.ts';
-import '../../components/graph/gn-graph-canvas.ts';
+// Tower rewrite Task 4: the center host is the Tower commit list now. The
+// canvas module still loads until Task 5 deletes it (evictGraphCache lives
+// there and the repo-close path keeps calling it).
+import '../center/ui-commit-list.ts';
 import '../../components/graph/gn-commit-detail-view.ts';
 import '../../components/panels/gn-diff-view.ts';
 import type { GnDiffView } from '../../components/panels/gn-diff-view.ts';
@@ -162,8 +165,9 @@ import '../../components/common/gn-toast-container.ts';
 import '../../components/common/gn-progress-indicator.ts';
 import { progressService } from '../../services/progress.service.ts';
 import type { ProgressOperation } from '../../components/common/gn-progress-indicator.ts';
-import type { CommitSelectedEvent, GnGraphCanvas } from '../../components/graph/gn-graph-canvas.ts';
+import type { CommitSelectedEvent } from '../../components/graph/gn-graph-canvas.ts';
 import { evictGraphCache } from '../../components/graph/gn-graph-canvas.ts';
+import type { UiCommitList } from '../center/ui-commit-list.ts';
 import type { GnCreateTagDialog } from '../../components/dialogs/gn-create-tag-dialog.ts';
 import type { GnCreateBranchDialog } from '../../components/dialogs/gn-create-branch-dialog.ts';
 import type { GnCherryPickDialog } from '../../components/dialogs/gn-cherry-pick-dialog.ts';
@@ -270,6 +274,13 @@ import {
 const CENTER_MODES = ['graph', 'working-copy', 'stashes', 'pull-requests'] as const;
 type CenterMode = (typeof CENTER_MODES)[number];
 const CENTER_MODE_SET: ReadonlySet<string> = new Set<string>(CENTER_MODES);
+
+/** Tower rewrite Task 4: one nav-stack entry (see navStates below). */
+interface NavSnapshot {
+  mode: CenterMode;
+  openCommitOid: string | null;
+  refFilter: { refType: 'localBranch' | 'remoteBranch' | 'tag'; name: string; oid: string } | null;
+}
 
 /**
  * Main application shell component
@@ -606,7 +617,7 @@ export class AppShell extends LitElement {
         flex-direction: column;
       }
 
-      .graph-area > gn-graph-canvas {
+      .graph-area > ui-commit-list {
         flex: 1;
         min-height: 0;
       }
@@ -970,7 +981,7 @@ export class AppShell extends LitElement {
    * palette and the export-import dialog.
    *
    * These used to be pulled straight from the canvas inside render()
-   * (`.commits=${this.graphCanvas?.getLoadedCommits() ?? []}`), which copied
+   * (`.commits=${this.commitList?.getLoadedCommits() ?? []}`), which copied
    * up to a full page of commits and walked the whole ref map on EVERY
    * re-render of this component — and produced a fresh array identity each
    * time, so both consumers rebuilt their lists even while closed. The canvas
@@ -1055,6 +1066,14 @@ export class AppShell extends LitElement {
   // button, any valid mode switch, and the repo-switch block. NOT persisted —
   // a drill-down is a session gesture, like the selection.
   @state() private openCommitOid: string | null = null;
+
+  // Tower rewrite Task 4: the toolbar's Back/Forward stack (the prototype's
+  // pushHistory/hIndex). One entry per nav-relevant state — center mode,
+  // drill-down, ref filter — recorded AFTER each user-driven change; Back
+  // walks backwards through the recorded states, Forward walks the redo tail.
+  // Repo-scoped state dies with the tab switch, so the stacks reset with it.
+  @state() private navStates: NavSnapshot[] = [];
+  @state() private navIndex = -1;
   // Expanded output panel height (Task 6 renders the container with this).
   @state() private outputPanelHeight = loadNumber('gn-output-panel-height', 240, 120, 600);
 
@@ -1086,7 +1105,7 @@ export class AppShell extends LitElement {
   private resizePendingClientY: number | null = null;
   private resizeRafId: number | null = null;
 
-  @query('gn-graph-canvas') graphCanvas?: GnGraphCanvas;
+  @query('ui-commit-list') commitList?: UiCommitList;
   /**
    * The diff view lives INSIDE the detail dock's shadow root now (it used to
    * be a direct child found by `@query('gn-diff-view')`). A shell-level query
@@ -2225,6 +2244,9 @@ export class AppShell extends LitElement {
         // list has to be dropped here or the next repo's commit menu would
         // offer batch actions over the previous repo's commits.
         this.selectedCommits = [];
+        // Tower rewrite Task 4: the nav stack is repo-scoped too — the
+        // recorded views are the previous repo's.
+        this.resetNavStacks();
 
         // Same gesture-owned teardown as handleCloseDiff: the tab switch
         // unmounts the editor along with the pane.
@@ -2402,12 +2424,12 @@ export class AppShell extends LitElement {
 
     // Register keyboard shortcuts
     registerDefaultShortcuts({
-      navigateUp: () => this.graphCanvas?.navigatePrevious?.(),
-      navigateDown: () => this.graphCanvas?.navigateNext?.(),
-      navigateFirst: () => this.graphCanvas?.navigateFirst?.(),
-      navigateLast: () => this.graphCanvas?.navigateLast?.(),
-      pageUp: () => this.graphCanvas?.navigatePageUp?.(),
-      pageDown: () => this.graphCanvas?.navigatePageDown?.(),
+      navigateUp: () => this.commitList?.navigatePrevious?.(),
+      navigateDown: () => this.commitList?.navigateNext?.(),
+      navigateFirst: () => this.commitList?.navigateFirst?.(),
+      navigateLast: () => this.commitList?.navigateLast?.(),
+      pageUp: () => this.commitList?.navigatePageUp?.(),
+      pageDown: () => this.commitList?.navigatePageDown?.(),
       selectCommit: () => {/* handled by graph canvas */},
       stageAll: this.requiresRepository(() => this.handleStageAll()),
       unstageAll: this.requiresRepository(() => this.handleUnstageAll()),
@@ -2442,6 +2464,13 @@ export class AppShell extends LitElement {
     this.progressUnsubscribe = progressService.subscribe((operations) => {
       this.progressOperations = operations;
     });
+  }
+
+  protected firstUpdated(): void {
+    // Tower rewrite Task 4: seed the nav stack with the landing state so the
+    // first gesture records a real "back to" entry (an empty stack would
+    // auto-seed with the POST-change state and lose the landing).
+    this.resetNavStacks();
   }
 
   // SAFETY: All event listeners registered in connectedCallback are properly removed here.
@@ -4855,7 +4884,7 @@ export class AppShell extends LitElement {
 
   /** The graph's loaded commits, newest first — the ordering authority. */
   private loadedGraphCommits(): Commit[] {
-    return this.graphCanvas?.getLoadedCommits() ?? [];
+    return this.commitList?.getLoadedCommits() ?? [];
   }
 
   /**
@@ -4956,10 +4985,10 @@ export class AppShell extends LitElement {
    * that comparison to decide whether the lists belong to the repo it shows.
    */
   private syncGraphPaletteData(): void {
-    const canvas = this.graphCanvas;
-    this.graphPaletteCommits = canvas?.getLoadedCommits() ?? [];
-    this.graphPaletteTags = canvas?.getTagTips() ?? [];
-    this.graphPaletteRepositoryPath = canvas?.repositoryPath ?? '';
+    const list = this.commitList;
+    this.graphPaletteCommits = list?.getLoadedCommits() ?? [];
+    this.graphPaletteTags = list?.getTagTips() ?? [];
+    this.graphPaletteRepositoryPath = list?.repositoryPath ?? '';
   }
 
   private handleGraphNotice(e: CustomEvent<{ message: string; type?: 'info' | 'success' | 'error' }>): void {
@@ -5090,6 +5119,7 @@ export class AppShell extends LitElement {
     // clear: a rejected announcement changes nothing.
     this.openCommitOid = null;
     saveString('gitcraft-center-mode', this.centerMode);
+    this.recordNav();
   }
 
   /**
@@ -5141,11 +5171,16 @@ export class AppShell extends LitElement {
     filter: { refType: 'localBranch' | 'remoteBranch' | 'tag'; name: string; oid: string } | null
   ): void {
     this.activeRefFilter = filter;
-    if (!filter) return;
+    if (!filter) {
+      // Clearing is a nav gesture of its own; setting one rides the mode
+      // switch below, which records the combined state.
+      this.recordNav();
+      return;
+    }
     this.selectedCommit = null;
     this.selectedCommitRefs = [];
     this.selectedCommits = [];
-    if (!this.graphCanvas?.hasLoadedCommit(filter.oid)) {
+    if (!this.commitList?.hasLoadedCommit(filter.oid)) {
       showToast(`'${filter.name}' is older than the loaded history`, 'info', 4000);
     }
     this.handleModeChange(new CustomEvent('mode-change', { detail: 'graph' }));
@@ -5170,7 +5205,7 @@ export class AppShell extends LitElement {
     // Let the shell push refFilter=null into the canvas AND the canvas
     // re-layout before selecting (the awaits above only queue; these flush).
     await this.updateComplete;
-    await this.graphCanvas?.updateComplete;
+    await this.commitList?.updateComplete;
     this.revealCommitInGraph(e.detail.oid);
   };
 
@@ -5183,11 +5218,84 @@ export class AppShell extends LitElement {
    */
   private handleCommitOpen = (e: CustomEvent<{ oid: string }>): void => {
     this.openCommitOid = e.detail.oid;
+    this.recordNav();
   };
 
   /** "← Back to history" in the detail view: return to the commit list. */
   private handleBackToHistory = (): void => {
     this.openCommitOid = null;
+    this.recordNav();
+  };
+
+  // ── Tower rewrite Task 4: the Back/Forward nav stack ────────────────────
+  //
+  // The prototype (pushHistory/hIndex) records a snapshot per nav gesture and
+  // Back/Forward walk it. The shell's nav-relevant state is (mode, drill-down,
+  // ref filter); selection and search are not nav entries (Tower's Back does
+  // not step through row selections either).
+
+  private navSnapshot(): NavSnapshot {
+    return {
+      mode: this.centerMode,
+      openCommitOid: this.openCommitOid,
+      refFilter: this.activeRefFilter,
+    };
+  }
+
+  private sameNavSnapshot(a: NavSnapshot | undefined, b: NavSnapshot): boolean {
+    return (
+      !!a &&
+      a.mode === b.mode &&
+      a.openCommitOid === b.openCommitOid &&
+      a.refFilter?.oid === b.refFilter?.oid &&
+      a.refFilter?.name === b.refFilter?.name
+    );
+  }
+
+  /** Seed the stack (landing state, nothing to go back to). */
+  private resetNavStacks(): void {
+    this.navStates = [this.navSnapshot()];
+    this.navIndex = 0;
+  }
+
+  /** Record the CURRENT state after a user-driven nav change. */
+  private recordNav(): void {
+    if (this.navStates.length === 0) {
+      this.resetNavStacks();
+      return;
+    }
+    // A new gesture after a Back truncates the redo tail.
+    if (this.navIndex < this.navStates.length - 1) {
+      this.navStates = this.navStates.slice(0, this.navIndex + 1);
+    }
+    const snap = this.navSnapshot();
+    if (this.sameNavSnapshot(this.navStates[this.navStates.length - 1], snap)) return;
+    this.navStates = [...this.navStates, snap];
+    this.navIndex = this.navStates.length - 1;
+    // Bound the memory like any history stack.
+    if (this.navStates.length > 51) {
+      this.navStates = this.navStates.slice(-50);
+      this.navIndex = this.navStates.length - 1;
+    }
+  }
+
+  private applyNavSnapshot(snap: NavSnapshot): void {
+    this.centerMode = snap.mode;
+    this.openCommitOid = snap.openCommitOid;
+    this.activeRefFilter = snap.refFilter;
+    saveString('gitcraft-center-mode', this.centerMode);
+  }
+
+  private handleNavBack = (): void => {
+    if (this.navIndex <= 0) return;
+    this.navIndex--;
+    this.applyNavSnapshot(this.navStates[this.navIndex]);
+  };
+
+  private handleNavForward = (): void => {
+    if (this.navIndex >= this.navStates.length - 1) return;
+    this.navIndex++;
+    this.applyNavSnapshot(this.navStates[this.navIndex]);
   };
 
   /**
@@ -5352,7 +5460,7 @@ export class AppShell extends LitElement {
     // behind the open_repository IPC round-trip. The search-index target is
     // the path CAPTURED above (path-pin): a tab switch mid-refresh must not
     // retarget the index refresh at whichever repo is active when it lands.
-    this.graphCanvas?.refresh?.();
+    this.commitList?.refresh?.();
     if (refreshingPath) {
       searchIndexService.refresh(refreshingPath);
     }
@@ -6499,12 +6607,12 @@ export class AppShell extends LitElement {
    * silently doing nothing. ALL reveal-in-graph flows must go through this.
    */
   revealCommitInGraph(oid: string): void {
-    if (this.graphCanvas?.selectCommit(oid)) {
+    if (this.commitList?.selectCommit(oid)) {
       return;
     }
     // Two distinct miss cases need different guidance: a commit hidden by
     // the branch-visibility filter will NEVER appear through scrolling
-    if (this.graphCanvas?.hasLoadedCommit(oid)) {
+    if (this.commitList?.hasLoadedCommit(oid)) {
       showToast('Commit is hidden by the branch visibility filter — show its branch to reveal it', 'info', 4000);
     } else {
       showToast('Commit is not loaded in the graph yet — scroll further back to load it', 'info', 4000);
@@ -6618,6 +6726,10 @@ export class AppShell extends LitElement {
       <ui-menubar></ui-menubar>
 
       <ui-toolbar
+        .canGoBack=${this.navIndex > 0}
+        .canGoForward=${this.navIndex < this.navStates.length - 1}
+        @nav-back=${this.handleNavBack}
+        @nav-forward=${this.handleNavForward}
         @open-settings=${() => { dialogs.open('settings'); }}
         @open-command-palette=${() => {
             // Through openCommandPalette, like Ctrl+P. Setting the flag alone
@@ -6796,20 +6908,23 @@ export class AppShell extends LitElement {
                         </div>
                       `
                     : ''}
-                  <gn-graph-canvas
+                  <!-- Tower rewrite Task 4: the Tower commit list replaces the
+                       canvas host. Same contract the shell had with the canvas
+                       (selection/open/notice/mirror events, imperative surface),
+                       minus the gestures the DOM list does not have (context
+                       menus, branch checkout, zoom/export). The list stays
+                       mounted (hidden) under the drill-down, like the canvas. -->
+                  <ui-commit-list
                     repositoryPath=${this.activeRepository.repository.path}
                     .searchFilter=${this.searchFilter}
                     .refFilter=${this.activeRefFilter}
                     style=${this.openCommitOid ? 'display: none;' : ''}
                     @commit-open=${this.handleCommitOpen}
                     @commit-selected=${this.handleCommitSelected}
-                    @commit-context-menu=${this.handleCommitContextMenu}
-                    @ref-context-menu=${this.handleRefContextMenu}
-                    @checkout-branch=${this.handleCheckoutBranchFromGraph}
                     @copy-sha=${this.handleCopySha}
                     @graph-notice=${this.handleGraphNotice}
                     @graph-commits-changed=${this.handleGraphCommitsChanged}
-                  ></gn-graph-canvas>
+                  ></ui-commit-list>
                   ${this.openCommitOid
                     ? html`
                         <!-- Tower layout (G4): the commit drill-down. The canvas

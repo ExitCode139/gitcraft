@@ -127,7 +127,7 @@ describe('P1-2 handleRefresh parallelizes independent reads', () => {
     };
     // @query is a getter-only prototype accessor, so shadow it with an own
     // property (same pattern as app-shell-render-memo.test.ts).
-    Object.defineProperty(el, 'graphCanvas', {
+    Object.defineProperty(el, 'commitList', {
       configurable: true,
       get: () => graphStub,
     });

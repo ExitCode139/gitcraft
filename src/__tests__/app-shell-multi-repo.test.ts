@@ -818,7 +818,7 @@ describe('app-shell multi-repo behavior', () => {
         // Apply a filter on repo A
         (el as any).handleSearchCommit('wip');
         await el.updateComplete;
-        const canvas = el.shadowRoot!.querySelector('gn-graph-canvas') as unknown as {
+        const canvas = el.shadowRoot!.querySelector('ui-commit-list') as unknown as {
           searchFilter: unknown;
         };
         expect(canvas.searchFilter, 'filter applied to active repo').to.not.be.null;

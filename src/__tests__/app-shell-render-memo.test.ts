@@ -197,7 +197,8 @@ describe('app-shell render-path memoisation', () => {
         getTagTips: () => Array<{ name: string; oid: string }>;
       } | null,
     ): void {
-      Object.defineProperty(el, 'graphCanvas', {
+      // Tower rewrite Task 4: the shell's query is `commitList` now.
+      Object.defineProperty(el, 'commitList', {
         configurable: true,
         get: () => canvas ?? undefined,
       });

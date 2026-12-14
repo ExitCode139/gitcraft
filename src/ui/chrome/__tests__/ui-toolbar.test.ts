@@ -113,18 +113,18 @@ describe('ui-toolbar', () => {
     document.querySelectorAll('ui-toolbar').forEach((n) => n.remove());
   });
 
-  it('renders the prototype anatomy: nav placeholders, chip, search, remotes, icons', async () => {
+  it('renders the prototype anatomy: nav buttons, chip, search, remotes, icons', async () => {
     const el = create();
     document.body.appendChild(el);
     await el.updateComplete;
 
     const root = el.shadowRoot!;
-    expect(root.querySelector('.tb-btn[data-nav="back"]'), 'back placeholder').to.exist;
+    expect(root.querySelector('.tb-btn[data-nav="back"]'), 'back button').to.exist;
     expect(
       (root.querySelector('.tb-btn[data-nav="back"]') as HTMLButtonElement).disabled,
-      'back disabled until the nav stack lands (Task 4)',
+      'back disabled while the nav stack is empty',
     ).to.be.true;
-    expect(root.querySelector('.tb-btn[data-nav="forward"]'), 'forward placeholder').to.exist;
+    expect(root.querySelector('.tb-btn[data-nav="forward"]'), 'forward button').to.exist;
     expect(chip(el), 'repo chip').to.exist;
     expect(root.querySelector('.search-box input'), 'search box').to.exist;
     for (const op of ['fetch', 'pull', 'push']) {
@@ -133,6 +133,28 @@ describe('ui-toolbar', () => {
     for (const icon of ['settings', 'palette', 'profiles', 'accounts']) {
       expect(root.querySelector(`.icon-btn[data-icon="${icon}"]`), icon).to.exist;
     }
+  });
+
+  it('nav buttons enable with the stack flags and announce nav-back/nav-forward', async () => {
+    const el = create();
+    document.body.appendChild(el);
+    el.canGoBack = true;
+    el.canGoForward = true;
+    await el.updateComplete;
+
+    const back = el.shadowRoot!.querySelector('.tb-btn[data-nav="back"]') as HTMLButtonElement;
+    const forward = el.shadowRoot!.querySelector(
+      '.tb-btn[data-nav="forward"]',
+    ) as HTMLButtonElement;
+    expect(back.disabled, 'back enabled').to.be.false;
+    expect(forward.disabled, 'forward enabled').to.be.false;
+
+    const seen: string[] = [];
+    el.addEventListener('nav-back', () => seen.push('back'));
+    el.addEventListener('nav-forward', () => seen.push('forward'));
+    back.click();
+    forward.click();
+    expect(seen, 'both directions announced').to.deep.equal(['back', 'forward']);
   });
 
   it('disables the remote buttons with an explanation when no repository is open', async () => {

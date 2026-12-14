@@ -20,7 +20,7 @@
  * command palette about what the repository allows.
  */
 import { LitElement, html, css, nothing } from 'lit';
-import { customElement, state } from 'lit/decorators.js';
+import { customElement, property, state } from 'lit/decorators.js';
 import { repositoryStore, type OpenRepository } from '../../stores/index.ts';
 import { showToast } from '../../services/notification.service.ts';
 import {
@@ -337,6 +337,14 @@ export class UiToolbar extends LitElement {
   @state() private openRepositories: OpenRepository[] = [];
   @state() private activeIndex = -1;
   @state() private dropOpen = false;
+
+  /**
+   * Tower rewrite Task 4: the shell owns the nav stack and tells the toolbar
+   * which directions exist; the buttons announce `nav-back`/`nav-forward` and
+   * the shell walks its stacks.
+   */
+  @property({ type: Boolean }) canGoBack = false;
+  @property({ type: Boolean }) canGoForward = false;
 
   private unsubscribe?: () => void;
   private searchTimer?: ReturnType<typeof setTimeout>;
@@ -708,7 +716,8 @@ export class UiToolbar extends LitElement {
           data-nav="back"
           title="Back (Alt+Left)"
           aria-label="Back"
-          disabled
+          ?disabled=${!this.canGoBack}
+          @click=${() => this.emitIcon('nav-back')}
         >
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <polyline points="15 18 9 12 15 6" />
@@ -719,7 +728,8 @@ export class UiToolbar extends LitElement {
           data-nav="forward"
           title="Forward (Alt+Right)"
           aria-label="Forward"
-          disabled
+          ?disabled=${!this.canGoForward}
+          @click=${() => this.emitIcon('nav-forward')}
         >
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <polyline points="9 18 15 12 9 6" />

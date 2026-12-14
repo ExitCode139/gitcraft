@@ -3,7 +3,7 @@ import type { IntegrationType } from './types/integration-accounts.types.ts';
 import type { OpenRepository } from './stores/index.ts';
 import type { PaletteCommand } from './components/dialogs/gn-command-palette.ts';
 import type { SearchDialogMode } from './components/dialogs/gn-search-dialog.ts';
-import type { GnGraphCanvas } from './components/graph/gn-graph-canvas.ts';
+import type { UiCommitList } from './ui/center/ui-commit-list.ts';
 import type { GnCreateTagDialog } from './components/dialogs/gn-create-tag-dialog.ts';
 import type { GnCreateBranchDialog } from './components/dialogs/gn-create-branch-dialog.ts';
 import type { GnExportImportDialog } from './components/dialogs/gn-export-import-dialog.ts';
@@ -34,7 +34,7 @@ export interface PaletteCommandHost {
   readonly selectedCommit: Commit | null;
   readonly shadowRoot: ShadowRoot | null;
 
-  readonly graphCanvas?: GnGraphCanvas;
+  readonly commitList?: UiCommitList;
   readonly createTagDialog?: GnCreateTagDialog;
   readonly createBranchDialog?: GnCreateBranchDialog;
   readonly exportImportDialog?: GnExportImportDialog;
@@ -119,13 +119,13 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
       category: 'navigation',
       icon: 'commit',
       action: shell.requiresRepository(() => {
-        if (shell.graphCanvas?.jumpToHead()) {
+        if (shell.commitList?.jumpToHead()) {
           return;
         }
         // Route the miss through the shared reveal helper so the toast
         // distinguishes loaded-but-filtered from not-loaded
-        const headOid = shell.graphCanvas?.getHeadOid();
-        if (headOid !== undefined) {
+        const headOid = shell.commitList?.getHeadOid();
+        if (headOid) {
           shell.revealCommitInGraph(headOid);
         } else {
           showToast('HEAD commit is not loaded in the graph', 'info', 4000);
