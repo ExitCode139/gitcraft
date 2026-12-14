@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tower (replica) — interaction prototype</title>
+<style>
+  :root, [data-theme="light"] {
+    --bg:#ffffff; --bg-sidebar:#f6f7f9; --bg-toolbar:#fbfbfc; --bg-tertiary:#eef0f3;
+    --bg-hover:#eceef1; --bg-selected:#dceafb; --bg-selected-strong:#cde3fb;
+    --bg-input:#ffffff; --text:#1c1e21; --text-2:#5b6069; --text-3:#8a8f98;
+    --border:#e2e4e9; --border-strong:#cfd3da; --accent:#0b6fce;
+    --accent-soft:rgba(11,111,206,0.12); --green:#1a7f37; --green-bg:rgba(26,127,55,0.12);
+    --red:#cf222e; --red-bg:rgba(207,34,46,0.10); --amber:#9a6700;
+    --shadow:0 10px 30px rgba(15,20,30,0.14); --menu-shadow:0 8px 26px rgba(15,20,30,0.18);
+    --graph-line:#c6cbe3;
+  }
+  [data-theme="dark"] {
+    --bg:#1b1c1f; --bg-sidebar:#232428; --bg-toolbar:#202124; --bg-tertiary:#2c2e33;
+    --bg-hover:#303237; --bg-selected:#173a5c; --bg-selected-strong:#1c4a75;
+    --bg-input:#17181a; --text:#e8eaed; --text-2:#a6abb3; --text-3:#7c818a;
+    --border:#34363c; --border-strong:#45484f; --accent:#4da3ff;
+    --accent-soft:rgba(77,163,255,0.16); --green:#4ac26b; --green-bg:rgba(74,194,107,0.14);
+    --red:#f85149; --red-bg:rgba(248,81,73,0.14); --amber:#d29922;
+    --shadow:0 12px 34px rgba(0,0,0,0.5); --menu-shadow:0 10px 30px rgba(0,0,0,0.55);
+    --graph-line:#3d4152;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html,body { height:100%; }
+  body { background:var(--bg); color:var(--text); font:13px/1.45 "Segoe UI",system-ui,-apple-system,sans-serif; overflow:hidden; }
+  button { font:inherit; color:inherit; background:none; border:none; cursor:pointer; }
+  input,textarea { font:inherit; color:inherit; }
+  svg { display:block; }
+  .mono { font-family:Consolas,"Cascadia Mono",monospace; }
+
+  #app { display:flex; flex-direction:column; height:100vh; }
+
+  /* menu bar */
+  #menubar { display:flex; align-items:center; gap:2px; height:30px; padding:0 8px;
+    background:var(--bg-toolbar); border-bottom:1px solid var(--border); flex-shrink:0; position:relative; z-index:60; }
+  #menubar .app-name { font-weight:700; padding:0 8px 0 2px; color:var(--text); }
+  .menu-btn { padding:4px 9px; border-radius:5px; color:var(--text-2); }
+  .menu-btn:hover, .menu-btn.open { background:var(--bg-hover); color:var(--text); }
+  .menu-drop { position:absolute; top:30px; min-width:230px; background:var(--bg); border:1px solid var(--border);
+    border-radius:8px; box-shadow:var(--menu-shadow); padding:4px; z-index:70; }
+  .menu-item { display:flex; align-items:center; gap:8px; width:100%; padding:6px 10px; border-radius:5px;
+    text-align:left; color:var(--text-2); }
+  .menu-item:hover { background:var(--bg-hover); color:var(--text); }
+  .menu-item .key { margin-left:auto; color:var(--text-3); font-size:11px; }
+  .menu-item .tick { width:12px; color:var(--accent); }
+  .menu-sep { height:1px; background:var(--border); margin:4px 6px; }
+
+  /* toolbar */
+  #toolbar { display:flex; align-items:center; gap:6px; height:44px; padding:0 10px; flex-shrink:0;
+    background:var(--bg-toolbar); border-bottom:1px solid var(--border); }
+  .tb-btn { display:flex; align-items:center; gap:5px; padding:5px 10px; border-radius:6px; color:var(--text-2); }
+  .tb-btn:hover { background:var(--bg-hover); color:var(--text); }
+  .tb-btn:disabled { opacity:0.4; cursor:default; }
+  .tb-btn.primary { color:var(--accent); font-weight:600; }
+  .tb-sep { width:1px; height:20px; background:var(--border); margin:0 4px; }
+  .repo-chip { display:flex; align-items:center; gap:7px; padding:5px 11px; border-radius:7px;
+    background:var(--bg-tertiary); font-weight:600; }
+  .repo-chip:hover { background:var(--bg-hover); }
+  #tb-spacer { flex:1; }
+  .search-box { display:flex; align-items:center; gap:6px; width:250px; padding:5px 10px;
+    background:var(--bg-input); border:1px solid var(--border); border-radius:7px; color:var(--text-3); }
+  .search-box:focus-within { border-color:var(--accent); }
+  .search-box input { flex:1; background:none; border:none; outline:none; color:var(--text); }
+  .icon-btn { padding:6px; border-radius:6px; color:var(--text-2); }
+  .icon-btn:hover { background:var(--bg-hover); color:var(--text); }
+
+  /* main row */
+  #main { flex:1; display:flex; min-height:0; }
+
+  /* sidebar */
+  #sidebar { width:250px; flex-shrink:0; display:flex; flex-direction:column; min-height:0;
+    background:var(--bg-sidebar); border-right:1px solid var(--border); }
+  #side-scroll { flex:1; overflow-y:auto; overflow-x:hidden; padding:6px 0; }
+  .side-row { display:flex; align-items:center; gap:7px; width:100%; padding:4px 10px; text-align:left;
+    color:var(--text-2); position:relative; min-height:27px; }
+  .side-row:hover { background:var(--bg-hover); color:var(--text); }
+  .side-row.active { background:var(--bg-selected); color:var(--text); }
+  .side-row.active .side-title { font-weight:600; }
+  .side-row .side-title { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .side-row .badge { font-size:11px; color:var(--text-3); background:var(--bg-tertiary); border-radius:9px; padding:0 6px; }
+  .side-row .row-actions { display:none; gap:2px; }
+  .side-row:hover .row-actions { display:flex; }
+  .side-row .row-actions button { padding:2px 4px; border-radius:4px; color:var(--text-3); }
+  .side-row .row-actions button:hover { background:var(--bg-tertiary); color:var(--text); }
+  .chev { width:13px; height:13px; flex-shrink:0; color:var(--text-3); transition:transform .12s; }
+  .chev.open { transform:rotate(90deg); }
+  .ric { width:15px; height:15px; flex-shrink:0; }
+  .indent-1 { padding-left:22px; } .indent-2 { padding-left:38px; }
+  .side-row .head-dot { width:7px; height:7px; border-radius:50%; background:var(--accent); flex-shrink:0; }
+  .side-empty { padding:4px 12px 4px 38px; color:var(--text-3); font-size:12px; }
+  .sec-label { padding:9px 12px 3px; font-size:11px; font-weight:700; letter-spacing:.05em;
+    text-transform:uppercase; color:var(--text-3); display:flex; align-items:center; gap:6px; }
+  .sec-label button { color:var(--text-3); padding:1px 3px; border-radius:4px; }
+  .sec-label button:hover { background:var(--bg-hover); color:var(--text); }
+  #side-bottom { flex-shrink:0; border-top:1px solid var(--border); padding:7px 9px; }
+  #side-filter { display:flex; align-items:center; gap:6px; padding:5px 9px; background:var(--bg-input);
+    border:1px solid var(--border); border-radius:7px; color:var(--text-3); }
+  #side-filter:focus-within { border-color:var(--accent); }
+  #side-filter input { flex:1; background:none; border:none; outline:none; color:var(--text); font-size:12px; }
+  #activity { margin-top:7px; display:none; }
+  #activity.show { display:block; }
+  #activity .act-label { font-size:11px; color:var(--text-2); display:flex; justify-content:space-between; }
+  #activity .act-track { height:4px; border-radius:2px; background:var(--bg-tertiary); margin-top:4px; overflow:hidden; }
+  #activity .act-fill { height:100%; width:0%; background:var(--accent); border-radius:2px; transition:width .2s; }
+
+  /* center */
+  #center { flex:1; min-width:340px; display:flex; flex-direction:column; min-height:0; background:var(--bg); }
+  .view-head { flex-shrink:0; display:flex; align-items:center; gap:8px; padding:7px 12px;
+    border-bottom:1px solid var(--border); background:var(--bg); }
+  .view-head .vh-title { font-weight:600; }
+  .view-head .vh-sub { color:var(--text-3); font-size:12px; }
+  .view-head .vh-spacer { flex:1; }
+  .view-body { flex:1; overflow-y:auto; min-height:0; }
+  .seg { display:flex; border:1px solid var(--border); border-radius:7px; overflow:hidden; }
+  .seg button { padding:3px 10px; font-size:12px; color:var(--text-2); }
+  .seg button.on { background:var(--accent-soft); color:var(--accent); font-weight:600; }
+  .mini-btn { padding:4px 9px; border-radius:6px; font-size:12px; background:var(--bg-tertiary); color:var(--text-2); }
+  .mini-btn:hover { background:var(--bg-hover); color:var(--text); }
+  .mini-btn.primary { background:var(--accent); color:#fff; }
+  .mini-btn.primary:hover { filter:brightness(1.08); }
+  .mini-btn.danger:hover { color:var(--red); }
+
+  /* commit list */
+  .cl-head { position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:10px;
+    padding:5px 12px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.04em;
+    color:var(--text-3); background:var(--bg); border-bottom:1px solid var(--border); }
+  .commit-row { display:flex; align-items:center; gap:10px; width:100%; text-align:left;
+    padding:0 12px; min-height:30px; border-left:2px solid transparent; }
+  body.dense .commit-row { min-height:25px; }
+  .commit-row:hover { background:var(--bg-hover); }
+  .commit-row.selected { background:var(--bg-selected); border-left-color:var(--accent); }
+  .cg { width:26px; flex-shrink:0; display:none; align-items:center; justify-content:center; position:relative; }
+  body.graph-on .cg { display:flex; }
+  .cg .dot { width:9px; height:9px; border-radius:50%; z-index:2; }
+  .cg .dot.hollow { background:var(--bg)!important; border:2px solid; }
+  .cg .stem { position:absolute; top:-50%; bottom:-50%; left:50%; width:2px; transform:translateX(-50%); background:var(--graph-line); }
+  .c-subj { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ref-badge { display:inline-flex; align-items:center; padding:0 7px; border-radius:9px; font-size:11px;
+    flex-shrink:0; max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-left:6px; }
+  .ref-badge.head { background:var(--accent-soft); color:var(--accent); font-weight:600; }
+  .ref-badge.branch { background:var(--green-bg); color:var(--green); }
+  .ref-badge.remote { background:rgba(11,111,206,0.10); color:var(--accent); }
+  .ref-badge.tag { background:rgba(154,103,0,0.13); color:var(--amber); }
+  .c-author { width:110px; flex-shrink:0; color:var(--text-2); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .c-date { width:92px; flex-shrink:0; color:var(--text-3); font-size:12px; text-align:right; }
+  .empty-note { padding:36px 16px; text-align:center; color:var(--text-3); }
+
+  /* working copy */
+  #wc-composer { flex-shrink:0; border-top:1px solid var(--border); background:var(--bg-toolbar);
+    padding:10px 12px; display:flex; flex-direction:column; gap:8px; }
+  #wc-composer input.summary { width:100%; padding:7px 10px; background:var(--bg-input);
+    border:1px solid var(--border); border-radius:7px; outline:none; font-weight:600; }
+  #wc-composer textarea.desc { width:100%; min-height:52px; resize:vertical; padding:7px 10px;
+    background:var(--bg-input); border:1px solid var(--border); border-radius:7px; outline:none; }
+  #wc-composer input:focus, #wc-composer textarea:focus { border-color:var(--accent); }
+  .composer-actions { display:flex; align-items:center; gap:8px; }
+  .composer-actions .spacer { flex:1; }
+  .gen-btn { display:flex; align-items:center; gap:5px; padding:5px 11px; border-radius:7px;
+    background:linear-gradient(135deg,#7c5cff,#4da3ff); color:#fff; font-weight:600; font-size:12px; }
+  .gen-btn:hover { filter:brightness(1.07); }
+  .commit-btn { padding:6px 16px; border-radius:7px; background:var(--accent); color:#fff; font-weight:600; }
+  .commit-btn:hover { filter:brightness(1.08); }
+  .commit-btn:disabled { opacity:0.4; cursor:default; }
+  .wc-group-label { position:sticky; top:0; z-index:4; display:flex; align-items:center; gap:7px;
+    padding:5px 12px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.04em;
+    color:var(--text-3); background:var(--bg); border-bottom:1px solid var(--border); }
+  .wc-group-label button { margin-left:auto; color:var(--text-3); font-size:11px; text-transform:none; letter-spacing:0; padding:2px 6px; border-radius:5px; }
+  .wc-group-label button:hover { background:var(--bg-hover); color:var(--text); }
+  .wc-file { display:flex; align-items:center; gap:8px; width:100%; text-align:left; padding:3px 12px; min-height:26px; }
+  .wc-file:hover { background:var(--bg-hover); }
+  .wc-file.selected { background:var(--bg-selected); }
+  .wc-file .path { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; }
+  .st-badge { width:16px; height:16px; border-radius:4px; flex-shrink:0; display:flex; align-items:center;
+    justify-content:center; font-size:10px; font-weight:700; }
+  .st-badge.M { background:var(--amber); color:#fff; } .st-badge.A { background:var(--green); color:#fff; }
+  .st-badge.D { background:var(--red); color:#fff; } .st-badge.U { background:var(--accent); color:#fff; }
+  .wc-file .file-actions { display:none; gap:4px; }
+  .wc-file:hover .file-actions { display:flex; }
+  .wc-file .file-actions button { padding:2px 7px; border-radius:5px; font-size:11px; background:var(--bg-tertiary); color:var(--text-2); }
+  .wc-file .file-actions button:hover { color:var(--text); }
+
+  /* generic list rows (stashes, PRs, tags-as-rows in detail) */
+  .list-row { display:flex; align-items:center; gap:10px; width:100%; text-align:left; padding:6px 12px; min-height:36px; }
+  .list-row:hover { background:var(--bg-hover); }
+  .list-row.selected { background:var(--bg-selected); }
+  .list-row .main-col { flex:1; min-width:0; }
+  .list-row .row-title { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12.5px; }
+  .list-row .row-sub { font-size:11px; color:var(--text-3); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .pill { padding:1px 8px; border-radius:9px; font-size:11px; flex-shrink:0; }
+  .pill.open { background:var(--green-bg); color:var(--green); }
+  .pill.merged { background:rgba(124,92,255,0.15); color:#7c5cff; }
+  .pill.draft { background:var(--bg-tertiary); color:var(--text-3); }
+
+  /* right pane */
+  #right { width:400px; flex-shrink:0; display:flex; flex-direction:column; min-height:0;
+    background:var(--bg); border-left:1px solid var(--border); }
+  #right.hidden { display:none; }
+  #right-resize { width:4px; flex-shrink:0; cursor:col-resize; }
+  #right-resize:hover { background:var(--accent-soft); }
+  .rp-head { flex-shrink:0; padding:10px 13px; border-bottom:1px solid var(--border); }
+  .rp-head .rp-subject { font-weight:600; font-size:13px; }
+  .rp-head .rp-meta { display:flex; align-items:center; gap:7px; flex-wrap:wrap; margin-top:6px; }
+  .avatar { width:21px; height:21px; border-radius:50%; background:var(--accent-soft); color:var(--accent);
+    display:inline-flex; align-items:center; justify-content:center; font-size:10px; font-weight:700; flex-shrink:0; }
+  .oid-chip { font-family:Consolas,monospace; font-size:11px; background:var(--bg-tertiary); padding:1px 6px; border-radius:4px; color:var(--text-2); }
+  .rp-body { flex:1; overflow-y:auto; min-height:0; padding:9px 13px; }
+  .rp-section { margin-bottom:13px; }
+  .rp-sec-title { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:var(--text-3); margin-bottom:5px; }
+  .rp-empty { padding:44px 18px; text-align:center; color:var(--text-3); font-size:12.5px; }
+  .rp-file { display:flex; align-items:center; gap:8px; width:100%; text-align:left; padding:3px 6px; border-radius:6px; font-size:12px; color:var(--text-2); }
+  .rp-file:hover { background:var(--bg-hover); color:var(--text); }
+  .rp-file .stats { margin-left:auto; font-size:11px; flex-shrink:0; }
+  .stat-add { color:var(--green); } .stat-del { color:var(--red); }
+  .diff-block { font-family:Consolas,monospace; font-size:11.5px; border:1px solid var(--border); border-radius:7px; overflow:hidden; margin-top:4px; }
+  .diff-line { padding:1px 9px; white-space:pre-wrap; word-break:break-all; }
+  .diff-line.hunk { background:var(--bg-tertiary); color:var(--text-3); }
+  .diff-line.add { background:var(--green-bg); color:var(--green); }
+  .diff-line.del { background:var(--red-bg); color:var(--red); }
+  .diff-line.ctx { color:var(--text-2); }
+  .meta-row { display:flex; align-items:baseline; gap:7px; font-size:12.5px; color:var(--text-2); padding:1.5px 0; }
+  .meta-row .k { width:70px; flex-shrink:0; color:var(--text-3); font-size:11px; }
+  .tree-row { display:flex; align-items:center; gap:7px; width:100%; text-align:left; padding:3px 6px; border-radius:5px; font-size:12.5px; color:var(--text-2); }
+  .tree-row:hover { background:var(--bg-hover); color:var(--text); }
+  .tree-row.selected { background:var(--bg-selected); }
+
+  /* status bar */
+  #statusbar { flex-shrink:0; display:flex; align-items:center; gap:12px; height:25px; padding:0 12px;
+    font-size:11.5px; color:var(--text-3); background:var(--bg-toolbar); border-top:1px solid var(--border); }
+  #statusbar .spacer { flex:1; }
+  #statusbar .s-branch { display:flex; align-items:center; gap:5px; color:var(--text-2); }
+
+  /* overlays */
+  #ctx-menu { position:fixed; z-index:90; min-width:210px; background:var(--bg); border:1px solid var(--border);
+    border-radius:8px; box-shadow:var(--menu-shadow); padding:4px; display:none; }
+  #ctx-menu.show { display:block; }
+  #modal-root .overlay { position:fixed; inset:0; background:rgba(10,14,20,0.45); z-index:80;
+    display:flex; align-items:center; justify-content:center; }
+  .modal { width:400px; background:var(--bg); border:1px solid var(--border); border-radius:11px; box-shadow:var(--shadow); }
+  .modal-head { padding:13px 16px; border-bottom:1px solid var(--border); font-weight:600; }
+  .modal-body { padding:15px 16px; display:flex; flex-direction:column; gap:10px; }
+  .modal-body label { font-size:12px; color:var(--text-2); }
+  .modal-body input, .modal-body textarea { padding:7px 10px; background:var(--bg-input); border:1px solid var(--border); border-radius:7px; outline:none; }
+  .modal-body input:focus { border-color:var(--accent); }
+  .modal-foot { padding:12px 16px; border-top:1px solid var(--border); display:flex; justify-content:flex-end; gap:8px; }
+  #toasts { position:fixed; right:16px; bottom:36px; z-index:95; display:flex; flex-direction:column; gap:8px; }
+  .toast { padding:8px 14px; border-radius:8px; font-size:12.5px; background:var(--bg); border:1px solid var(--border);
+    box-shadow:var(--shadow); animation:tin .16s ease-out; max-width:340px; }
+  .toast.success { border-left:3px solid var(--green); }
+  .toast.info { border-left:3px solid var(--accent); }
+  .toast.warn { border-left:3px solid var(--amber); }
+  @keyframes tin { from { opacity:0; transform:translateY(6px); } }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="menubar"></div>
+  <div id="toolbar">
+    <button class="tb-btn" data-action="nav-back" title="Back (Alt+Left)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg></button>
+    <button class="tb-btn" data-action="nav-forward" title="Forward (Alt+Right)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg></button>
+    <div class="tb-sep"></div>
+    <button class="repo-chip" data-action="open-repo"><svg class="ric" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/></svg><span id="repo-name">demo-project</span><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--text-3)"><polyline points="6 9 12 15 18 9"/></svg></button>
+    <div id="tb-spacer"></div>
+    <div class="search-box"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input id="commit-search" type="text" placeholder="Search commits…"></div>
+    <div class="tb-sep"></div>
+    <button class="tb-btn" data-action="fetch">Fetch</button>
+    <button class="tb-btn" data-action="pull">Pull</button>
+    <button class="tb-btn primary" data-action="push">Push</button>
+    <div class="tb-sep"></div>
+    <button class="icon-btn" data-action="about" title="About this prototype"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg></button>
+  </div>
+  <div id="main">
+    <aside id="sidebar">
+      <div id="side-scroll"></div>
+      <div id="side-bottom">
+        <div id="side-filter"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input id="side-filter-input" type="text" placeholder="Filter refs…  ( / )"></div>
+        <div id="activity"><div class="act-label"><span id="act-text"></span><span id="act-pct"></span></div><div class="act-track"><div class="act-fill" id="act-fill"></div></div></div>
+      </div>
+    </aside>
+    <div id="center"></div>
+    <div id="right-resize" title="Resize details pane"></div>
+    <aside id="right"></aside>
+  </div>
+  <footer id="statusbar"></footer>
+</div>
+<div id="ctx-menu"></div>
+<div id="modal-root"></div>
+<div id="toasts"></div>
+<script>
+'use strict';
+/* ═══════════════ Mock data (Tower-model demo repo) ═══════════════ */
+/* Tower interaction model this prototype replicates (from official docs):
+   - the sidebar selection decides what the center shows (History = full log;
+     a branch/tag = that ref's history; several = combined history)
+   - the right pane always shows detail of the current selection
+   - double-click a commit = granular "Commit Detail" view
+   - "Reveal in History" is a context-menu action on refs/commits            */
+
+const LOCAL_BRANCHES = [
+  { name: 'main', head: true, ahead: 0, behind: 0 },
+  { name: 'feature-x', head: false, ahead: 2, behind: 1 },
+  { name: 'feature/login', head: false, ahead: 0, behind: 0 },
+  { name: 'release/1.2', head: false, ahead: 5, behind: 0 },
+  { name: 'old-branch', head: false, ahead: 0, behind: 14 },
+];
+const REMOTE_BRANCHES = ['origin/main', 'origin/feature-x', 'origin/develop', 'origin/release/1.2'];
+const PINNED = [];
+
+function C(oid, subj, author, date, br, files, tag) {
+  return { oid, subj, author, date, br, files: files || [], tag: tag || null };
+}
+const COMMITS = [
+  C('f0a1b2c', 'chore: bump version to 0.1.13', 'Edmond', '2 hours ago', ['main'], [['package.json', 1, 1, 'M']], 'v0.1.13'),
+  C('e1b2c3d', 'feat: AI commit message generation', 'Edmond', '5 hours ago', ['main', 'feature-x'], [['src/ai/generate.ts', 88, 3, 'A'], ['src/ui/composer.ts', 24, 2, 'M']]),
+  C('d2c3d4e', 'fix: diff rendering for renamed files', 'alex', 'yesterday', ['main'], [['src/diff/renames.ts', 31, 9, 'M']]),
+  C('c3d4e5f', 'feat: branch graph overlay options', 'sam', 'yesterday', ['main'], [['src/graph/options.ts', 45, 6, 'A'], ['src/view/prefs.ts', 12, 1, 'M']]),
+  C('b4e5f6a', 'fix: sidebar filter loses focus on re-render', 'Edmond', '2 days ago', ['main'], [['src/sidebar/filter.ts', 9, 3, 'M']], 'v0.1.9'),
+  C('a5f6a7b', 'refactor: extract commit list virtualization', 'alex', '2 days ago', ['main', 'release/1.2'], [['src/list/virtual.ts', 140, 96, 'A'], ['src/list/list.ts', 60, 71, 'M']]),
+  C('96a7b8c', 'feat: stash viewer with inline diffs', 'Edmond', '3 days ago', ['main'], [['src/stash/view.ts', 76, 2, 'A']]),
+  C('87b8c9d', 'fix: pull progress stuck at 99%', 'sam', '3 days ago', ['main', 'feature-x'], [['src/remote/progress.ts', 14, 6, 'M']]),
+  C('78c9d0e', 'chore: update dependencies', 'Edmond', '4 days ago', ['main'], [['package.json', 22, 22, 'M'], ['package-lock.json', 310, 298, 'M']], 'v0.1.5'),
+  C('69d0e1f', 'feat: tag context menu actions', 'alex', '4 days ago', ['main'], [['src/sidebar/tag-menu.ts', 38, 1, 'A']]),
+  C('5ae1f2a', 'fix: working copy stage-all shortcut', 'Edmond', '5 days ago', ['main', 'feature/login'], [['src/wc/keys.ts', 7, 4, 'M']]),
+  C('4bf2a3b', 'refactor: unify toolbar action wiring', 'sam', '6 days ago', ['main'], [['src/toolbar/wiring.ts', 52, 61, 'M']]),
+  C('3c03b4c', 'feat: remote activity indicators', 'Edmond', '1 week ago', ['main'], [['src/remote/activity.ts', 44, 0, 'A']]),
+  C('2d14c5d', 'fix: checkout detached-head handling', 'alex', '1 week ago', ['main'], [['src/ops/checkout.ts', 19, 8, 'M']]),
+  C('1e25d6e', 'feat: repository import wizard', 'Edmond', '2 weeks ago', ['main'], [['src/wizard/import.ts', 120, 4, 'A'], ['src/wizard/steps.ts', 66, 0, 'A']], 'v0.1.0'),
+  C('0f36e7f', 'chore: project bootstrap', 'sam', '2 weeks ago', ['main'], [['README.md', 18, 0, 'A'], ['.gitignore', 24, 0, 'A']]),
+];
+const TAGS = COMMITS.filter((c) => c.tag).map((c) => ({ name: c.tag, oid: c.oid, annotated: c.tag !== 'v0.1.5' }));
+
+const STASHES = [
+  { msg: 'WIP on main: parser edge cases', branch: 'main', date: '3 hours ago', files: [['src/parse.ts', 22, 5, 'M']] },
+  { msg: 'autostash before interactive rebase', branch: 'feature-x', date: '2 days ago', files: [['src/rebase.ts', 8, 2, 'M'], ['src/util.ts', 3, 1, 'M']] },
+];
+const PRS = [
+  { num: 42, title: 'feat: AI commit message generation', author: 'Edmond', state: 'open', desc: 'Adds the Generate button to the composer and wires the agent CLI.', commits: 2, files: [['src/ai/generate.ts', 88, 3, 'A'], ['src/ui/composer.ts', 24, 2, 'M']] },
+  { num: 41, title: 'fix: wire tag selection to history reveal', author: 'Edmond', state: 'merged', desc: 'Selecting a tag now filters the history instead of opening a pane.', commits: 1, files: [['src/sidebar/tag-menu.ts', 38, 1, 'A']] },
+  { num: 40, title: 'docs: sidebar cleanup spec', author: 'alex', state: 'draft', desc: 'Spec for the Local/Remote split and the Tags entry.', commits: 1, files: [['docs/spec.md', 60, 0, 'A']] },
+];
+const DIFFS = [
+  ['@@ -1,6 +1,7 @@', ' const config = {', "-  theme: 'light',", '+  theme: resolveTheme(userPref),', "+  density: 'compact',", ' };'],
+  ['@@ -12,3 +12,4 @@', ' function run() {', '+  await ensureClean();', '   start();', ' }'],
+  ['@@ -0,0 +1,5 @@', '+export function generate(ctx) {', '+  const agent = pickAgent(ctx.prefs);', '+  return agent.compose(ctx.diff);', '+}'],
+];
+const FILE_POOL = ['src/app.ts', 'src/sidebar/tree.ts', 'src/list/commit-list.ts', 'src/ops/commit.ts', 'src/remote/push.ts', 'src/ui/toast.ts', 'src/state/store.ts', 'README.md'];
+const WC_UNSTAGED = [
+  { path: 'src/sidebar/tree.ts', st: 'M' },
+  { path: 'src/ui/toast.ts', st: 'M' },
+  { path: 'src/ops/new-command.ts', st: 'A' },
+];
+
+/* ═══════════════ State ═══════════════ */
+const state = {
+  sel: { view: 'working-copy' },      // working-copy | history | refs | stash | pr
+  refs: [],                           // [{kind:'branch'|'tag', name}] when sel.view==='refs'
+  commitOid: null,                    // selected commit (drives right pane)
+  rightMode: 'changeset',             // changeset | tree
+  expandFile: null,                   // oid|path expanded inside changeset
+  detailOid: null,                    // granular commit-detail view
+  detailFile: null,
+  wcFile: null,                       // selected working-copy file
+  staged: new Set(['src/state/store.ts']),
+  unstaged: WC_UNSTAGED.slice(),
+  summary: '', desc: '',
+  stashIdx: null, prNum: null,
+  search: '', refFilter: '',
+  expanded: { local: true, remote: false, tags: true, pinned: false },
+  theme: 'light', graph: false, dense: false,
+  history: [], hIndex: -1,            // back/forward
+  lastOp: null,
+};
+
+/* ═══════════════ Helpers ═══════════════ */
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const commitByOid = (oid) => COMMITS.find((c) => c.oid === oid);
+const headBranch = () => LOCAL_BRANCHES.find((b) => b.head);
+const tagByName = (n) => TAGS.find((t) => t.name === n);
+const initials = (n) => n.replace(/[^a-zA-Z]/g, '').slice(0, 2).toUpperCase() || '?';
+const LANE_COLORS = ['#0b6fce', '#e07b39', '#8250df', '#1a7f37', '#cf222e', '#0e7490'];
+function laneColor(c) { const i = Math.max(0, LOCAL_BRANCHES.findIndex((b) => c.br.includes(b.name))); return LANE_COLORS[i % LANE_COLORS.length]; }
+
+function refsForOid(oid) {
+  const out = [];
+  const c = commitByOid(oid);
+  if (!c) return out;
+  if (oid === COMMITS[0].oid) out.push({ t: 'head', n: 'HEAD' });
+  if (c.tag) out.push({ t: 'tag', n: c.tag });
+  for (const b of LOCAL_BRANCHES) if (c.br.includes(b.name)) out.push({ t: 'branch', n: b.name });
+  return out;
+}
+function badge(r) { return `<span class="ref-badge ${r.t}">${r.t === 'head' ? '⎇ ' : r.t === 'tag' ? '🏷 ' : ''}${esc(r.n)}</span>`; }
+
+function toast(msg, kind) {
+  const d = document.createElement('div');
+  d.className = 'toast ' + (kind || 'info');
+  d.textContent = msg;
+  $('#toasts').appendChild(d);
+  setTimeout(() => d.remove(), 2800);
+}
+function pushHistory(label) {
+  if (state.hIndex >= 0) state.history = state.history.slice(0, state.hIndex + 1);
+  state.history.push({ label, sel: JSON.parse(JSON.stringify(state.sel)), refs: state.refs.slice(), commitOid: state.commitOid });
+  state.hIndex = state.history.length - 1;
+}
+function diffFor(seed) { return DIFFS[seed % DIFFS.length]; }
+/* ═══════════════ Sidebar ═══════════════ */
+const IC = {
+  wc: '<svg class="ric" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>',
+  hist: '<svg class="ric" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><line x1="1.5" y1="12" x2="8" y2="12"/><line x1="16" y1="12" x2="22.5" y2="12"/></svg>',
+  branch: '<svg class="ric" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 01-9 9"/></svg>',
+  remote: '<svg class="ric" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><line x1="3" y1="12" x2="21" y2="12"/><path d="M12 3a15 15 0 010 18 15 15 0 010-18"/></svg>',
+  tag: '<svg class="ric" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 01-2.83 0L2 12V2h10l8.59 8.59a2 2 0 010 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>',
+  stash: '<svg class="ric" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8v13H3V8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg>',
+  pr: '<svg class="ric" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 012 2v7"/><line x1="6" y1="9" x2="6" y2="21"/></svg>',
+  pin: '<svg class="ric" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 17l5 5-1.5-5L21 11l-5-1-4-6-1 5-5 2 5 3.5z"/></svg>',
+  chev: (open) => `<svg class="chev ${open ? 'open' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>`,
+  plus: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
+};
+function rowCls(kind, name) {
+  if (state.sel.view === 'refs' && state.refs.some((r) => r.kind === kind && r.name === name)) return ' active';
+  return '';
+}
+function renderSidebar() {
+  const e = state.expanded;
+  const q = state.refFilter.trim().toLowerCase();
+  const match = (s) => !q || s.toLowerCase().includes(q);
+  let h = '';
+
+  h += `<button class="side-row${state.sel.view === 'working-copy' ? ' active' : ''}" data-action="sel" data-view="working-copy">
+    ${IC.wc}<span class="side-title">Working Copy</span><span class="badge">${state.unstaged.length + state.staged.size}</span></button>`;
+  h += `<button class="side-row${state.sel.view === 'history' ? ' active' : ''}" data-action="sel" data-view="history">
+    ${IC.hist}<span class="side-title">History</span></button>`;
+
+  // Branches — Local (grouped by "/" folders) + Remote
+  h += `<div class="sec-label">Branches
+    <button data-action="create-branch" title="Create branch…">${IC.plus}</button></div>`;
+  h += `<button class="side-row" data-action="toggle" data-key="local">${IC.chev(e.local)}<span class="side-title">Local</span></button>`;
+  if (e.local) {
+    const locals = LOCAL_BRANCHES.filter((b) => match(b.name));
+    const folders = {};
+    for (const b of locals) {
+      const i = b.name.indexOf('/');
+      const folder = i > 0 ? b.name.slice(0, i) : '';
+      (folders[folder] = folders[folder] || []).push(b);
+    }
+    for (const folder of Object.keys(folders).sort()) {
+      if (folder) {
+        h += `<div class="side-row indent-1" style="cursor:default;color:var(--text-3)">${IC.chev(true)}<span class="side-title">${esc(folder)}</span></div>`;
+        for (const b of folders[folder]) h += branchRow(b, 2);
+      } else {
+        for (const b of folders['']) h += branchRow(b, 1);
+      }
+    }
+    if (!locals.length) h += '<div class="side-empty">No matching branches</div>';
+  }
+  h += `<button class="side-row" data-action="toggle" data-key="remote">${IC.chev(e.remote)}${IC.remote}<span class="side-title">Remote</span></button>`;
+  if (e.remote) {
+    const rb = REMOTE_BRANCHES.filter(match);
+    for (const n of rb) h += `<button class="side-row indent-1${rowCls('remote', n)}" data-action="sel-remote" data-name="${esc(n)}">${IC.branch}<span class="side-title">${esc(n)}</span></button>`;
+    if (!rb.length) h += '<div class="side-empty">No matching remote branches</div>';
+  }
+
+  // Tags
+  h += `<div class="sec-label">Tags
+    <button data-action="create-tag" title="Create tag…">${IC.plus}</button></div>`;
+  h += `<button class="side-row" data-action="toggle" data-key="tags">${IC.chev(e.tags)}${IC.tag}<span class="side-title">All tags</span><span class="badge">${TAGS.length}</span></button>`;
+  if (e.tags) {
+    const tags = TAGS.filter((t) => match(t.name));
+    for (const t of tags) h += `<button class="side-row indent-1${rowCls('tag', t.name)}" data-action="sel-tag" data-name="${esc(t.name)}" title="${t.annotated ? 'Annotated tag' : 'Lightweight tag'} → ${t.oid}">
+      ${IC.tag}<span class="side-title">${esc(t.name)}</span></button>`;
+    if (!tags.length) h += '<div class="side-empty">No matching tags</div>';
+  }
+
+  // Stashes / PRs
+  h += `<button class="side-row${state.sel.view === 'stash' ? ' active' : ''}" data-action="sel" data-view="stash">${IC.stash}<span class="side-title">Stashes</span><span class="badge">${STASHES.length}</span></button>`;
+  h += `<button class="side-row${state.sel.view === 'pr' ? ' active' : ''}" data-action="sel" data-view="pr">${IC.pr}<span class="side-title">Pull Requests</span><span class="badge">${PRS.length}</span></button>`;
+
+  $('#side-scroll').innerHTML = h;
+}
+function branchRow(b, indent) {
+  const meta = b.ahead || b.behind ? `<span class="badge">↑${b.ahead} ↓${b.behind}</span>` : '';
+  const head = b.head ? '<span class="head-dot" title="Current branch"></span>' : '';
+  return `<button class="side-row indent-${indent}${rowCls('branch', b.name)}${b.head ? ' active' : ''}" data-action="sel-branch" data-name="${esc(b.name)}" title="${b.head ? 'Current branch' : 'Select to show this branch history'}">
+    ${IC.branch}<span class="side-title">${esc(b.name)}</span>${head}${meta}</button>`;
+}
+
+/* ═══════════════ Center ═══════════════ */
+function currentCommits() {
+  if (state.sel.view === 'refs') {
+    const set = new Set(); const out = [];
+    for (const r of state.refs) {
+      if (r.kind === 'branch') {
+        for (const c of COMMITS) if (c.br.includes(r.name) && !set.has(c.oid)) { set.add(c.oid); out.push(c); }
+      } else {
+        const t = tagByName(r.name);
+        if (t) { const i = COMMITS.findIndex((c) => c.oid === t.oid); for (let k = i; k < COMMITS.length; k++) if (!set.has(COMMITS[k].oid)) { set.add(COMMITS[k].oid); out.push(COMMITS[k]); } }
+      }
+    }
+    return out;
+  }
+  return COMMITS; // history view (full log)
+}
+function visibleCommits() {
+  const q = state.search.trim().toLowerCase();
+  return currentCommits().filter((c) => !q || c.subj.toLowerCase().includes(q) || c.author.toLowerCase().includes(q));
+}
+function renderCenter() {
+  const c = $('#center');
+  if (state.detailOid) { c.innerHTML = detailViewHtml(); return; }
+  const v = state.sel.view;
+  if (v === 'working-copy') c.innerHTML = workingCopyHtml();
+  else if (v === 'history' || v === 'refs') c.innerHTML = historyHtml();
+  else if (v === 'stash') c.innerHTML = stashesHtml();
+  else if (v === 'pr') c.innerHTML = prsHtml();
+}
+function historyHtml() {
+  const commits = visibleCommits();
+  let title = 'History';
+  let sub = `${COMMITS.length} commits — full log of all refs`;
+  if (state.sel.view === 'refs') {
+    const names = state.refs.map((r) => r.name).join(' + ');
+    title = state.refs.length > 1 ? 'Combined history' : 'Ref history';
+    sub = `${esc(names)} — ${commits.length} commits`;
+  }
+  let h = `<div class="view-head"><span class="vh-title">${title}</span><span class="vh-sub">${sub}</span><span class="vh-spacer"></span>
+    <div class="seg"><button class="${!state.graph ? 'on' : ''}" data-action="graph-off">List</button><button class="${state.graph ? 'on' : ''}" data-action="graph-on">Graph</button></div></div>`;
+  h += '<div class="view-body"><div class="cl-head"><span style="width:26px"></span><span style="flex:1">Commit</span><span style="width:110px">Author</span><span style="width:92px;text-align:right">Date</span></div>';
+  for (const c of commits) {
+    const refs = refsForOid(c.oid);
+    const sel = state.commitOid === c.oid ? ' selected' : '';
+    h += `<button class="commit-row${sel}" data-action="sel-commit" data-oid="${c.oid}" data-dbl="1">
+      <span class="cg"><span class="stem"></span><span class="dot${c.files.length > 3 ? ' hollow' : ''}" style="background:${laneColor(c)};border-color:${laneColor(c)}"></span></span>
+      <span class="c-subj">${esc(c.subj)}${refs.map(badge).join('')}</span>
+      <span class="c-author">${esc(c.author)}</span>
+      <span class="c-date">${esc(c.date)}</span></button>`;
+  }
+  if (!commits.length) h += '<div class="empty-note">No commits match.</div>';
+  return h + '</div>';
+}
+function workingCopyHtml() {
+  const staged = [...state.staged];
+  let h = '<div class="view-body">';
+  h += `<div class="wc-group-label">Staged Changes (${staged.length})${staged.length ? '<button data-action="unstage-all">Unstage all</button>' : ''}</div>`;
+  if (!staged.length) h += '<div class="side-empty" style="padding-left:12px">Nothing staged</div>';
+  for (const p of staged) h += wcFileRow(p, 'M', true);
+  h += `<div class="wc-group-label">Changes (${state.unstaged.length})${state.unstaged.length ? '<button data-action="stage-all">Stage all</button>' : ''}</div>`;
+  for (const f of state.unstaged) h += wcFileRow(f.path, f.st, false);
+  h += '</div>';
+  h += `<div id="wc-composer">
+    <input class="summary" id="wc-summary" type="text" placeholder="Commit summary" value="${esc(state.summary)}">
+    <textarea class="desc" id="wc-desc" placeholder="Description (optional)">${esc(state.desc)}</textarea>
+    <div class="composer-actions">
+      <button class="gen-btn" data-action="ai-generate">✨ Generate</button>
+      <span style="font-size:11px;color:var(--text-3)">on ${esc(headBranch().name)}</span>
+      <span class="spacer"></span>
+      <button class="commit-btn" data-action="commit" ${!staged.length || !state.summary.trim() ? 'disabled' : ''}>Commit</button>
+    </div></div>`;
+  return h;
+}
+function wcFileRow(path, st, isStaged) {
+  const sel = state.wcFile === path ? ' selected' : '';
+  const act = isStaged
+    ? `<button data-action="unstage" data-path="${esc(path)}">Unstage</button>`
+    : `<button data-action="stage" data-path="${esc(path)}">Stage</button>`;
+  return `<button class="wc-file${sel}" data-action="sel-wc-file" data-path="${esc(path)}" data-ctx="wc">
+    <span class="st-badge ${st}">${st}</span><span class="path">${esc(path)}</span>
+    <span class="file-actions">${act}<button data-action="discard" data-path="${esc(path)}">Discard</button></span></button>`;
+}
+function stashesHtml() {
+  let h = `<div class="view-head"><span class="vh-title">Stashes</span><span class="vh-sub">${STASHES.length} stashes</span></div><div class="view-body">`;
+  STASHES.forEach((s, i) => {
+    h += `<button class="list-row${state.stashIdx === i ? ' selected' : ''}" data-action="sel-stash" data-i="${i}">
+      ${IC.stash}<span class="main-col"><span class="row-title" style="display:block">${esc(s.msg)}</span><span class="row-sub" style="display:block">${esc(s.branch)} · ${esc(s.date)}</span></span>
+      <span class="row-actions" style="display:flex;gap:6px">
+        <button class="mini-btn" data-action="stash-apply" data-i="${i}">Apply</button>
+        <button class="mini-btn danger" data-action="stash-drop" data-i="${i}">Drop</button></span></button>`;
+  });
+  return h + '</div>';
+}
+function prsHtml() {
+  let h = `<div class="view-head"><span class="vh-title">Pull Requests</span><span class="vh-spacer"></span><button class="mini-btn primary" data-action="create-pr">Create Pull Request</button></div><div class="view-body">`;
+  for (const p of PRS) {
+    h += `<button class="list-row${state.prNum === p.num ? ' selected' : ''}" data-action="sel-pr" data-num="${p.num}">
+      ${IC.pr}<span class="main-col"><span class="row-title" style="display:block">#${p.num} ${esc(p.title)}</span><span class="row-sub" style="display:block">${esc(p.author)} · ${p.commits} commits</span></span>
+      <span class="pill ${p.state}">${p.state[0].toUpperCase() + p.state.slice(1)}</span></button>`;
+  }
+  return h + '</div>';
+}
+function detailViewHtml() {
+  const c = commitByOid(state.detailOid);
+  if (!c) return '';
+  let h = `<div class="view-head"><button class="mini-btn" data-action="detail-back">← Back to history</button>
+    <span class="vh-title">Commit Detail</span><span class="vh-sub mono">${c.oid}</span></div><div class="view-body">
+    <div class="wc-group-label">Files changed (${c.files.length})</div>`;
+  for (const [p, a, d, st] of c.files) {
+    h += `<button class="wc-file${state.detailFile === p ? ' selected' : ''}" data-action="sel-detail-file" data-path="${esc(p)}">
+      <span class="st-badge ${st}">${st}</span><span class="path">${esc(p)}</span>
+      <span class="stats"><span class="stat-add">+${a}</span> <span class="stat-del">−${d}</span></span></button>`;
+  }
+  return h + '</div>';
+}
+
+/* ═══════════════ Right pane ═══════════════ */
+function renderRight() {
+  const r = $('#right');
+  const v = state.sel.view;
+  if (state.detailOid) { r.innerHTML = detailRightHtml(); return; }
+  if (v === 'working-copy') { r.innerHTML = wcRightHtml(); return; }
+  if (v === 'stash') { r.innerHTML = stashRightHtml(); return; }
+  if (v === 'pr') { r.innerHTML = prRightHtml(); return; }
+  r.innerHTML = commitRightHtml();
+}
+function commitRightHtml() {
+  if (!state.commitOid) return '<div class="rp-empty">Select a commit to see its details.<br>The details pane stays with you as you browse refs.</div>';
+  const c = commitByOid(state.commitOid);
+  if (!c) return '<div class="rp-empty">Commit not found.</div>';
+  const refs = refsForOid(c.oid);
+  let h = `<div class="rp-head"><div class="rp-subject">${esc(c.subj)}</div>
+    <div class="rp-meta"><span class="avatar">${initials(c.author)}</span><span style="font-size:12px">${esc(c.author)}</span>
+    <span style="font-size:11px;color:var(--text-3)">${esc(c.date)}</span><span class="oid-chip">${c.oid}</span>${refs.map(badge).join('')}</div></div>`;
+  h += '<div style="flex-shrink:0;padding:7px 13px;border-bottom:1px solid var(--border)"><div class="seg">';
+  h += `<button class="${state.rightMode === 'changeset' ? 'on' : ''}" data-action="right-mode" data-mode="changeset">Changeset</button>`;
+  h += `<button class="${state.rightMode === 'tree' ? 'on' : ''}" data-action="right-mode" data-mode="tree">Tree</button></div></div>`;
+  h += '<div class="rp-body">';
+  if (state.rightMode === 'tree') {
+    h += '<div class="rp-sec-title">File tree at this commit</div>';
+    for (const f of FILE_POOL.slice(0, 6)) h += `<button class="tree-row" data-action="tree-file" data-path="${esc(f)}">📄 ${esc(f)}</button>`;
+    h += `<button class="tree-row" data-action="tree-file" data-path="src/">📁 src/</button><button class="tree-row" data-action="tree-file" data-path="docs/">📁 docs/</button>`;
+  } else {
+    if (c.subj) h += `<div class="rp-section"><div class="rp-sec-title">Message</div><div style="font-size:12.5px;color:var(--text-2)">${esc(c.subj)}</div>
+      <div class="meta-row" style="margin-top:6px"><span class="k">Author</span>${esc(c.author)} &lt;${esc(c.author)}@example.com&gt;</div>
+      <div class="meta-row"><span class="k">Committed</span>${esc(c.date)}</div>
+      <div class="meta-row"><span class="k">Parent</span><span class="oid-chip mono">${COMMITS[Math.min(COMMITS.indexOf(c) + 1, COMMITS.length - 1)].oid}</span></div></div>`;
+    h += `<div class="rp-section"><div class="rp-sec-title">Changes (${c.files.length})</div>`;
+    for (let i = 0; i < c.files.length; i++) {
+      const [p, a, d, st] = c.files[i];
+      const open = state.expandFile === p;
+      h += `<button class="rp-file" data-action="expand-file" data-path="${esc(p)}"><span class="st-badge ${st}" style="width:14px;height:14px;font-size:9px">${st}</span>
+        <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p)}</span>
+        <span class="stats"><span class="stat-add">+${a}</span> <span class="stat-del">−${d}</span></span></button>`;
+      if (open) h += `<div class="diff-block">${diffFor(i + p.length).map((l) => `<div class="diff-line ${l.startsWith('@@') ? 'hunk' : l.startsWith('+') ? 'add' : l.startsWith('-') ? 'del' : 'ctx'}">${esc(l)}</div>`).join('')}</div>`;
+    }
+    h += '</div>';
+  }
+  return h + '</div>';
+}
+function detailRightHtml() {
+  const c = commitByOid(state.detailOid);
+  if (!state.detailFile) return `<div class="rp-empty">Select a file to see its full changes.<br>Commit ${c ? c.oid : ''}</div>`;
+  let h = `<div class="rp-head"><div class="rp-subject mono" style="font-size:12px">${esc(state.detailFile)}</div>
+    <div class="rp-meta"><span style="font-size:11px;color:var(--text-3)">diff · ${c ? c.oid : ''}</span></div></div><div class="rp-body">`;
+  h += `<div class="diff-block">${diffFor(state.detailFile.length).map((l) => `<div class="diff-line ${l.startsWith('@@') ? 'hunk' : l.startsWith('+') ? 'add' : l.startsWith('-') ? 'del' : 'ctx'}">${esc(l)}</div>`).join('')}</div></div>`;
+  return h;
+}
+function wcRightHtml() {
+  if (!state.wcFile) return '<div class="rp-empty">Select a file to see its diff.<br>Stage what you want in the commit, then write the message.</div>';
+  let h = `<div class="rp-head"><div class="rp-subject mono" style="font-size:12px">${esc(state.wcFile)}</div>
+    <div class="rp-meta"><span style="font-size:11px;color:var(--text-3)">working copy · unstaged</span></div></div><div class="rp-body">`;
+  h += `<div class="diff-block">${diffFor(state.wcFile.length).map((l) => `<div class="diff-line ${l.startsWith('@@') ? 'hunk' : l.startsWith('+') ? 'add' : l.startsWith('-') ? 'del' : 'ctx'}">${esc(l)}</div>`).join('')}</div></div>`;
+  return h;
+}
+function stashRightHtml() {
+  if (state.stashIdx == null) return '<div class="rp-empty">Select a stash to inspect it.</div>';
+  const s = STASHES[state.stashIdx];
+  let h = `<div class="rp-head"><div class="rp-subject">${esc(s.msg)}</div><div class="rp-meta"><span style="font-size:11px;color:var(--text-3)">${esc(s.branch)} · ${esc(s.date)}</span></div></div><div class="rp-body">`;
+  h += `<div class="rp-section"><div class="rp-sec-title">Changes (${s.files.length})</div>`;
+  for (const [p, a, d, st] of s.files) h += `<button class="rp-file"><span class="st-badge ${st}" style="width:14px;height:14px;font-size:9px">${st}</span><span style="flex:1">${esc(p)}</span><span class="stats"><span class="stat-add">+${a}</span> <span class="stat-del">−${d}</span></span></button>`;
+  h += '</div><div class="diff-block">' + diffFor(s.msg.length).map((l) => `<div class="diff-line ${l.startsWith('+') ? 'add' : l.startsWith('-') ? 'del' : l.startsWith('@@') ? 'hunk' : 'ctx'}">${esc(l)}</div>`).join('') + '</div></div>';
+  return h;
+}
+function prRightHtml() {
+  if (state.prNum == null) return '<div class="rp-empty">Select a pull request to inspect it.</div>';
+  const p = PRS.find((x) => x.num === state.prNum);
+  let h = `<div class="rp-head"><div class="rp-subject">#${p.num} ${esc(p.title)}</div>
+    <div class="rp-meta"><span class="avatar">${initials(p.author)}</span><span style="font-size:12px">${esc(p.author)}</span><span class="pill ${p.state}">${p.state[0].toUpperCase() + p.state.slice(1)}</span></div></div><div class="rp-body">`;
+  h += `<div class="rp-section"><div class="rp-sec-title">Description</div><div style="font-size:12.5px;color:var(--text-2)">${esc(p.desc)}</div></div>`;
+  h += `<div class="rp-section"><div class="rp-sec-title">Files (${p.files.length})</div>`;
+  for (const [fp, a, d, st] of p.files) h += `<button class="rp-file"><span class="st-badge ${st}" style="width:14px;height:14px;font-size:9px">${st}</span><span style="flex:1">${esc(fp)}</span><span class="stats"><span class="stat-add">+${a}</span> <span class="stat-del">−${d}</span></span></button>`;
+  h += '</div></div>';
+  return h;
+}
+
+/* ═══════════════ Status / menu / activity ═══════════════ */
+function renderStatus() {
+  const hb = headBranch();
+  const viewLabel = state.detailOid ? 'Commit Detail' : state.sel.view === 'working-copy' ? 'Working Copy' : state.sel.view === 'history' ? 'History' : state.sel.view === 'refs' ? 'Ref history' : state.sel.view === 'stash' ? 'Stashes' : 'Pull Requests';
+  $('#statusbar').innerHTML = `<span class="s-branch">${IC.branch.replace('ric', '')} ${esc(hb.name)}</span>
+    <span>origin · ↑${hb.ahead} ↓${hb.behind}</span><span class="spacer"></span><span>${viewLabel}</span>`;
+}
+const MENUS = {
+  File: [['Open Repository…', 'open-repo', 'Ctrl+O'], ['Clone Repository…', 'clone-repo', ''], ['sep'], ['Close Repository', 'close-repo', 'Ctrl+W']],
+  Edit: [['Undo Anything', 'undo', 'Ctrl+Z'], ['sep'], ['Cut', 'noop', 'Ctrl+X'], ['Copy', 'noop', 'Ctrl+C'], ['Paste', 'noop', 'Ctrl+V']],
+  View: [['sep|Tree graph', 'toggle-graph', ''], ['sep|Compact rows', 'toggle-dense', ''], ['sep|Dark theme', 'toggle-theme', ''], ['sep'], ['Tags: Newest 50', 'noop', ''], ['Remote branches: All', 'noop', '']],
+  Repository: [['Fetch', 'fetch', 'Ctrl+T'], ['Pull', 'pull', 'Ctrl+Shift+P'], ['Push', 'push', 'Ctrl+Shift+K'], ['sep'], ['Sync', 'sync', 'Ctrl+Shift+S'], ['Repository Settings…', 'noop', '']],
+  Branch: [['Create Branch…', 'create-branch', ''], ['Checkout…', 'noop', ''], ['Merge…', 'noop', ''], ['sep'], ['Reveal in History', 'noop', '']],
+  Commit: [['Commit', 'commit', 'Ctrl+Enter'], ['Amend last commit', 'noop', ''], ['sep'], ['Create Tag…', 'create-tag', ''], ['Cherry-Pick…', 'noop', '']],
+  Help: [['Keyboard Shortcuts', 'noop', ''], ['Report an Issue', 'noop', '']],
+};
+function renderMenubar() {
+  let h = '<span class="app-name">Tower</span>';
+  for (const name of Object.keys(MENUS)) h += `<button class="menu-btn" data-action="menu" data-menu="${name}">${name}</button>`;
+  $('#menubar').innerHTML = h;
+}
+function openMenu(name, btn) {
+  closeMenu();
+  const rect = btn.getBoundingClientRect();
+  const items = MENUS[name].map((it) => {
+    if (it[0] === 'sep') return '<div class="menu-sep"></div>';
+    const label = it[0].startsWith('sep|') ? it[0].slice(4) : it[0];
+    let tick = '';
+    if (label === 'Tree graph') tick = state.graph ? '✓' : '';
+    if (label === 'Compact rows') tick = state.dense ? '✓' : '';
+    if (label === 'Dark theme') tick = state.theme === 'dark' ? '✓' : '';
+    return `<button class="menu-item" data-action="${it[1]}"><span class="tick">${tick}</span>${esc(label)}${it[2] ? `<span class="key">${it[2]}</span>` : ''}</button>`;
+  }).join('');
+  const d = document.createElement('div');
+  d.className = 'menu-drop'; d.id = 'open-menu';
+  d.style.left = rect.left + 'px'; d.style.top = rect.bottom + 'px';
+  d.innerHTML = items;
+  $('#menubar').appendChild(d);
+  btn.classList.add('open');
+}
+function closeMenu() { const m = $('#open-menu'); if (m) m.remove(); document.querySelectorAll('.menu-btn.open').forEach((b) => b.classList.remove('open')); }
+/* ═══════════════ Context menu ═══════════════ */
+function showCtx(x, y, items) {
+  const m = $('#ctx-menu');
+  m.innerHTML = items.map((it) => it === 'sep' ? '<div class="menu-sep"></div>'
+    : `<button class="menu-item" data-action="${it.a}" data-arg="${esc(it.arg || '')}">${esc(it.label)}</button>`).join('');
+  m.style.left = Math.min(x, window.innerWidth - 230) + 'px';
+  m.style.top = Math.min(y, window.innerHeight - items.length * 32 - 20) + 'px';
+  m.classList.add('show');
+}
+function hideCtx() { $('#ctx-menu').classList.remove('show'); }
+function ctxFor(target) {
+  const row = target.closest('[data-ctx], [data-action]');
+  if (!row) return null;
+  const act = row.dataset.action;
+  if (act === 'sel-branch') {
+    const n = row.dataset.name; const b = LOCAL_BRANCHES.find((x) => x.name === n);
+    return [{ label: b.head ? '✓ Current branch' : 'Checkout ' + n, a: 'checkout', arg: n },
+      { label: 'Reveal in History', a: 'reveal-ref', arg: 'branch:' + n }, 'sep',
+      { label: 'Merge into ' + headBranch().name + '…', a: 'noop' },
+      { label: 'Pin Branch', a: 'noop' },
+      { label: 'Delete Branch', a: 'noop' }];
+  }
+  if (act === 'sel-tag') {
+    const n = row.dataset.name;
+    return [{ label: 'Reveal in History', a: 'reveal-ref', arg: 'tag:' + n }, 'sep',
+      { label: 'Create Tag…', a: 'create-tag' },
+      { label: 'Delete Tag', a: 'noop' },
+      { label: 'Copy Tag Name', a: 'noop' }];
+  }
+  if (act === 'sel-commit') return [{ label: 'Copy SHA', a: 'noop' },
+    { label: 'Create Tag here…', a: 'create-tag' },
+    { label: 'Reveal in File History', a: 'noop' }, 'sep',
+    { label: 'Cherry-Pick', a: 'noop' }, { label: 'Revert', a: 'noop' }];
+  if (row.dataset.ctx === 'wc') return [{ label: 'Stage / Unstage', a: 'noop' },
+    { label: 'Discard Changes', a: 'discard', arg: row.dataset.path }, 'sep',
+    { label: 'Blame', a: 'noop' }, { label: 'Show in File Tree', a: 'noop' }];
+  return null;
+}
+
+/* ═══════════════ Modals ═══════════════ */
+function openModal(title, body, onOk, okLabel) {
+  $('#modal-root').innerHTML = `<div class="overlay" data-action="overlay"><div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-head">${esc(title)}</div><div class="modal-body">${body}</div>
+    <div class="modal-foot"><button class="mini-btn" data-action="modal-cancel">Cancel</button>
+    <button class="mini-btn primary" data-action="modal-ok">${esc(okLabel || 'OK')}</button></div></div></div>`;
+  $('#modal-root')._onOk = onOk;
+  const i = $('#modal-root input'); if (i) { i.focus(); i.select(); }
+}
+function closeModal() { $('#modal-root').innerHTML = ''; $('#modal-root')._onOk = null; }
+
+/* ═══════════════ Activity (remote ops) ═══════════════ */
+function runRemote(label, done) {
+  const a = $('#activity'); a.classList.add('show');
+  $('#act-text').textContent = label; $('#act-pct').textContent = '0%';
+  let p = 0;
+  const t = setInterval(() => {
+    p += 8 + Math.random() * 14;
+    if (p >= 100) { p = 100; clearInterval(t); setTimeout(() => { a.classList.remove('show'); if (done) done(); }, 350); }
+    $('#act-fill').style.width = p + '%'; $('#act-pct').textContent = Math.round(p) + '%';
+  }, 90);
+}
+
+/* ═══════════════ Actions ═══════════════ */
+const actions = {
+  'sel': (el) => { pushHistory('nav'); state.sel = { view: el.dataset.view }; state.commitOid = null; state.detailOid = null; state.wcFile = null; state.stashIdx = null; state.prNum = null; render(); },
+  'sel-branch': (el, e) => { pushHistory('nav'); state.sel = { view: 'refs' }; state.refs = [{ kind: 'branch', name: el.dataset.name }]; state.commitOid = null; state.detailOid = null; render(); },
+  'sel-tag': (el, e) => {
+    if (e.ctrlKey || e.metaKey) { // multi-select → combined history (Tower)
+      const has = state.refs.some((r) => r.kind === 'tag' && r.name === el.dataset.name);
+      state.refs = has ? state.refs.filter((r) => r.name !== el.dataset.name) : state.refs.concat([{ kind: 'tag', name: el.dataset.name }]);
+      if (!state.refs.length) { state.sel = { view: 'history' }; }
+    } else { state.sel = { view: 'refs' }; state.refs = [{ kind: 'tag', name: el.dataset.name }]; }
+    state.commitOid = null; state.detailOid = null; render();
+  },
+  'sel-remote': (el) => { pushHistory('nav'); state.sel = { view: 'refs' }; state.refs = [{ kind: 'remote', name: el.dataset.name }]; state.commitOid = null; render(); toast('Viewing ' + el.dataset.name + ' history', 'info'); },
+  'toggle': (el) => { const k = el.dataset.key; state.expanded[k] = !state.expanded[k]; renderSidebar(); },
+  'sel-commit': (el) => { state.commitOid = el.dataset.oid; state.expandFile = null; state.rightMode = 'changeset'; render(); },
+  'sel-wc-file': (el) => { state.wcFile = el.dataset.path; render(); },
+  'sel-stash': (el) => { state.stashIdx = Number(el.dataset.i); render(); },
+  'sel-pr': (el) => { state.prNum = Number(el.dataset.num); render(); },
+  'right-mode': (el) => { state.rightMode = el.dataset.mode; render(); },
+  'expand-file': (el) => { state.expandFile = state.expandFile === el.dataset.path ? null : el.dataset.path; render(); },
+  'sel-detail-file': (el) => { state.detailFile = el.dataset.path; render(); },
+  'detail-back': () => { state.detailOid = null; state.detailFile = null; render(); },
+  'graph-on': () => { state.graph = true; document.body.classList.add('graph-on'); render(); },
+  'graph-off': () => { state.graph = false; document.body.classList.remove('graph-on'); render(); },
+  'toggle-graph': () => actions['graph-' + (state.graph ? 'off' : 'on')](),
+  'toggle-dense': () => { state.dense = !state.dense; document.body.classList.toggle('dense', state.dense); render(); },
+  'toggle-theme': () => { state.theme = state.theme === 'light' ? 'dark' : 'light'; document.documentElement.dataset.theme = state.theme; render(); },
+  'stage': (el) => { const f = state.unstaged.find((x) => x.path === el.dataset.path); if (f) { state.unstaged = state.unstaged.filter((x) => x !== f); state.staged.add(f.path); } render(); },
+  'unstage': (el) => { const p = el.dataset.path; state.staged.delete(p); state.unstaged.push({ path: p, st: 'M' }); render(); },
+  'stage-all': () => { for (const f of state.unstaged) state.staged.add(f.path); state.unstaged = []; render(); },
+  'unstage-all': () => { for (const p of state.staged) state.unstaged.push({ path: p, st: 'M' }); state.staged.clear(); render(); },
+  'discard': (el) => { const p = el.dataset.path || el.dataset.arg; openModal('Discard changes?', `<div style="font-size:12.5px;color:var(--text-2)">This will permanently discard the changes in <b class="mono">${esc(p)}</b>. This cannot be undone (except by Undo Anything).</div>`, () => { state.unstaged = state.unstaged.filter((x) => x.path !== p); state.staged.delete(p); toast('Discarded ' + p, 'warn'); render(); }, 'Discard'); },
+  'ai-generate': () => { if (!state.summary.trim()) { state.summary = 'feat: improve commit composer flow'; state.desc = 'Generate wires the selected agent CLI to turn the staged diff into a summary and description.'; } toast('✨ Generated commit message from staged changes', 'success'); render(); },
+  'commit': () => {
+    const n = state.staged.size;
+    const oid = Math.random().toString(16).slice(2, 9);
+    COMMITS.unshift({ oid, subj: state.summary.trim(), author: 'Edmond', date: 'just now', br: [headBranch().name], files: [...state.staged].slice(0, 3).map((p) => [p, 12, 3, 'M']), tag: null });
+    state.staged.clear(); state.summary = ''; state.desc = '';
+    state.lastOp = 'commit';
+    toast(`Committed ${n} file${n === 1 ? '' : 's'} on ${headBranch().name}`, 'success');
+    state.sel = { view: 'history' }; state.commitOid = oid; render();
+  },
+  'checkout': (el) => { const n = el.dataset.arg || el.dataset.name; LOCAL_BRANCHES.forEach((b) => { b.head = b.name === n; }); state.lastOp = 'checkout'; toast('Checked out ' + n, 'success'); render(); },
+  'reveal-ref': (el) => {
+    const [kind, name] = (el.dataset.arg || '').split(':');
+    pushHistory('reveal');
+    state.sel = { view: 'history' }; state.refs = [];
+    if (kind === 'tag') { const t = tagByName(name); if (t) state.commitOid = t.oid; }
+    else { const c = COMMITS.find((x) => x.br.includes(name)); if (c) state.commitOid = c.oid; }
+    toast('Revealed ' + name + ' in History', 'info'); render();
+  },
+  'stash-apply': (el) => { const i = Number(el.dataset.i ?? el.dataset.arg); toast('Applied stash #' + (i + 1), 'success'); },
+  'stash-drop': (el) => { const i = Number(el.dataset.i ?? el.dataset.arg); STASHES.splice(i, 1); if (state.stashIdx === i) state.stashIdx = null; toast('Stash dropped', 'warn'); render(); },
+  'create-pr': () => toast('Pull request creation would open here', 'info'),
+  'create-branch': () => openModal('Create branch', '<label>Branch name</label><input id="mb-name" type="text" placeholder="feature/…">', () => { const n = ($('#mb-name') || {}).value?.trim(); if (!n) return; if (LOCAL_BRANCHES.some((b) => b.name === n)) { toast('Branch already exists', 'warn'); return; } LOCAL_BRANCHES.push({ name: n, head: false, ahead: 0, behind: 0 }); state.expanded.local = true; toast('Created branch ' + n, 'success'); render(); }, 'Create'),
+  'create-tag': () => openModal('Create tag', '<label>Tag name</label><input id="mt-name" type="text" placeholder="v0.1.14"><label>Message (annotated tag)</label><input id="mt-msg" type="text">', () => { const n = ($('#mt-name') || {}).value?.trim(); if (!n) return; if (TAGS.some((t) => t.name === n)) { toast('Tag already exists', 'warn'); return; } TAGS.unshift({ name: n, oid: COMMITS[0].oid, annotated: true }); state.expanded.tags = true; toast('Created tag ' + n, 'success'); render(); }, 'Create'),
+  'fetch': () => { runRemote('Fetching all remotes…', () => toast('Fetched all remotes', 'success')); },
+  'pull': () => { runRemote('Pulling origin/' + headBranch().name + '…', () => toast('Pulled origin/' + headBranch().name, 'success')); },
+  'push': () => { runRemote('Pushing to origin/' + headBranch().name + '…', () => { headBranch().ahead = 0; toast('Pushed to origin/' + headBranch().name, 'success'); render(); }); },
+  'sync': () => { runRemote('Syncing…', () => toast('Synced with origin/' + headBranch().name, 'success')); },
+  'undo': () => { toast(state.lastOp ? 'Undid last operation (' + state.lastOp + ') — Undo Anything' : 'Nothing to undo', 'info'); },
+  'menu': (el) => { const m = $('#open-menu'); if (m && m.dataset.for === el.dataset.menu) { closeMenu(); return; } openMenu(el.dataset.menu, el); const d = $('#open-menu'); if (d) d.dataset.for = el.dataset.menu; },
+  'noop': () => toast('Prototype stub — not wired', 'info'),
+  'open-repo': () => toast('Repository open dialog would appear here', 'info'),
+  'clone-repo': () => toast('Clone dialog would appear here', 'info'),
+  'close-repo': () => toast('Repository closed (prototype)', 'info'),
+  'nav-back': () => toast('Back navigation (prototype)', 'info'),
+  'nav-forward': () => toast('Forward navigation (prototype)', 'info'),
+  'about': () => openModal('关于本原型 (About)', `<div style="font-size:12.5px;line-height:1.8;color:var(--text-2)">
+    这是 <b>Tower 交互模型的干净复刻</b>（依据 Tower 官方文档行为重建，未参考 GitCraft 现有界面，也未读取 Tower 代码）。<br><br>
+    <b>核心模型</b>：侧栏选择决定中间显示什么；右栏<b>永远</b>显示当前选择的详情。<br>
+    · 点 <b>History</b> → 完整提交日志<br>
+    · 点 <b>分支/Tag</b> → 中间只显示该 ref 的历史（Ctrl 点选多个 = 合并历史）<br>
+    · 点 <b>Tag</b> <b>不会跳走、不会收起右栏</b>——这正是你报告的问题的 Tower 式解法<br>
+    · <b>双击 commit</b> → 进入 Commit Detail 细粒度视图<br>
+    · 右键分支/Tag/commit/文件 → 上下文菜单（含 Reveal in History）<br>
+    · <b> / </b> 键聚焦侧栏过滤框；View 菜单可开关 Graph/密度/主题<br><br>
+    请重点体验：侧栏 Tags → 点任意 tag → 右栏始终在。然后告诉我是否按这个模型改 GitCraft。</div>`, null, '知道了'),
+  'overlay': (el, e) => { if (e.target === el) closeModal(); },
+  'modal-cancel': () => closeModal(),
+  'modal-ok': () => { const fn = $('#modal-root')._onOk; closeModal(); if (fn) fn(); },
+};
+
+/* ═══════════════ Wiring ═══════════════ */
+function render() { renderSidebar(); renderCenter(); renderRight(); renderStatus(); }
+
+document.addEventListener('click', (e) => {
+  const menuBtn = e.target.closest('[data-action="menu"]');
+  if (menuBtn) { actions.menu(menuBtn); return; }
+  const ctxItem = e.target.closest('#ctx-menu [data-action]');
+  if (ctxItem) { hideCtx(); const a = actions[ctxItem.dataset.action]; if (a) a(ctxItem, e); return; }
+  const el = e.target.closest('[data-action]');
+  closeMenu();
+  if (!e.target.closest('#ctx-menu')) hideCtx();
+  if (!el) return;
+  const a = actions[el.dataset.action];
+  if (a) a(el, e);
+});
+document.addEventListener('contextmenu', (e) => {
+  const items = ctxFor(e.target);
+  if (!items) return;
+  e.preventDefault();
+  showCtx(e.clientX, e.clientY, items);
+});
+document.addEventListener('dblclick', (e) => {
+  const row = e.target.closest('[data-action="sel-commit"]');
+  if (!row) return;
+  pushHistory('detail');
+  state.detailOid = row.dataset.oid; state.detailFile = null;
+  render();
+});
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'commit-search') { state.search = e.target.value; renderCenter(); }
+  if (e.target.id === 'side-filter-input') { state.refFilter = e.target.value; renderSidebar(); }
+  if (e.target.id === 'wc-summary') { state.summary = e.target.value; const b = document.querySelector('[data-action="commit"]'); if (b) b.disabled = !(state.staged.size && state.summary.trim()); }
+  if (e.target.id === 'wc-desc') state.desc = e.target.value;
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { closeModal(); hideCtx(); closeMenu(); }
+  if (e.key === 'Enter' && $('#modal-root')._onOk && e.target.tagName === 'INPUT') { const fn = $('#modal-root')._onOk; closeModal(); fn(); }
+  if (e.key === '/' && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); $('#side-filter-input').focus(); }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); actions.undo(); }
+});
+
+/* right pane resize */
+(() => {
+  const handle = $('#right-resize'); let dragging = false;
+  handle.addEventListener('mousedown', (e) => { dragging = true; e.preventDefault(); });
+  document.addEventListener('mousemove', (e) => { if (!dragging) return; $('#right').style.width = Math.max(280, Math.min(640, window.innerWidth - e.clientX)) + 'px'; });
+  document.addEventListener('mouseup', () => { dragging = false; });
+})();
+
+/* init */
+renderMenubar();
+render();
+</script>
+</body>
+</html>
