@@ -138,7 +138,7 @@ function sent(command: string): Promise<void> {
  * dispatches it there — the same lookup git.service's late-pull path uses.
  */
 function mountShell(): HTMLElement {
-  const shell = document.createElement('gn-app-shell');
+  const shell = document.createElement('ui-shell');
   document.body.appendChild(shell);
   return shell;
 }

@@ -19,8 +19,8 @@ let cbId = 0;
 
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
 import { expect, waitUntil } from '@open-wc/testing';
-import type { AppShell } from '../app-shell.ts';
-import '../app-shell.ts';
+import type { AppShell } from '../ui/chrome/ui-shell.ts';
+import '../ui/chrome/ui-shell.ts';
 import { uiStore, repositoryStore } from '../stores/index.ts';
 import type { Repository, Commit } from '../types/git.types.ts';
 
@@ -86,7 +86,7 @@ describe('app-shell note-change feedback', () => {
 
   for (const [action, message] of cases) {
     it(`confirms a note that was ${action}`, () => {
-      const el = document.createElement('gn-app-shell') as AppShell;
+      const el = document.createElement('ui-shell') as AppShell;
       (el as any).handleNotesChanged(notesChangedEvent(action));
 
       expect(toastMessages()).to.deep.equal([message]);
@@ -95,7 +95,7 @@ describe('app-shell note-change feedback', () => {
   }
 
   it('is wired to the dock: a notes-changed from the dock-hosted details panel reaches the handler', async () => {
-    const el = document.createElement('gn-app-shell') as AppShell;
+    const el = document.createElement('ui-shell') as AppShell;
     repositoryStore.getState().addRepository(mockRepo('/repo/one', 'one'), { activate: true });
     document.body.appendChild(el);
 

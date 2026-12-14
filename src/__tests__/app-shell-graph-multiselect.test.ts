@@ -41,8 +41,8 @@ let cbId = 0;
 
 // ── Imports (after the Tauri mock) ─────────────────────────────────────────
 import { expect } from '@open-wc/testing';
-import type { AppShell } from '../app-shell.ts';
-import '../app-shell.ts';
+import type { AppShell } from '../ui/chrome/ui-shell.ts';
+import '../ui/chrome/ui-shell.ts';
 import { uiStore, repositoryStore } from '../stores/index.ts';
 import { dialogs } from '../stores/dialog.store.ts';
 import type { Commit, Repository } from '../types/git.types.ts';
@@ -93,7 +93,7 @@ function mockRepo(): Repository {
  * read through a method the test can stand in for.
  */
 function shellOnRepo(): AppShell {
-  const el = document.createElement('gn-app-shell') as AppShell;
+  const el = document.createElement('ui-shell') as AppShell;
   (el as any).activeRepository = {
     repository: mockRepo(),
     currentBranch: { name: 'main', shorthand: 'main', isHead: true },

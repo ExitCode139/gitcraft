@@ -22,8 +22,8 @@ let cbId = 0;
 
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
 import { expect } from '@open-wc/testing';
-import type { AppShell } from '../app-shell.ts';
-import '../app-shell.ts';
+import type { AppShell } from '../ui/chrome/ui-shell.ts';
+import '../ui/chrome/ui-shell.ts';
 import { uiStore, repositoryStore } from '../stores/index.ts';
 import {
   trackedFilesCache,
@@ -65,7 +65,7 @@ describe('app-shell handleRefresh: tracked-files cache invalidation', () => {
   it('handleRefresh invalidates the active repo’s tracked-files cache', async () => {
     trackedFilesCache.set(createCacheKey('/repo/one', 'tracked-files'), ['a.txt']);
 
-    const el = document.createElement('gn-app-shell') as AppShell;
+    const el = document.createElement('ui-shell') as AppShell;
     (el as any).activeRepository = { repository: mockRepo('/repo/one', 'one') };
 
     await (el as any).handleRefresh();
@@ -79,7 +79,7 @@ describe('app-shell handleRefresh: tracked-files cache invalidation', () => {
   it('handleRefresh without an active repo is a no-op and does not throw', async () => {
     trackedFilesCache.set(createCacheKey('/repo/one', 'tracked-files'), ['a.txt']);
 
-    const el = document.createElement('gn-app-shell') as AppShell;
+    const el = document.createElement('ui-shell') as AppShell;
 
     await (el as any).handleRefresh();
 
@@ -93,7 +93,7 @@ describe('app-shell handleRefresh: tracked-files cache invalidation', () => {
     trackedFilesCache.set(createCacheKey('/repo/one', 'tracked-files'), ['a.txt']);
     trackedFilesCache.set(createCacheKey('/repo/two', 'tracked-files'), ['b.txt']);
 
-    const el = document.createElement('gn-app-shell') as AppShell;
+    const el = document.createElement('ui-shell') as AppShell;
     (el as any).activeRepository = { repository: mockRepo('/repo/one', 'one') };
 
     await (el as any).handleRefresh();

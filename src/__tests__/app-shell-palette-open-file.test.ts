@@ -28,8 +28,8 @@ let cbId = 0;
 
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
 import { expect } from '@open-wc/testing';
-import type { AppShell } from '../app-shell.ts';
-import '../app-shell.ts';
+import type { AppShell } from '../ui/chrome/ui-shell.ts';
+import '../ui/chrome/ui-shell.ts';
 import { uiStore, repositoryStore } from '../stores/index.ts';
 import type { Repository } from '../types/git.types.ts';
 
@@ -64,7 +64,7 @@ describe('app-shell command palette: open file in editor', () => {
   });
 
   function shellOnRepo(): AppShell {
-    const el = document.createElement('gn-app-shell') as AppShell;
+    const el = document.createElement('ui-shell') as AppShell;
     (el as any).activeRepository = { repository: mockRepo('/repo/one', 'one') };
     return el;
   }

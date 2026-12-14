@@ -577,7 +577,7 @@ test.describe('Merge Editor - Stash source certainty', () => {
     // Now an EXPLICIT stash conflict (as the stash panel dispatches it) —
     // the earlier uncertainty must not leak into its wording.
     await page.evaluate(() => {
-      const shell = document.querySelector('gn-app-shell');
+      const shell = document.querySelector('ui-shell');
       shell?.dispatchEvent(
         new CustomEvent('open-conflict-dialog', {
           detail: { operationType: 'stash', stashIndex: 0, dropStashOnComplete: false },

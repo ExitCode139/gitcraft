@@ -290,7 +290,7 @@ function openConflictResolution(repoPath: string, operationType: 'merge' | 'reba
     `Pull produced conflicts — resolve them to finish the ${operationType}`,
     'warning',
   );
-  const shell = document.querySelector('gn-app-shell');
+  const shell = document.querySelector('ui-shell');
   if (shell) {
     shell.dispatchEvent(
       new CustomEvent('merge-conflict', {

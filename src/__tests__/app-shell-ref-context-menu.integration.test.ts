@@ -24,14 +24,14 @@ let mockInvoke: MockInvoke = () => Promise.resolve(null);
 
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
 import { expect } from '@open-wc/testing';
-import type { AppShell } from '../app-shell.ts';
+import type { AppShell } from '../ui/chrome/ui-shell.ts';
 import type { OpenRepository } from '../stores/index.ts';
 import type { Repository } from '../types/git.types.ts';
 import { uiStore } from '../stores/ui.store.ts';
 import { repositoryStore } from '../stores/repository.store.ts';
 
 // Import the real component
-import '../app-shell.ts';
+import '../ui/chrome/ui-shell.ts';
 import { dialogs } from '../stores/dialog.store.ts';
 
 // ── Test data ──────────────────────────────────────────────────────────────
@@ -127,7 +127,7 @@ function setupDefaultMocks(): void {
  * but the instance is real and its methods call real services.
  */
 function createAppShell(): AppShell {
-  const el = document.createElement('gn-app-shell') as AppShell;
+  const el = document.createElement('ui-shell') as AppShell;
   // Set internal state that handlers depend on
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const shell = el as any;

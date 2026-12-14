@@ -21,8 +21,8 @@ let cbId = 0;
 
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
 import { expect, fixture, html } from '@open-wc/testing';
-import type { AppShell } from '../app-shell.ts';
-import '../app-shell.ts';
+import type { AppShell } from '../ui/chrome/ui-shell.ts';
+import '../ui/chrome/ui-shell.ts';
 import { repositoryStore } from '../stores/index.ts';
 import { dialogs } from '../stores/dialog.store.ts';
 import type { Repository } from '../types/git.types.ts';
@@ -47,7 +47,7 @@ function mockRepo(): Repository {
 }
 
 async function mountShell(): Promise<AppShell> {
-  const el = await fixture<AppShell>(html`<gn-app-shell></gn-app-shell>`);
+  const el = await fixture<AppShell>(html`<ui-shell></ui-shell>`);
   (el as any).activeRepository = { repository: mockRepo() };
   await new Promise((r) => setTimeout(r, 50));
   await el.updateComplete;

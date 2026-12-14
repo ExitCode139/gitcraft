@@ -24,8 +24,8 @@ let cbId = 0;
 
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
 import { expect, waitUntil } from '@open-wc/testing';
-import type { AppShell } from '../app-shell.ts';
-import '../app-shell.ts';
+import type { AppShell } from '../ui/chrome/ui-shell.ts';
+import '../ui/chrome/ui-shell.ts';
 import { dialogs, DIALOG_REGISTRY, type DialogId } from '../stores/dialog.store.ts';
 import { uiStore, repositoryStore, settingsStore } from '../stores/index.ts';
 import { searchIndexService } from '../services/search-index.service.ts';
@@ -33,7 +33,7 @@ import { clearAllCaches } from '../services/cache.service.ts';
 import type { Repository } from '../types/git.types.ts';
 
 function createAppShell(): AppShell {
-  return document.createElement('gn-app-shell') as AppShell;
+  return document.createElement('ui-shell') as AppShell;
 }
 
 function mockRepo(path: string, name: string): Repository {

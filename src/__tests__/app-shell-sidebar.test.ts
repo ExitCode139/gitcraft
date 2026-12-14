@@ -25,8 +25,8 @@ const mockInvoke: MockInvoke = () => Promise.resolve(null);
 
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
 import { expect } from '@open-wc/testing';
-import type { AppShell } from '../app-shell.ts';
-import '../app-shell.ts';
+import type { AppShell } from '../ui/chrome/ui-shell.ts';
+import '../ui/chrome/ui-shell.ts';
 import { dialogs } from '../stores/dialog.store.ts';
 import { uiStore } from '../stores/ui.store.ts';
 import type { Repository } from '../types/git.types.ts';
@@ -49,7 +49,7 @@ function mockRepo(): Repository {
 }
 
 async function shellWithAside(): Promise<{ el: AppShell; aside: HTMLElement }> {
-  const el = document.createElement('gn-app-shell') as AppShell;
+  const el = document.createElement('ui-shell') as AppShell;
   (el as any).activeRepository = { repository: mockRepo() };
   document.body.appendChild(el);
   try {
@@ -70,7 +70,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  document.querySelectorAll('gn-app-shell').forEach((n) => n.remove());
+  document.querySelectorAll('ui-shell').forEach((n) => n.remove());
   dialogs.reset();
 });
 

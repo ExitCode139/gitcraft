@@ -80,7 +80,7 @@ async function openBlameView(page: import('@playwright/test').Page): Promise<voi
   // (they are re-derived per refresh, not open-time context); the open flag
   // lives in the dialog store.
   await page.evaluate(() => {
-    const appShell = document.querySelector('gn-app-shell') as HTMLElement & {
+    const appShell = document.querySelector('ui-shell') as HTMLElement & {
       blameFile: string | null;
       blameCommitOid: string | null;
     };
@@ -214,7 +214,7 @@ test.describe('Blame View - Error Scenarios', () => {
 
     // Show the blame view (triggers get_file_blame)
     await page.evaluate(() => {
-      const appShell = document.querySelector('gn-app-shell') as HTMLElement & {
+      const appShell = document.querySelector('ui-shell') as HTMLElement & {
         blameFile: string | null;
         blameCommitOid: string | null;
       };
@@ -242,7 +242,7 @@ test.describe('Blame View - Error Scenarios', () => {
 
     // Show the blame view
     await page.evaluate(() => {
-      const appShell = document.querySelector('gn-app-shell') as HTMLElement & {
+      const appShell = document.querySelector('ui-shell') as HTMLElement & {
         blameFile: string | null;
         blameCommitOid: string | null;
       };

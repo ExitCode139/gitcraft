@@ -25,8 +25,8 @@ let cbId = 0;
 };
 
 import { expect } from '@open-wc/testing';
-import type { AppShell } from '../app-shell.ts';
-import '../app-shell.ts';
+import type { AppShell } from '../ui/chrome/ui-shell.ts';
+import '../ui/chrome/ui-shell.ts';
 import { dialogs } from '../stores/dialog.store.ts';
 import { uiStore, repositoryStore } from '../stores/index.ts';
 import type { Repository } from '../types/git.types.ts';
@@ -85,7 +85,7 @@ describe('app-shell revert precondition failures', () => {
     it(`toasts a ${name} refusal without opening the conflict dialog`, async () => {
       mockErrors['revert'] = { code: 'OPERATION_FAILED', message };
 
-      const el = document.createElement('gn-app-shell') as AppShell;
+      const el = document.createElement('ui-shell') as AppShell;
       (el as any).activeRepository = { repository: mockRepo() };
       (el as any).contextMenu = {
         visible: true,
@@ -117,7 +117,7 @@ describe('app-shell revert precondition failures', () => {
     mockErrors['revert'] = { code: 'REVERT_CONFLICT', message: 'Revert conflict' };
 
     const repo = mockRepo();
-    const el = document.createElement('gn-app-shell') as AppShell;
+    const el = document.createElement('ui-shell') as AppShell;
     (el as any).activeRepository = { repository: repo };
     (el as any).contextMenu = {
       visible: true,

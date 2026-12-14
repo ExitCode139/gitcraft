@@ -377,7 +377,7 @@ test.describe('Output Panel - In-app integration', () => {
     const app = new AppPage(page);
 
     // Panel hidden by default
-    const appPanel = page.locator('gn-app-shell gn-output-panel');
+    const appPanel = page.locator('ui-shell gn-output-panel');
     await expect(appPanel).toHaveCount(0);
 
     await app.executeCommand('Toggle Output Panel');
@@ -412,7 +412,7 @@ test.describe('Output Panel - In-app integration', () => {
     const app = new AppPage(page);
 
     await app.executeCommand('Toggle Output Panel');
-    const appPanel = page.locator('gn-app-shell gn-output-panel');
+    const appPanel = page.locator('ui-shell gn-output-panel');
     await expect(appPanel).toBeVisible();
 
     await app.executeCommand('Create stash');
@@ -468,7 +468,7 @@ test.describe('Output Panel - In-app integration', () => {
     }, '/tmp/test-repo');
 
     await app.executeCommand('Toggle Output Panel');
-    const appPanel = page.locator('gn-app-shell gn-output-panel');
+    const appPanel = page.locator('ui-shell gn-output-panel');
     await expect(appPanel).toBeVisible();
     await clearEntries(page);
 
@@ -560,7 +560,7 @@ test.describe('Output Panel - In-app integration', () => {
     await mergeCommitsThroughSignedCli(page, { success: true });
 
     await app.executeCommand('Toggle Output Panel');
-    const appPanel = page.locator('gn-app-shell gn-output-panel');
+    const appPanel = page.locator('ui-shell gn-output-panel');
     await expect(appPanel).toBeVisible();
     await clearEntries(page);
 
@@ -592,7 +592,7 @@ test.describe('Output Panel - In-app integration', () => {
     });
 
     await app.executeCommand('Toggle Output Panel');
-    const appPanel = page.locator('gn-app-shell gn-output-panel');
+    const appPanel = page.locator('ui-shell gn-output-panel');
     await expect(appPanel).toBeVisible();
     await clearEntries(page);
 
@@ -624,7 +624,7 @@ test.describe('Output Panel - In-app integration', () => {
     const app = new AppPage(page);
 
     await app.executeCommand('Toggle Output Panel');
-    const appPanel = page.locator('gn-app-shell gn-output-panel');
+    const appPanel = page.locator('ui-shell gn-output-panel');
     await expect(appPanel).toBeVisible();
     await clearEntries(page);
 
@@ -682,7 +682,7 @@ test.describe('Output Panel - In-app integration', () => {
     const app = new AppPage(page);
 
     await app.executeCommand('Toggle Output Panel');
-    const appPanel = page.locator('gn-app-shell gn-output-panel');
+    const appPanel = page.locator('ui-shell gn-output-panel');
     await expect(appPanel).toBeVisible();
     await clearEntries(page);
 
@@ -732,7 +732,7 @@ test.describe('Output Panel - In-app integration', () => {
     const app = new AppPage(page);
 
     await app.executeCommand('Toggle Output Panel');
-    const appPanel = page.locator('gn-app-shell gn-output-panel');
+    const appPanel = page.locator('ui-shell gn-output-panel');
     await expect(appPanel).toBeVisible();
     await clearEntries(page);
 
@@ -765,7 +765,7 @@ test.describe('Output Panel - In-app integration', () => {
     );
 
     await app.executeCommand('Toggle Output Panel');
-    const appPanel = page.locator('gn-app-shell gn-output-panel');
+    const appPanel = page.locator('ui-shell gn-output-panel');
     await expect(appPanel).toBeVisible();
 
     await app.executeCommand('Create stash');
@@ -802,7 +802,7 @@ test.describe('Output Panel - In-app integration', () => {
     );
 
     await app.executeCommand('Toggle Output Panel');
-    const appPanel = page.locator('gn-app-shell gn-output-panel');
+    const appPanel = page.locator('ui-shell gn-output-panel');
     await expect(appPanel).toBeVisible();
 
     await app.executeCommand('Create stash');

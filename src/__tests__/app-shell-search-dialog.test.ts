@@ -21,9 +21,9 @@ const mockInvoke: MockInvoke = () => Promise.resolve(null);
 
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
 import { expect } from '@open-wc/testing';
-import type { AppShell } from '../app-shell.ts';
+import type { AppShell } from '../ui/chrome/ui-shell.ts';
 import { uiStore } from '../stores/ui.store.ts';
-import '../app-shell.ts';
+import '../ui/chrome/ui-shell.ts';
 import { dialogs } from '../stores/dialog.store.ts';
 
 interface PaletteCommand {
@@ -35,7 +35,7 @@ interface PaletteCommand {
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 function createAppShell(withRepo: boolean): AppShell {
-  const el = document.createElement('gn-app-shell') as AppShell;
+  const el = document.createElement('ui-shell') as AppShell;
   (el as any).activeRepository = withRepo
     ? {
         repository: { path: '/repo/a', name: 'a' },

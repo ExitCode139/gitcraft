@@ -28,8 +28,8 @@ let cbId = 0;
 
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
 import { expect, waitUntil } from '@open-wc/testing';
-import type { AppShell } from '../app-shell.ts';
-import '../app-shell.ts';
+import type { AppShell } from '../ui/chrome/ui-shell.ts';
+import '../ui/chrome/ui-shell.ts';
 import { settingsStore } from '../stores/settings.store.ts';
 import { uiStore } from '../stores/ui.store.ts';
 import { repositoryStore } from '../stores/repository.store.ts';
@@ -84,7 +84,7 @@ describe('security settings reach the backend', () => {
 
   it('pushes the current values on startup, before anything can run', async () => {
     settingsStore.setState({ offlineMode: true, remoteAllowlist: ['github.com'] });
-    el = document.createElement('gn-app-shell') as AppShell;
+    el = document.createElement('ui-shell') as AppShell;
 
     (el as any).setupAutoFetch();
 
@@ -96,7 +96,7 @@ describe('security settings reach the backend', () => {
   });
 
   it('pushes again when offline mode is turned on', async () => {
-    el = document.createElement('gn-app-shell') as AppShell;
+    el = document.createElement('ui-shell') as AppShell;
     (el as any).setupAutoFetch();
     await waitUntil(() => securityPushes().length > 0);
     const before = securityPushes().length;
@@ -113,7 +113,7 @@ describe('security settings reach the backend', () => {
   });
 
   it('pushes again when the remote allowlist changes', async () => {
-    el = document.createElement('gn-app-shell') as AppShell;
+    el = document.createElement('ui-shell') as AppShell;
     (el as any).setupAutoFetch();
     await waitUntil(() => securityPushes().length > 0);
     const before = securityPushes().length;

@@ -71,7 +71,7 @@ let dialogs: DialogStoreModule['dialogs'];
  * between what it queries and what the app registers is invisible to types and
  * silently drops every late conflict.
  */
-const APP_SHELL_TAG = 'gn-app-shell';
+const APP_SHELL_TAG = 'ui-shell';
 
 /** The repository every event below names. */
 const REPO_PATH = '/repos/alpha';
@@ -140,7 +140,7 @@ describe('git.service late remote-operation completions', () => {
     // The REAL component, not a stand-in: the conflict route hangs off a
     // querySelector for its tag, so mounting anything else would let a wrong
     // selector — or a shell that never listens — pass unnoticed.
-    await import('../../app-shell.ts');
+    await import('../../ui/chrome/ui-shell.ts');
     expect(
       customElements.get(APP_SHELL_TAG),
       'app-shell.ts must register the tag git.service queries',

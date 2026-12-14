@@ -523,7 +523,7 @@ describe('remote operations runner', () => {
 
     beforeEach(() => {
       // `merge-conflict` is bound on the app-shell ELEMENT, not on window.
-      shell = document.createElement('gn-app-shell');
+      shell = document.createElement('ui-shell');
       document.body.appendChild(shell);
     });
 

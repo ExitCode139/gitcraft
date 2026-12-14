@@ -18,7 +18,7 @@ import './i18n/index.ts';
 import { applyPersistedLocale } from './stores/settings.store.ts';
 
 // Import app shell
-import './app-shell.ts';
+import './ui/chrome/ui-shell.ts';
 
 // Import component registrations
 import './components/index.ts';

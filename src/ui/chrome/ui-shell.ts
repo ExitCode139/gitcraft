@@ -1,34 +1,33 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, state, query } from 'lit/decorators.js';
 import { localized, msg } from '@lit/localize';
-import { sharedStyles } from './styles/shared-styles.ts';
-import { repositoryStore, uiStore, type OpenRepository } from './stores/index.ts';
+import { sharedStyles } from '../../styles/shared-styles.ts';
+import { repositoryStore, uiStore, type OpenRepository } from '../../stores/index.ts';
 import {
   dialogStore,
   dialogs,
   type ConflictDialogContext,
-} from './stores/dialog.store.ts';
-import { registerDefaultShortcuts, keyboardService } from './services/keyboard.service.ts';
+} from '../../stores/dialog.store.ts';
+import { registerDefaultShortcuts, keyboardService } from '../../services/keyboard.service.ts';
 import {
   MENU_ACTION_EVENT,
   resolveMenuAction,
   shouldSuppressMenuAction,
   startAcceleratorWatch,
-  syncAppMenu,
   type MenuShellHandlers,
-} from './services/app-menu.service.ts';
-import { loggers } from './utils/logger.ts';
+} from '../../services/app-menu.service.ts';
+import { loggers } from '../../utils/logger.ts';
 import {
   loadNumber,
   saveNumber,
   loadBoolean,
   saveBoolean,
   saveString,
-} from './utils/panel-persistence.ts';
-import { sweepRepoScopedDialogs } from './utils/repo-scoped-dialogs.ts';
-import { rebasedOntoMessage } from './utils/rebase-messages.ts';
-import { startDividerDrag, endDividerDrag } from './utils/divider-drag.ts';
-import * as watcherService from './services/watcher.service.ts';
+} from '../../utils/panel-persistence.ts';
+import { sweepRepoScopedDialogs } from '../../utils/repo-scoped-dialogs.ts';
+import { rebasedOntoMessage } from '../../utils/rebase-messages.ts';
+import { startDividerDrag, endDividerDrag } from '../../utils/divider-drag.ts';
+import * as watcherService from '../../services/watcher.service.ts';
 
 const log = loggers.app;
 
@@ -83,130 +82,131 @@ const SWITCH_BRANCH_PALETTE_QUERY = 'Switch to ';
 function operationLabel(state: RepositoryState): string {
   return state === 'cherrypick' ? 'cherry-pick' : state;
 }
-import './components/toolbar/gn-toolbar.ts';
-import './components/welcome/gn-welcome.ts';
-import './components/graph/gn-graph-canvas.ts';
-import './components/graph/gn-commit-detail-view.ts';
-import './components/panels/gn-diff-view.ts';
-import type { GnDiffView } from './components/panels/gn-diff-view.ts';
-import './components/panels/gn-detail-dock.ts';
-import './components/panels/gn-blame-view.ts';
-import './components/panels/gn-output-panel.ts';
-import './components/panels/gn-output-bar.ts';
-import './components/panels/gn-terminal-panel.ts';
-import type { GnTerminalPanel } from './components/panels/gn-terminal-panel.ts';
-import './components/panels/gn-analytics-panel.ts';
+import '../../components/toolbar/gn-toolbar.ts';
+import './ui-menubar.ts';
+import '../../components/welcome/gn-welcome.ts';
+import '../../components/graph/gn-graph-canvas.ts';
+import '../../components/graph/gn-commit-detail-view.ts';
+import '../../components/panels/gn-diff-view.ts';
+import type { GnDiffView } from '../../components/panels/gn-diff-view.ts';
+import '../../components/panels/gn-detail-dock.ts';
+import '../../components/panels/gn-blame-view.ts';
+import '../../components/panels/gn-output-panel.ts';
+import '../../components/panels/gn-output-bar.ts';
+import '../../components/panels/gn-terminal-panel.ts';
+import type { GnTerminalPanel } from '../../components/panels/gn-terminal-panel.ts';
+import '../../components/panels/gn-analytics-panel.ts';
 // S5b Task 8 bugfix: this import was missing since S4b — the working-copy
 // center pane's tag rendered but never upgraded (no module side-effect
 // imported it), so the pane was an empty unknown element in the bundle and
 // the shell's stage-all dispatcher found no stageAll to call. The stash/PR
 // panes were imported here from day one; the WC view never was.
-import './components/panels/gn-working-copy-view.ts';
-import './components/sidebar/gn-commit-panel.ts';
-import './components/mcp/gn-mcp-consent-dialog.ts';
-import './components/sidebar/gn-left-panel.ts';
-import './components/sidebar/gn-stash-list.ts';
+import '../../components/panels/gn-working-copy-view.ts';
+import '../../components/sidebar/gn-commit-panel.ts';
+import '../../components/mcp/gn-mcp-consent-dialog.ts';
+import '../../components/sidebar/gn-left-panel.ts';
+import '../../components/sidebar/gn-stash-list.ts';
 // gn-tag-list: no longer imported here — since the Tower-layout G3 tags-pane
 // retirement the left panel imports and hosts it (its Tags tree child).
-import './components/sidebar/gn-pull-request-list.ts';
+import '../../components/sidebar/gn-pull-request-list.ts';
 // SPIKE-PROBE: remove before P2b — P2a Q2 native file drag-in probe.
-import './__tests__/spike-dropzone-probe.ts';
-import './components/dialogs/gn-settings-dialog.ts';
-import './components/dialogs/gn-modal.ts';
-import './components/dialogs/gn-conflict-resolution-dialog.ts';
-import type { GitflowFinishContext } from './components/dialogs/gn-conflict-resolution-dialog.ts';
-import './components/dialogs/gn-command-palette.ts';
-import './components/dialogs/gn-reflog-dialog.ts';
-import './components/dialogs/gn-start-agent-dialog.ts';
-import './components/dialogs/gn-change-feed-dialog.ts';
-import './components/dialogs/gn-agent-sessions-dialog.ts';
-import './components/dialogs/gn-checkpoints-dialog.ts';
-import './components/dialogs/gn-commit-composer-dialog.ts';
-import './components/dialogs/gn-describe-dialog.ts';
-import './components/dialogs/gn-compare-branches-dialog.ts';
-import './components/dialogs/gn-search-dialog.ts';
-import './components/dialogs/gn-keyboard-shortcuts-dialog.ts';
-import './components/dialogs/gn-remote-dialog.ts';
-import './components/dialogs/gn-changelog-dialog.ts';
-import './components/dialogs/gn-clean-dialog.ts';
-import './components/dialogs/gn-export-import-dialog.ts';
-import './components/dialogs/gn-bisect-dialog.ts';
-import './components/dialogs/gn-submodule-dialog.ts';
-import './components/dialogs/gn-worktree-dialog.ts';
-import './components/dialogs/gn-lfs-dialog.ts';
-import './components/dialogs/gn-gpg-dialog.ts';
-import './components/dialogs/gn-ssh-dialog.ts';
-import './components/dialogs/gn-config-dialog.ts';
-import './components/dialogs/gn-gitignore-dialog.ts';
-import './components/dialogs/gn-credentials-dialog.ts';
-import './components/dialogs/gn-github-dialog.ts';
-import './components/dialogs/gn-gitlab-dialog.ts';
-import './components/dialogs/gn-oidc-dialog.ts';
-import './components/dialogs/gn-bitbucket-dialog.ts';
-import './components/dialogs/gn-azure-devops-dialog.ts';
-import './components/dialogs/gn-profile-manager-dialog.ts';
-import './components/dialogs/gn-migration-dialog.ts';
-import './components/dialogs/gn-workspace-manager-dialog.ts';
-import './components/dialogs/gn-scan-repositories-dialog.ts';
-import './components/dialogs/gn-init-dialog.ts';
-import './components/dialogs/gn-hooks-dialog.ts';
-import './components/dialogs/gn-jira-dialog.ts';
-import './components/dialogs/gn-create-tag-dialog.ts';
-import './components/dialogs/gn-create-branch-dialog.ts';
-import './components/dialogs/gn-cherry-pick-dialog.ts';
-import './components/dialogs/gn-interactive-rebase-dialog.ts';
-import './components/dialogs/gn-repository-health-dialog.ts';
-import './components/panels/gn-file-history.ts';
-import './components/common/gn-toast-container.ts';
-import './components/common/gn-progress-indicator.ts';
-import { progressService } from './services/progress.service.ts';
-import type { ProgressOperation } from './components/common/gn-progress-indicator.ts';
-import type { CommitSelectedEvent, GnGraphCanvas } from './components/graph/gn-graph-canvas.ts';
-import { evictGraphCache } from './components/graph/gn-graph-canvas.ts';
-import type { GnCreateTagDialog } from './components/dialogs/gn-create-tag-dialog.ts';
-import type { GnCreateBranchDialog } from './components/dialogs/gn-create-branch-dialog.ts';
-import type { GnCherryPickDialog } from './components/dialogs/gn-cherry-pick-dialog.ts';
-import type { GnInteractiveRebaseDialog } from './components/dialogs/gn-interactive-rebase-dialog.ts';
-import type { GnProfileManagerDialog } from './components/dialogs/gn-profile-manager-dialog.ts';
-import type { GnReflogDialog } from './components/dialogs/gn-reflog-dialog.ts';
-import type { GnDescribeDialog } from './components/dialogs/gn-describe-dialog.ts';
-import type { GnCompareBranchesDialog } from './components/dialogs/gn-compare-branches-dialog.ts';
-import type { GnGitHubDialog } from './components/dialogs/gn-github-dialog.ts';
-import type { GnGitLabDialog } from './components/dialogs/gn-gitlab-dialog.ts';
-import type { GnBitbucketDialog } from './components/dialogs/gn-bitbucket-dialog.ts';
-import type { GnAzureDevOpsDialog } from './components/dialogs/gn-azure-devops-dialog.ts';
-import type { PullRequestProviderId } from './services/pull-request.service.ts';
-import type { SearchDialogMode } from './components/dialogs/gn-search-dialog.ts';
-import type { GnCleanDialog } from './components/dialogs/gn-clean-dialog.ts';
-import type { GnExportImportDialog } from './components/dialogs/gn-export-import-dialog.ts';
-import type { GnRemoteDialog } from './components/dialogs/gn-remote-dialog.ts';
-import type { GnRepositoryHealthDialog } from './components/dialogs/gn-repository-health-dialog.ts';
-import type { GnChangelogDialog } from './components/dialogs/gn-changelog-dialog.ts';
-import type { IntegrationOpenContext, IntegrationType } from './types/integration-accounts.types.ts';
-import type { Commit, RefInfo, StatusEntry, Tag, Branch, RepositoryState } from './types/git.types.ts';
-import type { SearchFilter } from './components/toolbar/gn-search-bar.ts';
-import type { PaletteCommand } from './components/dialogs/gn-command-palette.ts';
-import { buildPaletteCommands, type PaletteCommandHost } from './palette-commands.ts';
-import { checkPushGuardrail } from './services/push-guardrail.service.ts';
-import { stackStep } from './utils/stack-navigation.ts';
-import * as gitService from './services/git.service.ts';
-import * as updateService from './services/update.service.ts';
-import * as unifiedProfileService from './services/unified-profile.service.ts';
-import { settingsStore } from './stores/settings.store.ts';
-import { workspaceStore } from './stores/workspace.store.ts';
-import * as workspaceService from './services/workspace.service.ts';
-import { listenToEvent, safeUnlisten } from './services/tauri-api.ts';
-import { invalidateRepositoryCache } from './services/cache.service.ts';
+import '../../__tests__/spike-dropzone-probe.ts';
+import '../../components/dialogs/gn-settings-dialog.ts';
+import '../../components/dialogs/gn-modal.ts';
+import '../../components/dialogs/gn-conflict-resolution-dialog.ts';
+import type { GitflowFinishContext } from '../../components/dialogs/gn-conflict-resolution-dialog.ts';
+import '../../components/dialogs/gn-command-palette.ts';
+import '../../components/dialogs/gn-reflog-dialog.ts';
+import '../../components/dialogs/gn-start-agent-dialog.ts';
+import '../../components/dialogs/gn-change-feed-dialog.ts';
+import '../../components/dialogs/gn-agent-sessions-dialog.ts';
+import '../../components/dialogs/gn-checkpoints-dialog.ts';
+import '../../components/dialogs/gn-commit-composer-dialog.ts';
+import '../../components/dialogs/gn-describe-dialog.ts';
+import '../../components/dialogs/gn-compare-branches-dialog.ts';
+import '../../components/dialogs/gn-search-dialog.ts';
+import '../../components/dialogs/gn-keyboard-shortcuts-dialog.ts';
+import '../../components/dialogs/gn-remote-dialog.ts';
+import '../../components/dialogs/gn-changelog-dialog.ts';
+import '../../components/dialogs/gn-clean-dialog.ts';
+import '../../components/dialogs/gn-export-import-dialog.ts';
+import '../../components/dialogs/gn-bisect-dialog.ts';
+import '../../components/dialogs/gn-submodule-dialog.ts';
+import '../../components/dialogs/gn-worktree-dialog.ts';
+import '../../components/dialogs/gn-lfs-dialog.ts';
+import '../../components/dialogs/gn-gpg-dialog.ts';
+import '../../components/dialogs/gn-ssh-dialog.ts';
+import '../../components/dialogs/gn-config-dialog.ts';
+import '../../components/dialogs/gn-gitignore-dialog.ts';
+import '../../components/dialogs/gn-credentials-dialog.ts';
+import '../../components/dialogs/gn-github-dialog.ts';
+import '../../components/dialogs/gn-gitlab-dialog.ts';
+import '../../components/dialogs/gn-oidc-dialog.ts';
+import '../../components/dialogs/gn-bitbucket-dialog.ts';
+import '../../components/dialogs/gn-azure-devops-dialog.ts';
+import '../../components/dialogs/gn-profile-manager-dialog.ts';
+import '../../components/dialogs/gn-migration-dialog.ts';
+import '../../components/dialogs/gn-workspace-manager-dialog.ts';
+import '../../components/dialogs/gn-scan-repositories-dialog.ts';
+import '../../components/dialogs/gn-init-dialog.ts';
+import '../../components/dialogs/gn-hooks-dialog.ts';
+import '../../components/dialogs/gn-jira-dialog.ts';
+import '../../components/dialogs/gn-create-tag-dialog.ts';
+import '../../components/dialogs/gn-create-branch-dialog.ts';
+import '../../components/dialogs/gn-cherry-pick-dialog.ts';
+import '../../components/dialogs/gn-interactive-rebase-dialog.ts';
+import '../../components/dialogs/gn-repository-health-dialog.ts';
+import '../../components/panels/gn-file-history.ts';
+import '../../components/common/gn-toast-container.ts';
+import '../../components/common/gn-progress-indicator.ts';
+import { progressService } from '../../services/progress.service.ts';
+import type { ProgressOperation } from '../../components/common/gn-progress-indicator.ts';
+import type { CommitSelectedEvent, GnGraphCanvas } from '../../components/graph/gn-graph-canvas.ts';
+import { evictGraphCache } from '../../components/graph/gn-graph-canvas.ts';
+import type { GnCreateTagDialog } from '../../components/dialogs/gn-create-tag-dialog.ts';
+import type { GnCreateBranchDialog } from '../../components/dialogs/gn-create-branch-dialog.ts';
+import type { GnCherryPickDialog } from '../../components/dialogs/gn-cherry-pick-dialog.ts';
+import type { GnInteractiveRebaseDialog } from '../../components/dialogs/gn-interactive-rebase-dialog.ts';
+import type { GnProfileManagerDialog } from '../../components/dialogs/gn-profile-manager-dialog.ts';
+import type { GnReflogDialog } from '../../components/dialogs/gn-reflog-dialog.ts';
+import type { GnDescribeDialog } from '../../components/dialogs/gn-describe-dialog.ts';
+import type { GnCompareBranchesDialog } from '../../components/dialogs/gn-compare-branches-dialog.ts';
+import type { GnGitHubDialog } from '../../components/dialogs/gn-github-dialog.ts';
+import type { GnGitLabDialog } from '../../components/dialogs/gn-gitlab-dialog.ts';
+import type { GnBitbucketDialog } from '../../components/dialogs/gn-bitbucket-dialog.ts';
+import type { GnAzureDevOpsDialog } from '../../components/dialogs/gn-azure-devops-dialog.ts';
+import type { PullRequestProviderId } from '../../services/pull-request.service.ts';
+import type { SearchDialogMode } from '../../components/dialogs/gn-search-dialog.ts';
+import type { GnCleanDialog } from '../../components/dialogs/gn-clean-dialog.ts';
+import type { GnExportImportDialog } from '../../components/dialogs/gn-export-import-dialog.ts';
+import type { GnRemoteDialog } from '../../components/dialogs/gn-remote-dialog.ts';
+import type { GnRepositoryHealthDialog } from '../../components/dialogs/gn-repository-health-dialog.ts';
+import type { GnChangelogDialog } from '../../components/dialogs/gn-changelog-dialog.ts';
+import type { IntegrationOpenContext, IntegrationType } from '../../types/integration-accounts.types.ts';
+import type { Commit, RefInfo, StatusEntry, Tag, Branch, RepositoryState } from '../../types/git.types.ts';
+import type { SearchFilter } from '../../components/toolbar/gn-search-bar.ts';
+import type { PaletteCommand } from '../../components/dialogs/gn-command-palette.ts';
+import { buildPaletteCommands, type PaletteCommandHost } from '../../palette-commands.ts';
+import { checkPushGuardrail } from '../../services/push-guardrail.service.ts';
+import { stackStep } from '../../utils/stack-navigation.ts';
+import * as gitService from '../../services/git.service.ts';
+import * as updateService from '../../services/update.service.ts';
+import * as unifiedProfileService from '../../services/unified-profile.service.ts';
+import { settingsStore } from '../../stores/settings.store.ts';
+import { workspaceStore } from '../../stores/workspace.store.ts';
+import * as workspaceService from '../../services/workspace.service.ts';
+import { listenToEvent, safeUnlisten } from '../../services/tauri-api.ts';
+import { invalidateRepositoryCache } from '../../services/cache.service.ts';
 import {
   startGitCommandLogging,
   stopGitCommandLogging,
-} from './services/git-output.service.ts';
-import { showToast, notifyWarning } from './services/notification.service.ts';
-import { emitSecuritySettings } from './services/security-sync.service.ts';
-import { showErrorWithSuggestion } from './services/error-suggestion.service.ts';
-import { runFetch, runPull, runPush } from './services/remote-operations.service.ts';
-import { showConfirm, showMessage, showPrompt } from './services/dialog.service.ts';
-import { mergePreviewSummary } from './utils/merge-preview.ts';
+} from '../../services/git-output.service.ts';
+import { showToast, notifyWarning } from '../../services/notification.service.ts';
+import { emitSecuritySettings } from '../../services/security-sync.service.ts';
+import { showErrorWithSuggestion } from '../../services/error-suggestion.service.ts';
+import { runFetch, runPull, runPush } from '../../services/remote-operations.service.ts';
+import { showConfirm, showMessage, showPrompt } from '../../services/dialog.service.ts';
+import { mergePreviewSummary } from '../../utils/merge-preview.ts';
 import {
   confirmGarbageCollection,
   confirmPrune,
@@ -215,8 +215,8 @@ import {
   tryAcquireMaintenanceReadOnly,
   releaseMaintenance,
   isMaintenanceBlocked,
-} from './utils/maintenance-confirms.ts';
-import { confirmDeleteTag, offerRemoteTagDelete } from './utils/tag-delete.ts';
+} from '../../utils/maintenance-confirms.ts';
+import { confirmDeleteTag, offerRemoteTagDelete } from '../../utils/tag-delete.ts';
 import {
   cherryPickConfirmMessage,
   cherryPickFailureMessage,
@@ -225,7 +225,7 @@ import {
   shortCommitLabel,
   squashConfirmMessage,
   validateSquashSelection,
-} from './utils/commit-selection.ts';
+} from '../../utils/commit-selection.ts';
 import {
   tryAcquireRefOp,
   releaseRefOp,
@@ -236,15 +236,15 @@ import {
   releasePush,
   pushTagKey,
   isPushRunning,
-} from './utils/ref-lock.ts';
-import { searchIndexService } from './services/search-index.service.ts';
-import { initOAuthListener } from './services/oauth.service.ts';
+} from '../../utils/ref-lock.ts';
+import { searchIndexService } from '../../services/search-index.service.ts';
+import { initOAuthListener } from '../../services/oauth.service.ts';
 import { emit, type UnlistenFn } from '@tauri-apps/api/event';
 import {
   startRepositoryDropListener,
   REPOSITORY_SCAN_OFFER_EVENT,
   REPOSITORY_SCAN_RESOLVED_EVENT,
-} from './services/window-drop.service.ts';
+} from '../../services/window-drop.service.ts';
 
 /**
  * S5a: the center pane's four modes. The left panel's navigation tree
@@ -264,7 +264,7 @@ const CENTER_MODE_SET: ReadonlySet<string> = new Set<string>(CENTER_MODES);
  * Main application shell component
  * Provides the top-level layout and routing
  */
-@customElement('gn-app-shell')
+@customElement('ui-shell')
 // Only the Settings modal's own title is localised here so far — but the shell
 // still has to re-render on a locale change, or that title would go stale while
 // the dialog inside it switches language.
@@ -1313,12 +1313,8 @@ export class AppShell extends LitElement {
   private refsChangedDebounceTimer?: ReturnType<typeof setTimeout>;
   private deferredRefsRefreshPending = false;
   private updateUnlisteners: UnlistenFn[] = [];
-  /** Teardown for the native menu's key-press watcher. */
+  /** Teardown for the menubar's key-press watcher (accelerator de-dup guard). */
   private appMenuWatchDispose?: () => void;
-  /** Last repository-open state pushed to the native menu, to skip no-op IPC. */
-  private appMenuHasRepository?: boolean;
-  /** Teardown for the keyboard-settings subscription that refreshes the menu. */
-  private appMenuShortcutUnsubscribe?: () => void;
   private shownIntegrationSuggestions: Set<string> = new Set();
   private isRestoringRepositories = false;
   private autoFetchUnsubscribe?: () => void;
@@ -1968,10 +1964,6 @@ export class AppShell extends LitElement {
       const repoChanged = this.activeRepository?.repository.path !== newActiveRepo?.repository.path;
       this.activeRepository = newActiveRepo;
 
-      // Repository-scoped menu items must be greyed out the moment the last
-      // tab closes, and live again the moment one opens.
-      this.syncAppMenuState(state.openRepositories.length > 0);
-
       // Every repo-scoped dialog must die with the last repository.      //
       // These dialogs render inside the `${this.activeRepository ? ...}` block,
       // so closing the last tab destroys the ELEMENT while its open flag stays
@@ -2458,9 +2450,9 @@ export class AppShell extends LitElement {
       selectTab: (index) => repositoryStore.getState().setActiveIndex(index),
     });
 
-    // Wire the native application menu. AFTER registerDefaultShortcuts, so the
-    // accelerators pushed to the menu are the bindings that actually exist.
-    void this.setupAppMenu();
+    // Wire the application menubar's key-press watcher. AFTER
+    // registerDefaultShortcuts, so the guard sees the bindings that exist.
+    this.setupAppMenu();
 
     // Subscribe to progress updates
     this.progressUnsubscribe = progressService.subscribe((operations) => {
@@ -2547,13 +2539,10 @@ export class AppShell extends LitElement {
     this.updateUnlisteners = [];
     // Unsubscribe from progress service
     this.progressUnsubscribe?.();
-    // Tear down the native menu wiring (its Tauri listener rides in
-    // updateUnlisteners, torn down just above)
+    // Tear down the menubar wiring.
     this.appMenuWatchDispose?.();
     this.appMenuWatchDispose = undefined;
-    this.appMenuShortcutUnsubscribe?.();
-    this.appMenuShortcutUnsubscribe = undefined;
-    this.appMenuHasRepository = undefined;
+    this.removeEventListener(MENU_ACTION_EVENT, this.onMenuActionEvent);
   }
 
   private async checkUnifiedProfilesMigration(): Promise<void> {
@@ -3586,7 +3575,7 @@ export class AppShell extends LitElement {
     );
     if (!confirmed) return;
 
-    const result = await import('./services/git.service.ts').then((m) =>
+    const result = await import('../../services/git.service.ts').then((m) =>
       m.revert({
         path: repoPath,
         commitOid: commit.oid,
@@ -4356,7 +4345,7 @@ export class AppShell extends LitElement {
       if (!confirmed) return;
     }
 
-    const result = await import('./services/git.service.ts').then((m) =>
+    const result = await import('../../services/git.service.ts').then((m) =>
       m.reset({
         path: repoPath,
         targetRef: commit.oid,
@@ -5713,61 +5702,30 @@ export class AppShell extends LitElement {
   }
 
   /**
-   * Wire the native application menu bar (built in `src-tauri/src/menu.rs`).
+   * Wire the application menubar.
    *
-   * The menu never implements an action of its own: an item's id arrives here
-   * and is resolved - through `app-menu.service` - to the very function its
-   * command-palette twin runs.
+   * The menubar is HTML (`ui-menubar`, Tower rewrite Task 2 — the native Rust
+   * menu is gone). It never implements an action of its own: an item's id
+   * arrives through the bar's `app-menu-action` DOM event (wired in the
+   * template) and is resolved — through `app-menu.service` — to the very
+   * function its command-palette twin runs.
    */
-  private async setupAppMenu(): Promise<void> {
+  private setupAppMenu(): void {
     // Watch key presses so a menu action triggered by its own accelerator is
     // not run twice on platforms where the webview sees the key press too.
     this.appMenuWatchDispose = startAcceleratorWatch();
 
-    // Rebinding a shortcut in Settings must re-print it on the menu.
-    this.appMenuShortcutUnsubscribe = keyboardService.addSettingsChangeListener(() => {
-      this.syncAppMenuState(this.hasOpenRepository(), true);
-    });
-
-    try {
-      const unlisten = await listenToEvent<string>(MENU_ACTION_EVENT, (id) => {
-        this.handleAppMenuAction(id);
-      });
-      this.updateUnlisteners.push(unlisten);
-    } catch (error) {
-      // No Tauri host (unit tests, a browser preview): there is no native menu
-      // to drive, and every action stays reachable from the palette.
-      log.warn('Application menu events are unavailable:', error);
-      return;
-    }
-
-    this.syncAppMenuState(this.hasOpenRepository(), true);
+    // The menubar dispatches `app-menu-action` as a composed, bubbling DOM
+    // event from inside this shell's shadow root. Listening on the shell
+    // itself keeps the routing independent of template binding.
+    this.addEventListener(MENU_ACTION_EVENT, this.onMenuActionEvent);
   }
 
-  private hasOpenRepository(): boolean {
-    return repositoryStore.getState().openRepositories.length > 0;
-  }
+  private onMenuActionEvent = (e: Event): void => {
+    this.handleAppMenuAction((e as CustomEvent<{ id: string }>).detail.id);
+  };
 
-  /**
-   * Push the enabled state and current accelerators to the native menu.
-   *
-   * Repository-scoped items are disabled with no repository open, so they can
-   * never fire into nothing - the palette's "open a repository first" guard
-   * still backs them up for the keyboard route.
-   */
-  private syncAppMenuState(hasRepository: boolean, force = false): void {
-    if (!force && this.appMenuHasRepository === hasRepository) return;
-    this.appMenuHasRepository = hasRepository;
-    void syncAppMenu(hasRepository).then((result) => {
-      if (!result.success) {
-        // A stale menu is not worth interrupting the user for, but it must not
-        // disappear silently either.
-        log.warn('Failed to update the application menu:', result.error?.message);
-      }
-    });
-  }
-
-  /** Run the action a native menu item stands for. */
+  /** Run the action a menu item stands for. */
   private handleAppMenuAction(id: string): void {
     if (shouldSuppressMenuAction(id)) return;
 
@@ -6648,6 +6606,8 @@ export class AppShell extends LitElement {
       ${this.globalLoading ? html`<div class="global-loading-bar"></div>` : ''}
 
       ${this.renderWindowDropOverlay()}
+
+      <ui-menubar></ui-menubar>
 
       <gn-toolbar
         @open-settings=${() => { dialogs.open('settings'); }}
@@ -7782,6 +7742,6 @@ export class AppShell extends LitElement {
 
 declare global {
   interface HTMLElementTagNameMap {
-    'gn-app-shell': AppShell;
+    'ui-shell': AppShell;
   }
 }

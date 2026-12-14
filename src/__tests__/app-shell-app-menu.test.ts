@@ -1,11 +1,12 @@
 /**
- * Native menu bar routing in app-shell.
+ * Application menubar routing in ui-shell.
  *
- * A native menu cannot be driven from a test, so what is pinned here is the
- * half that can go wrong: an `app-menu-action` id must run the SAME handler its
- * command-palette twin runs, repository-scoped ids must stay guarded when no
- * repository is open, and the enabled state pushed to the native menu must
- * follow the repository-open state.
+ * The menubar is HTML (Tower rewrite Task 2 — the native Rust menu is gone),
+ * so what is pinned here is the half that can go wrong: an `app-menu-action`
+ * id must run the SAME handler its command-palette twin runs, repository-scoped
+ * ids must stay guarded when no repository is open, and the bar's DOM event
+ * must reach the shell's router. The enabled state lives in the menubar's own
+ * tests (ui-menubar.test.ts).
  */
 
 // ── Tauri mock (must be set before any imports) ────────────────────────────
@@ -22,8 +23,9 @@ let cbId = 0;
 
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
 import { expect, waitUntil } from '@open-wc/testing';
-import type { AppShell } from '../app-shell.ts';
-import '../app-shell.ts';
+import type { AppShell } from '../ui/chrome/ui-shell.ts';
+import '../ui/chrome/ui-shell.ts';
+import { MENU_ACTION_EVENT } from '../services/app-menu.service.ts';
 import { repositoryStore, uiStore } from '../stores/index.ts';
 import { dialogs, type DialogId } from '../stores/dialog.store.ts';
 import {
@@ -76,7 +78,7 @@ describe('app-shell application menu routing', () => {
   });
 
   function shell(path: string | null = '/repo/active'): AppShell {
-    const el = document.createElement('gn-app-shell') as AppShell;
+    const el = document.createElement('ui-shell') as AppShell;
     if (path) {
       (el as any).activeRepository = { repository: mockRepo(path, 'active') };
     }
@@ -213,36 +215,31 @@ describe('app-shell application menu routing', () => {
     expect(errors[0].message).to.contain('Open Repository');
   });
 
-  it('pushes the disabled state to the native menu and skips no-op syncs', async () => {
-    const el = shell(null);
+  it('routes the menubar DOM event through the same handler', async () => {
+    // The HTML menubar dispatches `app-menu-action` inside the shell's shadow
+    // root; the shell listens on the <ui-menubar> element. An event from the
+    // bar must reach handleAppMenuAction exactly like the native menu's did.
+    const el = shell('/repo/active');
+    document.body.appendChild(el);
+    try {
+      await (el as any).updateComplete;
+      const bar = el.shadowRoot?.querySelector('ui-menubar');
+      expect(bar, 'the shell renders the menubar').to.exist;
 
-    (el as any).syncAppMenuState(false);
-    await waitUntil(
-      () => invokeCalls.some((c) => c.command === 'sync_app_menu'),
-      'the first sync to reach the backend',
-    );
-
-    const first = invokeCalls.filter((c) => c.command === 'sync_app_menu');
-    expect(first, 'the first sync must reach the backend').to.have.lengthOf(1);
-    const items = first[0].args.items as Array<{ id: string; enabled: boolean }>;
-    expect(items.find((i) => i.id === 'fetch')!.enabled).to.be.false;
-    expect(items.find((i) => i.id === 'command-palette')!.enabled).to.be.true;
-
-    // Same state again: no IPC. The no-op guard returns before anything is
-    // scheduled, so there is nothing to wait for.
-    (el as any).syncAppMenuState(false);
-    expect(invokeCalls.filter((c) => c.command === 'sync_app_menu')).to.have.lengthOf(1);
-
-    // A repository opens: everything becomes clickable.
-    (el as any).syncAppMenuState(true);
-    await waitUntil(
-      () => invokeCalls.filter((c) => c.command === 'sync_app_menu').length === 2,
-      'the second sync to reach the backend',
-    );
-    const second = invokeCalls.filter((c) => c.command === 'sync_app_menu');
-    expect(second).to.have.lengthOf(2);
-    const enabled = second[1].args.items as Array<{ id: string; enabled: boolean }>;
-    expect(enabled.every((i) => i.enabled)).to.be.true;
+      dialogs.reset();
+      bar!.dispatchEvent(
+        new CustomEvent(MENU_ACTION_EVENT, {
+          detail: { id: 'clean' },
+          bubbles: true,
+          composed: true,
+        })
+      );
+      await waitUntil(() => dialogs.isOpen('clean'), 'the bar event routes like a menu click');
+      expect(dialogs.isOpen('clean'), 'the bar event opens the dialog').to.be.true;
+    } finally {
+      el.remove();
+      dialogs.reset();
+    }
   });
 
   it('runs Manage Workspaces through its palette twin', () => {

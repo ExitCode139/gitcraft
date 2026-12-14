@@ -990,7 +990,7 @@ test.describe('Welcome Screen - dropping a folder on the window', () => {
     await emitDragEvent(page, 'tauri://drag-enter', ['/code/alpha']);
 
     await expect(app.welcomeScreen.locator('.drop-overlay')).toBeVisible();
-    await expect(page.locator('gn-app-shell .window-drop-overlay')).toHaveCount(0);
+    await expect(page.locator('ui-shell .window-drop-overlay')).toHaveCount(0);
   });
 
   test('opens a dropped repository', async ({ page }) => {
@@ -1264,7 +1264,7 @@ test.describe('Welcome Screen - dropping a folder on the window', () => {
  * on the other: the same window behaving differently in its two states.
  */
 test.describe('Dropping a folder while a repository is open', () => {
-  const dropOverlay = (page: Page) => page.locator('gn-app-shell .window-drop-overlay');
+  const dropOverlay = (page: Page) => page.locator('ui-shell .window-drop-overlay');
 
   test.beforeEach(async ({ page }) => {
     await setupOpenRepository(page);

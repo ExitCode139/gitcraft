@@ -141,14 +141,12 @@ describe('output-log.service', () => {
     });
 
     it('skips app plumbing and index maintenance the user never ran', () => {
-      // `sync_app_menu` fires at startup and on every tab open/close and
-      // shortcut rebind; the scan commands are the "Add repository" browse
-      // flow; the index builders are background bookkeeping. None is a git
-      // operation, and none has a git line — so besides being noise in every
-      // repository's panel, each was a stray claimant for the REAL invocation
-      // of an operation the user actually ran.
+      // The scan commands are the "Add repository" browse flow; the index
+      // builders are background bookkeeping. None is a git operation, and
+      // none has a git line — so besides being noise in every repository's
+      // panel, each was a stray claimant for the REAL invocation of an
+      // operation the user actually ran.
       for (const command of [
-        'sync_app_menu',
         'classify_repository_path',
         'scan_for_repositories',
         'cancel_repository_scan',

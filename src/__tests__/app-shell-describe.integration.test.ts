@@ -20,11 +20,11 @@ const mockInvoke: MockInvoke = () => Promise.resolve(null);
 
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
 import { expect } from '@open-wc/testing';
-import type { AppShell } from '../app-shell.ts';
+import type { AppShell } from '../ui/chrome/ui-shell.ts';
 import type { OpenRepository } from '../stores/index.ts';
 import type { Repository } from '../types/git.types.ts';
 import { uiStore } from '../stores/ui.store.ts';
-import '../app-shell.ts';
+import '../ui/chrome/ui-shell.ts';
 
 const REPO_PATH = '/test/repo';
 
@@ -68,7 +68,7 @@ let openCalls: Array<{ commitish?: string; summary?: string }> = [];
  * shell — an own property shadows it with something the test can observe.
  */
 function createAppShell(withRepo = true): AppShell {
-  const el = document.createElement('gn-app-shell') as AppShell;
+  const el = document.createElement('ui-shell') as AppShell;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const shell = el as any;
   shell.activeRepository = withRepo ? mockOpenRepository : null;

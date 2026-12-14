@@ -1,26 +1,22 @@
 /**
  * Application menu bar service.
  *
- * The native menu is built in `src-tauri/src/menu.rs`; choosing an item emits
- * `app-menu-action` with the item's id. This module is the single place that
- * maps such an id onto an action the app already has, so a menu item can never
- * do something subtly different from its command-palette twin — it literally
- * runs the palette command's own `action`.
+ * The menu is the HTML menubar (`src/ui/chrome/ui-menubar.ts`, Tower rewrite
+ * Task 2 — the native Rust menu was deleted with it); choosing an item emits
+ * `app-menu-action` with the item's id, exactly like the native menu did. This
+ * module is the single place that maps such an id onto an action the app
+ * already has, so a menu item can never do something subtly different from its
+ * command-palette twin — it literally runs the palette command's own `action`.
  *
- * It also computes what the native menu cannot know on its own:
- * - which items must be greyed out (everything repository-scoped, with no
- *   repository open), and
- * - the accelerator to print next to each item, taken from keyboard.service so
- *   the menu teaches the shortcut the user actually has, custom rebinds
- *   included.
+ * It also computes the accelerator to print next to each item, taken from
+ * keyboard.service so the menu teaches the shortcut the user actually has,
+ * custom rebinds included.
  */
 
 import type { PaletteCommand } from '../components/dialogs/gn-command-palette.ts';
 import { keyboardService, type ShortcutBinding } from './keyboard.service.ts';
-import { invokeCommand } from './tauri-api.ts';
-import type { CommandResult } from '../types/api.types.ts';
 
-/** Tauri event carrying the id of the chosen menu item. */
+/** Event carrying the id of the chosen menu item (DOM, from the HTML menubar). */
 export const MENU_ACTION_EVENT = 'app-menu-action';
 
 /**
@@ -126,13 +122,6 @@ export const APP_MENU_ACTIONS: readonly AppMenuAction[] = [
   { id: 'about', shell: 'about', repositoryScoped: false },
 ];
 
-/** One item's state, as the `sync_app_menu` command expects it. */
-export interface MenuItemUpdate {
-  id: string;
-  enabled: boolean;
-  accelerator: string | null;
-}
-
 export type MenuShellHandlers = Record<MenuShellActionId, () => void>;
 
 /**
@@ -218,24 +207,6 @@ export function acceleratorForMenuItem(id: string): string | null {
   const action = APP_MENU_ACTIONS.find((a) => a.id === id);
   if (!action?.shortcutId) return null;
   return toAccelerator(keyboardService.getBinding(action.shortcutId));
-}
-
-/** The payload `sync_app_menu` expects for the current repository state. */
-export function buildMenuUpdates(hasRepository: boolean): MenuItemUpdate[] {
-  return APP_MENU_ACTIONS.map((action) => ({
-    id: action.id,
-    enabled: action.repositoryScoped ? hasRepository : true,
-    accelerator: acceleratorForMenuItem(action.id),
-  }));
-}
-
-/**
- * Push the current enabled state and accelerators to the native menu.
- * Returns the raw command result so callers can log a failure; a stale menu is
- * not worth a toast, but it must not vanish silently either.
- */
-export async function syncAppMenu(hasRepository: boolean): Promise<CommandResult<void>> {
-  return invokeCommand<void>('sync_app_menu', { items: buildMenuUpdates(hasRepository) });
 }
 
 /**

@@ -32,14 +32,14 @@ let cbId = 0;
 
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
 import { expect, waitUntil } from '@open-wc/testing';
-import type { AppShell } from '../app-shell.ts';
-import '../app-shell.ts';
+import type { AppShell } from '../ui/chrome/ui-shell.ts';
+import '../ui/chrome/ui-shell.ts';
 import { uiStore, repositoryStore } from '../stores/index.ts';
 import type { Repository } from '../types/git.types.ts';
 import { tryAcquireRefOp, resetRefOpLocks } from '../utils/ref-lock.ts';
 
 function createAppShell(): AppShell {
-  return document.createElement('gn-app-shell') as AppShell;
+  return document.createElement('ui-shell') as AppShell;
 }
 
 function mockRepo(path: string, name: string): Repository {

@@ -14,7 +14,7 @@ async function openWorkspaceManager(page: import('@playwright/test').Page): Prom
 
 /**
  * Dispatch open-repo-file event from the workspace manager dialog.
- * The dialog is inside the shadow DOM of gn-app-shell, so we need to
+ * The dialog is inside the shadow DOM of ui-shell, so we need to
  * traverse shadow roots to find it.
  */
 async function dispatchOpenRepoFileEvent(
@@ -23,7 +23,7 @@ async function dispatchOpenRepoFileEvent(
 ): Promise<void> {
   await page.evaluate((detail) => {
     // Traverse shadow DOM to find the workspace-manager-dialog
-    const appShell = document.querySelector('gn-app-shell');
+    const appShell = document.querySelector('ui-shell');
     const dialog = appShell?.shadowRoot?.querySelector('gn-workspace-manager-dialog');
     if (dialog) {
       dialog.dispatchEvent(new CustomEvent('open-repo-file', {

@@ -27,8 +27,8 @@ const mockInvoke: MockInvoke = () => Promise.resolve(null);
 
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
 import { expect } from '@open-wc/testing';
-import type { AppShell } from '../app-shell.ts';
-import '../app-shell.ts';
+import type { AppShell } from '../ui/chrome/ui-shell.ts';
+import '../ui/chrome/ui-shell.ts';
 import { dialogs } from '../stores/dialog.store.ts';
 import { uiStore } from '../stores/ui.store.ts';
 import type { Repository, StatusEntry } from '../types/git.types.ts';
@@ -51,7 +51,7 @@ function mockRepo(): Repository {
 }
 
 function createAppShell(withRepo = false): AppShell {
-  const el = document.createElement('gn-app-shell') as AppShell;
+  const el = document.createElement('ui-shell') as AppShell;
   if (withRepo) {
     (el as any).activeRepository = { repository: mockRepo() };
   }

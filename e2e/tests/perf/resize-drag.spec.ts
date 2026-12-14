@@ -153,7 +153,7 @@ test.describe('divider drag jank (synthetic 50k repo)', () => {
     // true); the right one is always there; the vertical ones depend on the
     // dock / output panel state. Drag whichever are present.
     const handles = await page.evaluate(() => {
-      const shell = document.querySelector('gn-app-shell');
+      const shell = document.querySelector('ui-shell');
       const root = shell?.shadowRoot;
       if (!root) return [];
       return Array.from(root.querySelectorAll('.resize-handle-h, .resize-handle-v')).map(
@@ -285,7 +285,6 @@ test.describe('divider drag jank (synthetic 50k repo)', () => {
     fs.mkdirSync(path.dirname(outPath), { recursive: true });
     fs.writeFileSync(outPath, JSON.stringify(report, null, 2));
 
-    // eslint-disable-next-line no-console
     console.log(
       `PERF_RESIZE ${JSON.stringify({
         outPath,

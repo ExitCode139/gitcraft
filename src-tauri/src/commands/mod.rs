@@ -46,7 +46,6 @@ pub mod lfs;
 pub mod maintenance;
 pub mod mcp;
 pub mod mcp_client;
-pub mod menu;
 pub mod merge;
 pub mod merge_tool;
 pub mod notes;

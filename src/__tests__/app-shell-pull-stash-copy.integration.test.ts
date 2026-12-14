@@ -36,13 +36,13 @@ let mockInvoke: MockInvoke = () => Promise.resolve(null);
 
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
 import { expect } from '@open-wc/testing';
-import type { AppShell } from '../app-shell.ts';
+import type { AppShell } from '../ui/chrome/ui-shell.ts';
 import type { OpenRepository } from '../stores/index.ts';
 import type { Repository } from '../types/git.types.ts';
 import { uiStore } from '../stores/ui.store.ts';
 
 // Import the real component
-import '../app-shell.ts';
+import '../ui/chrome/ui-shell.ts';
 import { dialogs } from '../stores/dialog.store.ts';
 
 // Side-effect import so showPrompt finds the singleton already in the DOM.
@@ -118,7 +118,7 @@ function setupDefaultMocks(): void {
 }
 
 function createAppShell(): AppShell {
-  const el = document.createElement('gn-app-shell') as AppShell;
+  const el = document.createElement('ui-shell') as AppShell;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   (el as any).activeRepository = mockOpenRepository;
   return el;

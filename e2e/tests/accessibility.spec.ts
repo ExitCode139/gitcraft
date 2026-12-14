@@ -59,7 +59,7 @@ async function expectVisibleFocusRing(page: Page): Promise<FocusInfo> {
 
 /** Focus starts nowhere in particular; click a dead area of the chrome first. */
 async function resetFocus(page: Page): Promise<void> {
-  await page.locator('gn-app-shell').click({ position: { x: 5, y: 5 } });
+  await page.locator('ui-shell').click({ position: { x: 5, y: 5 } });
 }
 
 test.describe('Accessibility — keyboard focus ring', () => {
@@ -158,7 +158,7 @@ test.describe('Accessibility — reduced motion', () => {
     // adopted styles so the assertion does not depend on an operation being in
     // flight.
     const result = await page.evaluate(() => {
-      const shell = document.querySelector('gn-app-shell')?.shadowRoot;
+      const shell = document.querySelector('ui-shell')?.shadowRoot;
       const root = shell?.querySelector('gn-progress-indicator')?.shadowRoot;
       if (!root) return null;
       const probe = document.createElement('div');

@@ -30,8 +30,8 @@ let mockInvoke: MockInvoke = () => Promise.resolve(null);
 
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
 import { expect, fixture, html, waitUntil } from '@open-wc/testing';
-import type { AppShell } from '../app-shell.ts';
-import '../app-shell.ts';
+import type { AppShell } from '../ui/chrome/ui-shell.ts';
+import '../ui/chrome/ui-shell.ts';
 import { uiStore, repositoryStore } from '../stores/index.ts';
 import type { Commit, RefInfo, StatusEntry } from '../types/git.types.ts';
 
@@ -80,7 +80,7 @@ function makeCommit(oid: string): Commit {
 }
 
 async function mountShell(): Promise<AppShell> {
-  const el = await fixture<AppShell>(html`<gn-app-shell></gn-app-shell>`);
+  const el = await fixture<AppShell>(html`<ui-shell></ui-shell>`);
   // The main layout only renders with an active repository, so seed one.
   (el as any).activeRepository = { repository: mockRepo(REPO, 'active') };
   await new Promise((r) => setTimeout(r, 50));

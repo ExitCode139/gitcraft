@@ -37,8 +37,8 @@ let cbId = 0;
 
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
 import { expect } from '@open-wc/testing';
-import type { AppShell } from '../app-shell.ts';
-import '../app-shell.ts';
+import type { AppShell } from '../ui/chrome/ui-shell.ts';
+import '../ui/chrome/ui-shell.ts';
 import { dialogs } from '../stores/dialog.store.ts';
 import { uiStore, repositoryStore, settingsStore } from '../stores/index.ts';
 import { searchIndexService } from '../services/search-index.service.ts';
@@ -92,7 +92,7 @@ describe('P1-2 handleRefresh parallelizes independent reads', () => {
     // The element is deliberately NOT connected: handleRefresh touches no DOM,
     // and an unconnected shell issues no mount-time IPC at all, so every
     // invoke recorded below was issued by the handleRefresh call under test.
-    el = document.createElement('gn-app-shell') as AppShell;
+    el = document.createElement('ui-shell') as AppShell;
     (el as any).activeRepository = { repository: mockRepo(REPO_PATH, 'a') };
   });
 

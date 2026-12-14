@@ -29,8 +29,8 @@ let cbId = 0;
 
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
 import { expect, waitUntil } from '@open-wc/testing';
-import type { AppShell } from '../app-shell.ts';
-import '../app-shell.ts';
+import type { AppShell } from '../ui/chrome/ui-shell.ts';
+import '../ui/chrome/ui-shell.ts';
 import { repositoryStore } from '../stores/index.ts';
 import type { Repository } from '../types/git.types.ts';
 import { knownToHaveNoRemote } from '../utils/remote-availability.ts';
@@ -82,7 +82,7 @@ function openRemotelessRepo(): void {
  * here: its debounced get_status lands on the null-returning mock.)
  */
 function shellWatchingRepo(): AppShell {
-  const el = document.createElement('gn-app-shell') as AppShell;
+  const el = document.createElement('ui-shell') as AppShell;
   (el as any).activeRepository = repositoryStore.getState().getActiveRepository();
   (el as any).watchedRepoPaths = new Set([REPO]);
   return el;

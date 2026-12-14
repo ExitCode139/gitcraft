@@ -23,8 +23,8 @@ let cbId = 0;
 
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
 import { expect } from '@open-wc/testing';
-import type { AppShell } from '../app-shell.ts';
-import '../app-shell.ts';
+import type { AppShell } from '../ui/chrome/ui-shell.ts';
+import '../ui/chrome/ui-shell.ts';
 import { repositoryStore } from '../stores/index.ts';
 import { dialogs } from '../stores/dialog.store.ts';
 import type { Commit, Repository } from '../types/git.types.ts';
@@ -63,7 +63,7 @@ function makeCommit(oid: string, summary: string): Commit {
 
 /** A detached shell: connectedCallback (and all its backend work) never runs. */
 function makeShell(): AppShell {
-  return document.createElement('gn-app-shell') as AppShell;
+  return document.createElement('ui-shell') as AppShell;
 }
 
 /** Force navigator.platform for the duration of a test. */

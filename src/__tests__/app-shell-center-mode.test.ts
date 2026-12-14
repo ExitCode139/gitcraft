@@ -32,8 +32,8 @@ const mockInvoke: MockInvoke = (command: string) => {
 
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
 import { expect, fixture, html } from '@open-wc/testing';
-import type { AppShell } from '../app-shell.ts';
-import '../app-shell.ts';
+import type { AppShell } from '../ui/chrome/ui-shell.ts';
+import '../ui/chrome/ui-shell.ts';
 import type { CommitFileEntry } from '../types/git.types.ts';
 import { uiStore, repositoryStore } from '../stores/index.ts';
 import { searchIndexService } from '../services/search-index.service.ts';
@@ -66,7 +66,7 @@ function mockRepo(path: string, name: string) {
 let commitFilesOverride: CommitFileEntry[] | null = null;
 
 async function mountShell(): Promise<AppShell> {
-  const el = await fixture<AppShell>(html`<gn-app-shell></gn-app-shell>`);
+  const el = await fixture<AppShell>(html`<ui-shell></ui-shell>`);
   // The main layout only renders with an active repository (same guard the
   // multi-repo suite drives directly), so seed one before asserting.
   (el as any).activeRepository = { repository: mockRepo('/repo/active', 'active') };

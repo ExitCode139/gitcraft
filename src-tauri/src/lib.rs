@@ -5,7 +5,6 @@
 
 pub mod commands;
 pub mod error;
-pub mod menu;
 pub mod models;
 pub mod services;
 pub mod utils;
@@ -295,13 +294,8 @@ pub fn run() {
                 }
             }
 
-            // Install the native application menu bar. A failure here must not
-            // stop the app from starting — the command palette and the toolbar
-            // still reach every action — so it is logged and startup continues
-            // with no menu (the frontend's sync then reports it and moves on).
-            if let Err(e) = menu::init_app_menu(app.handle()) {
-                tracing::error!("Failed to build the application menu: {}", e);
-            }
+            // The application menu bar is HTML (src/ui/chrome/ui-menubar.ts);
+            // the native menu was removed in the Tower UI rewrite.
 
             // Set up system tray
             let minimize_to_tray = Arc::new(AtomicBool::new(false));
@@ -582,8 +576,6 @@ pub fn run() {
             commands::maintenance::run_prune,
             commands::maintenance::get_repository_stats,
             commands::maintenance::get_pack_info,
-            // Application menu bar
-            commands::menu::sync_app_menu,
             commands::gpg::get_gpg_config,
             commands::gpg::get_gpg_keys,
             commands::gpg::set_signing_key,

@@ -29,8 +29,8 @@ let cbId = 0;
 
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
 import { expect } from '@open-wc/testing';
-import type { AppShell } from '../app-shell.ts';
-import '../app-shell.ts';
+import type { AppShell } from '../ui/chrome/ui-shell.ts';
+import '../ui/chrome/ui-shell.ts';
 import { uiStore, repositoryStore } from '../stores/index.ts';
 import { dialogs } from '../stores/dialog.store.ts';
 import { clearAllCaches } from '../services/cache.service.ts';
@@ -92,7 +92,7 @@ describe('app-shell command palette: branch source', () => {
   });
 
   function shellWithBranches(branches?: Branch[]): AppShell {
-    const el = document.createElement('gn-app-shell') as AppShell;
+    const el = document.createElement('ui-shell') as AppShell;
     (el as any).activeRepository =
       branches === undefined
         ? { repository: mockRepo('/repo/one', 'one') }

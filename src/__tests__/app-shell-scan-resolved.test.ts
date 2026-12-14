@@ -29,8 +29,8 @@ let cbId = 0;
 
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
 import { expect } from '@open-wc/testing';
-import type { AppShell } from '../app-shell.ts';
-import '../app-shell.ts';
+import type { AppShell } from '../ui/chrome/ui-shell.ts';
+import '../ui/chrome/ui-shell.ts';
 import { dialogs } from '../stores/dialog.store.ts';
 import { uiStore, repositoryStore } from '../stores/index.ts';
 import {
@@ -59,7 +59,7 @@ function scanResult(over: Partial<RepositoryScanResult> = {}): RepositoryScanRes
 }
 
 async function mountShell(): Promise<AppShell> {
-  const el = document.createElement('gn-app-shell') as AppShell;
+  const el = document.createElement('ui-shell') as AppShell;
   document.body.appendChild(el);
   await el.updateComplete;
   return el;

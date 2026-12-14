@@ -531,9 +531,6 @@ const SKIP_COMMANDS = new Set([
   // App plumbing, not git operations the user ran
   'open_repository',
   'close_repository',
-  // Native menu sync: fired at startup and on every tab open/close and
-  // shortcut rebind, with no repository and nothing a user asked for.
-  'sync_app_menu',
   // Repository discovery: the "Add repository" browse/scan plumbing.
   'classify_repository_path',
   'scan_for_repositories',

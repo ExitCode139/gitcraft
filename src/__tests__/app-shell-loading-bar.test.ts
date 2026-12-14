@@ -26,13 +26,13 @@ const mockInvoke: MockInvoke = () => Promise.resolve(null);
 
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
 import { expect, fixture, html } from '@open-wc/testing';
-import type { AppShell } from '../app-shell.ts';
-import '../app-shell.ts';
+import type { AppShell } from '../ui/chrome/ui-shell.ts';
+import '../ui/chrome/ui-shell.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 async function shellWithLoading(loading: boolean): Promise<AppShell> {
-  const el = await fixture<AppShell>(html`<gn-app-shell></gn-app-shell>`);
+  const el = await fixture<AppShell>(html`<ui-shell></ui-shell>`);
   (el as any).globalLoading = loading;
   await el.updateComplete;
   return el;

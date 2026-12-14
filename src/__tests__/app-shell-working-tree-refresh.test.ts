@@ -32,8 +32,8 @@ let cbId = 0;
 
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
 import { expect } from '@open-wc/testing';
-import type { AppShell } from '../app-shell.ts';
-import '../app-shell.ts';
+import type { AppShell } from '../ui/chrome/ui-shell.ts';
+import '../ui/chrome/ui-shell.ts';
 import { dialogs } from '../stores/dialog.store.ts';
 import { uiStore, repositoryStore, settingsStore } from '../stores/index.ts';
 import type { Repository } from '../types/git.types.ts';
@@ -105,7 +105,7 @@ describe('P1-1 dock working-tree events take the narrow refresh path', () => {
     repositoryStore.getState().reset();
     repositoryStore.getState().addRepository(mockRepo(REPO_PATH, 'a'), { activate: true });
 
-    el = document.createElement('gn-app-shell') as AppShell;
+    el = document.createElement('ui-shell') as AppShell;
     (el as any).activeRepository = { repository: mockRepo(REPO_PATH, 'a') };
     document.body.appendChild(el);
     await el.updateComplete;

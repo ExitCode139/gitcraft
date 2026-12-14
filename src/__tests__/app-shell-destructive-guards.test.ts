@@ -27,8 +27,8 @@ let cbId = 0;
 };
 
 import { expect } from '@open-wc/testing';
-import type { AppShell } from '../app-shell.ts';
-import '../app-shell.ts';
+import type { AppShell } from '../ui/chrome/ui-shell.ts';
+import '../ui/chrome/ui-shell.ts';
 import { dialogs } from '../stores/dialog.store.ts';
 // Side-effect import so showPrompt finds the singleton already in the DOM.
 import '../components/dialogs/gn-prompt-dialog.ts';
@@ -116,7 +116,7 @@ describe('app-shell destructive guards', () => {
   });
 
   function shellOnRepo(state = 'clean'): AppShell {
-    const el = document.createElement('gn-app-shell') as AppShell;
+    const el = document.createElement('ui-shell') as AppShell;
     (el as any).activeRepository = { repository: mockRepo('/repo/one', 'one', state) };
     return el;
   }
@@ -1293,7 +1293,7 @@ describe('app-shell destructive guards', () => {
         status: twoStatus,
       };
       repositoryStore.setState({ openRepositories: [one, two], activeIndex: 0 });
-      const el = document.createElement('gn-app-shell') as AppShell;
+      const el = document.createElement('ui-shell') as AppShell;
       (el as any).activeRepository = one;
       return el;
     }
