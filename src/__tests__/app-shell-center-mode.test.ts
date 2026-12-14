@@ -533,5 +533,59 @@ describe('app-shell center-pane mode', () => {
     };
     expect(dock.mode, 'selection follows the user across modes').to.equal('commit');
   });
+
+  // ── Tower layout (G2): Reveal in History from the sidebar ref menus ─────
+
+  // The canvas cannot load real commits under the null mock, so the reveal
+  // itself is captured with a stub — the same pattern as the tag-selected
+  // test above. What this pins is the SHELL wiring: mode switch first, then
+  // reveal with the ref's oid, and no stray toast.
+  it('reveal-in-history switches to graph and reveals the commit', async () => {
+    const el = await mountShell();
+    let revealed: unknown = 'not-called';
+    (el as any).revealCommitInGraph = (oid: string) => { revealed = oid; };
+
+    const leftPanel = el.shadowRoot!.querySelector('gn-left-panel')!;
+    leftPanel.dispatchEvent(
+      new CustomEvent('reveal-in-history', {
+        detail: { refType: 'branch', refName: 'main', oid: 'abc123def4567890' },
+        bubbles: true,
+        composed: true,
+      })
+    );
+    await el.updateComplete;
+    await new Promise((r) => setTimeout(r, 50));
+
+    const center = el.shadowRoot!.querySelector('.center-panel');
+    expect(
+      center!.classList.contains('center-hidden-graph'),
+      'the graph is visible after the reveal'
+    ).to.be.false;
+    expect(revealed, 'the branch tip oid is revealed').to.equal('abc123def4567890');
+    expect(
+      uiStore.getState().toasts.some((t) => t.message.includes('not loaded')),
+      'a found commit must not toast a miss'
+    ).to.be.false;
+  });
+
+  it('reveal-in-history toasts when the oid is not loaded', async () => {
+    const el = await mountShell();
+    const leftPanel = el.shadowRoot!.querySelector('gn-left-panel')!;
+    leftPanel.dispatchEvent(
+      new CustomEvent('reveal-in-history', {
+        detail: { refType: 'branch', refName: 'main', oid: 'deadbeefdeadbeef' },
+        bubbles: true,
+        composed: true,
+      })
+    );
+    await el.updateComplete;
+    await new Promise((r) => setTimeout(r, 50));
+
+    const toast = uiStore
+      .getState()
+      .toasts.find((t) => t.message.includes('not loaded'));
+    expect(toast, 'the unloaded-oid miss is reported').to.exist;
+    expect(toast!.type).to.equal('info');
+  });
 });
 /* eslint-enable @typescript-eslint/no-explicit-any */

@@ -5074,6 +5074,21 @@ export class AppShell extends LitElement {
   };
 
   /**
+   * Tower layout (G2): "Reveal in History" from the sidebar branch/tag
+   * context menus. Mode switch FIRST — the shell lands on working-copy, and
+   * revealing inside the display:none canvas lands nowhere (same reason as
+   * handleCenterTagSelected above). The ref's own targetOid guard lives in
+   * the menu (the item is disabled without one), so the oid is always present
+   * here; revealCommitInGraph owns the miss toast.
+   */
+  private handleRevealInHistory = (
+    e: CustomEvent<{ refType: 'branch' | 'tag'; refName: string; oid: string }>
+  ): void => {
+    this.handleModeChange(new CustomEvent('mode-change', { detail: 'graph' }));
+    this.revealCommitInGraph(e.detail.oid);
+  };
+
+  /**
    * S4b-5: the working-copy view's Commit button announces success on this
    * window channel. Two refreshes follow — the narrow one (a debounced
    * status re-read, the same channel squash / restore-file / AI staging use)
@@ -6530,6 +6545,7 @@ export class AppShell extends LitElement {
                 class="left-panel ${this.leftPanelVisible ? '' : 'hidden'}"
                 style="width: ${this.leftPanelWidth}px"
                 @branch-selected=${this.handleBranchSelected}
+                @reveal-in-history=${this.handleRevealInHistory}
                 @repository-changed=${(e: CustomEvent<{ repositoryPath?: string }>) =>
                   this.refreshConflictDialogRepo(e.detail?.repositoryPath ?? null)}
                 @create-branch=${(e: CustomEvent<{ startPoint?: string }>) =>

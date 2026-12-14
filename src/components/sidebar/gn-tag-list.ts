@@ -860,6 +860,23 @@ export class GnTagList extends LitElement {
   }
 
   /**
+   * Tower layout (G2): ask the host to show this tag's target commit in the
+   * graph. Read-only — no operation lock — and disabled in the menu when the
+   * tag carries no target oid (nothing to reveal; an empty oid would toast
+   * a false "not loaded" miss).
+   */
+  private handleRevealInHistory = (): void => {
+    const tag = this.contextMenu.tag;
+    this.contextMenu = { ...this.contextMenu, visible: false };
+    if (!tag?.targetOid) return;
+    this.dispatchEvent(new CustomEvent('reveal-in-history', {
+      detail: { refType: 'tag', refName: tag.name, oid: tag.targetOid },
+      bubbles: true,
+      composed: true,
+    }));
+  };
+
+  /**
    * Push the right-clicked tag.
    *
    * `remote` is the destination the user picked in the menu. When it is
@@ -1072,6 +1089,13 @@ export class GnTagList extends LitElement {
             <polyline points="20 6 9 17 4 12"></polyline>
           </svg>
           Checkout
+        </button>
+        <button class="context-menu-item" role="menuitem" ?disabled=${!this.contextMenu.tag?.targetOid} @click=${this.handleRevealInHistory}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle>
+            <polyline points="12 6 12 12 16 14"></polyline>
+          </svg>
+          Reveal in History
         </button>
         <button class="context-menu-item" role="menuitem" @click=${this.handleCreateTagFromContext}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">

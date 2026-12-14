@@ -1885,6 +1885,23 @@ export class GnBranchList extends LitElement {
     }));
   }
 
+  /**
+   * Tower layout (G2): ask the host to show this branch's tip commit in the
+   * graph. Read-only like handleCompareBranch — no operation lock — and
+   * disabled in the menu when the branch carries no target oid (nothing to
+   * reveal; an empty oid would toast a false "not loaded" miss).
+   */
+  private handleRevealInHistory = (): void => {
+    const branch = this.contextMenu.branch;
+    this.contextMenu = { ...this.contextMenu, visible: false };
+    if (!branch?.targetOid) return;
+    this.dispatchEvent(new CustomEvent('reveal-in-history', {
+      detail: { refType: 'branch', refName: branch.name, oid: branch.targetOid },
+      bubbles: true,
+      composed: true,
+    }));
+  };
+
   private handleInteractiveRebase(): void {
     const branch = this.contextMenu.branch;
     // Only opens the dialog — it starts no git operation itself, so it checks
@@ -2688,6 +2705,14 @@ export class GnBranchList extends LitElement {
             ${linkedWorktree ? 'Switch to Worktree Tab' : 'Checkout'}
           </button>
         ` : ''}
+
+        <button class="context-menu-item" role="menuitem" ?disabled=${!branch.targetOid} @click=${this.handleRevealInHistory}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle>
+            <polyline points="12 6 12 12 16 14"></polyline>
+          </svg>
+          Reveal in History
+        </button>
 
         ${isLocal && !isHead && !linkedWorktree ? html`
           <button
