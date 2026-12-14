@@ -86,7 +86,12 @@ export class GnLeftPanel extends LitElement {
         font-weight: var(--font-weight-semibold);
       }
 
+      /* The Tags header is a .tree-node-header, not a .tree-mode, and its
+         icon is a width/height-less <svg>: without this selector the SVG
+         falls back to its 300x150 default and renders as a giant tag
+         outline spilling over the sidebar (user-reported bug). */
       .tree-mode .icon,
+      .tree-node-header .icon,
       .tree-node-header .chevron {
         width: 14px;
         height: 14px;

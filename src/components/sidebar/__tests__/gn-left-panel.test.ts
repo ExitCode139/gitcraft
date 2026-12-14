@@ -295,6 +295,20 @@ describe('gn-left-panel tree', () => {
       expect(internal.expandedSections.has('history'), 'history stays expanded').to.be.true;
     });
 
+    // Regression (user-reported bug): the Tags header icon is a width/height-less
+    // <svg class="icon">; the sizing rule only covered `.tree-mode .icon`, so the
+    // header's icon fell back to the 300x150 SVG default and rendered as a giant
+    // tag outline spilling over the whole sidebar. Pin the constrained size.
+    it('sizes the Tags header icon to 14px, not the SVG default', async () => {
+      const el = await renderPanel();
+      const icon = nodeHeader(el, 'tags').querySelector('svg.icon') as SVGElement;
+      expect(icon, 'the Tags header renders an icon').to.exist;
+      expect(
+        parseFloat(getComputedStyle(icon).width),
+        'the icon is constrained like the other tree icons'
+      ).to.equal(14);
+    });
+
     // Tower layout (G3): clicking the History header also resets any sidebar
     // ref filter — the header is the "back to the full list" gesture.
     it('History header click dispatches clear-ref-filter', async () => {
