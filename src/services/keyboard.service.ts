@@ -537,7 +537,7 @@ class KeyboardService {
         return (
           tagName === 'gn-file-status' ||
           tagName === 'gn-diff-view' ||
-          tagName === 'gn-graph-canvas' ||
+          tagName === 'ui-commit-list' ||
           tagName === 'gn-branches-panel' ||
           el.hasAttribute('data-keyboard-nav')
         );

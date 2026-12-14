@@ -1,19 +1,19 @@
 /**
- * gn-commit-detail-view tests (Tower layout G4) — the center-area commit
- * drill-down: double-clicking a graph row swaps the list for this view, which
- * shows the commit's header (subject/author/date/oid) and its file list with
- * +/- stats from `get_commit_files`. A file click routes the diff to the dock
- * (`commit-file-selected`); the back button returns to the history list
+ * ui-commit-detail (Tower UI rewrite, Task 5) — the commit drill-down.
+ *
+ * Ports gn-commit-detail-view's contract and pins to the prototype's
+ * detail anatomy (docs/prototypes/2026-12-13-tower-replica.html
+ * detailViewHtml): a `.view-head` with the back button, subject/author/date
+ * and the oid chip, then the file rows with status badge, path and +/-
+ * stats. A file click routes the diff to the dock
+ * (`commit-file-selected`); the back button returns to the list
  * (`back-to-history`).
  *
  * Guardrail (same rule as the dock): the component NEVER dispatches window
- * events — composed custom events only, so a stray render can never re-enter
- * the shell's refresh fan-out.
+ * events — composed custom events only.
  */
 
 // ── Tauri mock (must be set before any imports) ────────────────────────────
-type MockInvoke = (command: string, args?: unknown) => Promise<unknown>;
-
 let cbId = 0;
 const invokeHistory: Array<{ command: string; args?: unknown }> = [];
 
@@ -25,17 +25,11 @@ let commitFiles: Array<{
   deletions: number;
 }> = [];
 
-const mockInvoke: MockInvoke = (command: string, _args?: unknown) => {
-  if (command === 'get_commit_files') {
-    return Promise.resolve(commitFiles);
-  }
-  return Promise.resolve(null);
-};
-
 (globalThis as Record<string, unknown>).__TAURI_INTERNALS__ = {
   invoke: (command: string, args?: unknown) => {
     invokeHistory.push({ command, args });
-    return mockInvoke(command, args);
+    if (command === 'get_commit_files') return Promise.resolve(commitFiles);
+    return Promise.resolve(null);
   },
   transformCallback: () => cbId++,
 };
@@ -43,8 +37,8 @@ const mockInvoke: MockInvoke = (command: string, _args?: unknown) => {
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
 import { expect } from '@open-wc/testing';
 import type { Commit } from '../../../types/git.types.ts';
-import '../gn-commit-detail-view.ts';
-import type { GnCommitDetailView } from '../gn-commit-detail-view.ts';
+import '../ui-commit-detail.ts';
+import type { UiCommitDetail } from '../ui-commit-detail.ts';
 
 const REPO_PATH = '/test/repo';
 const OID_A = 'a'.repeat(40);
@@ -68,22 +62,20 @@ function makeCommit(overrides: Partial<Commit> = {}): Commit {
 async function mountView(opts: {
   commitOid?: string | null;
   commit?: Commit | null;
-} = {}): Promise<GnCommitDetailView> {
-  const el = document.createElement('gn-commit-detail-view') as GnCommitDetailView;
+} = {}): Promise<UiCommitDetail> {
+  const el = document.createElement('ui-commit-detail') as UiCommitDetail;
   el.repositoryPath = REPO_PATH;
   el.commitOid = opts.commitOid ?? OID_A;
   el.commit = opts.commit ?? null;
   document.body.appendChild(el);
   await el.updateComplete;
-  // Let the initial get_commit_files resolve and re-render.
   await new Promise((r) => setTimeout(r, 30));
   await el.updateComplete;
   return el;
 }
 
-/** Poll until the element matching `sel` exists (or throw after ~1.2s). */
 async function waitFor<T extends Element>(
-  el: GnCommitDetailView,
+  el: UiCommitDetail,
   sel: string
 ): Promise<T> {
   for (let i = 0; i < 60; i++) {
@@ -94,8 +86,8 @@ async function waitFor<T extends Element>(
   throw new Error(`never found ${sel}`);
 }
 
-function fileRows(el: GnCommitDetailView): Element[] {
-  return Array.from(el.shadowRoot!.querySelectorAll('.cdv-file'));
+function fileRows(el: UiCommitDetail): Element[] {
+  return Array.from(el.shadowRoot!.querySelectorAll('.file-row'));
 }
 
 beforeEach(() => {
@@ -103,14 +95,16 @@ beforeEach(() => {
   commitFiles = [];
 });
 
-describe('gn-commit-detail-view (G4)', () => {
-  it('lists files with add/delete stats', async () => {
+describe('ui-commit-detail (Tower Task 5)', () => {
+  it('lists files with add/delete stats and the file count label', async () => {
     commitFiles = [
       { path: 'a.ts', oldPath: null, status: 'modified', additions: 3, deletions: 1 },
       { path: 'b.ts', oldPath: null, status: 'new', additions: 10, deletions: 0 },
     ];
     const el = await mountView();
 
+    const label = await waitFor(el, '.files-label');
+    expect(label.textContent).to.contain('Files changed (2)');
     const rows = fileRows(el);
     expect(rows, 'one row per file').to.have.length(2);
     expect(rows[0].textContent).to.include('a.ts');
@@ -118,8 +112,20 @@ describe('gn-commit-detail-view (G4)', () => {
     expect(rows[0].textContent).to.include('-1');
     expect(rows[1].textContent).to.include('b.ts');
     expect(rows[1].textContent).to.include('+10');
-    // Zero deletions are omitted (gn-commit-details convention).
+    // Zero deletions are omitted (the convention the old view pinned).
     expect(rows[1].textContent).to.not.include('-0');
+    el.remove();
+  });
+
+  it('status badges carry the file status', async () => {
+    commitFiles = [
+      { path: 'a.ts', oldPath: null, status: 'modified', additions: 1, deletions: 0 },
+      { path: 'gone.ts', oldPath: null, status: 'deleted', additions: 0, deletions: 4 },
+    ];
+    const el = await mountView();
+    const rows = fileRows(el);
+    expect(rows[0].querySelector('.st-badge')?.textContent).to.equal('M');
+    expect(rows[1].querySelector('.st-badge')?.textContent).to.equal('D');
     el.remove();
   });
 
@@ -128,7 +134,7 @@ describe('gn-commit-detail-view (G4)', () => {
       { path: 'new.ts', oldPath: 'old.ts', status: 'renamed', additions: 0, deletions: 0 },
     ];
     const el = await mountView();
-    const row = await waitFor(el, '.cdv-file');
+    const row = await waitFor(el, '.file-row');
     expect(row.textContent).to.include('old.ts');
     expect(row.textContent).to.include('new.ts');
     el.remove();
@@ -139,7 +145,7 @@ describe('gn-commit-detail-view (G4)', () => {
       { path: 'a.ts', oldPath: null, status: 'modified', additions: 3, deletions: 1 },
     ];
     const el = await mountView();
-    const row = await waitFor(el, '.cdv-file');
+    const row = await waitFor(el, '.file-row');
 
     const events: Array<{ commitOid: string; filePath: string }> = [];
     el.addEventListener('commit-file-selected', (e) => {
@@ -175,7 +181,7 @@ describe('gn-commit-detail-view (G4)', () => {
       { path: 'a.ts', oldPath: null, status: 'modified', additions: 1, deletions: 0 },
     ];
     const el = await mountView({ commitOid: OID_A });
-    await waitFor(el, '.cdv-file');
+    await waitFor(el, '.file-row');
 
     el.commitOid = OID_B;
     await el.updateComplete;
@@ -193,7 +199,7 @@ describe('gn-commit-detail-view (G4)', () => {
     commitFiles = [];
     const el = await mountView({ commit: makeCommit() });
 
-    const header = await waitFor(el, '.cdv-header');
+    const header = await waitFor(el, '.view-head');
     expect(header.textContent).to.include('Fix the widget');
     expect(header.textContent).to.include('Jane Doe');
     expect(header.textContent).to.include('aaaaaaa');
@@ -209,7 +215,7 @@ describe('gn-commit-detail-view (G4)', () => {
     ];
     const el = await mountView({ commitOid: 'f'.repeat(40), commit: null });
 
-    const header = await waitFor(el, '.cdv-header');
+    const header = await waitFor(el, '.view-head');
     expect(header.textContent).to.include('fffffff');
     // The file list still works without commit metadata.
     expect(fileRows(el), 'files still listed').to.have.length(1);

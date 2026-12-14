@@ -778,7 +778,7 @@ describe('app-shell center-pane mode', () => {
     await settleShell(el);
 
     const graphArea = el.shadowRoot!.querySelector('.graph-area')!;
-    const detail = graphArea.querySelector('gn-commit-detail-view') as any;
+    const detail = graphArea.querySelector('ui-commit-detail') as any;
     expect(detail, 'detail view mounted inside .graph-area').to.exist;
     expect(detail.commitOid, 'bound to the drilled oid').to.equal(DRILL_OID);
 
@@ -792,13 +792,13 @@ describe('app-shell center-pane mode', () => {
     openDrillDown(el);
     await settleShell(el);
 
-    const detail = el.shadowRoot!.querySelector('gn-commit-detail-view') as any;
+    const detail = el.shadowRoot!.querySelector('ui-commit-detail') as any;
     const back = detail.shadowRoot!.querySelector('.cdv-back') as HTMLElement;
     back.click();
     await settleShell(el);
 
     expect(
-      el.shadowRoot!.querySelector('gn-commit-detail-view') === null,
+      el.shadowRoot!.querySelector('ui-commit-detail') === null,
       'detail view gone'
     ).to.be.true;
     const canvas = el.shadowRoot!.querySelector('ui-commit-list') as HTMLElement;
@@ -816,7 +816,7 @@ describe('app-shell center-pane mode', () => {
     await settleShell(el);
 
     expect(
-      el.shadowRoot!.querySelector('gn-commit-detail-view') === null,
+      el.shadowRoot!.querySelector('ui-commit-detail') === null,
       'detail view gone after the mode switch'
     ).to.be.true;
     expect(
@@ -838,7 +838,7 @@ describe('app-shell center-pane mode', () => {
     openDrillDown(el);
     await settleShell(el);
     expect(
-      el.shadowRoot!.querySelector('gn-commit-detail-view'),
+      el.shadowRoot!.querySelector('ui-commit-detail'),
       'drill-down open before the click'
     ).to.exist;
 
@@ -851,7 +851,7 @@ describe('app-shell center-pane mode', () => {
     await settleShell(el);
 
     expect(
-      el.shadowRoot!.querySelector('gn-commit-detail-view') === null,
+      el.shadowRoot!.querySelector('ui-commit-detail') === null,
       'clicking History leaves the drill-down'
     ).to.be.true;
   });
@@ -867,10 +867,10 @@ describe('app-shell center-pane mode', () => {
     // The detail view fetched the file list through the override above —
     // wait for the row, then click it (the REAL row path, not a synthetic
     // event dispatch).
-    const detail = el.shadowRoot!.querySelector('gn-commit-detail-view') as any;
+    const detail = el.shadowRoot!.querySelector('ui-commit-detail') as any;
     let row: Element | null = null;
     for (let i = 0; i < 60 && !row; i++) {
-      row = detail.shadowRoot!.querySelector('.cdv-file');
+      row = detail.shadowRoot!.querySelector('.file-row');
       if (!row) await new Promise((r) => setTimeout(r, 20));
     }
     expect(row, 'the file row rendered').to.exist;
@@ -891,7 +891,7 @@ describe('app-shell center-pane mode', () => {
     openDrillDown(el);
     await settleShell(el);
     expect(
-      el.shadowRoot!.querySelector('gn-commit-detail-view'),
+      el.shadowRoot!.querySelector('ui-commit-detail'),
       'drill-down open before the switch'
     ).to.exist;
 
@@ -901,7 +901,7 @@ describe('app-shell center-pane mode', () => {
     await settleShell(el);
 
     expect(
-      el.shadowRoot!.querySelector('gn-commit-detail-view') === null,
+      el.shadowRoot!.querySelector('ui-commit-detail') === null,
       'the drill-down died with the tab switch'
     ).to.be.true;
   });

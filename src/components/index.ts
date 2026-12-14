@@ -6,8 +6,8 @@
 // Common components
 export * from './common/index.ts';
 
-// Graph components
-export * from './graph/index.ts';
+// Tower rewrite Task 5: the graph components (canvas + drill-down view)
+// are gone — the Tower list and ui-commit-detail live under src/ui/center.
 
 // Panel components
 export * from './panels/index.ts';

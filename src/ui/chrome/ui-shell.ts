@@ -90,7 +90,7 @@ import '../../components/welcome/gn-welcome.ts';
 // canvas module still loads until Task 5 deletes it (evictGraphCache lives
 // there and the repo-close path keeps calling it).
 import '../center/ui-commit-list.ts';
-import '../../components/graph/gn-commit-detail-view.ts';
+import '../center/ui-commit-detail.ts';
 import '../../components/panels/gn-diff-view.ts';
 import type { GnDiffView } from '../../components/panels/gn-diff-view.ts';
 import '../../components/panels/gn-detail-dock.ts';
@@ -165,8 +165,8 @@ import '../../components/common/gn-toast-container.ts';
 import '../../components/common/gn-progress-indicator.ts';
 import { progressService } from '../../services/progress.service.ts';
 import type { ProgressOperation } from '../../components/common/gn-progress-indicator.ts';
-import type { CommitSelectedEvent } from '../../components/graph/gn-graph-canvas.ts';
-import { evictGraphCache } from '../../components/graph/gn-graph-canvas.ts';
+import type { CommitSelectedEvent } from '../center/ui-commit-list.ts';
+import { evictGraphCache } from '../../graph/graph-cache.ts';
 import type { UiCommitList } from '../center/ui-commit-list.ts';
 import type { GnCreateTagDialog } from '../../components/dialogs/gn-create-tag-dialog.ts';
 import type { GnCreateBranchDialog } from '../../components/dialogs/gn-create-branch-dialog.ts';
@@ -6927,17 +6927,17 @@ export class AppShell extends LitElement {
                   ></ui-commit-list>
                   ${this.openCommitOid
                     ? html`
-                        <!-- Tower layout (G4): the commit drill-down. The canvas
-                             above stays mounted (hidden) — this is a view swap,
-                             not a navigation; Back / mode switch / repo switch
-                             all return to the list. -->
-                        <gn-commit-detail-view
+                        <!-- Tower rewrite Task 5: the commit drill-down. The
+                             list above stays mounted (hidden) — this is a view
+                             swap, not a navigation; Back / mode switch / repo
+                             switch all return to the list. -->
+                        <ui-commit-detail
                           .repositoryPath=${this.activeRepository.repository.path}
                           .commitOid=${this.openCommitOid}
                           .commit=${this.selectedCommit}
                           @back-to-history=${this.handleBackToHistory}
                           @commit-file-selected=${this.handleCommitFileSelected}
-                        ></gn-commit-detail-view>
+                        ></ui-commit-detail>
                       `
                     : ''}
                 </div>

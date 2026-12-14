@@ -44,6 +44,13 @@ export interface UiRefFilter {
   oid: string;
 }
 
+/** The `commit-selected` payload (the canvas's shape, moved with the list). */
+export interface CommitSelectedEvent {
+  commit: Commit | null;
+  commits: Commit[];
+  refs: RefInfo[];
+}
+
 const INITIAL_LIMIT = 1000;
 const PAGE_LIMIT = 500;
 const ROW_HEIGHT = 30;
