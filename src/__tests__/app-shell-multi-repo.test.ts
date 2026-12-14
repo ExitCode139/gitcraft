@@ -74,10 +74,11 @@ function seedRepo(path: string, name: string, aheadBehind?: { ahead: number; beh
 
 /** The status bar's ↑/↓ spans, if rendered. */
 function statusBadges(el: AppShell) {
-  const footer = el.shadowRoot!.querySelector('footer.status-bar');
+  // Tower rewrite Task 3: the footer is the ui-statusbar component now.
+  const bar = el.shadowRoot!.querySelector('ui-statusbar')?.shadowRoot;
   return {
-    ahead: footer?.querySelector('.status-ahead') ?? null,
-    behind: footer?.querySelector('.status-behind') ?? null,
+    ahead: bar?.querySelector('.s-ahead') ?? null,
+    behind: bar?.querySelector('.s-behind') ?? null,
   };
 }
 
@@ -815,11 +816,7 @@ describe('app-shell multi-repo behavior', () => {
         await el.updateComplete;
 
         // Apply a filter on repo A
-        (el as any).handleSearchChange(
-          new CustomEvent('search-change', {
-            detail: { filter: { query: 'wip', author: '', dateFrom: '', dateTo: '', filePath: '', branch: '' } },
-          })
-        );
+        (el as any).handleSearchCommit('wip');
         await el.updateComplete;
         const canvas = el.shadowRoot!.querySelector('gn-graph-canvas') as unknown as {
           searchFilter: unknown;
@@ -2493,7 +2490,7 @@ describe('the toolbar command-palette button loads the active repo', () => {
     internal.paletteBranches = [];
     invokeCallArgs.length = 0;
 
-    const toolbar = el.shadowRoot!.querySelector('gn-toolbar');
+    const toolbar = el.shadowRoot!.querySelector('ui-toolbar');
     expect(toolbar, 'the toolbar must be rendered').to.not.be.null;
     toolbar!.dispatchEvent(
       new CustomEvent('open-command-palette', { bubbles: true, composed: true })

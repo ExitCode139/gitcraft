@@ -67,14 +67,15 @@ describe('app-shell status bar slimming (S5c Task 10)', () => {
 
   it('renders the repo path without the context dashboard', async () => {
     const el = await mountShell();
-    const footer = el.shadowRoot!.querySelector('footer.status-bar');
-    expect(footer === null, 'the status bar exists with a repo open').to.be.false;
+    // Tower rewrite Task 3: the footer is the ui-statusbar component now.
+    const bar = el.shadowRoot!.querySelector('ui-statusbar');
+    expect(bar === null, 'the status bar exists with a repo open').to.be.false;
     expect(
-      footer!.querySelector('gn-context-dashboard') === null,
-      'the dashboard left the footer — accounts live in Settings now'
+      bar!.shadowRoot!.querySelector('gn-context-dashboard') === null,
+      'the dashboard left the status bar — accounts live in Settings now'
     ).to.be.true;
     expect(
-      footer!.querySelector('.status-repo-path')?.textContent,
+      bar!.shadowRoot!.querySelector('.s-path')?.textContent,
       'the repo path stays'
     ).to.equal(REPO);
   });

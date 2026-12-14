@@ -82,8 +82,9 @@ const SWITCH_BRANCH_PALETTE_QUERY = 'Switch to ';
 function operationLabel(state: RepositoryState): string {
   return state === 'cherrypick' ? 'cherry-pick' : state;
 }
-import '../../components/toolbar/gn-toolbar.ts';
 import './ui-menubar.ts';
+import './ui-toolbar.ts';
+import './ui-statusbar.ts';
 import '../../components/welcome/gn-welcome.ts';
 import '../../components/graph/gn-graph-canvas.ts';
 import '../../components/graph/gn-commit-detail-view.ts';
@@ -184,7 +185,17 @@ import type { GnRepositoryHealthDialog } from '../../components/dialogs/gn-repos
 import type { GnChangelogDialog } from '../../components/dialogs/gn-changelog-dialog.ts';
 import type { IntegrationOpenContext, IntegrationType } from '../../types/integration-accounts.types.ts';
 import type { Commit, RefInfo, StatusEntry, Tag, Branch, RepositoryState } from '../../types/git.types.ts';
-import type { SearchFilter } from '../../components/toolbar/gn-search-bar.ts';
+// The commit-graph search filter. It used to live in gn-search-bar, whose
+// filter UI the prototype's plain search box replaces; the shape itself is
+// still what gn-graph-canvas reads, so it stays — defined here now.
+export interface SearchFilter {
+  query: string;
+  author: string;
+  dateFrom: string;
+  dateTo: string;
+  filePath: string;
+  branch: string;
+}
 import type { PaletteCommand } from '../../components/dialogs/gn-command-palette.ts';
 import { buildPaletteCommands, type PaletteCommandHost } from '../../palette-commands.ts';
 import { checkPushGuardrail } from '../../services/push-guardrail.service.ts';
@@ -205,7 +216,7 @@ import { showToast, notifyWarning } from '../../services/notification.service.ts
 import { emitSecuritySettings } from '../../services/security-sync.service.ts';
 import { showErrorWithSuggestion } from '../../services/error-suggestion.service.ts';
 import { runFetch, runPull, runPush } from '../../services/remote-operations.service.ts';
-import { showConfirm, showMessage, showPrompt } from '../../services/dialog.service.ts';
+import { showConfirm, showMessage, showPrompt, openRepositoryDialog } from '../../services/dialog.service.ts';
 import { mergePreviewSummary } from '../../utils/merge-preview.ts';
 import {
   confirmGarbageCollection,
@@ -758,33 +769,6 @@ export class AppShell extends LitElement {
       .resize-handle-v:hover,
       .resize-handle-v.dragging {
         background: var(--color-primary);
-      }
-
-      .status-bar {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: var(--spacing-md);
-        height: 28px;
-        padding: 0 var(--spacing-sm);
-        background: var(--color-bg-tertiary);
-        border-top: 1px solid var(--color-border);
-        font-size: var(--font-size-xs);
-        color: var(--color-text-secondary);
-        flex-shrink: 0;
-      }
-
-      .status-bar-left {
-        display: flex;
-        align-items: center;
-        min-width: 0;
-        overflow: hidden;
-      }
-
-      .status-repo-path {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
       }
 
       gn-welcome {
@@ -5531,7 +5515,7 @@ export class AppShell extends LitElement {
   }
 
   handleToggleSearch(): void {
-    const toolbar = this.shadowRoot?.querySelector('gn-toolbar');
+    const toolbar = this.shadowRoot?.querySelector('ui-toolbar');
     if (toolbar) {
       (toolbar as HTMLElement).dispatchEvent(new CustomEvent('focus-search'));
     }
@@ -5593,14 +5577,59 @@ export class AppShell extends LitElement {
     this.openWorkingTreeDiff(entry);
   }
 
-  private handleSearchChange(e: CustomEvent<{ filter: SearchFilter }>): void {
-    // The graph canvas receives this via the reactive `.searchFilter`
-    // template binding, so it stays in sync automatically — including being
-    // cleared to null when the active repo changes (tab switch). Pushing it
-    // imperatively here instead would leave the canvas holding the previous
-    // repo's filter on switch, dimming the new repo's graph for a query the
-    // user never applied to it.
-    this.searchFilter = e.detail.filter;
+  /**
+   * The toolbar's search box commits its debounced text here. The graph
+   * canvas receives the filter via the reactive `.searchFilter` template
+   * binding, so it stays in sync automatically — including being cleared to
+   * null when the active repo changes (tab switch). Pushing it imperatively
+   * instead would leave the canvas holding the previous repo's filter on
+   * switch, dimming the new repo's graph for a query the user never applied
+   * to it.
+   *
+   * The prototype's search box is one input with no filter drawer, so the
+   * non-query fields ride along empty; the shape itself is gn-graph-canvas's.
+   */
+  private handleSearchCommit(text: string): void {
+    this.searchFilter = text
+      ? { query: text, author: '', dateFrom: '', dateTo: '', filePath: '', branch: '' }
+      : null;
+  }
+
+  /**
+   * The folder-picker open flow, ported from the old toolbar (which owned
+   * it) when the Tower rewrite moved the flow up to the shell: the chip's
+   * `open-repo` event and the File menu land on this one handler.
+   */
+  private async handleOpenRepository(): Promise<void> {
+    try {
+      const path = await openRepositoryDialog();
+      if (!path) return;
+
+      const store = repositoryStore.getState();
+      store.setLoading(true);
+
+      try {
+        const result = await gitService.openRepository({ path });
+        if (result.success && result.data) {
+          store.addRepository(result.data);
+          // Build search index in background (non-blocking).
+          searchIndexService.buildIndex(path);
+        } else {
+          const message = result.error?.message ?? 'Failed to open repository';
+          store.setError(message);
+          // repositoryStore.error has no render sink, so surface it directly.
+          showToast(message, 'error');
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Unknown error';
+        store.setError(message);
+        showToast(message, 'error');
+      } finally {
+        store.setLoading(false);
+      }
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Failed to open repository', 'error');
+    }
   }
 
   /**
@@ -5745,7 +5774,7 @@ export class AppShell extends LitElement {
    */
   private appMenuShellHandlers(): MenuShellHandlers {
     return {
-      openRepository: () => this.dispatchToToolbar('open-repository', 'Open Repository'),
+      openRepository: () => { void this.handleOpenRepository(); },
       cloneRepository: () => this.dispatchToToolbar('clone-repository', 'Clone Repository'),
       initRepository: () => this.dispatchToToolbar('init-repository', 'New Repository'),
       closeRepositoryTab: this.requiresRepository(() => {
@@ -5782,11 +5811,13 @@ export class AppShell extends LitElement {
   }
 
   /**
-   * Hand a menu action to the toolbar, which owns the Open/Clone/Init flows and
-   * their dialogs - the same route handleToggleSearch already uses.
+   * Hand a menu action to the toolbar, which still owns the Clone/Init
+   * dialogs — the same route handleToggleSearch uses. (Open Repository
+   * moved here: the toolbar's chip dispatches `open-repo` and
+   * handleOpenRepository runs the flow.)
    */
   private dispatchToToolbar(eventName: string, label: string): void {
-    const toolbar = this.shadowRoot?.querySelector('gn-toolbar');
+    const toolbar = this.shadowRoot?.querySelector('ui-toolbar');
     if (!toolbar) {
       showToast(`${label} is not available right now`, 'error');
       return;
@@ -6546,29 +6577,6 @@ export class AppShell extends LitElement {
    * the tab badge an inch away already showed nothing. One source of truth is
    * the only way the two can never disagree.
    */
-  private renderRemoteBadges() {
-    const ab = this.activeRepository?.currentBranch?.aheadBehind;
-    if (!ab) return nothing;
-    return html`
-      ${ab.ahead > 0
-        ? html`<span
-            class="status-ahead"
-            title="${ab.ahead} commit${ab.ahead !== 1 ? 's' : ''} to push"
-            style="margin-left: 12px; color: var(--color-success, #4caf50);"
-            >&uarr;${ab.ahead}</span
-          >`
-        : nothing}
-      ${ab.behind > 0
-        ? html`<span
-            class="status-behind"
-            title="${ab.behind} commit${ab.behind !== 1 ? 's' : ''} to pull"
-            style="margin-left: ${ab.ahead > 0 ? '4' : '12'}px; color: var(--color-warning, #ff9800);"
-            >&darr;${ab.behind}</span
-          >`
-        : nothing}
-    `;
-  }
-
   /**
    * The drag-over affordance for a window that already has a repository open.
    *
@@ -6609,7 +6617,7 @@ export class AppShell extends LitElement {
 
       <ui-menubar></ui-menubar>
 
-      <gn-toolbar
+      <ui-toolbar
         @open-settings=${() => { dialogs.open('settings'); }}
         @open-command-palette=${() => {
             // Through openCommandPalette, like Ctrl+P. Setting the flag alone
@@ -6622,7 +6630,12 @@ export class AppShell extends LitElement {
             void this.openCommandPalette();
           }}
         @open-profile-manager=${() => { dialogs.open('profileManager'); }}
-        @search-change=${this.handleSearchChange}
+        @search-commit=${(e: CustomEvent<{ text: string }>) => this.handleSearchCommit(e.detail.text)}
+        @open-repo=${() => { void this.handleOpenRepository(); }}
+        @switch-repo=${(e: CustomEvent<{ path: string }>) =>
+          repositoryStore.getState().setActiveByPath(e.detail.path)}
+        @close-repo=${(e: CustomEvent<{ path: string }>) =>
+          repositoryStore.getState().removeRepository(e.detail.path)}
         @remote-fetch=${this.requiresRepository(() => {
             // The toolbar's Fetch/Pull/Push buttons run the SAME handlers the
             // keyboard shortcuts and the command palette do: the shared locks,
@@ -6634,7 +6647,7 @@ export class AppShell extends LitElement {
         @remote-pull=${this.requiresRepository(() => void this.handlePull())}
         @remote-push=${this.requiresRepository(() => void this.handlePush())}
         @manage-accounts=${this.handleManageAccounts}
-      ></gn-toolbar>
+      ></ui-toolbar>
 
       ${this.activeRepository
         ? html`
@@ -7016,16 +7029,17 @@ export class AppShell extends LitElement {
                 `
               : ''}
 
-            <footer class="status-bar">
-              <div class="status-bar-left">
-                <span class="status-repo-path" title="${this.activeRepository.repository.path}">${this.activeRepository.repository.path}</span>
-                ${this.renderRemoteBadges()}
-              </div>
-              <!-- S5c Task 10: the context dashboard left the status bar —
-                   accounts/integrations live in Settings → Profiles &
-                   Accounts; the remote-operation buttons the dashboard
-                   hosted remain reachable from the toolbar and menus. -->
-            </footer>
+            <ui-statusbar
+              repositoryPath=${this.activeRepository.repository.path}
+              headRef=${this.activeRepository.currentBranch?.shorthand ?? this.activeRepository.repository.headRef}
+              dirtyCount=${(this.activeRepository.stagedFiles?.length ?? 0) + (this.activeRepository.unstagedFiles?.length ?? 0)}
+              aheadCount=${this.activeRepository.currentBranch?.aheadBehind?.ahead ?? 0}
+              behindCount=${this.activeRepository.currentBranch?.aheadBehind?.behind ?? 0}
+            ></ui-statusbar>
+            <!-- S5c Task 10: the context dashboard left the status bar —
+                 accounts/integrations live in Settings → Profiles &
+                 Accounts; the remote-operation buttons the dashboard
+                 hosted remain reachable from the toolbar and menus. -->
           `
         : html`<gn-welcome
             .dragActive=${this.fileDragActive}

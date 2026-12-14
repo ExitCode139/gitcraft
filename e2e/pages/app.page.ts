@@ -45,11 +45,11 @@ export class AppPage {
 
     // Main layout - pierce shadow DOM with locator chaining
     this.appShell = page.locator('ui-shell');
-    this.toolbar = page.locator('gn-toolbar');
+    this.toolbar = page.locator('ui-toolbar');
     this.leftPanel = page.locator('gn-left-panel');
     this.centerPanel = page.locator('gn-graph-canvas');
     this.rightPanel = page.locator('gn-right-panel');
-    this.statusBar = page.locator('gn-status-bar');
+    this.statusBar = page.locator('ui-statusbar');
 
     // Welcome screen elements
     this.welcomeScreen = page.locator('gn-welcome');

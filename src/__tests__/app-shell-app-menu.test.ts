@@ -204,15 +204,28 @@ describe('app-shell application menu routing', () => {
     expect(toasts('error'), 'an unroutable menu item must not be silent').to.have.lengthOf(1);
   });
 
-  it('reports when the toolbar that owns Open/Clone/Init is unavailable', () => {
-    // Never rendered, so there is no toolbar in the shadow root.
+  it('routes Open Repository to the shell folder picker', async () => {
+    // Tower rewrite Task 3: the open flow moved from the toolbar into the
+    // shell (the chip dispatches `open-repo`, the menu lands here too).
     const el = shell(null);
 
     runMenuAction(el, 'open-repository');
 
+    await waitUntil(
+      () => invokeCalls.some((c) => c.command.startsWith('plugin:dialog|open')),
+      'the folder picker to open',
+    );
+  });
+
+  it('reports when the toolbar that owns Clone/Init is unavailable', () => {
+    // Never rendered, so there is no toolbar in the shadow root.
+    const el = shell(null);
+
+    runMenuAction(el, 'clone-repository');
+
     const errors = toasts('error');
     expect(errors).to.have.lengthOf(1);
-    expect(errors[0].message).to.contain('Open Repository');
+    expect(errors[0].message).to.contain('Clone Repository');
   });
 
   it('routes the menubar DOM event through the same handler', async () => {

@@ -860,10 +860,13 @@ describe('app-shell remote-operation feedback', () => {
     }
 
     function footerOf(el: AppShell): Element | null {
-      return el.shadowRoot!.querySelector('footer.status-bar');
+      // Tower rewrite Task 3: the footer is the ui-statusbar component now.
+      return el.shadowRoot!.querySelector('ui-statusbar');
     }
-    const aheadOf = (el: AppShell) => footerOf(el)?.querySelector('.status-ahead') ?? null;
-    const behindOf = (el: AppShell) => footerOf(el)?.querySelector('.status-behind') ?? null;
+    const statusbarText = (el: AppShell): string =>
+      (footerOf(el)?.shadowRoot?.textContent ?? '') as string;
+    const aheadOf = (el: AppShell) => footerOf(el)?.shadowRoot?.querySelector('.s-ahead') ?? null;
+    const behindOf = (el: AppShell) => footerOf(el)?.shadowRoot?.querySelector('.s-behind') ?? null;
 
     /** Mount a shell on an open repo whose branch data is already known. */
     async function mountOnRepo(
@@ -967,8 +970,6 @@ describe('app-shell remote-operation feedback', () => {
         await waitUntil(() => behindOf(el) !== null, 'the behind badge is rendered');
         expect(aheadOf(el)).to.be.null;
         expect(behindOf(el)!.textContent).to.contain('2');
-        // No ahead badge before it, so it keeps the full gap from the path
-        expect(behindOf(el)!.getAttribute('style')).to.contain('margin-left: 12px');
       } finally {
         el.remove();
       }
@@ -980,7 +981,7 @@ describe('app-shell remote-operation feedback', () => {
         await (el as any).updateComplete;
         expect(aheadOf(el), 'never prints an undefined count').to.be.null;
         expect(behindOf(el)).to.be.null;
-        expect(footerOf(el)!.textContent, 'the path is still shown').to.contain('/repo/one');
+        expect(statusbarText(el), 'the path is still shown').to.contain('/repo/one');
       } finally {
         el.remove();
       }
@@ -1082,9 +1083,9 @@ describe('app-shell remote-operation feedback', () => {
     }
 
     function toolbarButton(el: AppShell, op: string): HTMLButtonElement {
-      const toolbar = el.shadowRoot!.querySelector('gn-toolbar');
+      const toolbar = el.shadowRoot!.querySelector('ui-toolbar');
       expect(toolbar, 'the toolbar is rendered').to.not.be.null;
-      const btn = toolbar!.shadowRoot!.querySelector(`.remote-btn.${op}`);
+      const btn = toolbar!.shadowRoot!.querySelector(`.tb-btn[data-remote="${op}"]`);
       expect(btn, `the toolbar ${op} button`).to.not.be.null;
       return btn as HTMLButtonElement;
     }
@@ -1093,7 +1094,7 @@ describe('app-shell remote-operation feedback', () => {
       it(`the toolbar ${op} button invokes ${op} through app-shell`, async () => {
         const el = await mountWithRemote();
         try {
-          await (el.shadowRoot!.querySelector('gn-toolbar') as any).updateComplete;
+          await (el.shadowRoot!.querySelector('ui-toolbar') as any).updateComplete;
           const btn = toolbarButton(el, op);
           expect(btn.disabled, `${op} is enabled on a repo with a remote`).to.be.false;
           btn.click();
@@ -1134,7 +1135,7 @@ describe('app-shell remote-operation feedback', () => {
         await (el as any).updateComplete;
         uiStore.setState({ toasts: [] });
         el.shadowRoot!
-          .querySelector('gn-toolbar')!
+          .querySelector('ui-toolbar')!
           .dispatchEvent(new CustomEvent('remote-fetch', { bubbles: true, composed: true }));
 
         await waitUntil(
@@ -1192,8 +1193,8 @@ describe('app-shell remote-operation feedback', () => {
     function fetchButton(el: AppShell): HTMLButtonElement | null {
       return (
         el.shadowRoot!
-          .querySelector('gn-toolbar')!
-          .shadowRoot!.querySelector('.remote-btn.fetch') as HTMLButtonElement | null
+          .querySelector('ui-toolbar')!
+          .shadowRoot!.querySelector('.tb-btn[data-remote="fetch"]') as HTMLButtonElement | null
       );
     }
 
