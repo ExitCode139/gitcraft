@@ -174,16 +174,17 @@ describe('gn-graph-canvas density switcher', () => {
       ).to.be.false;
     });
 
-    it('keeps click hits correct after the spatial index rebuild', async () => {
+    it('keeps click hits correct after a density change', async () => {
       const el = await mountCanvas();
       el.setDensity('compact');
       await el.updateComplete;
 
       const canvas = el.shadowRoot!.querySelector('canvas')!;
       const rect = canvas.getBoundingClientRect();
-      // Row 2, lane 0 in compact coordinates: spatial index places nodes at
-      // offsetY(20) + row*18; hitTest subtracts the 28px header.
-      const graphX = 20; // offsetX, lane 0
+      // Row 2 in compact coordinates: rows sit at offsetY(20) + row*18;
+      // hitTest subtracts the 28px header. The hit test is Y-only (one
+      // commit per row), so the X coordinate is irrelevant.
+      const graphX = 20; // offsetX
       const graphY = 20 + 2 * 18;
       const result = (el as any).hitTest({
         clientX: rect.left + graphX,
@@ -191,7 +192,7 @@ describe('gn-graph-canvas density switcher', () => {
       });
       expect(result.type, 'row 2 is hit in compact geometry').to.equal('node');
       // Rows are laid out oldest-at-top; look up whichever commit owns row 2
-      // and require the rebuilt spatial index to agree with the row table.
+      // and require the row table to agree with the hit test.
       const rowTwo = (el as any).sortedNodesByRow.find((n: any) => n.row === 2);
       expect(rowTwo, 'the fixture has a row-2 node').to.not.be.undefined;
       expect(result.node.oid).to.equal(rowTwo.oid);
@@ -199,14 +200,14 @@ describe('gn-graph-canvas density switcher', () => {
 
     it('anchors the viewport on the same rows when the row height changes', async () => {
       const el = await mountCanvas();
-      (el as any).scrollState.setScroll(500, 0);
+      (el as any).scrollState.setScroll(500);
       expect(rowHeightOf(el)).to.equal(22);
 
       el.setDensity('rich');
       await el.updateComplete;
 
       const expected = Math.round(500 * (32 / 22));
-      const actual = (el as any).scrollState.getScroll().scrollTop as number;
+      const actual = (el as any).scrollState.getScroll() as number;
       // Tolerance: one standard row of drift is acceptable; the intent is
       // "stay on the same commits", which a ratio-preserving anchor does.
       expect(Math.abs(actual - expected), 'anchored within one row').to.be.at.most(22);

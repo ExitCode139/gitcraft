@@ -6647,15 +6647,9 @@ export class AppShell extends LitElement {
                     `
                   : ''}
                 <div class="graph-area">
-                  <!-- Tower-focus layout ruling (2026-12-13): the graph-lane
-                       column is hidden so History reads as a pure commit list
-                       (Tower-style). The graph rendering is fully retained in
-                       gn-graph-canvas / canvas-renderer and is one flag away
-                       from returning — demoted, not deleted. -->
                   <gn-graph-canvas
                     repositoryPath=${this.activeRepository.repository.path}
                     .searchFilter=${this.searchFilter}
-                    .showGraphLanes=${false}
                     @commit-selected=${this.handleCommitSelected}
                     @commit-context-menu=${this.handleCommitContextMenu}
                     @ref-context-menu=${this.handleRefContextMenu}

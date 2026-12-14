@@ -12,12 +12,12 @@ import { loggers, openExternalUrl } from '../../utils/index.ts';
 
 const log = loggers.graph;
 import {
-  computeGraphLayout,
+  assignOrder,
+  appendOrder,
+  type GraphCommit,
   type GraphLayout,
   type LayoutNode,
-} from '../../graph/graph-layout.service.ts';
-import { appendLanes, type GraphCommit } from '../../graph/lane-assignment.ts';
-import { SpatialIndex, type HitTestResult } from '../../graph/spatial-index.ts';
+} from '../../graph/commit-order.ts';
 import {
   VirtualScrollManager,
   ScrollStateManager,
@@ -25,15 +25,6 @@ import {
   type RenderData,
 } from '../../graph/virtual-scroll.ts';
 import { CanvasRenderer, getThemeFromCSS } from '../../graph/canvas-renderer.ts';
-import { resolveBranchColor } from '../../graph/branch-colors.ts';
-import {
-  MIN_VISIBLE_LANES,
-  clampScrollLeft,
-  isInsideGraphColumn,
-  laneScreenX,
-  reconcileScrollLeft,
-  type GraphColumnLayout,
-} from '../../graph/graph-column.ts';
 import {
   getCommitHistory,
   getCommitTotal,
@@ -84,8 +75,8 @@ export interface GraphPerfSnapshot {
   /**
    * Layout computation samples for this page session, oldest first, capped
    * at 500 (oldest dropped). Covers full recomputes (`processLayout`) AND
-   * incremental lane-append batches from load-more — the two layout passes
-   * the graph pays per batch.
+   * incremental append batches from load-more — the two layout passes
+   * the list pays per batch.
    */
   computeSamplesMs: number[];
   /** Commits loaded so far (first page + every load-more batch) */
@@ -96,14 +87,6 @@ export interface GraphPerfSnapshot {
   fps: number;
   /** Renderer average frame time in ms, 0 until the first frames */
   avgFrameMs: number;
-  /**
-   * Minimap redraw counters for the S3b baseline: how many times the minimap
-   * layer was actually painted this session, and the average paint cost.
-   */
-  minimap: {
-    redraws: number;
-    avgMs: number;
-  };
 }
 
 /** Cap for `computeSamplesMs` — a 50k repo loads ~100 batches, 500 leaves headroom. */
@@ -123,13 +106,12 @@ function commitToGraphCommit(commit: Commit): GraphCommit {
 }
 
 /**
- * Optimized Graph Canvas Component
+ * Optimized Commit List Canvas Component
  *
- * High-performance graph visualization with:
+ * High-performance Tower-style commit list with:
  * - Virtual scrolling (only renders visible content)
- * - Spatial index for O(1) hit testing
+ * - O(1) row hit testing (one commit per row)
  * - 60fps rendering with FPS monitoring
- * - Smooth momentum scrolling
  */
 @customElement('gn-graph-canvas')
 @localized()
@@ -208,41 +190,6 @@ export class GnGraphCanvas extends LitElement {
 
       .scroll-content {
         position: relative;
-      }
-
-      /* Horizontal scrollbar for the graph column. Only rendered when the
-         lanes overflow the column; positioned under the column so it is
-         obvious what it scrolls. The whole strip is grabbable: a drawn
-         thumb follows the pointer 1:1. A native 10px scrollbar could not
-         be reliably grabbed — its track-click page-jump read as "the bar
-         moves the wrong way" — so the strip owns its own thumb. */
-      .hscroll-container {
-        position: absolute;
-        bottom: 0;
-        height: 10px;
-        overflow: hidden;
-        z-index: 3; /* Above canvas for scrollbar interaction */
-        background: var(--color-bg-secondary);
-        border-top: 1px solid var(--color-border);
-        cursor: grab;
-        user-select: none;
-        touch-action: none;
-      }
-
-      .hscroll-container.dragging {
-        cursor: grabbing;
-      }
-
-      .hscroll-thumb {
-        position: absolute;
-        top: 0;
-        bottom: 0;
-        border-radius: 5px;
-        background: var(--color-text-muted);
-      }
-
-      .hscroll-container:hover .hscroll-thumb {
-        background: var(--color-text-secondary);
       }
 
       .overlay-canvas {
@@ -608,23 +555,6 @@ export class GnGraphCanvas extends LitElement {
         background: var(--color-bg-hover);
       }
 
-      .minimap-canvas {
-        position: absolute;
-        top: 28px; /* Below the column headers */
-        bottom: 0;
-        /* The shared canvas rule sets left: 0; without this override the
-           box is over-constrained and right is ignored, parking the
-           minimap on the LEFT over the graph */
-        left: auto;
-        right: 12px; /* Left of the scrollbar */
-        width: 56px;
-        background: var(--color-bg-secondary);
-        border-left: 1px solid var(--color-border);
-        opacity: 0.92;
-        z-index: 4;
-        cursor: pointer;
-      }
-
       /* Visually hidden but exposed to assistive technology */
       .sr-only {
         position: absolute;
@@ -686,14 +616,6 @@ export class GnGraphCanvas extends LitElement {
           color: HighlightText;
         }
 
-        /* The minimap is a canvas overlay: forced colors leaves its pixels
-           alone, so give it a real edge and full opacity instead of the
-           translucent seam that disappears against a forced background. */
-        .minimap-canvas {
-          opacity: 1;
-          border-left: 1px solid CanvasText;
-        }
-
         .resize-handle:hover,
         .resize-handle.dragging {
           background: Highlight;
@@ -706,14 +628,6 @@ export class GnGraphCanvas extends LitElement {
   @property({ type: Number }) commitCount = 1000;
   @property({ type: String }) repositoryPath = '';
   @property({ type: Object }) searchFilter: { query: string; author: string; dateFrom: string; dateTo: string; filePath: string; branch: string } | null = null;
-  /**
-   * Tower-focus layout ruling (2026-12-13): when false the graph-lane column
-   * is hidden and the canvas reads as a pure commit list (Tower-style). The
-   * app shell passes false; the default keeps the graph for this component's
-   * own tests and any future opt-in. Reversible — the graph rendering is fully
-   * retained, only demoted.
-   */
-  @property({ type: Boolean }) showGraphLanes = true;
 
   @state() private layout: GraphLayout | null = null;
   @state() private selectedNode: LayoutNode | null = null; // Primary selection (for details panel)
@@ -769,21 +683,6 @@ export class GnGraphCanvas extends LitElement {
   @state() private showDateColumn = false;
   private readonly OPTIONAL_COLUMNS_KEY = 'gitcraft-graph-optional-columns';
 
-  // Minimap
-  @state() private showMinimap = true;
-  private readonly MINIMAP_KEY = 'gitcraft-graph-minimap';
-  private readonly MINIMAP_WIDTH = 56;
-  /**
-   * Fixed logical height of the offscreen dots layer. Decoupled from the
-   * container height so resizing (e.g. dragging the dock divider) never
-   * rebuilds the O(loaded commits) dots layer — renderMinimap() stretches
-   * the layer to the current size at composite time.
-   */
-  private readonly MINIMAP_DOTS_HEIGHT = 1024;
-  /** Offscreen layer with one dot per commit, rebuilt on layout changes */
-  private minimapDots: HTMLCanvasElement | null = null;
-  private minimapDragging = false;
-
   // Infinite scroll pagination
   @state() private isLoadingMore = false;
 
@@ -796,8 +695,8 @@ export class GnGraphCanvas extends LitElement {
   private chaseDeferred = false;
   @state() private hasMoreCommits = true;
   // Set while a catch-up chain applied batches LIGHTLY (viewport parked on
-  // unloaded rows) and still owes ONE full applyLayout — sort, spatial index,
-  // minimap dots, selection validation — when the chain ends
+  // unloaded rows) and still owes ONE full applyLayout — sort, selection
+  // validation — when the chain ends
   private pendingFullLayout = false;
   // Catch-up batch size: doubles with every consecutive light-applied batch
   // while the viewport stays past the loaded rows (each round trip is the
@@ -819,10 +718,6 @@ export class GnGraphCanvas extends LitElement {
   // Plain fields — snapshots are pull-based, no repaint depends on them.
   private lastComputeMs = 0;
   private computeSamplesMs: number[] = [];
-  // Minimap paint counters (S3b baseline): incremented only when a paint
-  // actually happens, so avgMs stays meaningful.
-  private minimapRedrawCount = 0;
-  private minimapTotalMs = 0;
 
   private recordComputeSample(ms: number): void {
     this.lastComputeMs = ms;
@@ -842,29 +737,15 @@ export class GnGraphCanvas extends LitElement {
   // Column resize state
   @state() private refsColumnWidth = 200;
   @state() private statsColumnWidth = 80;
-  /**
-   * User-chosen width of the graph (lane) column, or null for the
-   * automatic default. Lanes beyond it scroll horizontally inside the
-   * column instead of pushing the text columns off the canvas.
-   */
-  @state() private graphColumnWidth: number | null = null;
-  @state() private resizing: 'refs' | 'stats' | 'graph' | null = null;
+  @state() private resizing: 'refs' | 'stats' | null = null;
   private resizeStartX = 0;
   private resizeStartWidth = 0;
-  /**
-   * `maxScrollLeft` of the graph column as of the last layout pass. A view
-   * parked at that limit (lane 0 against the column's right edge) is kept
-   * there when the lane count, zoom or column width changes.
-   */
-  private lastMaxScrollX = 0;
   private readonly COLUMN_STORAGE_KEY = 'gitcraft-graph-columns';
   private readonly BRANCH_VISIBILITY_KEY = 'gitcraft-hidden-branches';
 
   @query('.canvas-container') private containerEl!: HTMLDivElement;
   @query('canvas[role="img"]') private canvasEl!: HTMLCanvasElement;
   @query('.scroll-container') private scrollEl!: HTMLDivElement;
-  @query('.hscroll-container') private hscrollEl?: HTMLDivElement;
-  @query('.minimap-canvas') private minimapEl?: HTMLCanvasElement;
 
   private commits: GraphCommit[] = [];
   private realCommits: Map<string, Commit> = new Map();
@@ -889,7 +770,6 @@ export class GnGraphCanvas extends LitElement {
   private githubRepo: { owner: string; repo: string } | null = null;
   private renderer: CanvasRenderer | null = null;
   private virtualScroll: VirtualScrollManager | null = null;
-  private spatialIndex: SpatialIndex | null = null;
   private scrollState: ScrollStateManager | null = null;
   private resizeObserver: ResizeObserver | null = null;
   private themeObserver: MutationObserver | null = null;
@@ -908,14 +788,10 @@ export class GnGraphCanvas extends LitElement {
   private signaturesFetchedOids: Set<string> = new Set();
 
   // Config - base metrics at zoom 1.0 (compact size)
-  private static readonly BASE_LANE_WIDTH = 16;
-  private static readonly BASE_NODE_RADIUS = 6;
   private static readonly MIN_ZOOM = 0.6;
   private static readonly MAX_ZOOM = 2;
-  /** Smallest the drawn graph-column scrollbar thumb is allowed to get */
-  private static readonly MIN_HSCROLL_THUMB_WIDTH = 24;
   private readonly ZOOM_STORAGE_KEY = 'gitcraft-graph-zoom';
-  /** Density factor applied to row height / lane width / node radius */
+  /** Density factor applied to row height */
   private zoomLevel = 1;
   /**
    * Display density tier (plain field, like zoomLevel — changes call
@@ -926,8 +802,6 @@ export class GnGraphCanvas extends LitElement {
   // Wheel-zoom ticks accumulate here and apply once per animation frame
   private pendingZoomTarget: number | null = null;
   private zoomFrame = 0;
-  /** Lane focused by hover (plain field; drives the renderer's focus dim) */
-  private focusColorIndex: number | null = null;
   private readonly PADDING = 20;
   private readonly HEADER_HEIGHT = 28; // Must match canvas-renderer.ts
   // Rows beyond the viewport whose stats/signatures are prefetched
@@ -936,12 +810,6 @@ export class GnGraphCanvas extends LitElement {
   private get ROW_HEIGHT(): number {
     return Math.round(DENSITY_ROW_HEIGHT[this.density] * this.zoomLevel);
   }
-  private get LANE_WIDTH(): number {
-    return Math.round(GnGraphCanvas.BASE_LANE_WIDTH * this.zoomLevel);
-  }
-  private get NODE_RADIUS(): number {
-    return Math.max(3, Math.round(GnGraphCanvas.BASE_NODE_RADIUS * this.zoomLevel));
-  }
 
   connectedCallback(): void {
     super.connectedCallback();
@@ -949,34 +817,6 @@ export class GnGraphCanvas extends LitElement {
     this.loadHiddenBranches();
     this.loadZoomLevel();
     this.loadOptionalColumns();
-    this.loadMinimapPreference();
-  }
-
-  private loadMinimapPreference(): void {
-    try {
-      const saved = localStorage.getItem(this.MINIMAP_KEY);
-      if (saved !== null) {
-        this.showMinimap = saved === 'true';
-      }
-    } catch {
-      // Ignore storage errors, keep default
-    }
-  }
-
-  /** Toggle the minimap overview strip */
-  public async toggleMinimap(): Promise<void> {
-    this.showMinimap = !this.showMinimap;
-    try {
-      localStorage.setItem(this.MINIMAP_KEY, String(this.showMinimap));
-    } catch {
-      // Ignore storage errors
-    }
-    await this.updateComplete;
-    if (this.showMinimap) {
-      this.resizeMinimap();
-      this.rebuildMinimapDots();
-      this.renderMinimap();
-    }
   }
 
   private loadOptionalColumns(): void {
@@ -1050,8 +890,8 @@ export class GnGraphCanvas extends LitElement {
   }
 
   /**
-   * Set the zoom/density factor (clamped). Scales row height, lane width
-   * and node radius, keeps the viewport anchored, and persists the value.
+   * Set the zoom/density factor (clamped). Scales row height, keeps the
+   * viewport anchored, and persists the value.
    */
   public setZoom(zoom: number): void {
     const clamped = Math.min(
@@ -1060,9 +900,8 @@ export class GnGraphCanvas extends LitElement {
     );
     if (Math.abs(clamped - this.zoomLevel) < 0.001) return;
 
-    const previousScroll = this.scrollState?.getScroll();
+    const previousScrollTop = this.scrollState?.getScroll() ?? 0;
     const previousRowHeight = this.ROW_HEIGHT;
-    const previousLaneWidth = this.LANE_WIDTH;
 
     this.zoomLevel = clamped;
     this.saveZoomLevel();
@@ -1070,31 +909,19 @@ export class GnGraphCanvas extends LitElement {
     // Reconfigure every subsystem that bakes the metrics in
     this.virtualScroll?.setConfig({
       rowHeight: this.ROW_HEIGHT,
-      laneWidth: this.LANE_WIDTH,
     });
     this.renderer?.setConfig({
       rowHeight: this.ROW_HEIGHT,
-      laneWidth: this.LANE_WIDTH,
-      nodeRadius: this.NODE_RADIUS,
-      minNodeRadius: Math.max(3, Math.round(5 * this.zoomLevel)),
-      maxNodeRadius: Math.max(4, Math.round(10 * this.zoomLevel)),
     });
-    this.buildSpatialIndex();
     this.updateScrollContentSize();
 
-    // Keep the viewport anchored on the same rows AND lanes across the
-    // zoom change (both axes scale with the zoom factor)
-    if (previousScroll && this.scrollState && this.virtualScroll) {
+    // Keep the viewport anchored on the same rows across the zoom change
+    if (this.scrollState && this.virtualScroll) {
       const ratioY = this.ROW_HEIGHT / previousRowHeight;
-      const ratioX = this.LANE_WIDTH / previousLaneWidth;
-      const size = this.virtualScroll.getContentSize();
+      const height = this.virtualScroll.getContentHeight();
       const viewport = this.getViewport();
-      const maxScrollY = Math.max(0, size.height - viewport.height);
-      this.scrollState.setScroll(
-        Math.min(previousScroll.scrollTop * ratioY, maxScrollY),
-        previousScroll.scrollLeft
-      );
-      this.reconcileHorizontalScroll(ratioX);
+      const maxScrollY = Math.max(0, height - viewport.height);
+      this.scrollState.setScroll(Math.min(previousScrollTop * ratioY, maxScrollY));
     }
 
     this.renderer?.markDirty();
@@ -1115,7 +942,7 @@ export class GnGraphCanvas extends LitElement {
   public setDensity(density: GraphDensity): void {
     if (density === this.density) return;
 
-    const previousScroll = this.scrollState?.getScroll();
+    const previousScrollTop = this.scrollState?.getScroll() ?? 0;
     const previousRowHeight = this.ROW_HEIGHT;
 
     this.density = density;
@@ -1129,20 +956,15 @@ export class GnGraphCanvas extends LitElement {
       rowHeight: this.ROW_HEIGHT,
       density,
     });
-    this.buildSpatialIndex();
     this.updateScrollContentSize();
 
     // Keep the viewport anchored on the same rows across the height change
-    if (previousScroll && this.scrollState && this.virtualScroll) {
+    if (this.scrollState && this.virtualScroll) {
       const ratioY = this.ROW_HEIGHT / previousRowHeight;
-      const size = this.virtualScroll.getContentSize();
+      const height = this.virtualScroll.getContentHeight();
       const viewport = this.getViewport();
-      const maxScrollY = Math.max(0, size.height - viewport.height);
-      this.scrollState.setScroll(
-        Math.min(previousScroll.scrollTop * ratioY, maxScrollY),
-        previousScroll.scrollLeft
-      );
-      this.reconcileHorizontalScroll();
+      const maxScrollY = Math.max(0, height - viewport.height);
+      this.scrollState.setScroll(Math.min(previousScrollTop * ratioY, maxScrollY));
     }
 
     this.renderer?.markDirty();
@@ -1175,7 +997,7 @@ export class GnGraphCanvas extends LitElement {
       if (previousPath && this.scrollState) {
         const previousEntry = graphCache.get(previousPath);
         if (previousEntry) {
-          previousEntry.scrollTop = this.scrollState.getScroll().scrollTop;
+          previousEntry.scrollTop = this.scrollState.getScroll();
         }
       }
       // Background catch-up for the repo being LEFT: if its remembered
@@ -1184,7 +1006,7 @@ export class GnGraphCanvas extends LitElement {
       if (previousPath) {
         const leavingEntry = graphCache.get(previousPath);
         if (leavingEntry && leavingEntry.hasMore && leavingEntry.commits.length > 0) {
-          const scrollTop = this.scrollState?.getScroll().scrollTop ?? 0;
+          const scrollTop = this.scrollState?.getScroll() ?? 0;
           const viewportHeight = this.containerEl?.clientHeight ?? 0;
           const bottomRow = Math.ceil(
             (scrollTop + viewportHeight - this.PADDING) / this.ROW_HEIGHT
@@ -1199,9 +1021,6 @@ export class GnGraphCanvas extends LitElement {
       cancelBackgroundCatchUp(this.repositoryPath);
       // Clear existing state when switching repositories
       this.layout = null;
-      // The new repository's graph opens on its mainline, wherever the
-      // previous one was scrolled to
-      this.lastMaxScrollX = 0;
       this.selectedNode = null;
       this.selectedNodes.clear();
       this.lastClickedNode = null;
@@ -1286,7 +1105,7 @@ export class GnGraphCanvas extends LitElement {
       // branch below guarantees the viewport lands on rows that exist.
       if (this.scrollState) {
         const restoredTop = graphCache.get(this.repositoryPath)?.scrollTop ?? 0;
-        this.scrollState.setScroll(restoredTop, this.scrollState.getScroll().scrollLeft);
+        this.scrollState.setScroll(restoredTop);
         this.syncScrollbarPosition();
       }
 
@@ -1337,22 +1156,8 @@ export class GnGraphCanvas extends LitElement {
     // Initialize virtual scroll manager
     this.virtualScroll = new VirtualScrollManager({
       rowHeight: this.ROW_HEIGHT,
-      laneWidth: this.LANE_WIDTH,
       padding: this.PADDING,
       overscanRows: 15,
-    });
-
-    // Initialize spatial index
-    this.spatialIndex = new SpatialIndex({
-      cellSize: 60,
-      nodeRadius: this.NODE_RADIUS + 6,
-      edgeTolerance: 6,
-    });
-    this.spatialIndex.configure({
-      offsetX: this.PADDING,
-      offsetY: this.PADDING,
-      rowHeight: this.ROW_HEIGHT,
-      laneWidth: this.LANE_WIDTH,
     });
 
     // Initialize renderer with theme from CSS variables
@@ -1360,17 +1165,9 @@ export class GnGraphCanvas extends LitElement {
       this.canvasEl,
       {
         rowHeight: this.ROW_HEIGHT,
-        laneWidth: this.LANE_WIDTH,
-        nodeRadius: this.NODE_RADIUS,
-        // S4a: restrained lanes — keep the export renderer in sync with the
-        // on-screen renderer (DEFAULT_CONFIG.lineWidth = 1).
-        lineWidth: 1,
-        showLabels: true,
         showFps: false, // We show our own FPS
         refsColumnWidth: this.refsColumnWidth,
         statsColumnWidth: this.statsColumnWidth,
-        graphColumnWidth: this.graphColumnWidth,
-        showGraphLanes: this.showGraphLanes,
         showAuthorColumn: this.showAuthorColumn,
         showDateColumn: this.showDateColumn,
         density: this.density,
@@ -1380,33 +1177,28 @@ export class GnGraphCanvas extends LitElement {
         // network gate — `shouldFetchAvatars` applies Offline Mode and the
         // remote allowlist to it here instead.
         fetchAvatars: shouldFetchAvatars(settingsStore.getState()),
-        // The "Show Commit Size" app setting scales node radius by how much
-        // each commit changed (off = uniform nodes)
-        scaleNodesByCommitSize: settingsStore.getState().showCommitSize,
       },
       getThemeFromCSS()
     );
 
-    // Keep avatar fetching and node scaling in sync with the settings toggles.
-    // Offline Mode and the remote allowlist feed the same effective flag, so
-    // switching Offline Mode on stops further avatar loads immediately.
+    // Keep avatar fetching in sync with the settings toggle. Offline Mode
+    // and the remote allowlist feed the same effective flag, so switching
+    // Offline Mode on stops further avatar loads immediately.
     this.settingsUnsubscribe = settingsStore.subscribe((state) => {
       this.renderer?.setConfig({
         fetchAvatars: shouldFetchAvatars(state),
-        scaleNodesByCommitSize: state.showCommitSize,
       });
       this.renderer?.markDirty();
       this.scheduleRender();
     });
 
     // Listen for theme changes via data-theme attribute, and for graph colour
-    // scheme changes via data-graph-scheme — the lane colours live in CSS
+    // scheme changes via data-graph-scheme — the branch colors live in CSS
     // variables the canvas only re-reads through setTheme(), so without this
     // the palette (including the automatic high-contrast switch) would not
-    // reach the already-painted graph.
+    // reach the already-painted list.
     this.themeObserver = new MutationObserver(() => {
       this.renderer?.setTheme(getThemeFromCSS());
-      this.rebuildMinimapDots();
       this.scheduleRender();
     });
     this.themeObserver.observe(document.documentElement, {
@@ -1419,8 +1211,8 @@ export class GnGraphCanvas extends LitElement {
     this.mediaQuery.addEventListener('change', this.handleThemeChange);
 
     // Initialize scroll state
-    this.scrollState = new ScrollStateManager((scrollTop, scrollLeft) => {
-      this.onScroll(scrollTop, scrollLeft);
+    this.scrollState = new ScrollStateManager((scrollTop) => {
+      this.onScroll(scrollTop);
     });
 
     // Setup resize observer
@@ -1502,11 +1294,6 @@ export class GnGraphCanvas extends LitElement {
     // Clean up resize listeners if still attached
     document.removeEventListener('mousemove', this.handleResizeMove);
     document.removeEventListener('mouseup', this.handleResizeEnd);
-    document.removeEventListener('mousemove', this.handleMinimapPointerMove);
-    document.removeEventListener('mouseup', this.handleMinimapPointerUp);
-    document.removeEventListener('mousemove', this.handleHScrollPointerMove);
-    document.removeEventListener('mouseup', this.handleHScrollPointerUp);
-    this.hscrollDrag = null;
     this.renderer?.destroy();
     this.scrollState?.destroy();
     this.resizeObserver?.disconnect();
@@ -1553,8 +1340,6 @@ export class GnGraphCanvas extends LitElement {
     if (cached.commitTotal !== null) {
       this.commitTotal = cached.commitTotal;
       this.updateVirtualTotalRows();
-      this.rebuildMinimapDots();
-      this.renderMinimap();
     }
     commitsStore.getState().setCommits(cached.commits, this.repositoryPath);
     commitsStore.getState().setHasMore(cached.hasMore, this.repositoryPath);
@@ -1796,12 +1581,8 @@ export class GnGraphCanvas extends LitElement {
         if (totalResult.success && typeof totalResult.data === 'number') {
           this.commitTotal = totalResult.data;
           this.hasMoreCommits = this.totalLoadedCommits < totalResult.data;
-          // Grow the scrollbar to span the full history, and re-spread the
-          // minimap dots over the new total so they aren't stretched over
-          // the whole strip
+          // Grow the scrollbar to span the full history
           this.updateVirtualTotalRows();
-          this.rebuildMinimapDots();
-          this.renderMinimap();
           // The cache entry may predate this total (written before the
           // walk finished) — keep it in sync so a tab switch restores the
           // full-history scrollbar span
@@ -1871,7 +1652,7 @@ export class GnGraphCanvas extends LitElement {
 
   /** True when the viewport extends past the bottom of the loaded rows */
   private isViewportBeyondLoaded(): boolean {
-    const scrollTop = this.scrollState?.getScroll().scrollTop ?? 0;
+    const scrollTop = this.scrollState?.getScroll() ?? 0;
     const viewportHeight = this.containerEl?.clientHeight ?? 0;
     const loadedBottom = this.PADDING + (this.layout?.totalRows ?? 0) * this.ROW_HEIGHT;
     return scrollTop + viewportHeight > loadedBottom;
@@ -1882,7 +1663,7 @@ export class GnGraphCanvas extends LitElement {
    * returns an empty window and the canvas paints nothing at all.
    */
   private isViewportEntirelyBeyondLoaded(): boolean {
-    const scrollTop = this.scrollState?.getScroll().scrollTop ?? 0;
+    const scrollTop = this.scrollState?.getScroll() ?? 0;
     const loadedBottom = this.PADDING + (this.layout?.totalRows ?? 0) * this.ROW_HEIGHT;
     return scrollTop >= loadedBottom;
   }
@@ -1896,12 +1677,12 @@ export class GnGraphCanvas extends LitElement {
    */
   private clampScrollOntoLoadedRows(): void {
     if (!this.scrollState || !this.virtualScroll) return;
-    const { scrollTop, scrollLeft } = this.scrollState.getScroll();
+    const scrollTop = this.scrollState.getScroll();
     const loadedHeight = this.PADDING * 2 + (this.layout?.totalRows ?? 0) * this.ROW_HEIGHT;
-    // getContentSize() caps very long histories, so never scroll past it either
-    const height = Math.min(loadedHeight, this.virtualScroll.getContentSize().height);
+    // getContentHeight() caps very long histories, so never scroll past it either
+    const height = Math.min(loadedHeight, this.virtualScroll.getContentHeight());
     const maxScrollY = Math.max(0, height - this.getViewport().height);
-    this.scrollState.setScroll(Math.min(scrollTop, maxScrollY), scrollLeft);
+    this.scrollState.setScroll(Math.min(scrollTop, maxScrollY));
     this.syncScrollbarPosition();
   }
 
@@ -1916,10 +1697,10 @@ export class GnGraphCanvas extends LitElement {
       return;
     }
     this.isLoadingMore = true;
-    // Larger batches while catching up to a distant scrollbar/minimap
-    // position: each batch pays a layout/index rebuild over ALL loaded
-    // commits, so fewer, bigger batches keep deep drags responsive. The
-    // size grows with every consecutive catch-up batch (see catchUpBatchSize)
+    // Larger batches while catching up to a distant scrollbar position: each
+    // batch pays a layout/index rebuild over ALL loaded commits, so fewer,
+    // bigger batches keep deep drags responsive. The size grows with every
+    // consecutive catch-up batch (see catchUpBatchSize)
     const batchSize = this.isViewportBeyondLoaded() ? this.catchUpBatchSize : 500;
     const currentVersion = this.loadVersion;
     let failed = false;
@@ -1994,14 +1775,14 @@ export class GnGraphCanvas extends LitElement {
         cacheEntry.commitTotal = this.commitTotal;
       }
 
-      // Incremental append keeps rows/lanes/colors of already-visible
-      // commits stable. A branch filter or active search changes which
-      // commits are laid out, so those paths take the full recompute.
+      // Incremental append keeps rows/colors of already-visible commits
+      // stable. A branch filter or active search changes which commits are
+      // laid out, so those paths take the full recompute.
       if (this.layout?.appendState && this.hiddenBranches.size === 0 && !this.hasActiveSearch()) {
         // Incremental batch: timed like a full recompute so the perf snapshot
         // sees every per-batch layout cost (T2 sums these samples).
         const appendStart = performance.now();
-        this.layout = appendLanes(this.layout, newGraphCommits);
+        this.layout = appendOrder(this.layout, newGraphCommits);
         this.recordComputeSample(performance.now() - appendStart);
         if (this.isViewportBeyondLoaded()) {
           // Catch-up batch (viewport parked past the loaded rows, e.g. the
@@ -2009,9 +1790,9 @@ export class GnGraphCanvas extends LitElement {
           // unloaded rows either way, and each newly appended page lands
           // BELOW the viewport, so the stale virtual-scroll index cannot
           // regress what is on screen. The FULL applyLayout is O(loaded
-          // commits) (sort + spatial index + minimap dots) — running it per
-          // batch made deep catch-up chains crawl. Apply lightly here and
-          // owe ONE full apply when the chain ends (checkLoadMore).
+          // commits) (sort + selection validation) — running it per batch
+          // made deep catch-up chains crawl. Apply lightly here and owe ONE
+          // full apply when the chain ends (checkLoadMore).
           this.pendingFullLayout = true;
           // Next catch-up round trip: double the batch (capped)
           this.catchUpBatchSize = Math.min(
@@ -2067,7 +1848,7 @@ export class GnGraphCanvas extends LitElement {
   private checkLoadMore(): void {
     if (!this.virtualScroll) return;
     if (this.hasMoreCommits && !this.isLoadingMore) {
-      const scrollTop = this.scrollState?.getScroll().scrollTop ?? 0;
+      const scrollTop = this.scrollState?.getScroll() ?? 0;
       const viewportHeight = this.containerEl?.clientHeight ?? 0;
       // Distance from the bottom of the viewport to the end of the LOADED
       // rows (the content height itself now spans the full history)
@@ -2263,9 +2044,9 @@ export class GnGraphCanvas extends LitElement {
   }
 
   /**
-   * OID of the commit HEAD points at, from the loaded refs.
-   * The layout pins its first-parent chain to lane 0. Public so callers of
-   * jumpToHead() can give accurate feedback on a miss.
+   * OID of the commit HEAD points at, from the loaded refs. The ordering
+   * engine pins its first-parent chain as the mainline (color 0). Public so
+   * callers of jumpToHead() can give accurate feedback on a miss.
    */
   public getHeadOid(): string | undefined {
     for (const [oid, refs] of Object.entries(this.refsByCommit)) {
@@ -2289,17 +2070,13 @@ export class GnGraphCanvas extends LitElement {
       commitTotal: this.commitTotal,
       fps: stats?.fps ?? 0,
       avgFrameMs: stats?.avgMs ?? 0,
-      minimap: {
-        redraws: this.minimapRedrawCount,
-        avgMs: this.minimapRedrawCount > 0 ? this.minimapTotalMs / this.minimapRedrawCount : 0,
-      },
     };
   }
 
   private processLayout(): void {
-    const result = computeGraphLayout(this.getVisibleCommits(), { headOid: this.getHeadOid() });
-    this.layout = result.layout;
-    this.recordComputeSample(result.metrics.computeTimeMs);
+    const computeStart = performance.now();
+    this.layout = assignOrder(this.getVisibleCommits(), { headOid: this.getHeadOid() });
+    this.recordComputeSample(performance.now() - computeStart);
     this.applyLayout();
   }
 
@@ -2328,29 +2105,11 @@ export class GnGraphCanvas extends LitElement {
     // Update scroll content size (spans the full history when unfiltered)
     this.updateVirtualTotalRows();
 
-    // The lane count may have changed: keep a view parked on the mainline
-    // parked there, and pull any other view back inside the graph column
-    this.reconcileHorizontalScroll();
-
-    // Build spatial index (once per layout — scroll-independent)
-    this.buildSpatialIndex();
-
-    // Refresh the minimap dots for the new layout
-    this.resizeMinimap();
-    this.rebuildMinimapDots();
-
     // Drop/rebind the selection against the new layout before painting
     this.validateSelection();
 
     // Set highlighted commits for search results
     this.renderer?.setHighlightedCommits(this.matchedCommitOids);
-
-    // HEAD lane emphasis: resolve the head commit's lane color index
-    const headOid = this.getHeadOid();
-    const headColorIndex = headOid !== undefined
-      ? (this.layout.nodes.get(headOid)?.colorIndex ?? null)
-      : null;
-    this.renderer?.setHeadColorIndex(headColorIndex);
 
     // Mark dirty and render
     this.renderer?.markDirty();
@@ -2586,232 +2345,22 @@ export class GnGraphCanvas extends LitElement {
     this.updateScrollContentSize();
   }
 
-  // ── Minimap ──────────────────────────────────────────────────────────
-
-  /** Rows the minimap spans (matches the scrollable area, incl. unloaded) */
-  private getMinimapTotalRows(): number {
-    const loaded = this.layout?.totalRows ?? 0;
-    const unfiltered = this.hiddenBranches.size === 0 && !this.hasActiveSearch();
-    const virtual = unfiltered && this.hasMoreCommits ? this.commitTotal ?? 0 : 0;
-    return Math.max(1, loaded, virtual);
-  }
-
-  /** CSS-pixel size of the minimap (backing store is DPR-scaled) */
-  private getMinimapCssSize(): { width: number; height: number } {
-    const height = this.containerEl
-      ? Math.max(0, this.containerEl.clientHeight - this.HEADER_HEIGHT)
-      : 0;
-    return { width: this.MINIMAP_WIDTH, height };
-  }
-
-  private resizeMinimap(): void {
-    if (!this.minimapEl || !this.containerEl) return;
-    // DPR-scaled backing store so the minimap is crisp on HiDPI displays
-    // (drawing code works in CSS pixels via a scaled transform)
-    const dpr = window.devicePixelRatio || 1;
-    const { width, height } = this.getMinimapCssSize();
-    this.minimapEl.width = Math.round(width * dpr);
-    this.minimapEl.height = Math.round(height * dpr);
-  }
-
-  /**
-   * Rebuild the offscreen dots layer: one branch-colored dot per commit,
-   * positioned by row (vertically, over the FULL history span) and lane
-   * (horizontally, mirrored like the graph). Rebuilt on layout changes;
-   * per-frame rendering just composites it under the viewport indicator.
-   */
-  private rebuildMinimapDots(): void {
-    if (!this.showMinimap || !this.minimapEl || !this.layout) return;
-
-    const dpr = window.devicePixelRatio || 1;
-    const { width } = this.getMinimapCssSize();
-    if (width === 0) return;
-
-    // Fixed logical height (see MINIMAP_DOTS_HEIGHT): the layer must NOT
-    // track the container height, or every dock-divider drag would rebuild
-    // this O(loaded commits) canvas mid-drag and starve the repaint.
-    const height = this.MINIMAP_DOTS_HEIGHT;
-
-    const dots = document.createElement('canvas');
-    dots.width = Math.round(width * dpr);
-    dots.height = Math.round(height * dpr);
-    const ctx = dots.getContext('2d');
-    if (!ctx) return;
-    ctx.scale(dpr, dpr);
-
-    const theme = getThemeFromCSS();
-    const totalRows = this.getMinimapTotalRows();
-    const laneCount = this.layout.maxLane + 1;
-    const usableWidth = width - 10;
-
-    for (const node of this.layout.nodes.values()) {
-      const y = ((node.row + 0.5) / totalRows) * height;
-      // Mirrored like the graph: lane 0 on the right
-      const x = width - 5 - ((node.lane + 0.5) / laneCount) * usableWidth;
-      ctx.fillStyle = resolveBranchColor(node.colorIndex, theme.laneColors);
-      ctx.fillRect(x - 1, y - 1, 2, 2);
-    }
-
-    this.minimapDots = dots;
-  }
-
-  /** Composite the dots layer with the viewport indicator */
-  private renderMinimap(): void {
-    if (!this.showMinimap || !this.minimapEl || !this.virtualScroll) return;
-    const ctx = this.minimapEl.getContext('2d');
-    if (!ctx) return;
-    const perfStart = performance.now();
-
-    const dpr = window.devicePixelRatio || 1;
-    const { width, height } = this.getMinimapCssSize();
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, width, height);
-
-    if (this.minimapDots) {
-      ctx.drawImage(this.minimapDots, 0, 0, width, height);
-    }
-
-    // Viewport indicator
-    const contentHeight = this.virtualScroll.getContentSize().height;
-    if (contentHeight > 0) {
-      const viewport = this.getViewport();
-      const indicatorY = (viewport.scrollTop / contentHeight) * height;
-      const indicatorH = Math.max(8, (viewport.height / contentHeight) * height);
-
-      const theme = getThemeFromCSS();
-      ctx.fillStyle = theme.textColor;
-      ctx.globalAlpha = 0.12;
-      ctx.fillRect(0, indicatorY, width, indicatorH);
-      ctx.globalAlpha = 0.5;
-      ctx.strokeStyle = theme.textColor;
-      ctx.lineWidth = 1;
-      ctx.strokeRect(0.5, indicatorY + 0.5, width - 1, indicatorH - 1);
-      ctx.globalAlpha = 1.0;
-    }
-
-    this.minimapRedrawCount += 1;
-    this.minimapTotalMs += performance.now() - perfStart;
-  }
-
-  /** Map a minimap Y coordinate (CSS px) to a scrollTop (viewport centered) */
-  private minimapYToScrollTop(y: number): number {
-    if (!this.minimapEl || !this.virtualScroll) return 0;
-    const height = this.getMinimapCssSize().height;
-    if (height <= 0) return 0;
-    const contentHeight = this.virtualScroll.getContentSize().height;
-    const viewport = this.getViewport();
-    const target = (y / height) * contentHeight - viewport.height / 2;
-    const maxScroll = Math.max(0, contentHeight - viewport.height);
-    return Math.max(0, Math.min(target, maxScroll));
-  }
-
-  private handleMinimapPointerDown = (e: MouseEvent): void => {
-    e.preventDefault();
-    this.minimapDragging = true;
-    this.scrollMinimapTo(e);
-    document.addEventListener('mousemove', this.handleMinimapPointerMove);
-    document.addEventListener('mouseup', this.handleMinimapPointerUp);
-  };
-
-  private handleMinimapPointerMove = (e: MouseEvent): void => {
-    if (!this.minimapDragging) return;
-    this.scrollMinimapTo(e);
-  };
-
-  private handleMinimapPointerUp = (): void => {
-    this.minimapDragging = false;
-    document.removeEventListener('mousemove', this.handleMinimapPointerMove);
-    document.removeEventListener('mouseup', this.handleMinimapPointerUp);
-  };
-
-  private scrollMinimapTo(e: MouseEvent): void {
-    if (!this.minimapEl || !this.scrollState) return;
-    const rect = this.minimapEl.getBoundingClientRect();
-    const scrollTop = this.minimapYToScrollTop(e.clientY - rect.top);
-    const scroll = this.scrollState.getScroll();
-    this.scrollState.setScroll(scrollTop, scroll.scrollLeft);
-    this.syncScrollbarPosition();
-  }
-
   private updateScrollContentSize(): void {
     if (!this.virtualScroll || !this.scrollEl) return;
 
-    const size = this.virtualScroll.getContentSize();
     const scrollContent = this.scrollEl.querySelector('.scroll-content') as HTMLDivElement;
     if (scrollContent) {
-      scrollContent.style.width = `${size.width}px`;
-      scrollContent.style.height = `${size.height}px`;
+      scrollContent.style.height = `${this.virtualScroll.getContentHeight()}px`;
     }
-  }
-
-  /**
-   * Build the spatial index for the whole layout. The index lives in graph
-   * coordinates (scroll-independent), so it is built ONCE per layout instead
-   * of being rebuilt on every scroll event — hitTest() translates the query
-   * point by the current scroll offset.
-   */
-  private buildSpatialIndex(): void {
-    if (!this.layout || !this.spatialIndex) return;
-
-    // Configure spatial index with current maxLane for mirrored coordinates
-    this.spatialIndex.configure({
-      offsetX: this.PADDING,
-      offsetY: this.PADDING,
-      rowHeight: this.ROW_HEIGHT,
-      laneWidth: this.LANE_WIDTH,
-      maxLane: this.layout.maxLane,
-      nodeRadius: this.NODE_RADIUS + 6,
-    });
-
-    this.spatialIndex.build([...this.layout.nodes.values()], this.layout.edges);
   }
 
   private getViewport(): Viewport {
-    const scroll = this.scrollState?.getScroll() ?? { scrollTop: 0, scrollLeft: 0 };
+    const scrollTop = this.scrollState?.getScroll() ?? 0;
     return {
-      scrollTop: scroll.scrollTop,
-      scrollLeft: scroll.scrollLeft,
+      scrollTop,
       width: this.containerEl?.clientWidth ?? 800,
       height: this.containerEl?.clientHeight ?? 600,
-      graphColumnWidth: this.getGraphColumn()?.width,
     };
-  }
-
-  /**
-   * Geometry of the graph column for the current layout, canvas size and
-   * column widths, or null before the graph exists.
-   */
-  private getGraphColumn(): GraphColumnLayout | null {
-    if (!this.renderer || !this.layout) return null;
-    return this.renderer.getGraphColumnLayout(this.layout.maxLane, this.PADDING);
-  }
-
-  /** Largest valid horizontal scroll of the graph column */
-  private getMaxScrollX(): number {
-    return this.getGraphColumn()?.maxScrollLeft ?? 0;
-  }
-
-  /**
-   * Re-fit the horizontal scroll after anything that changes the graph
-   * column's geometry (lane count, zoom, canvas or column resize). A view
-   * parked on the mainline stays parked there — that is the home position
-   * and where the lanes arrive as older commits load — while any other
-   * view is scaled by `scaleX` (zoom) and clamped into the new range.
-   */
-  private reconcileHorizontalScroll(scaleX = 1): void {
-    const column = this.getGraphColumn();
-    if (!column || !this.scrollState) return;
-
-    const { scrollTop, scrollLeft } = this.scrollState.getScroll();
-    const next = reconcileScrollLeft(column, scrollLeft, this.lastMaxScrollX, scaleX);
-    this.lastMaxScrollX = column.maxScrollLeft;
-    if (next !== scrollLeft) {
-      this.scrollState.setScroll(scrollTop, next);
-    }
-    this.syncScrollbarPosition();
-    // The horizontal scrollbar and the resize handles are DOM, positioned
-    // from the column geometry inside render()
-    this.requestUpdate();
   }
 
   private onResize(): void {
@@ -2822,12 +2371,6 @@ export class GnGraphCanvas extends LitElement {
     const height = this.containerEl.clientHeight;
 
     this.renderer.resize(width, height);
-    // The automatic column width follows the canvas width
-    this.reconcileHorizontalScroll();
-    this.resizeMinimap();
-    // NOTE: no rebuildMinimapDots() here — the dots layer is fixed-resolution
-    // (MINIMAP_DOTS_HEIGHT) and stretched at composite time, so resizing the
-    // container costs nothing beyond the cheap resizeMinimap() above.
     // Render SYNCHRONOUSLY: renderer.resize() cleared the canvas bitmap, and
     // deferring the repaint to the next frame let the compositor present the
     // cleared (black) canvas on every ResizeObserver event of a fast divider
@@ -2835,8 +2378,7 @@ export class GnGraphCanvas extends LitElement {
     this.renderGraph();
   }
 
-  private onScroll(_scrollTop: number, _scrollLeft: number): void {
-    // The spatial index lives in graph coordinates and needs no rebuild here
+  private onScroll(_scrollTop: number): void {
     // Mark renderer dirty so it actually redraws
     this.renderer?.markDirty();
     this.scheduleRender();
@@ -2848,9 +2390,9 @@ export class GnGraphCanvas extends LitElement {
   private handleWheel = (e: WheelEvent): void => {
     e.preventDefault();
 
-    // Ctrl/Cmd + wheel zooms the graph density instead of scrolling.
+    // Ctrl/Cmd + wheel zooms the list density instead of scrolling.
     // Wheel ticks arrive far faster than zoom application is cheap (each
-    // zoom rebuilds the spatial index), so ticks accumulate into a target
+    // zoom re-lays-out every loaded row), so ticks accumulate into a target
     // applied once per animation frame.
     if (e.ctrlKey || e.metaKey) {
       const factor = e.deltaY < 0 ? 1.1 : 1 / 1.1;
@@ -2876,19 +2418,11 @@ export class GnGraphCanvas extends LitElement {
       return;
     }
 
-    const size = this.virtualScroll.getContentSize();
+    const height = this.virtualScroll.getContentHeight();
     const viewport = this.getViewport();
+    const maxScrollY = Math.max(0, height - viewport.height);
 
-    // Sideways wheel (trackpad, or shift+wheel — which some platforms
-    // report as a vertical delta with the shift key held) scrolls the
-    // lanes inside the graph column; the text columns never move
-    const maxScrollX = this.getMaxScrollX();
-    const sideways = e.shiftKey && e.deltaX === 0 && maxScrollX > 0;
-    const deltaX = sideways ? e.deltaY : e.deltaX;
-    const deltaY = sideways ? 0 : e.deltaY;
-    const maxScrollY = Math.max(0, size.height - viewport.height);
-
-    this.scrollState.handleWheel(deltaX, deltaY, maxScrollX, maxScrollY);
+    this.scrollState.handleWheel(e.deltaY, maxScrollY);
 
     // Sync the native scrollbar position
     this.syncScrollbarPosition();
@@ -2899,150 +2433,19 @@ export class GnGraphCanvas extends LitElement {
       return;
     }
 
-    // Update internal scroll state from native scrollbar (vertical only —
-    // the graph column has its own horizontal scrollbar)
-    const scrollTop = this.scrollEl.scrollTop;
-    const { scrollLeft } = this.scrollState.getScroll();
-
-    this.scrollState.setScroll(scrollTop, scrollLeft);
+    // Update internal scroll state from the native scrollbar
+    this.scrollState.setScroll(this.scrollEl.scrollTop);
     this.checkLoadMore();
   }
-
-  /** Active drag on the graph column's horizontal scrollbar, if any */
-  private hscrollDrag: { startMouseX: number; startScrollLeft: number } | null = null;
-
-  /**
-   * Thumb geometry for the drawn graph-column scrollbar: the native ratio
-   * (track² / strip width) clamped to a grabbable minimum, and a left
-   * offset mirrored against the scroll position (Tower's drag direction).
-   * At the home position (scrollLeft = maxScrollLeft) the thumb sits at
-   * the track's left edge.
-   */
-  private hscrollThumbMetrics(column: GraphColumnLayout): { width: number; left: number } {
-    const trackWidth = column.width;
-    const stripWidth = Math.max(column.fullLaneWidth, trackWidth);
-    const width = Math.max(
-      GnGraphCanvas.MIN_HSCROLL_THUMB_WIDTH,
-      Math.min(trackWidth, (trackWidth * trackWidth) / stripWidth)
-    );
-    const travel = Math.max(0, trackWidth - width);
-    const scrollLeft = this.scrollState?.getScroll().scrollLeft ?? 0;
-    // Mirrored mapping (Tower's direction, bug report 2026-12-09): dragging
-    // the strip moves the lanes WITH the pointer, and the lanes move with
-    // decreasing scrollLeft — so the thumb's offset runs opposite the scroll
-    // position. At home (scrollLeft = max, mainline parked) the thumb sits
-    // at the LEFT edge of the track.
-    const frac =
-      column.maxScrollLeft > 0
-        ? Math.min(1, Math.max(0, 1 - scrollLeft / column.maxScrollLeft))
-        : 0;
-    return { width, left: travel * frac };
-  }
-
-  /** Inline style for the thumb element, kept in sync by `positionHscrollThumb` */
-  private hscrollThumbStyle(column: GraphColumnLayout): string {
-    const { width, left } = this.hscrollThumbMetrics(column);
-    return `width: ${width}px; left: ${left}px`;
-  }
-
-  /** Move the drawn thumb to the current scroll position (idempotent) */
-  private positionHscrollThumb(): void {
-    const container = this.hscrollEl;
-    const column = this.getGraphColumn();
-    if (!container || !column || column.maxScrollLeft === 0 || !this.scrollState) return;
-    const thumb = container.querySelector<HTMLElement>('.hscroll-thumb');
-    if (!thumb) return;
-    const { width, left } = this.hscrollThumbMetrics(column);
-    thumb.style.width = `${width}px`;
-    thumb.style.left = `${left}px`;
-  }
-
-  /**
-   * The graph column's horizontal scrollbar. The whole strip is grabbable:
-   * pressing the thumb keeps the grab offset (no jump), pressing the track
-   * seeks the thumb to the press point, and from then on the thumb follows
-   * the pointer 1:1 until release. This replaces the native scrollbar,
-   * whose track-click page-jump read as inverted motion on a 10px strip.
-   */
-  private handleHScrollPointerDown = (e: MouseEvent): void => {
-    if (e.button !== 0) return;
-    const container = this.hscrollEl;
-    const column = this.getGraphColumn();
-    if (!container || !column || column.maxScrollLeft === 0 || !this.scrollState) return;
-
-    e.preventDefault(); // no text selection while dragging
-
-    const rect = container.getBoundingClientRect();
-    const { width: thumbWidth, left: thumbLeft } = this.hscrollThumbMetrics(column);
-    const pressX = e.clientX - rect.left;
-
-    let startScrollLeft = this.scrollState.getScroll().scrollLeft;
-    const onThumb = pressX >= thumbLeft - 1 && pressX <= thumbLeft + thumbWidth + 1;
-    if (!onThumb) {
-      // Pressed the track: seek so the thumb centres on the press point,
-      // then the drag continues 1:1 from there. The thumb mapping is
-      // mirrored (Tower's direction), so invert the press point back to a
-      // scroll position: frac = (pressX - thumbWidth/2) / travel maps to
-      // scrollLeft = (1 - frac) * maxScrollLeft.
-      const travel = Math.max(1, column.width - thumbWidth);
-      const frac = Math.min(1, Math.max(0, (pressX - thumbWidth / 2) / travel));
-      const target = clampScrollLeft(
-        column,
-        (1 - frac) * column.maxScrollLeft
-      );
-      const { scrollTop } = this.scrollState.getScroll();
-      this.scrollState.setScroll(scrollTop, target);
-      startScrollLeft = target;
-    }
-
-    this.hscrollDrag = { startMouseX: e.clientX, startScrollLeft };
-    container.classList.add('dragging');
-    document.addEventListener('mousemove', this.handleHScrollPointerMove);
-    document.addEventListener('mouseup', this.handleHScrollPointerUp);
-  };
-
-  private handleHScrollPointerMove = (e: MouseEvent): void => {
-    if (!this.hscrollDrag || !this.scrollState) return;
-    const column = this.getGraphColumn();
-    if (!column || column.maxScrollLeft === 0) return;
-
-    // Geometry is re-derived every move so a mid-drag column resize (or a
-    // lane count change) keeps the mapping correct
-    const { width: thumbWidth } = this.hscrollThumbMetrics(column);
-    const travel = Math.max(1, column.width - thumbWidth);
-    const dx = e.clientX - this.hscrollDrag.startMouseX;
-    // Tower's direction: the lanes follow the pointer, so a rightward drag
-    // (dx > 0) decreases scrollLeft — the thumb moves with the pointer and
-    // the outer branches slide in from the left.
-    const next = clampScrollLeft(
-      column,
-      this.hscrollDrag.startScrollLeft - (dx / travel) * column.maxScrollLeft
-    );
-    const { scrollTop } = this.scrollState.getScroll();
-    this.scrollState.setScroll(scrollTop, next);
-    this.syncScrollbarPosition();
-  };
-
-  private handleHScrollPointerUp = (): void => {
-    if (!this.hscrollDrag) return;
-    this.hscrollDrag = null;
-    this.hscrollEl?.classList.remove('dragging');
-    document.removeEventListener('mousemove', this.handleHScrollPointerMove);
-    document.removeEventListener('mouseup', this.handleHScrollPointerUp);
-  };
 
   private isSyncingScroll = false;
 
   private syncScrollbarPosition(): void {
     if (!this.scrollEl || !this.scrollState) return;
 
-    const scroll = this.scrollState.getScroll();
-
     // Prevent feedback loop
     this.isSyncingScroll = true;
-    this.scrollEl.scrollTop = scroll.scrollTop;
-    // The graph column's scrollbar is drawn, not native: move its thumb
-    this.positionHscrollThumb();
+    this.scrollEl.scrollTop = this.scrollState.getScroll();
 
     // Reset flag after scroll event processes
     requestAnimationFrame(() => {
@@ -3050,40 +2453,8 @@ export class GnGraphCanvas extends LitElement {
     });
   }
 
-  /**
-   * Scroll the graph column sideways by a number of lanes (negative =
-   * towards the higher-numbered lanes on the left). No-op when every lane
-   * already fits.
-   */
-  private scrollGraphColumnByLanes(lanes: number): void {
-    const column = this.getGraphColumn();
-    if (!column || !this.scrollState || column.maxScrollLeft === 0) return;
-    const { scrollTop, scrollLeft } = this.scrollState.getScroll();
-    const next = clampScrollLeft(column, scrollLeft + lanes * this.LANE_WIDTH);
-    if (next === scrollLeft) return;
-    this.scrollState.setScroll(scrollTop, next);
-    this.syncScrollbarPosition();
-  }
-
   private handleMouseMove = (e: MouseEvent): void => {
-    const rect = this.canvasEl.getBoundingClientRect();
     const result = this.hitTest(e);
-
-    // Hover lane focus: while the pointer is inside the graph column, the
-    // lane under the cursor stays fully opaque and every other lane's graph
-    // shapes are dimmed (row text is unaffected).
-    const column = this.getGraphColumn();
-    const screenX = e.clientX - rect.left;
-    const insideColumn = column !== null && isInsideGraphColumn(column, screenX);
-    const focus = insideColumn && result.type === 'node' && result.node
-      ? result.node.colorIndex
-      : null;
-    if (focus !== this.focusColorIndex) {
-      this.focusColorIndex = focus;
-      this.renderer?.setFocusColorIndex(focus);
-      this.renderer?.markDirty();
-      this.scheduleRender();
-    }
 
     if (result.type === 'node' && result.node) {
       this.hoveredNode = result.node;
@@ -3096,6 +2467,7 @@ export class GnGraphCanvas extends LitElement {
     // Check for avatar or ref label hover for tooltip
     if (this.renderer) {
       // Convert screen coords to canvas coords (hitboxes are in canvas space)
+      const rect = this.canvasEl.getBoundingClientRect();
       const canvasX = e.clientX - rect.left;
       const canvasY = e.clientY - rect.top;
 
@@ -3253,8 +2625,6 @@ export class GnGraphCanvas extends LitElement {
     this.hoveredNode = null;
     this.tooltipVisible = false;
     this.canvasEl.classList.remove('pointer');
-    this.focusColorIndex = null;
-    this.renderer?.setFocusColorIndex(null);
     this.renderer?.setMultiSelection(this.selectedNodes, null);
     this.renderer?.markDirty();
     this.scheduleRender();
@@ -3387,17 +2757,6 @@ export class GnGraphCanvas extends LitElement {
         newIndex = this.sortedNodesByRow.length - 1;
         break;
 
-      // Sideways: reveal lanes hidden beyond the graph column's edges
-      case 'ArrowLeft':
-        e.preventDefault();
-        this.scrollGraphColumnByLanes(-MIN_VISIBLE_LANES);
-        return;
-
-      case 'ArrowRight':
-        e.preventDefault();
-        this.scrollGraphColumnByLanes(MIN_VISIBLE_LANES);
-        return;
-
       case 'PageDown':
         e.preventDefault();
         if (currentIndex === -1) {
@@ -3479,7 +2838,6 @@ export class GnGraphCanvas extends LitElement {
     if (!this.scrollState || !this.virtualScroll) return;
 
     const viewport = this.getViewport();
-    const column = this.getGraphColumn();
     const nodeY = this.PADDING + node.row * this.ROW_HEIGHT;
 
     // Calculate visible area
@@ -3490,40 +2848,20 @@ export class GnGraphCanvas extends LitElement {
     const marginY = this.ROW_HEIGHT * 2;
 
     let targetScrollTop = viewport.scrollTop;
-    let targetScrollLeft = viewport.scrollLeft;
 
-    // Vertical scrolling
     if (nodeY < visibleTop + marginY) {
       targetScrollTop = Math.max(0, nodeY - marginY);
     } else if (nodeY > visibleBottom - marginY - this.ROW_HEIGHT) {
-      const size = this.virtualScroll.getContentSize();
-      const maxScrollY = Math.max(0, size.height - viewport.height);
+      const maxScrollY = Math.max(
+        0,
+        this.virtualScroll.getContentHeight() - viewport.height
+      );
       targetScrollTop = Math.min(maxScrollY, nodeY - viewport.height + marginY + this.ROW_HEIGHT);
     }
 
-    // Horizontal scrolling: bring the node's lane inside the graph column.
-    // The graph is mirrored (lane 0 drawn rightmost), so measure the lane's
-    // on-screen x rather than assuming lanes grow to the right.
-    if (column && column.maxScrollLeft > 0 && this.layout) {
-      const marginX = Math.min(this.LANE_WIDTH * 2, column.width / 4);
-      const nodeScreenX = laneScreenX(
-        column,
-        this.LANE_WIDTH,
-        this.layout.maxLane,
-        node.lane,
-        viewport.scrollLeft
-      );
-      if (nodeScreenX < column.left + marginX) {
-        targetScrollLeft = viewport.scrollLeft - (column.left + marginX - nodeScreenX);
-      } else if (nodeScreenX > column.right - marginX) {
-        targetScrollLeft = viewport.scrollLeft + (nodeScreenX - (column.right - marginX));
-      }
-      targetScrollLeft = clampScrollLeft(column, targetScrollLeft);
-    }
-
     // Apply scroll if needed
-    if (targetScrollTop !== viewport.scrollTop || targetScrollLeft !== viewport.scrollLeft) {
-      this.scrollState.setScroll(targetScrollTop, targetScrollLeft);
+    if (targetScrollTop !== viewport.scrollTop) {
+      this.scrollState.setScroll(targetScrollTop);
       this.syncScrollbarPosition();
     }
   }
@@ -3774,42 +3112,25 @@ export class GnGraphCanvas extends LitElement {
     this.scheduleRender();
   }
 
-  private hitTest(e: MouseEvent): HitTestResult {
+  private hitTest(e: MouseEvent): { type: 'node'; node: LayoutNode } | { type: 'none' } {
     const rect = this.canvasEl.getBoundingClientRect();
     const viewport = this.getViewport();
 
     // Convert screen coords to graph coords, accounting for header offset
-    const screenX = e.clientX - rect.left;
-    const graphX = screenX + viewport.scrollLeft;
     const graphY = e.clientY - rect.top + viewport.scrollTop - this.HEADER_HEIGHT;
 
-    // First check spatial index for node hits. Lanes scrolled out of the
-    // graph column are clipped, so a pointer outside the column can only
-    // be over a row, never over a (hidden) node or edge.
-    const column = this.getGraphColumn();
-    const overLanes = column === null || isInsideGraphColumn(column, screenX);
-    if (this.spatialIndex && overLanes) {
-      const result = this.spatialIndex.hitTest(graphX, graphY);
-      if (result.type === 'node' && result.node) {
-        return result;
-      }
-    }
-
-    // If no node hit, check if we clicked in a row (for message/label area)
-    // Calculate which row was clicked based on Y coordinate
-    // Use Math.round so the click region is centered around each node
+    // One commit per row, rows are contiguous — a Y-only hit test is exact.
+    // Use Math.round so the click region is centered around each node.
     const adjustedY = graphY - this.PADDING;
     if (adjustedY >= 0 && this.layout) {
       const row = Math.round(adjustedY / this.ROW_HEIGHT);
-
-      // One commit per row, rows are contiguous — O(1) lookup
       const node = this.sortedNodesByRow[row];
       if (node && node.row === row) {
-        return { type: 'node', node, distance: 0 };
+        return { type: 'node', node };
       }
     }
 
-    return { type: 'none', distance: Infinity };
+    return { type: 'none' };
   }
 
   /**
@@ -3898,10 +3219,9 @@ export class GnGraphCanvas extends LitElement {
     try {
       const saved = localStorage.getItem(this.COLUMN_STORAGE_KEY);
       if (saved) {
-        const { refs, stats, graph } = JSON.parse(saved);
+        const { refs, stats } = JSON.parse(saved);
         this.refsColumnWidth = refs ?? 200;
         this.statsColumnWidth = stats ?? 80;
-        this.graphColumnWidth = typeof graph === 'number' && graph > 0 ? graph : null;
       }
     } catch {
       // Ignore parse errors, use defaults
@@ -3913,7 +3233,6 @@ export class GnGraphCanvas extends LitElement {
       localStorage.setItem(this.COLUMN_STORAGE_KEY, JSON.stringify({
         refs: this.refsColumnWidth,
         stats: this.statsColumnWidth,
-        graph: this.graphColumnWidth,
       }));
     } catch {
       // Ignore storage errors
@@ -4050,15 +3369,10 @@ export class GnGraphCanvas extends LitElement {
       return;
     }
 
-    const contentSize = this.virtualScroll.getContentSize();
-
-    // Size the export to the LOADED rows, not the virtual full-history
-    // height — only loaded commits can be drawn, and sizing to the virtual
-    // total would produce a mostly-blank image on large repos
     const loadedHeight = this.layout.totalRows * this.ROW_HEIGHT + this.PADDING * 2;
     // Limit export size for very large graphs
     const maxHeight = Math.min(loadedHeight + this.HEADER_HEIGHT + 40, 50000);
-    const width = Math.max(contentSize.width, this.containerEl?.clientWidth ?? 800);
+    const width = this.containerEl?.clientWidth ?? 800;
 
     // Create offscreen canvas
     const offscreen = document.createElement('canvas');
@@ -4073,22 +3387,14 @@ export class GnGraphCanvas extends LitElement {
       offscreen,
       {
         rowHeight: this.ROW_HEIGHT,
-        laneWidth: this.LANE_WIDTH,
-        nodeRadius: this.NODE_RADIUS,
-        lineWidth: 1,
-        showLabels: true,
         showFps: false,
         fetchAvatars: false,
         refsColumnWidth: this.refsColumnWidth,
         statsColumnWidth: this.statsColumnWidth,
-        // The export mirrors the on-screen renderer, including the Tower-focus
-        // hidden-lanes decision, so the PNG matches what the user sees.
-        showGraphLanes: this.showGraphLanes,
-        showAuthorColumn: this.showAuthorColumn,
-        showDateColumn: this.showDateColumn,
         // The export inherits the on-screen density tier's visual
         density: this.density,
-        scaleNodesByCommitSize: settingsStore.getState().showCommitSize,
+        showAuthorColumn: this.showAuthorColumn,
+        showDateColumn: this.showDateColumn,
       },
       getThemeFromCSS()
     );
@@ -4101,10 +3407,9 @@ export class GnGraphCanvas extends LitElement {
       tempRenderer.setMultiSelection(this.selectedNodes, null);
     }
 
-    // Generate full render data (entire graph, no viewport clipping)
+    // Generate full render data (entire list, no viewport clipping)
     const fullViewport = {
       scrollTop: 0,
-      scrollLeft: 0,
       width,
       height: maxHeight,
     };
@@ -4126,115 +3431,14 @@ export class GnGraphCanvas extends LitElement {
     this.showExportMenu = false;
   }
 
-  /**
-   * Export graph as SVG
-   */
-  public exportAsSvg(): void {
-    if (!this.layout || !this.virtualScroll) return;
-
-    const contentSize = this.virtualScroll.getContentSize();
-    const width = Math.max(contentSize.width, this.containerEl?.clientWidth ?? 800);
-    // Loaded rows only — see exportAsImage
-    const loadedHeight = this.layout.totalRows * this.ROW_HEIGHT + this.PADDING * 2;
-    const height = loadedHeight + this.HEADER_HEIGHT + 40;
-    const theme = getThemeFromCSS();
-
-    const svgParts: string[] = [];
-    svgParts.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`);
-    svgParts.push(`<rect width="100%" height="100%" fill="${theme.background}"/>`);
-
-    const offsetX = this.PADDING;
-    const offsetY = this.PADDING + this.HEADER_HEIGHT;
-    const maxLane = this.layout.maxLane;
-
-    // Draw edges
-    for (const edge of this.layout.edges) {
-      const fromX = offsetX + (maxLane - edge.fromLane) * this.LANE_WIDTH;
-      const fromY = offsetY + edge.fromRow * this.ROW_HEIGHT;
-      const toX = offsetX + (maxLane - edge.toLane) * this.LANE_WIDTH;
-      const toY = offsetY + edge.toRow * this.ROW_HEIGHT;
-      const color = resolveBranchColor(edge.colorIndex, theme.laneColors);
-
-      if (edge.fromLane === edge.toLane) {
-        svgParts.push(`<line x1="${fromX}" y1="${fromY}" x2="${toX}" y2="${toY}" stroke="${color}" stroke-width="2" stroke-linecap="round"/>`);
-      } else {
-        const midY = fromY + (toY - fromY) * 0.5;
-        svgParts.push(`<path d="M${fromX},${fromY} C${fromX},${midY} ${toX},${midY} ${toX},${toY}" stroke="${color}" stroke-width="2" fill="none" stroke-linecap="round"/>`);
-      }
-    }
-
-    // Draw nodes
-    for (const node of this.layout.nodes.values()) {
-      const x = offsetX + (maxLane - node.lane) * this.LANE_WIDTH;
-      const y = offsetY + node.row * this.ROW_HEIGHT;
-      const color = resolveBranchColor(node.colorIndex, theme.laneColors);
-      const commit = this.realCommits.get(node.oid);
-      const isMerge = commit && commit.parentIds.length > 1;
-      // Reuse the renderer's radius so the export matches what is on screen,
-      // including the "Show Commit Size" setting
-      const radius = this.renderer?.getNodeRadius(node.oid) ?? this.NODE_RADIUS;
-
-      if (isMerge) {
-        svgParts.push(`<circle cx="${x}" cy="${y}" r="${radius}" fill="${theme.background}" stroke="${color}" stroke-width="2"/>`);
-      } else {
-        svgParts.push(`<circle cx="${x}" cy="${y}" r="${radius}" fill="${color}"/>`);
-      }
-
-      // Add commit message text
-      if (commit) {
-        const textX = offsetX + (maxLane + 1) * this.LANE_WIDTH + 50;
-        const escapedMessage = commit.summary
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;');
-        svgParts.push(`<text x="${textX}" y="${y + 4}" fill="${theme.textColor}" font-family="system-ui, sans-serif" font-size="12">${escapedMessage}</text>`);
-      }
-
-      // Add ref labels
-      const refs = this.refsByCommit[node.oid];
-      if (refs?.length) {
-        const labelX = offsetX + (maxLane + 1) * this.LANE_WIDTH + 30;
-        for (let i = 0; i < Math.min(refs.length, 3); i++) {
-          const ref = refs[i];
-          const lx = labelX + i * 80;
-          const escapedLabel = ref.shorthand
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;');
-          let bgColor = theme.refColors.localBranch;
-          if (ref.refType === 'remoteBranch') bgColor = theme.refColors.remoteBranch;
-          else if (ref.refType === 'tag') bgColor = theme.refColors.tag;
-          svgParts.push(`<rect x="${lx}" y="${y - 8}" width="70" height="16" rx="3" fill="${bgColor}" opacity="0.8"/>`);
-          svgParts.push(`<text x="${lx + 4}" y="${y + 3}" fill="white" font-family="system-ui, sans-serif" font-size="10">${escapedLabel}</text>`);
-        }
-      }
-    }
-
-    svgParts.push('</svg>');
-
-    const svgContent = svgParts.join('\n');
-    const blob = new Blob([svgContent], { type: 'image/svg+xml' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `graph-${new Date().toISOString().slice(0, 10)}.svg`;
-    a.click();
-    URL.revokeObjectURL(url);
-
-    this.showExportMenu = false;
-  }
-
   private updateRendererColumnWidths(): void {
     this.renderer?.setConfig({
       refsColumnWidth: this.refsColumnWidth,
       statsColumnWidth: this.statsColumnWidth,
-      graphColumnWidth: this.graphColumnWidth,
     });
-    // Any of these can move the graph column's right edge or its cap
-    this.reconcileHorizontalScroll();
   }
 
-  private handleResizeStart(e: MouseEvent, column: 'refs' | 'stats' | 'graph'): void {
+  private handleResizeStart(e: MouseEvent, column: 'refs' | 'stats'): void {
     e.preventDefault();
     e.stopPropagation();
     this.resizing = column;
@@ -4245,11 +3449,6 @@ export class GnGraphCanvas extends LitElement {
         break;
       case 'stats':
         this.resizeStartWidth = this.statsColumnWidth;
-        break;
-      case 'graph':
-        // Start from the width actually on screen, so the drag continues
-        // from where the handle is rather than from a stale preference
-        this.resizeStartWidth = this.getGraphColumn()?.width ?? 0;
         break;
     }
 
@@ -4265,14 +3464,6 @@ export class GnGraphCanvas extends LitElement {
     if (this.resizing === 'refs') {
       // Refs column: wider when dragging right
       this.refsColumnWidth = Math.max(80, Math.min(400, this.resizeStartWidth + delta));
-    } else if (this.resizing === 'graph') {
-      // Graph column: wider when dragging right. The renderer caps it so
-      // the message column keeps its minimum width; the floor keeps a few
-      // lanes visible.
-      this.graphColumnWidth = Math.max(
-        MIN_VISIBLE_LANES * this.LANE_WIDTH,
-        Math.round(this.resizeStartWidth + delta)
-      );
     } else {
       // Stats column: wider when dragging left (inverted)
       this.statsColumnWidth = Math.max(50, Math.min(150, this.resizeStartWidth - delta));
@@ -4291,30 +3482,11 @@ export class GnGraphCanvas extends LitElement {
   };
 
   private getResizeHandlePositions(): {
-    graphEnd: number;
     refsEnd: number;
     statsStart: number | null;
   } | null {
-    if (!this.renderer || !this.layout) return null;
-    return this.renderer.getColumnBoundaries(this.layout.maxLane, this.PADDING);
-  }
-
-  /**
-   * The graph column's horizontal scrollbar is drawn, not native; it only
-   * exists while lanes overflow the column, so after any render (fresh
-   * strip, resized column, new lanes) its thumb has to be moved to the
-   * current position.
-   */
-  protected updated(changedProperties: Map<string, unknown>): void {
-    this.positionHscrollThumb();
-    // Keep the renderer in sync if the hidden-lanes decision changes at
-    // runtime. The app shell sets showGraphLanes once; this guards against a
-    // later toggle so the canvas re-lays-out and re-paints immediately.
-    if (changedProperties.has('showGraphLanes')) {
-      this.renderer?.setConfig({ showGraphLanes: this.showGraphLanes });
-      this.renderer?.markDirty();
-      this.scheduleRender();
-    }
+    if (!this.renderer) return null;
+    return this.renderer.getColumnBoundaries(this.PADDING);
   }
 
   private renderGraph(): void {
@@ -4327,7 +3499,6 @@ export class GnGraphCanvas extends LitElement {
 
     this.lastRenderData = renderData;
     this.visibleNodes = renderData.nodes.length;
-    this.renderMinimap();
 
     // Refresh the screen-reader mirror only when the visible window changed
     const mirrorKey = `${renderData.range.startRow}-${renderData.range.endRow}-${this.layout.totalRows}`;
@@ -4403,9 +3574,6 @@ export class GnGraphCanvas extends LitElement {
       >
         <button class="export-menu-item" @click=${() => this.exportAsImage()}>
           Export as PNG
-        </button>
-        <button class="export-menu-item" @click=${() => this.exportAsSvg()}>
-          Export as SVG
         </button>
       </div>
     `;
@@ -4508,7 +3676,6 @@ export class GnGraphCanvas extends LitElement {
 
   render() {
     const handlePositions = this.getResizeHandlePositions();
-    const graphColumn = this.getGraphColumn();
 
     return html`
       <div class="container">
@@ -4516,42 +3683,14 @@ export class GnGraphCanvas extends LitElement {
           <div class="scroll-container">
             <div class="scroll-content"></div>
           </div>
-          ${graphColumn && graphColumn.maxScrollLeft > 0
-            ? html`
-                <div
-                  class="hscroll-container"
-                  title="Scroll graph lanes"
-                  style="left: ${graphColumn.left}px; width: ${graphColumn.width}px"
-                  @mousedown=${this.handleHScrollPointerDown}
-                >
-                  <div class="hscroll-thumb" style=${this.hscrollThumbStyle(graphColumn)}></div>
-                </div>
-              `
-            : ''}
           <canvas
             tabindex="0"
             role="img"
             aria-label="${this.canvasAriaLabel()}"
           ></canvas>
 
-          ${this.showMinimap && this.showGraphLanes
-            ? html`
-                <canvas
-                  class="minimap-canvas"
-                  aria-hidden="true"
-                  @mousedown=${this.handleMinimapPointerDown}
-                ></canvas>
-              `
-            : ''}
-
           ${handlePositions
             ? html`
-                <div
-                  class="resize-handle ${this.resizing === 'graph' ? 'dragging' : ''}"
-                  title="Resize graph column"
-                  style="left: ${handlePositions.graphEnd}px"
-                  @mousedown=${(e: MouseEvent) => this.handleResizeStart(e, 'graph')}
-                ></div>
                 <div
                   class="resize-handle ${this.resizing === 'refs' ? 'dragging' : ''}"
                   style="left: ${handlePositions.refsEnd}px"
@@ -4678,19 +3817,6 @@ export class GnGraphCanvas extends LitElement {
                 <line x1="12" y1="19" x2="12" y2="23"></line>
                 <line x1="1" y1="12" x2="5" y2="12"></line>
                 <line x1="19" y1="12" x2="23" y2="12"></line>
-              </svg>
-            </button>
-            <button
-              class="toolbar-btn ${this.showMinimap ? 'active' : ''}"
-              aria-label="Map"
-              title="Toggle minimap"
-              @click=${() => this.toggleMinimap()}
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <rect x="3" y="3" width="18" height="18" rx="2"></rect>
-                <line x1="16" y1="3" x2="16" y2="21"></line>
-                <line x1="19" y1="7" x2="19" y2="9"></line>
-                <line x1="19" y1="13" x2="19" y2="16"></line>
               </svg>
             </button>
             <button

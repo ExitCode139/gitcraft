@@ -38,7 +38,6 @@ import {
   isBackgroundCatchUpActive,
   clearBackgroundCatchUpForTests,
 } from '../../../graph/background-history-loader.ts';
-import { CanvasRenderer } from '../../../graph/canvas-renderer.ts';
 import { searchIndexService } from '../../../services/search-index.service.ts';
 import { settingsStore } from '../../../stores/settings.store.ts';
 
@@ -197,7 +196,6 @@ describe('gn-graph-canvas', () => {
       localStorage.removeItem(`gitcraft-hidden-branches-${REPO_PATH}`);
       localStorage.removeItem('gitcraft-graph-zoom');
       localStorage.removeItem('gitcraft-graph-optional-columns');
-      localStorage.removeItem('gitcraft-graph-minimap');
     } catch {
       // Ignore
     }
@@ -230,14 +228,13 @@ describe('gn-graph-canvas', () => {
       expect(toolbar).to.not.be.null;
 
       const buttons = toolbar!.querySelectorAll('.toolbar-btn');
-      expect(buttons.length).to.equal(6); // HEAD, Map, Columns, Branches, Export, Density
+      expect(buttons.length).to.equal(5); // HEAD, Columns, Branches, Export, Density
 
       // S4a: icon-only buttons — the accessible name lives in aria-label
       // (the query anchor for tests and visual checks).
       const labels = Array.from(buttons).map((b) => b.getAttribute('aria-label'));
       expect(labels).to.deep.equal([
         'HEAD',
-        'Map',
         'Columns',
         'Branches',
         'Export',
@@ -681,7 +678,7 @@ describe('gn-graph-canvas', () => {
       expect(menu).to.not.be.null;
     });
 
-    it('export menu shows PNG and SVG options', async () => {
+    it('export menu shows the PNG option only (SVG export removed)', async () => {
       const el = await renderCanvas();
 
       const exportBtn = Array.from(
@@ -694,11 +691,10 @@ describe('gn-graph-canvas', () => {
       expect(menu).to.not.be.null;
 
       const items = menu!.querySelectorAll('.export-menu-item');
-      expect(items.length).to.equal(2);
+      expect(items.length).to.equal(1);
 
       const texts = Array.from(items).map((i) => i.textContent?.trim());
-      expect(texts).to.include('Export as PNG');
-      expect(texts).to.include('Export as SVG');
+      expect(texts).to.deep.equal(['Export as PNG']);
     });
 
     it('closes export menu when Export button is clicked again', async () => {
@@ -1265,7 +1261,7 @@ describe('gn-graph-canvas', () => {
 
       const el = await renderCanvas();
       const internals = el as unknown as {
-        sortedNodesByRow: Array<{ oid: string; row: number; lane: number; colorIndex: number }>;
+        sortedNodesByRow: Array<{ oid: string; row: number; colorIndex: number; mainline: boolean }>;
         loadMoreCommits(): Promise<void>;
         hasMoreCommits: boolean;
       };
@@ -1278,18 +1274,19 @@ describe('gn-graph-canvas', () => {
       await el.updateComplete;
 
       expect(internals.sortedNodesByRow).to.have.length(4);
-      // Existing rows/lanes/colors are untouched by the append
+      // Existing rows/colors are untouched by the append
       for (let i = 0; i < before.length; i++) {
         const after = internals.sortedNodesByRow[i];
         expect(after.oid).to.equal(before[i].oid);
         expect(after.row).to.equal(before[i].row);
-        expect(after.lane).to.equal(before[i].lane);
         expect(after.colorIndex).to.equal(before[i].colorIndex);
+        expect(after.mainline).to.equal(before[i].mainline);
       }
       // The appended commit sits below, continuing the mainline
       const appended = internals.sortedNodesByRow[3];
       expect(appended.oid).to.equal(commitD.oid);
-      expect(appended.lane).to.equal(0);
+      expect(appended.mainline).to.be.true;
+      expect(appended.colorIndex).to.equal(0);
     });
   });
 
@@ -1632,87 +1629,6 @@ describe('gn-graph-canvas', () => {
     });
   });
 
-  describe('minimap', () => {
-    it('shows the minimap by default and toggles it via the toolbar', async () => {
-      const el = await renderCanvas();
-
-      expect(el.shadowRoot!.querySelector('.minimap-canvas')).to.not.be.null;
-
-      const mapBtn = Array.from(
-        el.shadowRoot!.querySelectorAll('.toolbar-btn')
-      ).find((b) => b.getAttribute('aria-label') === 'Map');
-      expect(mapBtn).to.not.be.undefined;
-
-      mapBtn!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      await el.updateComplete;
-      await new Promise((r) => setTimeout(r, 20));
-      expect(el.shadowRoot!.querySelector('.minimap-canvas')).to.be.null;
-      expect(localStorage.getItem('gitcraft-graph-minimap')).to.equal('false');
-
-      mapBtn!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      await el.updateComplete;
-      await new Promise((r) => setTimeout(r, 20));
-      expect(el.shadowRoot!.querySelector('.minimap-canvas')).to.not.be.null;
-      expect(localStorage.getItem('gitcraft-graph-minimap')).to.equal('true');
-    });
-
-    it('restores the persisted minimap preference on connect', async () => {
-      localStorage.setItem('gitcraft-graph-minimap', 'false');
-      const el = await renderCanvas();
-
-      expect(el.shadowRoot!.querySelector('.minimap-canvas')).to.be.null;
-    });
-
-    it('maps minimap clicks to proportional scroll positions', async () => {
-      setupDefaultMocks({ total: 500 });
-      const el = await renderCanvas();
-
-      // Give the component real layout height so the minimap has a size
-      el.style.height = '228px';
-      await new Promise((r) => setTimeout(r, 30));
-      (el as unknown as { resizeMinimap(): void }).resizeMinimap();
-
-      const internals = el as unknown as {
-        minimapYToScrollTop(y: number): number;
-        getMinimapCssSize(): { width: number; height: number };
-        virtualScroll: { getContentSize(): { height: number } };
-        containerEl: HTMLElement;
-      };
-      const cssHeight = internals.getMinimapCssSize().height;
-      expect(cssHeight).to.be.greaterThan(0);
-
-      const contentHeight = internals.virtualScroll.getContentSize().height;
-      expect(contentHeight).to.equal(500 * 22 + 40);
-      const viewportHeight = internals.containerEl.clientHeight;
-
-      // Clicking the middle centers the viewport around the midpoint
-      const scrollTop = internals.minimapYToScrollTop(cssHeight / 2);
-      expect(scrollTop).to.be.closeTo(contentHeight / 2 - viewportHeight / 2, 2);
-
-      // Top and bottom clamp within the scrollable range
-      expect(internals.minimapYToScrollTop(0)).to.equal(0);
-      expect(internals.minimapYToScrollTop(cssHeight)).to.be.at.most(contentHeight);
-    });
-
-    it('scales the minimap backing store by devicePixelRatio', async () => {
-      setupDefaultMocks();
-      const el = await renderCanvas();
-
-      el.style.height = '228px';
-      await new Promise((r) => setTimeout(r, 30));
-      (el as unknown as { resizeMinimap(): void }).resizeMinimap();
-
-      const internals = el as unknown as {
-        getMinimapCssSize(): { width: number; height: number };
-      };
-      const cssSize = internals.getMinimapCssSize();
-      const minimap = el.shadowRoot!.querySelector('.minimap-canvas') as HTMLCanvasElement;
-      const dpr = window.devicePixelRatio || 1;
-      expect(minimap.width).to.equal(Math.round(cssSize.width * dpr));
-      expect(minimap.height).to.equal(Math.round(cssSize.height * dpr));
-    });
-  });
-
   describe('full-history scrollbar', () => {
     it('sizes the scroll area to the full history, not just the loaded rows', async () => {
       setupDefaultMocks({ total: 500 });
@@ -1815,9 +1731,9 @@ describe('gn-graph-canvas', () => {
 
       // Scroll deep into the unloaded region — the catch-up loader kicks in
       const internals = el as unknown as {
-        scrollState: { setScroll(top: number, left: number): void };
+        scrollState: { setScroll(top: number): void };
       };
-      internals.scrollState.setScroll(400 * 22, 0);
+      internals.scrollState.setScroll(400 * 22);
       await new Promise((r) => setTimeout(r, 100));
 
       const catchUpLoads = findCommands('get_commit_history').filter(
@@ -2273,12 +2189,12 @@ describe('gn-graph-canvas', () => {
   describe('reload while scrolled past the loaded rows', () => {
     type PaginationInternals = {
       scrollState: {
-        setScroll(top: number, left: number): void;
-        getScroll(): { scrollTop: number; scrollLeft: number };
+        setScroll(top: number): void;
+        getScroll(): number;
       };
       virtualScroll: {
         getRenderData(viewport: unknown): { nodes: unknown[] };
-        getContentSize(): { width: number; height: number };
+        getContentHeight(): number;
       };
       getViewport(): { height: number };
       sortedNodesByRow: unknown[];
@@ -2352,7 +2268,7 @@ describe('gn-graph-canvas', () => {
 
     function scrollToRow(el: GnGraphCanvas, row: number): void {
       const internals = internalsOf(el);
-      internals.scrollState.setScroll(internals.PADDING + row * internals.ROW_HEIGHT, 0);
+      internals.scrollState.setScroll(internals.PADDING + row * internals.ROW_HEIGHT);
     }
 
     function catchUpPageCalls(): number {
@@ -2404,9 +2320,9 @@ describe('gn-graph-canvas', () => {
       expect(visibleNodeCount(el)).to.be.greaterThan(0);
       const maxScrollY = Math.max(
         0,
-        internals.virtualScroll.getContentSize().height - internals.getViewport().height
+        internals.virtualScroll.getContentHeight() - internals.getViewport().height
       );
-      expect(internals.scrollState.getScroll().scrollTop).to.be.at.most(maxScrollY);
+      expect(internals.scrollState.getScroll()).to.be.at.most(maxScrollY);
       // Nothing left to load — recovery must not fetch a pointless page
       expect(catchUpPageCalls()).to.equal(0);
     });
@@ -2471,9 +2387,9 @@ describe('gn-graph-canvas', () => {
       // The scroller must no longer span the stale 500-row history...
       const maxScrollY = Math.max(
         0,
-        internals.virtualScroll.getContentSize().height - internals.getViewport().height
+        internals.virtualScroll.getContentHeight() - internals.getViewport().height
       );
-      expect(internals.scrollState.getScroll().scrollTop).to.be.at.most(maxScrollY);
+      expect(internals.scrollState.getScroll()).to.be.at.most(maxScrollY);
       // ...and the viewport must be back on rows that actually paint
       expect(visibleNodeCount(el)).to.be.greaterThan(0);
     });
@@ -2559,9 +2475,9 @@ describe('gn-graph-canvas', () => {
       expect(visibleNodeCount(el)).to.be.greaterThan(0);
       const maxScrollY = Math.max(
         0,
-        internals.virtualScroll.getContentSize().height - internals.getViewport().height
+        internals.virtualScroll.getContentHeight() - internals.getViewport().height
       );
-      expect(internals.scrollState.getScroll().scrollTop).to.be.at.most(maxScrollY);
+      expect(internals.scrollState.getScroll()).to.be.at.most(maxScrollY);
       // The new repo opens on its own history, so no catch-up page should be
       // fetched for a viewport that was never past the loaded rows
       expect(catchUpPageCalls()).to.equal(0);
@@ -2590,9 +2506,9 @@ describe('gn-graph-canvas', () => {
       expect(visibleNodeCount(el)).to.be.greaterThan(0);
       const maxScrollY = Math.max(
         0,
-        internals.virtualScroll.getContentSize().height - internals.getViewport().height
+        internals.virtualScroll.getContentHeight() - internals.getViewport().height
       );
-      expect(internals.scrollState.getScroll().scrollTop).to.be.at.most(maxScrollY);
+      expect(internals.scrollState.getScroll()).to.be.at.most(maxScrollY);
     });
   });
 
@@ -2602,12 +2518,12 @@ describe('gn-graph-canvas', () => {
 
     type ViewInternals = {
       scrollState: {
-        setScroll(top: number, left: number): void;
-        getScroll(): { scrollTop: number; scrollLeft: number };
+        setScroll(top: number): void;
+        getScroll(): number;
       };
       virtualScroll: {
         getRenderData(viewport: unknown): { nodes: unknown[] };
-        getContentSize(): { width: number; height: number };
+        getContentHeight(): number;
       };
       getViewport(): { height: number };
       sortedNodesByRow: unknown[];
@@ -2704,7 +2620,7 @@ describe('gn-graph-canvas', () => {
 
     function scrollToRow(el: GnGraphCanvas, row: number): void {
       const internals = internalsOf(el);
-      internals.scrollState.setScroll(internals.PADDING + row * internals.ROW_HEIGHT, 0);
+      internals.scrollState.setScroll(internals.PADDING + row * internals.ROW_HEIGHT);
     }
 
     function catchUpPageCalls(): number {
@@ -2835,7 +2751,7 @@ describe('gn-graph-canvas', () => {
       // Catch up to the full 500-row history
       scrollToRow(el, 400);
       await waitUntil(() => internals.sortedNodesByRow.length === 500, 'the catch-up chain');
-      const deepTop = internals.scrollState.getScroll().scrollTop;
+      const deepTop = internals.scrollState.getScroll();
       expect(deepTop).to.be.greaterThan(0);
 
       // Switch away, then back
@@ -2847,7 +2763,7 @@ describe('gn-graph-canvas', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       expect((el as any).commits.length).to.equal(500);
       // ...and the scroll depth comes back with it
-      expect(internals.scrollState.getScroll().scrollTop).to.equal(deepTop);
+      expect(internals.scrollState.getScroll()).to.equal(deepTop);
       expect(visibleNodeCount(el)).to.be.greaterThan(0);
 
       // The background revalidation must NOT re-fetch the deep pages
@@ -2907,7 +2823,7 @@ describe('gn-graph-canvas', () => {
       // Loading path: first page only, opened at the top
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       expect((el as any).commits.length).to.equal(100);
-      expect(internals.scrollState.getScroll().scrollTop).to.equal(0);
+      expect(internals.scrollState.getScroll()).to.equal(0);
     });
 
     it('opens a never-scrolled repo at the top after a deep scroll elsewhere', async () => {
@@ -2929,7 +2845,7 @@ describe('gn-graph-canvas', () => {
       clearHistory();
       await switchRepo(el, SMALL);
       expect(visibleNodeCount(el)).to.be.greaterThan(0);
-      expect(internals.scrollState.getScroll().scrollTop).to.equal(0);
+      expect(internals.scrollState.getScroll()).to.equal(0);
       expect(catchUpPageCalls()).to.equal(0);
     });
 
@@ -2972,7 +2888,7 @@ describe('gn-graph-canvas', () => {
       clearHistory();
       el.repositoryPath = REPO_PATH;
       await el.updateComplete;
-      expect(internals.scrollState.getScroll().scrollTop).to.equal(deepTop);
+      expect(internals.scrollState.getScroll()).to.equal(deepTop);
 
       // ...and the catch-up chain RESUMES to fill it (the background
       // revalidation must not cancel the resumed chain). Release only now:
@@ -3065,7 +2981,7 @@ describe('gn-graph-canvas', () => {
     it('hides the restoring indicator when the revalidation fails and clamps the viewport', async () => {
       const { el, internals, failRevalidation, releaseRevalidation, releaseCatchUp } =
         await parkInBlankWindow();
-      const deepTop = internals.scrollState.getScroll().scrollTop;
+      const deepTop = internals.scrollState.getScroll();
       expect(deepTop).to.be.greaterThan(0);
       expect(internals.isRestoringView).to.be.true;
       await waitUntil(
@@ -3076,7 +2992,7 @@ describe('gn-graph-canvas', () => {
       failRevalidation();
       releaseRevalidation();
       await waitUntil(
-        () => internals.scrollState.getScroll().scrollTop < deepTop,
+        () => internals.scrollState.getScroll() < deepTop,
         'the failure clamp to pull the viewport onto the rows'
       );
       await waitUntil(
@@ -3444,36 +3360,6 @@ describe('gn-graph-canvas', () => {
   });
 });
 
-describe('gn-graph-canvas commit-size setting', () => {
-  type RendererInternals = { renderer: { config: { scaleNodesByCommitSize: boolean } } };
-
-  afterEach(() => {
-    settingsStore.getState().setShowCommitSize(true);
-  });
-
-  it('initialises the renderer from the Show Commit Size setting', async () => {
-    settingsStore.getState().setShowCommitSize(false);
-
-    const el = await renderCanvas(10);
-
-    const { config } = (el as unknown as RendererInternals).renderer;
-    expect(config.scaleNodesByCommitSize).to.be.false;
-  });
-
-  it('updates the renderer when Show Commit Size is toggled', async () => {
-    settingsStore.getState().setShowCommitSize(true);
-
-    const el = await renderCanvas(10);
-    const { renderer } = el as unknown as RendererInternals;
-    expect(renderer.config.scaleNodesByCommitSize).to.be.true;
-
-    settingsStore.getState().setShowCommitSize(false);
-    await el.updateComplete;
-
-    expect(renderer.config.scaleNodesByCommitSize).to.be.false;
-  });
-});
-
 describe('gn-graph-canvas avatar fetch policy', () => {
   type RendererInternals = { renderer: { config: { fetchAvatars: boolean } } };
 
@@ -3585,114 +3471,13 @@ describe('gn-graph-canvas avatar fetch policy', () => {
   });
 });
 
-describe('gn-graph-canvas SVG export node sizing', () => {
-  type CanvasInternals = {
-    exportAsSvg(): void;
-    renderer: {
-      config: { nodeRadius: number };
-      setCommitStats(stats: Map<string, { additions: number; deletions: number; filesChanged: number }>): void;
-    };
-  };
-
+// ── Clipboard copy (Ctrl/Cmd+C) ──────────────────────────────────────
+describe('Ctrl/Cmd+C clipboard copy', () => {
   beforeEach(() => {
     clearHistory();
     setupDefaultMocks();
-    try {
-      localStorage.removeItem('gitcraft-graph-zoom');
-      localStorage.removeItem('gitcraft-graph-optional-columns');
-    } catch {
-      // Ignore
-    }
   });
 
-  afterEach(() => {
-    settingsStore.getState().setShowCommitSize(true);
-  });
-
-  /**
-   * Run the SVG export and return the generated markup. The download is
-   * neutralised so the test never navigates.
-   */
-  async function captureSvgExport(el: GnGraphCanvas): Promise<string> {
-    const originalCreate = URL.createObjectURL;
-    const originalRevoke = URL.revokeObjectURL;
-    const originalClick = HTMLAnchorElement.prototype.click;
-    let captured: Blob | null = null;
-
-    URL.createObjectURL = ((blob: Blob) => {
-      captured = blob;
-      return 'blob:stub';
-    }) as typeof URL.createObjectURL;
-    URL.revokeObjectURL = (() => {}) as typeof URL.revokeObjectURL;
-    HTMLAnchorElement.prototype.click = () => {};
-
-    try {
-      (el as unknown as CanvasInternals).exportAsSvg();
-    } finally {
-      URL.createObjectURL = originalCreate;
-      URL.revokeObjectURL = originalRevoke;
-      HTMLAnchorElement.prototype.click = originalClick;
-    }
-
-    return captured ? await (captured as Blob).text() : '';
-  }
-
-  function circleRadii(svg: string): number[] {
-    return [...svg.matchAll(/<circle [^>]*\br="([\d.]+)"/g)].map((m) => Number(m[1]));
-  }
-
-  /** A large commit and a tiny one, so scaled radii must differ. */
-  function statsFor(oids: string[]): Map<string, { additions: number; deletions: number; filesChanged: number }> {
-    const stats = new Map<string, { additions: number; deletions: number; filesChanged: number }>();
-    stats.set(oids[0], { additions: 5000, deletions: 5000, filesChanged: 40 });
-    return stats;
-  }
-
-  it('scales SVG node radii by commit size like the on-screen graph', async () => {
-    settingsStore.getState().setShowCommitSize(true);
-
-    const el = await renderCanvas(10);
-    const internals = el as unknown as CanvasInternals;
-    const baseRadius = internals.renderer.config.nodeRadius;
-    internals.renderer.setCommitStats(statsFor(defaultCommits.map((c) => c.oid)));
-
-    const radii = circleRadii(await captureSvgExport(el));
-
-    expect(radii.length).to.be.greaterThan(1);
-    // 10000 changes maps to the renderer's maxNodeRadius
-    expect(radii).to.include(10);
-    expect(radii.some((r) => r !== baseRadius)).to.be.true;
-  });
-
-  it('uses uniform SVG node radii when Show Commit Size is off', async () => {
-    settingsStore.getState().setShowCommitSize(false);
-
-    const el = await renderCanvas(10);
-    const internals = el as unknown as CanvasInternals;
-    const baseRadius = internals.renderer.config.nodeRadius;
-    internals.renderer.setCommitStats(statsFor(defaultCommits.map((c) => c.oid)));
-
-    const radii = circleRadii(await captureSvgExport(el));
-
-    expect(radii.length).to.be.greaterThan(1);
-    expect(radii.every((r) => r === baseRadius)).to.be.true;
-  });
-
-  it('falls back to the base radius for commits with no stats', async () => {
-    settingsStore.getState().setShowCommitSize(true);
-
-    const el = await renderCanvas(10);
-    const internals = el as unknown as CanvasInternals;
-    const baseRadius = internals.renderer.config.nodeRadius;
-
-    const radii = circleRadii(await captureSvgExport(el));
-
-    expect(radii.length).to.be.greaterThan(1);
-    expect(radii.every((r) => r === baseRadius)).to.be.true;
-  });
-
-  // ── Clipboard copy (Ctrl/Cmd+C) ──────────────────────────────────────
-  describe('Ctrl/Cmd+C clipboard copy', () => {
     it('dispatches copy-sha only after clipboard write succeeds', async () => {
       const el = await renderCanvas(10);
       el.selectCommit(defaultCommits[0].oid);
@@ -3756,47 +3541,6 @@ describe('gn-graph-canvas SVG export node sizing', () => {
       expect(notices[0].type).to.equal('error');
       expect(notices[0].message).to.include('Failed to copy SHA');
     });
-  });
 });
 
-// ── HEAD lane wiring (S3a Task 2) ──────────────────────────────────────────
-describe('gn-graph-canvas HEAD lane wiring', () => {
-  let headCalls: Array<number | null>;
-  let originalSetHeadColorIndex: CanvasRenderer['setHeadColorIndex'];
 
-  beforeEach(() => {
-    clearHistory();
-    headCalls = [];
-    originalSetHeadColorIndex = CanvasRenderer.prototype.setHeadColorIndex;
-    CanvasRenderer.prototype.setHeadColorIndex = function (
-      this: CanvasRenderer,
-      index: number | null,
-    ) {
-      headCalls.push(index);
-      originalSetHeadColorIndex.call(this, index);
-    };
-  });
-
-  afterEach(() => {
-    CanvasRenderer.prototype.setHeadColorIndex = originalSetHeadColorIndex;
-  });
-
-  it('pushes the head node colorIndex to the renderer', async () => {
-    setupDefaultMocks(); // defaultRefs pins isHead on commit3
-    const el = await renderCanvas();
-
-    const layout = (el as unknown as { layout: { nodes: Map<string, { colorIndex: number }> } }).layout;
-    const headOid = el.getHeadOid();
-    expect(headOid, 'fixture must have a HEAD commit').to.equal(commit3.oid);
-    const expectedColorIndex = layout.nodes.get(commit3.oid)!.colorIndex;
-
-    expect(headCalls).to.include(expectedColorIndex);
-  });
-
-  it('pushes null when detached (no isHead ref)', async () => {
-    setupDefaultMocks({ refs: {} });
-    await renderCanvas();
-
-    expect(headCalls).to.include(null);
-  });
-});

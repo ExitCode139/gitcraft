@@ -1,10 +1,16 @@
 /**
- * Canvas Renderer for Git Graph
+ * Canvas Renderer for the Commit List
  *
- * Renders the virtualized viewport (edges, nodes, ref labels, column
- * headers) in a single full repaint per dirty frame. Includes FPS
+ * Renders the virtualized viewport (row stripes, ref labels, avatars,
+ * column headers) in a single full repaint per dirty frame. Includes FPS
  * monitoring, HiDPI scaling, a Gravatar cache, and a text-truncation cache
  * to keep per-frame measureText cost down.
+ *
+ * History: this renderer used to paint the lane graph (edges, node dots,
+ * GRAPH header, column fades). The lane graph was removed on 2026-12-14
+ * (user ruling: "直接删了的好"); the commit-text columns now anchor to the
+ * list's left padding, and the branch color identity survives as the
+ * selected/hovered row stripe and the merge badge.
  */
 
 import type { RenderData, GraphPullRequest } from './virtual-scroll.ts';
@@ -12,40 +18,12 @@ import type { RefInfo, RefType } from '../types/git.types.ts';
 import { md5 } from '../utils/md5.ts';
 import { resolveBranchColor, desaturateLanePalette, LANE_COLORS_BASE } from './branch-colors.ts';
 import type { GraphDensity } from './graph-density.ts';
-import {
-  AUTO_GRAPH_COLUMN_SHARE,
-  clampScrollLeft,
-  computeGraphColumnLayout,
-  hiddenLaneCounts,
-  laneScreenX,
-  type GraphColumnLayout,
-} from './graph-column.ts';
 
 export interface RenderConfig {
   /** Row height in pixels */
   rowHeight: number;
-  /** Lane width in pixels */
-  laneWidth: number;
-  /** Node radius in pixels */
-  nodeRadius: number;
-  /** Minimum node radius for size scaling */
-  minNodeRadius: number;
-  /** Maximum node radius for size scaling */
-  maxNodeRadius: number;
-  /**
-   * Scale node radius by the commit's change volume. Driven by the
-   * "Show Commit Size" app setting; when false every node is drawn at
-   * `nodeRadius` regardless of stats.
-   */
-  scaleNodesByCommitSize: boolean;
-  /** Line width for edges */
-  lineWidth: number;
-  /** Show node labels */
-  showLabels: boolean;
   /** Show FPS counter */
   showFps: boolean;
-  /** Show avatars inside nodes */
-  showAvatars: boolean;
   /**
    * Fetch author avatars from Gravatar. When false no network requests are
    * made for avatars and colored initials are drawn instead (privacy/offline
@@ -67,24 +45,6 @@ export interface RenderConfig {
   showAuthorColumn: boolean;
   /** Show the absolute-date column */
   showDateColumn: boolean;
-  /**
-   * Preferred on-screen width of the graph (lane) column in pixels, or
-   * null for the automatic default (a share of the canvas width). The
-   * column never grows past what the lanes need, and never so wide that
-   * the message column loses its minimum width; wider graphs scroll
-   * horizontally inside the column. See `graph-column.ts`.
-   */
-  graphColumnWidth: number | null;
-  /**
-   * Tower-focus layout ruling (2026-12-13): when false the graph-lane column
-   * is hidden and History reads as a pure commit list (Tower-style). The lane
-   * column collapses to zero width, edges/nodes/fades are not painted, and the
-   * GRAPH column header is dropped; the commit-text columns anchor to the
-   * collapsed column's right edge and shift left automatically. Defaults to
-   * true (the component still renders the graph for its own tests and any
-   * future opt-in); the app shell passes false.
-   */
-  showGraphLanes: boolean;
   /**
    * Display density tier. Derives which right-hand columns are drawn:
    * compact drops the avatar/stats/time columns, rich adds a SHA column and
@@ -160,16 +120,7 @@ export interface RenderTheme {
 
 const DEFAULT_CONFIG: RenderConfig = {
   rowHeight: 36,
-  laneWidth: 14,
-  nodeRadius: 6,
-  minNodeRadius: 5,
-  maxNodeRadius: 10,
-  scaleNodesByCommitSize: true,
-  // S4a: restrained lanes — 1px edges instead of 2px.
-  lineWidth: 1,
-  showLabels: false,
   showFps: false,
-  showAvatars: false,
   // Default-deny: a renderer built without an explicit policy decision must
   // not reach out to gravatar.com. The on-screen renderer passes an effective
   // value computed by `utils/avatar-policy.ts`; the export renderer passes a
@@ -178,8 +129,6 @@ const DEFAULT_CONFIG: RenderConfig = {
   showRefIcons: true,
   refsColumnWidth: 200,
   statsColumnWidth: 80,
-  graphColumnWidth: null,
-  showGraphLanes: true,
   showAuthorColumn: false,
   showDateColumn: false,
   density: 'standard',
@@ -398,8 +347,6 @@ export class CanvasRenderer {
   private selectedOid: string | null = null; // Single selection (for backward compat)
   private selectedOids: Set<string> = new Set(); // Multi-selection
   private hoveredOid: string | null = null;
-  private headColorIndex: number | null = null; // HEAD lane emphasis (null = off)
-  private focusColorIndex: number | null = null; // Hover lane focus (null = off)
 
   // Dirty tracking
   private isDirty = true;
@@ -549,30 +496,6 @@ export class CanvasRenderer {
   setTheme(theme: Partial<RenderTheme>): void {
     this.theme = { ...this.theme, ...theme };
     this.markDirty();
-  }
-
-  /**
-   * Set the color index of the HEAD lane. Edges and nodes on that lane get a
-   * subtle emphasis (thicker edge + thin node ring). `null` disables the
-   * emphasis (detached HEAD, or the head commit is not in the loaded window).
-   */
-  setHeadColorIndex(index: number | null): void {
-    if (this.headColorIndex !== index) {
-      this.headColorIndex = index;
-      this.markDirty();
-    }
-  }
-
-  /**
-   * Set the color index of the lane to focus on hover. Graph shapes (edges,
-   * nodes, continuation stubs) whose colorIndex differs are drawn at reduced
-   * alpha; row text is unaffected. `null` disables the focus dimming.
-   */
-  setFocusColorIndex(index: number | null): void {
-    if (this.focusColorIndex !== index) {
-      this.focusColorIndex = index;
-      this.markDirty();
-    }
   }
 
   /**
@@ -739,30 +662,6 @@ export class CanvasRenderer {
   }
 
   /**
-   * Get node radius based on commit stats (if available).
-   * Public so the SVG export can draw the same node sizes as the canvas.
-   */
-  public getNodeRadius(oid: string): number {
-    if (!this.config.scaleNodesByCommitSize) {
-      return this.config.nodeRadius;
-    }
-
-    const stats = this.commitStats.get(oid);
-    if (!stats) {
-      return this.config.nodeRadius;
-    }
-
-    // Scale based on number of changes (log scale to prevent huge nodes)
-    const totalChanges = stats.additions + stats.deletions;
-    const minRadius = this.config.minNodeRadius;
-    const maxRadius = this.config.maxNodeRadius;
-    const logStats = Math.log10(totalChanges + 1);
-    const normalizedSize = Math.min(logStats / 4, 1); // 10000 changes = max size
-
-    return minRadius + (maxRadius - minRadius) * normalizedSize;
-  }
-
-  /**
    * Format a timestamp as relative time (e.g., "2h ago", "3 days ago")
    */
   private formatRelativeTime(timestamp: number): string {
@@ -867,162 +766,34 @@ export class CanvasRenderer {
     };
   }
 
-  /** Gap between the graph column and the avatar column */
+  /** Gap between the list origin and the avatar column */
   private static readonly GRAPH_TO_AVATAR_GAP = 20;
   private static readonly AVATAR_SIZE = 22;
   /** Gap between the avatar and the refs column */
   private static readonly AVATAR_TO_REFS_GAP = 8;
   /** Gap between the refs column and the message column */
   private static readonly REFS_TO_MESSAGE_GAP = 12;
-  /** Width of the SHA column (rich density only, between graph and avatar) */
+  /** Width of the SHA column (rich density only, after the origin) */
   private static readonly SHA_COLUMN_WIDTH = 62;
   /** Gap between the SHA column and the avatar column (rich density) */
   private static readonly SHA_TO_AVATAR_GAP = 8;
 
   /**
-   * X of the avatar column given the graph column's right edge, or null in
+   * X of the avatar column given the list's left origin, or null in
    * compact density (no avatar column at all). Rich density inserts the SHA
-   * column between the graph and the avatar.
+   * column between the origin and the avatar.
    */
-  private getAvatarColumnX(graphEndX: number): number | null {
+  private getAvatarColumnX(listOriginX: number): number | null {
     if (this.config.density === 'compact') return null;
     if (this.config.density === 'rich') {
       return (
-        graphEndX +
+        listOriginX +
         CanvasRenderer.GRAPH_TO_AVATAR_GAP +
         CanvasRenderer.SHA_COLUMN_WIDTH +
         CanvasRenderer.SHA_TO_AVATAR_GAP
       );
     }
-    return graphEndX + CanvasRenderer.GRAPH_TO_AVATAR_GAP;
-  }
-
-  /**
-   * Widest the graph column may be on this canvas before the text columns
-   * (avatar, refs, a minimum-width message, stats, time) stop fitting.
-   */
-  private getMaxGraphColumnWidth(left: number): number {
-    const canvasWidth = this.canvas.width / this.dpr;
-    const { statsColumnX } = this.getRightColumnLayout();
-    // Compact has no stats column: fall back to the canvas right padding.
-    const rightEdge = statsColumnX ?? canvasWidth - 16;
-    let textColumnsWidth =
-      CanvasRenderer.GRAPH_TO_AVATAR_GAP +
-      this.config.refsColumnWidth +
-      CanvasRenderer.REFS_TO_MESSAGE_GAP +
-      CanvasRenderer.MIN_MESSAGE_WIDTH +
-      8;
-    if (this.config.density === 'standard') {
-      textColumnsWidth += CanvasRenderer.AVATAR_SIZE + CanvasRenderer.AVATAR_TO_REFS_GAP;
-    } else if (this.config.density === 'rich') {
-      textColumnsWidth +=
-        CanvasRenderer.SHA_COLUMN_WIDTH +
-        CanvasRenderer.SHA_TO_AVATAR_GAP +
-        CanvasRenderer.AVATAR_SIZE +
-        CanvasRenderer.AVATAR_TO_REFS_GAP;
-    }
-    return rightEdge - textColumnsWidth - left;
-  }
-
-  /**
-   * Geometry of the graph (lane) column: where it starts and ends on
-   * screen and how far it can scroll horizontally. Every text column is
-   * laid out from `right`, so a graph with more lanes than fit never
-   * pushes the commit message off the canvas.
-   *
-   * @param maxLane Highest lane number in the layout
-   * @param left Screen x of the column's left edge (the graph padding)
-   */
-  getGraphColumnLayout(maxLane: number, left: number): GraphColumnLayout {
-    const canvasWidth = this.canvas.width / this.dpr;
-    const preferredWidth =
-      this.config.graphColumnWidth ?? Math.round(canvasWidth * AUTO_GRAPH_COLUMN_SHARE);
-    return computeGraphColumnLayout({
-      maxLane,
-      laneWidth: this.config.laneWidth,
-      left,
-      preferredWidth,
-      maxWidth: this.getMaxGraphColumnWidth(left),
-      hidden: !this.config.showGraphLanes,
-    });
-  }
-
-  /** Screen x of a lane's centre for the frame being rendered */
-  private laneX(column: GraphColumnLayout, maxLane: number, lane: number, scrollLeft: number): number {
-    return laneScreenX(column, this.config.laneWidth, maxLane, lane, scrollLeft);
-  }
-
-  /**
-   * Clip drawing to the graph column when lanes overflow it. Nodes on the
-   * rightmost lane may be wider than half a lane, so the clip extends by
-   * one node radius on the right: that side is only ever hidden after the
-   * user scrolls away from the mainline, and the 20px gap before the
-   * avatar column absorbs the overhang.
-   */
-  private clipToGraphColumn(column: GraphColumnLayout): void {
-    const { ctx } = this;
-    const height = this.canvas.height / this.dpr;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(
-      column.left,
-      this.HEADER_HEIGHT,
-      column.width + this.config.maxNodeRadius,
-      height - this.HEADER_HEIGHT
-    );
-    ctx.clip();
-  }
-
-  /**
-   * Fade the column's cut edges so a clipped lane reads as "more this way"
-   * rather than as a rendering glitch.
-   */
-  private renderGraphColumnFades(column: GraphColumnLayout, scrollLeft: number): void {
-    if (column.maxScrollLeft === 0) return;
-    const { ctx, theme } = this;
-    const height = this.canvas.height / this.dpr;
-    const hidden = hiddenLaneCounts(column, this.config.laneWidth, scrollLeft);
-    const fadeWidth = Math.min(24, column.width / 3);
-    const transparent = this.toTransparent(theme.background);
-
-    if (hidden.left > 0) {
-      const gradient = ctx.createLinearGradient(column.left, 0, column.left + fadeWidth, 0);
-      gradient.addColorStop(0, theme.background);
-      gradient.addColorStop(1, transparent);
-      ctx.fillStyle = gradient;
-      ctx.fillRect(column.left, this.HEADER_HEIGHT, fadeWidth, height - this.HEADER_HEIGHT);
-    }
-    if (hidden.right > 0) {
-      const gradient = ctx.createLinearGradient(column.right - fadeWidth, 0, column.right, 0);
-      gradient.addColorStop(0, transparent);
-      gradient.addColorStop(1, theme.background);
-      ctx.fillStyle = gradient;
-      ctx.fillRect(column.right - fadeWidth, this.HEADER_HEIGHT, fadeWidth, height - this.HEADER_HEIGHT);
-    }
-  }
-
-  /**
-   * A fully transparent version of a CSS color, for gradient end stops.
-   * Handles the #rgb / #rrggbb / rgb() forms the theme uses; anything else
-   * falls back to plain transparent (which only matters for the very edge
-   * pixel of the fade).
-   */
-  private toTransparent(color: string): string {
-    const hex = color.trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
-    if (hex) {
-      const digits = hex[1].length === 3
-        ? hex[1].split('').map((d) => d + d).join('')
-        : hex[1];
-      const r = parseInt(digits.slice(0, 2), 16);
-      const g = parseInt(digits.slice(2, 4), 16);
-      const b = parseInt(digits.slice(4, 6), 16);
-      return `rgba(${r}, ${g}, ${b}, 0)`;
-    }
-    const rgb = color.trim().match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i);
-    if (rgb) {
-      return `rgba(${rgb[1]}, ${rgb[2]}, ${rgb[3]}, 0)`;
-    }
-    return 'transparent';
+    return listOriginX + CanvasRenderer.GRAPH_TO_AVATAR_GAP;
   }
 
   /**
@@ -1120,7 +891,7 @@ export class CanvasRenderer {
   }
 
   /**
-   * Render the graph
+   * Render the commit list viewport
    */
   render(data: RenderData): void {
     if (!this.isDirty) return;
@@ -1149,39 +920,15 @@ export class CanvasRenderer {
     ctx.rect(0, this.HEADER_HEIGHT, width, height - this.HEADER_HEIGHT);
     ctx.clip();
 
-    // Lanes that overflow the graph column are clipped to it; rows (which
-    // span the whole canvas) are painted outside that clip
-    const column = this.getGraphColumnLayout(data.maxLane, data.offsetX);
-    const scrollLeft = clampScrollLeft(column, data.scrollLeft);
-    const showLanes = this.config.showGraphLanes;
-    const overflows = column.maxScrollLeft > 0;
-    if (overflows) this.clipToGraphColumn(column);
-
-    // Tower-focus layout ruling (2026-12-13): when the lanes are hidden, skip
-    // the graph shapes entirely. The commit-text columns (renderRefLabels
-    // below) still paint, anchored to the collapsed column's right edge, so
-    // History reads as a pure commit list.
-    if (showLanes) {
-      // Draw edges (behind nodes)
-      this.renderEdges(data, column, scrollLeft);
-
-      // Draw nodes
-      this.renderNodes(data, column, scrollLeft);
-    }
-
-    if (overflows) ctx.restore();
-
-    // Draw ref labels (on top of nodes) — the commit-list columns
-    // (refs/message/avatar/author/date/stats), kept even when lanes are hidden.
-    this.renderRefLabels(data, column);
-
-    if (showLanes) this.renderGraphColumnFades(column, scrollLeft);
+    // Draw the row content: ref labels, avatars, message, stats, time —
+    // anchored to the list's left padding (data.offsetX).
+    this.renderRefLabels(data);
 
     // Restore context (remove clipping)
     ctx.restore();
 
     // Draw column headers LAST (on top of everything)
-    this.renderColumnHeaders(column, scrollLeft);
+    this.renderColumnHeaders(data);
 
     // Draw FPS counter
     if (config.showFps) {
@@ -1192,24 +939,24 @@ export class CanvasRenderer {
   }
 
   /**
-   * Render column headers (GRAPH, COMMIT MESSAGE, STATS, TIME)
+   * Render column headers (SHA, COMMIT, AUTHOR, DATE, CHANGES, TIME)
    */
-  private renderColumnHeaders(column: GraphColumnLayout, scrollLeft: number): void {
+  private renderColumnHeaders(data: RenderData): void {
     const { ctx, config, theme } = this;
 
     const headerY = this.HEADER_HEIGHT / 2;
     const canvasWidth = this.canvas.width / this.dpr;
 
-    // Calculate column positions from the graph column's right edge
-    const graphEndX = column.right;
-    const avatarColumnX = this.getAvatarColumnX(graphEndX);
+    // All text columns are laid out from the list's left origin (padding)
+    const listOriginX = data.offsetX;
+    const avatarColumnX = this.getAvatarColumnX(listOriginX);
     const avatarSize = CanvasRenderer.AVATAR_SIZE;
     // Rows start the message AFTER the refs column — the optional-column
     // drop decision must use the same origin as renderRefLabels or headers
     // and cells could disagree about which columns exist
     const refsColumnX =
       avatarColumnX === null
-        ? graphEndX + CanvasRenderer.GRAPH_TO_AVATAR_GAP
+        ? listOriginX + CanvasRenderer.GRAPH_TO_AVATAR_GAP
         : avatarColumnX + avatarSize + CanvasRenderer.AVATAR_TO_REFS_GAP;
     const rowMessageColumnX =
       refsColumnX + config.refsColumnWidth + CanvasRenderer.REFS_TO_MESSAGE_GAP;
@@ -1219,7 +966,6 @@ export class CanvasRenderer {
       avatarColumnX === null
         ? refsColumnX
         : avatarColumnX + avatarSize + 12;
-    const hidden = hiddenLaneCounts(column, config.laneWidth, scrollLeft);
 
     // Right-aligned columns (use config values)
     const { timeColumnX, timeColumnWidth, statsColumnX, dateColumnX, authorColumnX } =
@@ -1235,34 +981,10 @@ export class CanvasRenderer {
     ctx.globalAlpha = 0.5;
     ctx.textBaseline = 'middle';
 
-    // Graph header - centered over the graph column. Skipped when the lanes
-    // are hidden (Tower-focus layout ruling): there is no graph column to label.
-    if (this.config.showGraphLanes) {
-      const graphCenterX = column.left + column.width / 2;
-      ctx.textAlign = 'center';
-      ctx.fillText('GRAPH', graphCenterX, headerY);
-
-      // "N more" hints for lanes scrolled out of the column. Only when the
-      // column is wide enough that they do not collide with the GRAPH label.
-      const graphLabelWidth = ctx.measureText('GRAPH').width;
-      if (column.width >= graphLabelWidth + 2 * 56) {
-        ctx.font = '9px -apple-system, BlinkMacSystemFont, sans-serif';
-        if (hidden.left > 0) {
-          ctx.textAlign = 'left';
-          ctx.fillText(`◂ ${hidden.left} more`, column.left + 2, headerY);
-        }
-        if (hidden.right > 0) {
-          ctx.textAlign = 'right';
-          ctx.fillText(`${hidden.right} more ▸`, column.right - 2, headerY);
-        }
-        ctx.font = 'bold 10px -apple-system, BlinkMacSystemFont, sans-serif';
-      }
-    }
-
     // SHA header (rich density) — left aligned over the SHA column
     if (this.config.density === 'rich') {
       ctx.textAlign = 'left';
-      ctx.fillText('SHA', graphEndX + CanvasRenderer.GRAPH_TO_AVATAR_GAP, headerY);
+      ctx.fillText('SHA', listOriginX + CanvasRenderer.GRAPH_TO_AVATAR_GAP, headerY);
     }
 
     // Commit message header
@@ -1300,273 +1022,6 @@ export class CanvasRenderer {
     ctx.lineTo(canvasWidth, this.HEADER_HEIGHT - 0.5);
     ctx.stroke();
     ctx.globalAlpha = 1.0;
-  }
-
-  /**
-   * Render edges with smooth bezier curves (GitKraken style)
-   */
-  private renderEdges(data: RenderData, column: GraphColumnLayout, scrollLeft: number): void {
-    const { ctx, config } = this;
-    const { edges, offsetY, maxLane } = data;
-
-    ctx.lineWidth = config.lineWidth;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-
-    // Graph is mirrored: lane 0 is on the right, higher lanes extend left
-    for (const edge of edges) {
-      const fromX = this.laneX(column, maxLane, edge.fromLane, scrollLeft);
-      const fromY = offsetY + edge.fromRow * config.rowHeight + this.HEADER_HEIGHT;
-      const toX = this.laneX(column, maxLane, edge.toLane, scrollLeft);
-      const toY = offsetY + edge.toRow * config.rowHeight + this.HEADER_HEIGHT;
-
-      ctx.strokeStyle = this.getBranchColor(edge.colorIndex);
-      // Hover focus: dim edges outside the focused lane (graph shapes only —
-      // row text is unaffected). Set per edge so a dimmed edge can never leak
-      // into the next draw pass.
-      ctx.globalAlpha =
-        this.focusColorIndex !== null && edge.colorIndex !== this.focusColorIndex
-          ? 0.25
-          : 1.0;
-      // Merge edges are drawn 1px thinner (the merged branch is a side
-      // detail); head-lane edges get 1px back on top — the cues compose.
-      const isHeadEdge = edge.colorIndex === this.headColorIndex;
-      ctx.lineWidth =
-        Math.max(1, config.lineWidth - (edge.isMerge ? 1 : 0)) + (isHeadEdge ? 1 : 0);
-      // Merge edges are dashed — a non-color cue distinguishing the merged
-      // branch's edge for color-blind users
-      ctx.setLineDash(edge.isMerge ? [5, 4] : []);
-      ctx.beginPath();
-
-      if (edge.fromLane === edge.toLane) {
-        // Straight line for same lane
-        ctx.moveTo(fromX, fromY);
-        ctx.lineTo(toX, toY);
-      } else {
-        // Smooth bezier curve for lane changes (GitKraken style)
-        const rowDiff = Math.abs(edge.toRow - edge.fromRow);
-        const goingDown = toY > fromY;
-
-        ctx.moveTo(fromX, fromY);
-
-        if (rowDiff === 1) {
-          // Single row difference: simple S-curve
-          const midY = (fromY + toY) / 2;
-          ctx.bezierCurveTo(
-            fromX, midY,      // Control point 1: straight down from start
-            toX, midY,        // Control point 2: straight up from end
-            toX, toY          // End point
-          );
-        } else if (goingDown) {
-          // Multiple rows going down: curve out then straight down then curve in
-          const curveHeight = config.rowHeight * 0.8;
-          const midY = fromY + curveHeight;
-
-          // First curve: from start going down and sideways
-          ctx.bezierCurveTo(
-            fromX, fromY + curveHeight * 0.5,  // Control 1
-            toX, midY - curveHeight * 0.5,     // Control 2
-            toX, midY                           // End of curve
-          );
-
-          // Straight line to near the end
-          ctx.lineTo(toX, toY);
-        } else {
-          // Multiple rows going up: straight then curve
-          const curveHeight = config.rowHeight * 0.8;
-          const startCurveY = toY + curveHeight;
-
-          // Straight line from start
-          ctx.lineTo(fromX, startCurveY);
-
-          // Curve to end
-          ctx.bezierCurveTo(
-            fromX, startCurveY - curveHeight * 0.5,
-            toX, toY + curveHeight * 0.5,
-            toX, toY
-          );
-        }
-      }
-
-      ctx.stroke();
-    }
-
-    // Restore solid strokes and full opacity for everything drawn after the edges
-    ctx.setLineDash([]);
-    ctx.globalAlpha = 1.0;
-  }
-
-  /**
-   * Render nodes with avatars
-   */
-  private renderNodes(data: RenderData, column: GraphColumnLayout, scrollLeft: number): void {
-    const { ctx, config, theme } = this;
-    const { nodes, offsetY, authorEmails, maxLane } = data;
-
-    // Check if search highlighting is active
-    const hasHighlighting = this.highlightedOids.size > 0;
-
-    for (const node of nodes) {
-      // Graph is mirrored: lane 0 is on the right, higher lanes extend left
-      const x = this.laneX(column, maxLane, node.lane, scrollLeft);
-      const y = offsetY + node.row * config.rowHeight + this.HEADER_HEIGHT;
-      const color = this.getBranchColor(node.colorIndex);
-      const radius = this.getNodeRadius(node.oid);
-
-      const isSelected = this.selectedOids.has(node.oid);
-      const isHovered = node.oid === this.hoveredOid;
-      const isHighlighted = !hasHighlighting || this.highlightedOids.has(node.oid);
-
-      // Dim non-matching commits during search (but don't dim selected/hovered)
-      if (hasHighlighting && !isHighlighted && !isSelected && !isHovered) {
-        ctx.globalAlpha = 0.25;
-      }
-
-      // Hover focus: dim graph shapes outside the focused lane (edges, nodes,
-      // continuation stubs — row text is drawn elsewhere and unaffected).
-      // Same 0.25 as search dimming, so the two compose without multiplying.
-      if (this.focusColorIndex !== null && node.colorIndex !== this.focusColorIndex) {
-        ctx.globalAlpha = 0.25;
-      }
-
-      // History continues below (parents not loaded / filtered out):
-      // draw a short fading stub instead of dead-ending the line
-      if (node.hasMissingParents) {
-        const stubLength = config.rowHeight * 0.8;
-        const gradient = ctx.createLinearGradient(x, y, x, y + radius + stubLength);
-        gradient.addColorStop(0, color);
-        gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.strokeStyle = gradient;
-        ctx.lineWidth = config.lineWidth;
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x, y + radius + stubLength);
-        ctx.stroke();
-      }
-
-      // Get author email for avatar
-      const authorEmail = authorEmails?.[node.oid];
-
-      // Try to draw avatar if enabled and email available
-      let avatarDrawn = false;
-      if (config.showAvatars && authorEmail) {
-        const avatar = this.getCachedAvatar(authorEmail);
-        if (avatar) {
-          // Draw circular avatar
-          ctx.save();
-          ctx.beginPath();
-          ctx.arc(x, y, radius - 2, 0, Math.PI * 2);
-          ctx.clip();
-          ctx.drawImage(avatar, x - radius + 2, y - radius + 2, (radius - 2) * 2, (radius - 2) * 2);
-          ctx.restore();
-          avatarDrawn = true;
-        } else {
-          // Trigger avatar load
-          this.loadAvatar(authorEmail);
-        }
-      }
-
-      // Check if this is a merge commit (has multiple parents)
-      const isMergeCommit = node.commit.parentIds.length > 1;
-
-      // Draw node circle (border or full if no avatar)
-      ctx.beginPath();
-      ctx.arc(x, y, radius, 0, Math.PI * 2);
-
-      if (isSelected) {
-        // Selected: white fill with thick colored border
-        if (!avatarDrawn) {
-          ctx.fillStyle = theme.selectedColor;
-          ctx.fill();
-        }
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 4;
-        ctx.stroke();
-      } else if (isHovered) {
-        // Hovered: colored fill with white border
-        if (!avatarDrawn) {
-          ctx.fillStyle = color;
-          ctx.fill();
-        }
-        ctx.strokeStyle = theme.hoveredColor;
-        ctx.lineWidth = 3;
-        ctx.stroke();
-      } else if (isMergeCommit) {
-        // Merge commit: hollow circle with thick border (GitKraken style)
-        if (!avatarDrawn) {
-          ctx.fillStyle = theme.background;
-          ctx.fill();
-        }
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 2.5;
-        ctx.stroke();
-      } else {
-        // Normal: colored fill or border around avatar
-        if (avatarDrawn) {
-          ctx.strokeStyle = color;
-          ctx.lineWidth = 2;
-          ctx.stroke();
-        } else {
-          ctx.fillStyle = color;
-          ctx.fill();
-        }
-      }
-
-      // Merge outer ring: a thin lane-colored ring outside the hollow circle
-      // that makes merge commits explicit. Takes priority over the head ring —
-      // a merge node on the head lane shows the merge ring only.
-      if (isMergeCommit) {
-        const ringBaseAlpha = ctx.globalAlpha;
-        ctx.beginPath();
-        ctx.arc(x, y, radius + 2, 0, Math.PI * 2);
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 1;
-        ctx.globalAlpha = ringBaseAlpha * 0.9;
-        ctx.stroke();
-        ctx.globalAlpha = ringBaseAlpha;
-      }
-
-      // HEAD lane emphasis: thin translucent ring around head-lane nodes.
-      // Relative to the current base alpha so a dimmed (search/focus) node
-      // keeps its ring dimmed and the dimming survives past the ring.
-      // Skipped on merge nodes — the merge ring above wins.
-      if (
-        !isMergeCommit &&
-        this.headColorIndex !== null &&
-        node.colorIndex === this.headColorIndex
-      ) {
-        const baseAlpha = ctx.globalAlpha;
-        ctx.beginPath();
-        ctx.arc(x, y, radius + 2, 0, Math.PI * 2);
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 1;
-        ctx.globalAlpha = baseAlpha * 0.5;
-        ctx.stroke();
-        ctx.globalAlpha = baseAlpha;
-      }
-
-      // Draw initials if no avatar and node is large enough
-      if (!avatarDrawn && radius >= 12 && authorEmail) {
-        const initials = this.getInitials(node.commit.author);
-        ctx.fillStyle = isSelected ? color : this.getContrastingIconColor(color);
-        ctx.font = `bold ${Math.floor(radius * 0.8)}px -apple-system, BlinkMacSystemFont, sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(initials, x, y + 1);
-      }
-
-      // Draw label for selected/hovered (to the left since graph is mirrored)
-      if ((isSelected || isHovered) && config.showLabels) {
-        ctx.fillStyle = theme.textColor;
-        ctx.font = '11px monospace';
-        ctx.textAlign = 'right';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(node.oid.substring(0, 7), x - radius - 6, y);
-      }
-
-      // Reset alpha for next node
-      ctx.globalAlpha = 1.0;
-    }
   }
 
   /**
@@ -1639,24 +1094,24 @@ export class CanvasRenderer {
 
   /**
    * Render ref labels and commit messages in fixed columns
-   * Layout: [Branch Labels] | [Graph] | [Avatar] | [Message + Refs]
+   * Layout: [Avatar] | [Branch Labels] | [Message + Refs] | ... | [Stats] [Time]
    */
-  private renderRefLabels(data: RenderData, column: GraphColumnLayout): void {
+  private renderRefLabels(data: RenderData): void {
     const { ctx, config, theme } = this;
     const { nodes, offsetY, refsByCommit } = data;
 
     // Get canvas width for responsive layout
     const canvasWidth = this.canvas.width / this.dpr;
 
-    // Calculate column positions (left to right) from the graph column's
-    // right edge, so they stay on screen however many lanes the graph has.
-    // Compact drops the avatar column; rich inserts the SHA column.
-    const graphEndX = column.right;
-    const avatarColumnX = this.getAvatarColumnX(graphEndX);
+    // Calculate column positions (left to right) from the list's left origin
+    // (the padding). Compact drops the avatar column; rich inserts the SHA
+    // column.
+    const listOriginX = data.offsetX;
+    const avatarColumnX = this.getAvatarColumnX(listOriginX);
     const avatarSize = CanvasRenderer.AVATAR_SIZE;
     const refsColumnX =
       avatarColumnX === null
-        ? graphEndX + CanvasRenderer.GRAPH_TO_AVATAR_GAP
+        ? listOriginX + CanvasRenderer.GRAPH_TO_AVATAR_GAP
         : avatarColumnX + avatarSize + CanvasRenderer.AVATAR_TO_REFS_GAP;
     const refsColumnWidth = config.refsColumnWidth;
     const messageColumnX = refsColumnX + refsColumnWidth + CanvasRenderer.REFS_TO_MESSAGE_GAP;
@@ -1705,10 +1160,10 @@ export class CanvasRenderer {
         ctx.globalAlpha = 1.0;
       }
 
-      // SHA column (rich density): the short oid between graph and avatar.
-      // Alpha is relative to the row base so search dimming composes.
+      // SHA column (rich density): the short oid between the origin and the
+      // avatar. Alpha is relative to the row base so search dimming composes.
       if (this.config.density === 'rich') {
-        const shaX = graphEndX + CanvasRenderer.GRAPH_TO_AVATAR_GAP;
+        const shaX = listOriginX + CanvasRenderer.GRAPH_TO_AVATAR_GAP;
         const shaBaseAlpha = ctx.globalAlpha;
         ctx.font = '11px ui-monospace, Consolas, monospace';
         ctx.fillStyle = theme.textColor;
@@ -2244,79 +1699,6 @@ export class CanvasRenderer {
   }
 
   /**
-   * Convert HSL components to RGB (0-255 per channel)
-   */
-  private hslToRgb(h: number, s: number, l: number): { r: number; g: number; b: number } {
-    const sat = s / 100;
-    const light = l / 100;
-    const c = (1 - Math.abs(2 * light - 1)) * sat;
-    const hp = ((h % 360) + 360) % 360 / 60;
-    const x = c * (1 - Math.abs((hp % 2) - 1));
-    let r1 = 0, g1 = 0, b1 = 0;
-    if (hp < 1) [r1, g1, b1] = [c, x, 0];
-    else if (hp < 2) [r1, g1, b1] = [x, c, 0];
-    else if (hp < 3) [r1, g1, b1] = [0, c, x];
-    else if (hp < 4) [r1, g1, b1] = [0, x, c];
-    else if (hp < 5) [r1, g1, b1] = [x, 0, c];
-    else [r1, g1, b1] = [c, 0, x];
-    const m = light - c / 2;
-    return {
-      r: Math.round((r1 + m) * 255),
-      g: Math.round((g1 + m) * 255),
-      b: Math.round((b1 + m) * 255),
-    };
-  }
-
-  /**
-   * Get a contrasting icon color based on the background
-   */
-  private getContrastingIconColor(bgColor: string): string {
-    let r = 0, g = 0, b = 0;
-
-    // Parse hex color
-    if (bgColor.startsWith('#')) {
-      const hex = bgColor.replace('#', '');
-      r = parseInt(hex.substr(0, 2), 16);
-      g = parseInt(hex.substr(2, 2), 16);
-      b = parseInt(hex.substr(4, 2), 16);
-    }
-    // Parse rgba/rgb color
-    else if (bgColor.startsWith('rgba') || bgColor.startsWith('rgb')) {
-      const match = bgColor.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
-      if (match) {
-        r = parseInt(match[1], 10);
-        g = parseInt(match[2], 10);
-        b = parseInt(match[3], 10);
-      }
-    }
-    // Parse hsl/hsla color — getUserColor produces hsl(), which previously
-    // fell through as black and made this function always return white
-    else if (bgColor.startsWith('hsl')) {
-      const match = bgColor.match(/hsla?\(\s*([\d.]+)\s*,\s*([\d.]+)%\s*,\s*([\d.]+)%/);
-      if (match) {
-        const rgb = this.hslToRgb(
-          parseFloat(match[1]),
-          parseFloat(match[2]),
-          parseFloat(match[3])
-        );
-        ({ r, g, b } = rgb);
-      }
-    }
-
-    // Calculate relative luminance
-    const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-
-    // Return dark color for light backgrounds, light for dark
-    if (luminance > 0.5) {
-      // Light background - use darker version of the color
-      return `rgb(${Math.floor(r * 0.4)}, ${Math.floor(g * 0.4)}, ${Math.floor(b * 0.4)})`;
-    } else {
-      // Dark background - use lighter/white
-      return '#ffffff';
-    }
-  }
-
-  /**
    * Get colors for a ref based on its type
    */
   private getRefColors(ref: RefInfo): { bgColor: string; textColor: string } {
@@ -2486,9 +1868,9 @@ export class CanvasRenderer {
 
   /**
    * Get color for a branch line by its stable color index.
-   * Delegates to the shared resolver so canvas, minimap, and export agree —
-   * indices beyond the core palette extend via golden-angle hue instead of
-   * wrapping around.
+   * Delegates to the shared resolver so the row stripe, merge badge, and
+   * any future consumer agree — indices beyond the core palette extend via
+   * golden-angle hue instead of wrapping around.
    */
   private getBranchColor(colorIndex: number): string {
     return resolveBranchColor(colorIndex, this.theme.laneColors);
@@ -2602,30 +1984,26 @@ export class CanvasRenderer {
 
   /**
    * Get column boundary positions for resize handle placement
-   * @param maxLane The maximum lane number from the graph layout
-   * @param offsetX The X offset for the graph
+   * @param offsetX Screen x of the list's left origin (the padding)
    * @returns Object with column boundary X positions
    */
-  getColumnBoundaries(maxLane: number, offsetX: number): {
-    graphEnd: number;
+  getColumnBoundaries(offsetX: number): {
     refsEnd: number;
     statsStart: number | null;
   } {
     const { config } = this;
 
     // Calculate column positions (must match renderRefLabels logic)
-    const graphEndX = this.getGraphColumnLayout(maxLane, offsetX).right;
-    const avatarColumnX = this.getAvatarColumnX(graphEndX);
+    const avatarColumnX = this.getAvatarColumnX(offsetX);
     const refsColumnX =
       avatarColumnX === null
-        ? graphEndX + CanvasRenderer.GRAPH_TO_AVATAR_GAP
+        ? offsetX + CanvasRenderer.GRAPH_TO_AVATAR_GAP
         : avatarColumnX + CanvasRenderer.AVATAR_SIZE + CanvasRenderer.AVATAR_TO_REFS_GAP;
     const refsColumnWidth = config.refsColumnWidth;
 
     const { statsColumnX } = this.getRightColumnLayout();
 
     return {
-      graphEnd: graphEndX,
       refsEnd: refsColumnX + refsColumnWidth,
       // null in compact density — the stats resize handle has no boundary to
       // drag (the component hides it)

@@ -1,8 +1,13 @@
 /**
- * Unit tests for canvas-renderer utility functions.
+ * Unit tests for canvas-renderer.
  * Covers sortRefsForDisplay (most important refs shown first when the refs
- * column has limited space), renderer state getters used by graph export,
- * and the avatar cache (LRU + failure retry + fetch opt-out).
+ * column has limited space), renderer state getters used by export, the
+ * avatar cache (LRU + failure retry + fetch opt-out), column layout, the
+ * merge badge, and density tiers.
+ *
+ * History: the lane-graph rendering tests (edges, node dots, HEAD/focus lane
+ * emphasis, graph-column geometry, column fades) were removed with the graph
+ * itself on 2026-12-14; the renderer now paints the commit list only.
  */
 import { expect } from '@open-wc/testing';
 import { CanvasRenderer, sortRefsForDisplay } from '../canvas-renderer.ts';
@@ -212,63 +217,6 @@ describe('CanvasRenderer state getters', () => {
   });
 });
 
-describe('CanvasRenderer hidden graph lanes', () => {
-  // Tower-focus layout ruling (2026-12-13): showGraphLanes=false collapses the
-  // lane column so History reads as a pure commit list; the text columns anchor
-  // to the (now zero-width) column's right edge and shift left automatically.
-  it('collapses the graph column to zero width when showGraphLanes is false', () => {
-    const renderer = makeRenderer({ showGraphLanes: false });
-    const column = renderer.getGraphColumnLayout(10, 8);
-
-    expect(column.width, 'no lane area').to.equal(0);
-    expect(column.right, 'text columns anchor to the padding').to.equal(8);
-    expect(column.maxScrollLeft, 'no horizontal scroll').to.equal(0);
-    renderer.destroy();
-  });
-
-  it('keeps a visible graph column by default', () => {
-    const renderer = makeRenderer();
-    const column = renderer.getGraphColumnLayout(10, 8);
-
-    expect(column.width, 'lanes stay visible by default').to.be.greaterThan(0);
-    expect(column.right, 'text columns start after the lanes').to.be.greaterThan(8);
-    renderer.destroy();
-  });
-});
-
-describe('CanvasRenderer contrast color', () => {
-  type ContrastInternals = {
-    getContrastingIconColor(bgColor: string): string;
-  };
-
-  it('returns a dark color for light hsl() backgrounds', () => {
-    const renderer = makeRenderer();
-    const internals = renderer as unknown as ContrastInternals;
-
-    // Very light background — must NOT return white
-    const color = internals.getContrastingIconColor('hsl(210, 100%, 90%)');
-    expect(color).to.not.equal('#ffffff');
-    renderer.destroy();
-  });
-
-  it('returns white for dark hsl() backgrounds', () => {
-    const renderer = makeRenderer();
-    const internals = renderer as unknown as ContrastInternals;
-
-    expect(internals.getContrastingIconColor('hsl(210, 35%, 20%)')).to.equal('#ffffff');
-    renderer.destroy();
-  });
-
-  it('still handles hex backgrounds', () => {
-    const renderer = makeRenderer();
-    const internals = renderer as unknown as ContrastInternals;
-
-    expect(internals.getContrastingIconColor('#101010')).to.equal('#ffffff');
-    expect(internals.getContrastingIconColor('#f0f0f0')).to.not.equal('#ffffff');
-    renderer.destroy();
-  });
-});
-
 describe('CanvasRenderer theme', () => {
   it('exposes theme-derived row/stats/badge colors with dark fallbacks', async () => {
     const { getThemeFromCSS } = await import('../canvas-renderer.ts');
@@ -430,398 +378,35 @@ describe('CanvasRenderer optional columns', () => {
   });
 });
 
-describe('CanvasRenderer merge edge dashing', () => {
-  it('draws merge edges dashed and first-parent edges solid', () => {
-    const renderer = makeRenderer();
-    const internals = renderer as unknown as { ctx: CanvasRenderingContext2D };
+describe('CanvasRenderer column boundaries', () => {
+  it('places the resize handles relative to the list origin', () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1200;
+    canvas.height = 300;
+    const renderer = new CanvasRenderer(canvas, {});
 
-    const dashCalls: number[][] = [];
-    const originalSetLineDash = internals.ctx.setLineDash.bind(internals.ctx);
-    internals.ctx.setLineDash = (segments: number[]) => {
-      dashCalls.push([...segments]);
-      originalSetLineDash(segments);
-    };
-
-    const commit = {
-      oid: 'child',
-      parentIds: ['p1', 'p2'],
-      timestamp: 1,
-      message: 'msg',
-      author: 'a',
-    };
-    const makeNode = (oid: string, row: number) => ({
-      oid,
-      row,
-      lane: 0,
-      commit: { ...commit, oid },
-      childLanes: [],
-      parentLanes: [],
-      colorIndex: 0,
-      hasMissingParents: false,
-    });
-
-    renderer.render({
-      nodes: [makeNode('child', 0), makeNode('p1', 1), makeNode('p2', 2)],
-      edges: [
-        {
-          fromOid: 'p1', toOid: 'child', fromRow: 1, toRow: 0,
-          fromLane: 0, toLane: 0, isMerge: false, colorIndex: 0,
-        },
-        {
-          fromOid: 'p2', toOid: 'child', fromRow: 2, toRow: 0,
-          fromLane: 1, toLane: 0, isMerge: true, colorIndex: 1,
-        },
-      ],
-      range: { startRow: 0, endRow: 2, startLane: 0, endLane: 1 },
-      offsetX: 20,
-      scrollLeft: 0,
-      offsetY: 20,
-      refsByCommit: {},
-      authorEmails: {},
-      maxLane: 1,
-    });
-
-    // Solid for the first-parent edge, dashed for the merge edge, plus the
-    // trailing reset to solid
-    expect(dashCalls).to.deep.include([]);
-    expect(dashCalls.some((d) => d.length === 2)).to.be.true;
-    // Last call restores solid strokes
-    expect(dashCalls[dashCalls.length - 1]).to.deep.equal([]);
-    renderer.destroy();
-  });
-});
-
-describe('CanvasRenderer branch color extension', () => {
-  it('renders out-of-range colorIndex with a generated hsl() color', () => {
-    const renderer = makeRenderer();
-    renderer.setTheme({ laneColors: ['#ff0000', '#00ff00'] });
-    const internals = renderer as unknown as { ctx: CanvasRenderingContext2D };
-
-    const fillStyles: string[] = [];
-    internals.ctx.fill = function () {
-      fillStyles.push(String(this.fillStyle));
-    };
-
-    const commit = {
-      oid: 'c0',
-      parentIds: ['p1'],
-      timestamp: 1,
-      message: 'msg',
-      author: 'a',
-    };
-    renderer.render({
-      nodes: [
-        {
-          oid: 'c0',
-          row: 0,
-          lane: 0,
-          commit: { ...commit },
-          childLanes: [],
-          parentLanes: [],
-          colorIndex: 2,
-          hasMissingParents: false,
-        },
-      ],
-      edges: [],
-      range: { startRow: 0, endRow: 0, startLane: 0, endLane: 0 },
-      offsetX: 20,
-      scrollLeft: 0,
-      offsetY: 20,
-      refsByCommit: {},
-      authorEmails: {},
-      maxLane: 0,
-    });
-
-    // Chrome normalizes fillStyle readback to hex, so compare against the
-    // palette entries: the out-of-range node must NOT be painted with either
-    // palette color (wrap-around) nor an empty/undefined value.
-    const paletteEntries = ['#ff0000', '#00ff00'];
-    expect(
-      fillStyles.some((s) => s !== '' && s !== 'undefined' && !paletteEntries.includes(s)),
-      `no generated color fill among: ${fillStyles.join(', ')}`,
-    ).to.be.true;
-    renderer.destroy();
-  });
-});
-
-describe('CanvasRenderer HEAD lane emphasis', () => {
-  type HeadTestInternals = {
-    ctx: CanvasRenderingContext2D;
-  };
-
-  function makeHeadFixture() {
-    // 3 nodes / 2 edges: c0 and p1 on lane 0 (colorIndex 0), p2 on lane 1.
-    // Edge p1->c0 is the head-lane edge; p2->p1 is a normal edge.
-    const mkCommit = (oid: string, parents: string[]) => ({
-      oid,
-      parentIds: parents,
-      timestamp: 1,
-      message: 'msg',
-      author: 'a',
-    });
-    const mkNode = (oid: string, row: number, lane: number, colorIndex: number, parents: string[]) => ({
-      oid,
-      row,
-      lane,
-      commit: mkCommit(oid, parents),
-      childLanes: [],
-      parentLanes: [],
-      colorIndex,
-      hasMissingParents: false,
-    });
-    return {
-      nodes: [
-        mkNode('c0', 0, 0, 0, ['p1']),
-        mkNode('p1', 1, 0, 0, ['p2']),
-        mkNode('p2', 2, 1, 1, ['root']),
-      ],
-      edges: [
-        {
-          fromOid: 'p1', toOid: 'c0', fromRow: 1, toRow: 0,
-          fromLane: 0, toLane: 0, isMerge: false, colorIndex: 0,
-        },
-        {
-          fromOid: 'p2', toOid: 'p1', fromRow: 2, toRow: 1,
-          fromLane: 1, toLane: 0, isMerge: false, colorIndex: 1,
-        },
-      ],
-    };
-  }
-
-  function spyCanvas(internals: HeadTestInternals) {
-    const strokes: Array<{ style: string; width: number }> = [];
-    const arcs: Array<{ x: number; y: number; r: number }> = [];
-
-    const originalStroke = internals.ctx.stroke.bind(internals.ctx);
-    internals.ctx.stroke = () => {
-      strokes.push({ style: String(internals.ctx.strokeStyle), width: internals.ctx.lineWidth });
-      originalStroke();
-    };
-    const originalArc = internals.ctx.arc.bind(internals.ctx);
-    internals.ctx.arc = (x: number, y: number, r: number, start?: number, end?: number) => {
-      arcs.push({ x, y, r });
-      originalArc(x, y, r, start ?? 0, end ?? Math.PI * 2);
-    };
-
-    return { strokes, arcs };
-  }
-
-  it('thickens head-lane edges by 1px and rings head-lane nodes', () => {
-    const renderer = makeRenderer();
-    renderer.setTheme({ laneColors: ['#ff0000', '#00ff00'] });
-    const internals = renderer as unknown as HeadTestInternals;
-    const { strokes, arcs } = spyCanvas(internals);
-
-    renderer.setHeadColorIndex(0);
-    const fixture = makeHeadFixture();
-    renderer.render({
-      nodes: fixture.nodes,
-      edges: fixture.edges,
-      range: { startRow: 0, endRow: 2, startLane: 0, endLane: 1 },
-      offsetX: 20,
-      scrollLeft: 0,
-      offsetY: 20,
-      refsByCommit: {},
-      authorEmails: {},
-      maxLane: 1,
-    });
-
-    const baseWidth = 1; // DEFAULT_CONFIG.lineWidth (S4a: 1px lanes)
-    const radius = renderer.getNodeRadius('c0');
-
-    // Head-lane edge (colorIndex 0 -> #ff0000) is 1px thicker...
-    expect(
-      strokes.filter((s) => s.style === '#ff0000' && s.width === baseWidth + 1),
-    ).to.have.length(1);
-    // ...the other edge keeps the base width...
-    expect(
-      strokes.filter((s) => s.style === '#00ff00' && s.width === baseWidth),
-    ).to.have.length(1);
-    // ...and head-lane nodes (c0, p1) get a thin ring at radius + 2.
-    expect(arcs.filter((a) => a.r === radius + 2)).to.have.length(2);
-
+    // Standard density: origin (padding 20) + avatar gap 20 + avatar 22 +
+    // avatar-to-refs gap 8 + refs column 200
+    const bounds = renderer.getColumnBoundaries(20);
+    expect(bounds.refsEnd).to.equal(20 + 20 + 22 + 8 + 200);
+    expect(bounds.statsStart).to.be.a('number');
+    expect(bounds.statsStart).to.be.lessThan(1200);
     renderer.destroy();
   });
 
-  it('draws no emphasis when headColorIndex is null', () => {
-    const renderer = makeRenderer();
-    renderer.setTheme({ laneColors: ['#ff0000', '#00ff00'] });
-    const internals = renderer as unknown as HeadTestInternals;
-    const { strokes, arcs } = spyCanvas(internals);
+  it('drops the stats resize handle in compact density', () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1200;
+    canvas.height = 300;
+    const renderer = new CanvasRenderer(canvas, { density: 'compact' });
 
-    renderer.setHeadColorIndex(null);
-    const fixture = makeHeadFixture();
-    renderer.render({
-      nodes: fixture.nodes,
-      edges: fixture.edges,
-      range: { startRow: 0, endRow: 2, startLane: 0, endLane: 1 },
-      offsetX: 20,
-      scrollLeft: 0,
-      offsetY: 20,
-      refsByCommit: {},
-      authorEmails: {},
-      maxLane: 1,
-    });
-
-    const radius = renderer.getNodeRadius('c0');
-    expect(strokes.filter((s) => s.width === 3)).to.have.length(0);
-    expect(arcs.filter((a) => a.r === radius + 2)).to.have.length(0);
-
-    renderer.destroy();
-  });
-});
-
-describe('CanvasRenderer hover lane focus', () => {
-  type FocusTestInternals = {
-    ctx: CanvasRenderingContext2D;
-  };
-
-  function makeFocusFixture() {
-    // 3 nodes / 2 edges: c0 and p1 on lane 0 (colorIndex 0), p2 on lane 1
-    // (colorIndex 1). p1 has unloaded parents, so a fading stub is drawn for
-    // it too — stubs must follow the focus dimming as well.
-    const mkCommit = (oid: string, parents: string[]) => ({
-      oid,
-      parentIds: parents,
-      timestamp: 1,
-      message: 'msg',
-      author: 'a',
-    });
-    const mkNode = (
-      oid: string,
-      row: number,
-      lane: number,
-      colorIndex: number,
-      parents: string[],
-      hasMissingParents = false,
-    ) => ({
-      oid,
-      row,
-      lane,
-      commit: mkCommit(oid, parents),
-      childLanes: [],
-      parentLanes: [],
-      colorIndex,
-      hasMissingParents,
-    });
-    return {
-      nodes: [
-        mkNode('c0', 0, 0, 0, ['p1']),
-        mkNode('p1', 1, 0, 0, ['p2'], true),
-        mkNode('p2', 2, 1, 1, ['root']),
-      ],
-      edges: [
-        {
-          fromOid: 'p1', toOid: 'c0', fromRow: 1, toRow: 0,
-          fromLane: 0, toLane: 0, isMerge: false, colorIndex: 0,
-        },
-        {
-          fromOid: 'p2', toOid: 'p1', fromRow: 2, toRow: 1,
-          fromLane: 1, toLane: 0, isMerge: false, colorIndex: 1,
-        },
-      ],
-    };
-  }
-
-  /** Record the globalAlpha and style of every fill/stroke call. */
-  function spyAlpha(internals: FocusTestInternals) {
-    const calls: Array<{ kind: 'fill' | 'stroke'; alpha: number; style: string }> = [];
-
-    const originalFill = internals.ctx.fill.bind(internals.ctx);
-    internals.ctx.fill = () => {
-      calls.push({
-        kind: 'fill',
-        alpha: internals.ctx.globalAlpha,
-        style: String(internals.ctx.fillStyle),
-      });
-      originalFill();
-    };
-    const originalStroke = internals.ctx.stroke.bind(internals.ctx);
-    internals.ctx.stroke = () => {
-      calls.push({
-        kind: 'stroke',
-        alpha: internals.ctx.globalAlpha,
-        style: String(internals.ctx.strokeStyle),
-      });
-      originalStroke();
-    };
-
-    return { calls };
-  }
-
-  function renderFixture(renderer: CanvasRenderer): void {
-    const fixture = makeFocusFixture();
-    renderer.render({
-      nodes: fixture.nodes,
-      edges: fixture.edges,
-      range: { startRow: 0, endRow: 2, startLane: 0, endLane: 1 },
-      offsetX: 20,
-      scrollLeft: 0,
-      offsetY: 20,
-      refsByCommit: {},
-      authorEmails: {},
-      maxLane: 1,
-    });
-  }
-
-  it('dims edges, nodes and stubs outside the focused lane to alpha 0.25', () => {
-    const renderer = makeRenderer();
-    renderer.setTheme({ laneColors: ['#ff0000', '#00ff00'] });
-    const internals = renderer as unknown as FocusTestInternals;
-    const { calls } = spyAlpha(internals);
-
-    renderer.setFocusColorIndex(1);
-    renderFixture(renderer);
-
-    // Edge p1->c0 (colorIndex 0 -> #ff0000) is dimmed...
-    expect(
-      calls.filter((c) => c.kind === 'stroke' && c.style === '#ff0000').map((c) => c.alpha),
-    ).to.deep.equal([0.25]);
-    // ...while the focused edge (colorIndex 1 -> #00ff00) stays opaque.
-    expect(
-      calls.filter((c) => c.kind === 'stroke' && c.style === '#00ff00').map((c) => c.alpha),
-    ).to.deep.equal([1]);
-    // Nodes c0/p1 (colorIndex 0) are dimmed fills...
-    expect(
-      calls.filter((c) => c.kind === 'fill' && c.style === '#ff0000').map((c) => c.alpha),
-    ).to.deep.equal([0.25, 0.25]);
-    // ...while node p2 (colorIndex 1) stays opaque.
-    expect(
-      calls.filter((c) => c.kind === 'fill' && c.style === '#00ff00').map((c) => c.alpha),
-    ).to.deep.equal([1]);
-    // The fading stub under p1 (colorIndex 0, gradient stroke) is dimmed too.
-    const stubs = calls.filter((c) => c.kind === 'stroke' && c.style.startsWith('[object'));
-    expect(stubs.map((c) => c.alpha)).to.deep.equal([0.25]);
-
-    renderer.destroy();
-  });
-
-  it('keeps every graph shape fully opaque when focus is off', () => {
-    const renderer = makeRenderer();
-    renderer.setTheme({ laneColors: ['#ff0000', '#00ff00'] });
-    const internals = renderer as unknown as FocusTestInternals;
-    const { calls } = spyAlpha(internals);
-
-    renderer.setFocusColorIndex(null);
-    renderFixture(renderer);
-
-    // Only branch-colored shapes and stub gradients — header text and the
-    // column separator legitimately draw at other alphas.
-    const branchCalls = calls.filter(
-      (c) => c.style === '#ff0000' || c.style === '#00ff00' || c.style.startsWith('[object'),
-    );
-    expect(branchCalls.length, 'the fixture must draw branch shapes').to.be.greaterThan(0);
-    expect(branchCalls.every((c) => c.alpha === 1)).to.be.true;
-
+    const bounds = renderer.getColumnBoundaries(20);
+    expect(bounds.statsStart).to.be.null;
     renderer.destroy();
   });
 });
 
 describe('CanvasRenderer merge emphasis', () => {
-  type MergeTestInternals = {
-    ctx: CanvasRenderingContext2D;
-  };
-
   const mkCommit = (oid: string, parents: string[], message = 'msg') => ({
     oid,
     parentIds: parents,
@@ -833,135 +418,26 @@ describe('CanvasRenderer merge emphasis', () => {
   const mkNode = (
     oid: string,
     row: number,
-    lane: number,
     colorIndex: number,
     parents: string[],
     message = 'msg',
   ) => ({
     oid,
     row,
-    lane,
     commit: mkCommit(oid, parents, message),
-    childLanes: [],
-    parentLanes: [],
     colorIndex,
-    hasMissingParents: false,
-  });
-
-  it('narrows merge edges and keeps the head-edge bump composable', () => {
-    const renderer = makeRenderer();
-    renderer.setTheme({ laneColors: ['#ff0000', '#00ff00'] });
-    const internals = renderer as unknown as MergeTestInternals;
-
-    const strokes: Array<{ lineWidth: number; dash: number[]; style: string }> = [];
-    const originalStroke = internals.ctx.stroke.bind(internals.ctx);
-    internals.ctx.stroke = () => {
-      strokes.push({
-        lineWidth: internals.ctx.lineWidth,
-        dash: internals.ctx.getLineDash(),
-        style: String(internals.ctx.strokeStyle),
-      });
-      originalStroke();
-    };
-
-    // config.lineWidth defaults to 1 (S4a), head lane = colorIndex 0:
-    // 1. head + normal      -> max(1, 1-0) + 1 = 2
-    // 2. head + merge       -> max(1, 1-1) + 1 = 2  (floor clamps the merge nib)
-    // 3. non-head + normal  -> max(1, 1-0) + 0 = 1
-    // 4. non-head + merge   -> max(1, 1-1) + 0 = 1
-    renderer.setHeadColorIndex(0);
-    renderer.render({
-      nodes: [],
-      edges: [
-        {
-          fromOid: 'p1', toOid: 'c0', fromRow: 1, toRow: 0,
-          fromLane: 0, toLane: 0, isMerge: false, colorIndex: 0,
-        },
-        {
-          fromOid: 'p2', toOid: 'c0', fromRow: 2, toRow: 0,
-          fromLane: 1, toLane: 0, isMerge: true, colorIndex: 0,
-        },
-        {
-          fromOid: 'q1', toOid: 'c1', fromRow: 1, toRow: 0,
-          fromLane: 1, toLane: 1, isMerge: false, colorIndex: 1,
-        },
-        {
-          fromOid: 'q2', toOid: 'c1', fromRow: 2, toRow: 0,
-          fromLane: 0, toLane: 1, isMerge: true, colorIndex: 1,
-        },
-      ],
-      range: { startRow: 0, endRow: 2, startLane: 0, endLane: 1 },
-      offsetX: 20,
-      scrollLeft: 0,
-      offsetY: 20,
-      refsByCommit: {},
-      authorEmails: {},
-      maxLane: 1,
-    });
-
-    // Only branch-colored strokes are edges (header/separator strokes use
-    // theme colors), in edge order.
-    const edgeStrokes = strokes.filter(
-      (s) => s.style === '#ff0000' || s.style === '#00ff00',
-    );
-    expect(edgeStrokes.length, 'fixture sanity: all four edges drawn').to.equal(4);
-    expect(edgeStrokes.map((s) => s.lineWidth)).to.deep.equal([2, 2, 1, 1]);
-    expect(edgeStrokes.map((s) => s.dash)).to.deep.equal([[], [5, 4], [], [5, 4]]);
-    renderer.destroy();
-  });
-
-  it('draws the merge outer ring and skips the head ring on merge nodes', () => {
-    const renderer = makeRenderer();
-    renderer.setTheme({ laneColors: ['#ff0000', '#00ff00'] });
-    const internals = renderer as unknown as MergeTestInternals;
-
-    const strokes: Array<{ alpha: number; lineWidth: number; style: string }> = [];
-    const originalStroke = internals.ctx.stroke.bind(internals.ctx);
-    internals.ctx.stroke = () => {
-      strokes.push({
-        alpha: internals.ctx.globalAlpha,
-        lineWidth: internals.ctx.lineWidth,
-        style: String(internals.ctx.strokeStyle),
-      });
-      originalStroke();
-    };
-
-    // A merge commit on the head lane: the merge ring wins, so the head ring
-    // (alpha 0.5, lineWidth 1) must NOT be drawn on top of it.
-    renderer.setHeadColorIndex(0);
-    renderer.render({
-      nodes: [mkNode('m0', 0, 0, 0, ['p1', 'p2'])],
-      edges: [],
-      range: { startRow: 0, endRow: 0, startLane: 0, endLane: 0 },
-      offsetX: 20,
-      scrollLeft: 0,
-      offsetY: 20,
-      refsByCommit: {},
-      authorEmails: {},
-      maxLane: 0,
-    });
-
-    // The hollow-circle body keeps its thick border...
-    expect(
-      strokes.some((s) => s.style === '#ff0000' && s.lineWidth === 2.5),
-      'merge node keeps its thick-bordered circle',
-    ).to.be.true;
-    // ...and exactly one thin lane-colored outer ring, at alpha 0.9.
-    const rings = strokes.filter((s) => s.style === '#ff0000' && s.lineWidth === 1);
-    expect(rings.length, 'merge ring replaces the head ring on merge nodes').to.equal(1);
-    expect(rings[0].alpha).to.equal(0.9);
-    renderer.destroy();
+    mainline: colorIndex === 0,
   });
 
   it('draws a merge badge and shifts the merge message right by 16px', () => {
     // Wide canvas: the message column only renders when at least
-    // MIN_MESSAGE_WIDTH (160px) remains after the graph/avatar/refs columns.
+    // MIN_MESSAGE_WIDTH (160px) remains after the avatar/refs columns.
     const canvas = document.createElement('canvas');
     canvas.width = 800;
     canvas.height = 100;
     const renderer = new CanvasRenderer(canvas, {});
     renderer.setTheme({ laneColors: ['#ff0000', '#00ff00'] });
-    const internals = renderer as unknown as MergeTestInternals;
+    const internals = renderer as unknown as { ctx: CanvasRenderingContext2D };
 
     const texts: Array<{ text: string; x: number }> = [];
     const originalFillText = internals.ctx.fillText.bind(internals.ctx);
@@ -981,17 +457,14 @@ describe('CanvasRenderer merge emphasis', () => {
 
     renderer.render({
       nodes: [
-        mkNode('m0', 0, 0, 0, ['p1', 'p2'], 'merge msg'),
-        mkNode('p1', 1, 1, 1, [], 'plain msg'),
+        mkNode('m0', 0, 0, ['p1', 'p2'], 'merge msg'),
+        mkNode('p1', 1, 1, [], 'plain msg'),
       ],
-      edges: [],
-      range: { startRow: 0, endRow: 1, startLane: 0, endLane: 1 },
+      range: { startRow: 0, endRow: 1 },
       offsetX: 20,
-      scrollLeft: 0,
       offsetY: 20,
       refsByCommit: {},
       authorEmails: {},
-      maxLane: 1,
     });
 
     const mergeText = texts.find((t) => t.text === 'merge msg');
@@ -1037,7 +510,6 @@ describe('CanvasRenderer density tiers', () => {
   const mkNode = (oid: string, row: number) => ({
     oid,
     row,
-    lane: 0,
     commit: {
       oid,
       parentIds: [],
@@ -1045,23 +517,18 @@ describe('CanvasRenderer density tiers', () => {
       message: `msg ${row}`,
       author: 'Alice Example',
     },
-    childLanes: [],
-    parentLanes: [],
     colorIndex: 0,
-    hasMissingParents: false,
+    mainline: true,
   });
 
   function renderOneRow(renderer: CanvasRenderer): void {
     renderer.render({
       nodes: [mkNode(OID, 0)],
-      edges: [],
-      range: { startRow: 0, endRow: 0, startLane: 0, endLane: 0 },
+      range: { startRow: 0, endRow: 0 },
       offsetX: 20,
-      scrollLeft: 0,
       offsetY: 20,
       refsByCommit: {},
       authorEmails: { [OID]: 'alice@example.com' },
-      maxLane: 0,
     });
   }
 
@@ -1081,7 +548,6 @@ describe('CanvasRenderer density tiers', () => {
   it('compact drops the CHANGES/TIME/AUTHOR headers, the avatar column and stats/time cells', () => {
     const renderer = makeDensityRenderer({
       density: 'compact',
-      showAvatars: true,
       showAuthorColumn: true,
       showDateColumn: true,
     });
@@ -1090,14 +556,14 @@ describe('CanvasRenderer density tiers', () => {
 
     renderOneRow(renderer);
 
-    // The only text a compact row may draw: the two headers that stay, and
-    // the message itself. Any CHANGES/TIME/AUTHOR/DATE header, avatar
-    // initials ('AE') or stats/time cell text shows up as unexpected.
-    const allowed = new Set(['GRAPH', 'COMMIT', 'msg 0']);
+    // The only text a compact row may draw: the header that stays, and the
+    // message itself. Any CHANGES/TIME/AUTHOR/DATE header, avatar initials
+    // ('AE') or stats/time cell text shows up as unexpected.
+    const allowed = new Set(['COMMIT', 'msg 0']);
     const unexpected = texts.filter((t) => !allowed.has(t.text));
     expect(
       unexpected.map((t) => t.text),
-      'compact renders nothing beyond GRAPH/COMMIT/message',
+      'compact renders nothing beyond COMMIT/message',
     ).to.deep.equal([]);
     renderer.destroy();
   });
@@ -1232,7 +698,7 @@ describe('CanvasRenderer avatar cache', () => {
     const internals = renderer as unknown as RendererInternals;
 
     internals.loadAvatar('someone@example.com');
-    renderer.setConfig({ scaleNodesByCommitSize: false });
+    renderer.setConfig({ showFps: true });
 
     expect(internals.pendingAvatarImages.size).to.equal(1);
     renderer.destroy();
@@ -1301,324 +767,6 @@ describe('CanvasRenderer avatar cache', () => {
 
     expect(internals.getCachedAvatar('missing@example.com')).to.be.undefined;
     expect(internals.avatarCache.size).to.equal(0);
-    renderer.destroy();
-  });
-});
-
-describe('CanvasRenderer commit-size node scaling', () => {
-  type NodeRadiusInternals = { getNodeRadius(oid: string): number };
-
-  // A fresh Map per test: CanvasRenderer.destroy() clears the Map it was
-  // handed, so a shared instance would silently empty out between tests.
-  const bigStats = () =>
-    new Map([['a', { additions: 5000, deletions: 5000, filesChanged: 20 }]]);
-
-  it('scales the node radius by change volume by default', () => {
-    const renderer = makeRenderer({ nodeRadius: 6, minNodeRadius: 5, maxNodeRadius: 10 });
-    renderer.setCommitStats(bigStats());
-    const internals = renderer as unknown as NodeRadiusInternals;
-
-    expect(internals.getNodeRadius('a')).to.be.greaterThan(6);
-    renderer.destroy();
-  });
-
-  it('uses the configured node radius when scaleNodesByCommitSize is false', () => {
-    const renderer = makeRenderer({
-      nodeRadius: 6,
-      minNodeRadius: 5,
-      maxNodeRadius: 10,
-      scaleNodesByCommitSize: false,
-    });
-    renderer.setCommitStats(bigStats());
-    const internals = renderer as unknown as NodeRadiusInternals;
-
-    expect(internals.getNodeRadius('a')).to.equal(6);
-    renderer.destroy();
-  });
-
-  it('falls back to the configured radius for commits with no stats', () => {
-    const renderer = makeRenderer({
-      nodeRadius: 6,
-      minNodeRadius: 5,
-      maxNodeRadius: 10,
-      scaleNodesByCommitSize: false,
-    });
-    renderer.setCommitStats(new Map());
-    const internals = renderer as unknown as NodeRadiusInternals;
-
-    expect(internals.getNodeRadius('missing')).to.equal(6);
-    renderer.destroy();
-  });
-});
-
-describe('CanvasRenderer graph column', () => {
-  const LANE = 16;
-  const PADDING = 20;
-
-  function makeWideRenderer(
-    canvasWidth: number,
-    config: Record<string, unknown> = {}
-  ): CanvasRenderer {
-    const canvas = document.createElement('canvas');
-    canvas.width = canvasWidth;
-    canvas.height = 300;
-    return new CanvasRenderer(canvas, { laneWidth: LANE, ...config });
-  }
-
-  it('hugs the lanes of a narrow graph', () => {
-    const renderer = makeWideRenderer(1200);
-    const column = renderer.getGraphColumnLayout(2, PADDING);
-
-    expect(column.width).to.equal(3 * LANE);
-    expect(column.maxScrollLeft).to.equal(0);
-    renderer.destroy();
-  });
-
-  it('caps a wide graph at a share of the canvas by default', () => {
-    const renderer = makeWideRenderer(1200);
-    const column = renderer.getGraphColumnLayout(99, PADDING);
-
-    expect(column.fullLaneWidth).to.equal(100 * LANE);
-    expect(column.width).to.equal(Math.round(1200 * 0.35));
-    expect(column.maxScrollLeft).to.equal(100 * LANE - column.width);
-    renderer.destroy();
-  });
-
-  it('honours a user-chosen column width', () => {
-    const renderer = makeWideRenderer(1200, { graphColumnWidth: 200 });
-    const column = renderer.getGraphColumnLayout(99, PADDING);
-
-    expect(column.width).to.equal(200);
-    renderer.destroy();
-  });
-
-  it('never lets the column squeeze the message below its minimum width', () => {
-    const renderer = makeWideRenderer(700, { graphColumnWidth: 2000 });
-    const column = renderer.getGraphColumnLayout(99, PADDING);
-    const bounds = renderer.getColumnBoundaries(99, PADDING);
-    const internals = renderer as unknown as {
-      getRightColumnLayout(messageColumnX?: number): { messageRightEdge: number };
-    };
-    // Message starts after avatar (20 + 22 + 8), refs (200) and gap (12)
-    const messageColumnX = bounds.refsEnd + 12;
-    const { messageRightEdge } = internals.getRightColumnLayout(messageColumnX);
-
-    expect(column.width).to.be.lessThan(2000);
-    expect(bounds.graphEnd).to.equal(column.right);
-    expect(messageRightEdge - messageColumnX).to.be.at.least(160);
-    renderer.destroy();
-  });
-
-  it('anchors the resize handles to the capped column, not the lane count', () => {
-    const renderer = makeWideRenderer(1200);
-    const bounds = renderer.getColumnBoundaries(99, PADDING);
-    const column = renderer.getGraphColumnLayout(99, PADDING);
-
-    expect(bounds.graphEnd).to.equal(column.right);
-    expect(bounds.refsEnd).to.equal(column.right + 20 + 22 + 8 + 200);
-    expect(bounds.refsEnd).to.be.lessThan(bounds.statsStart!);
-    expect(bounds.statsStart).to.be.lessThan(1200);
-    renderer.destroy();
-  });
-
-  function makeNode(oid: string, row: number, lane: number) {
-    return {
-      oid,
-      row,
-      lane,
-      commit: { oid, parentIds: [], timestamp: 1, message: 'msg', author: 'a' },
-      childLanes: [],
-      parentLanes: [],
-      colorIndex: 0,
-      hasMissingParents: false,
-    };
-  }
-
-  function renderWide(
-    renderer: CanvasRenderer,
-    scrollLeft: number,
-    nodes = [makeNode('main', 0, 0), makeNode('far', 1, 99)]
-  ): number[] {
-    const internals = renderer as unknown as { ctx: CanvasRenderingContext2D };
-    const arcXs: number[] = [];
-    const originalArc = internals.ctx.arc.bind(internals.ctx);
-    internals.ctx.arc = (x: number, ...rest: [number, number, number, number, boolean?]) => {
-      arcXs.push(x);
-      originalArc(x, ...rest);
-    };
-
-    renderer.markDirty();
-    renderer.render({
-      nodes,
-      edges: [],
-      range: { startRow: 0, endRow: 1, startLane: 0, endLane: 99 },
-      offsetX: PADDING,
-      scrollLeft,
-      offsetY: PADDING,
-      refsByCommit: {},
-      authorEmails: {},
-      maxLane: 99,
-    });
-    internals.ctx.arc = originalArc;
-    return arcXs;
-  }
-
-  it('draws lane 0 against the column edge at the home position', () => {
-    const renderer = makeWideRenderer(1200, { graphColumnWidth: 200 });
-    const column = renderer.getGraphColumnLayout(99, PADDING);
-
-    const arcXs = renderWide(renderer, column.maxScrollLeft);
-
-    // Node circles (plus the avatar circle in the text column) are drawn
-    // with arc(); the mainline node sits half a lane inside the right edge
-    expect(arcXs).to.include(column.right - LANE / 2);
-    renderer.destroy();
-  });
-
-  it('reveals the far lane when scrolled fully left', () => {
-    const renderer = makeWideRenderer(1200, { graphColumnWidth: 200 });
-    const column = renderer.getGraphColumnLayout(99, PADDING);
-
-    const arcXs = renderWide(renderer, 0);
-
-    expect(arcXs).to.include(column.left + LANE / 2);
-    renderer.destroy();
-  });
-
-  it('clamps an out-of-range scroll to the home position', () => {
-    const renderer = makeWideRenderer(1200, { graphColumnWidth: 200 });
-    const column = renderer.getGraphColumnLayout(99, PADDING);
-
-    const arcXs = renderWide(renderer, 99999);
-
-    expect(arcXs).to.include(column.right - LANE / 2);
-    renderer.destroy();
-  });
-
-  it('clips lane drawing to the column when lanes overflow it', () => {
-    const renderer = makeWideRenderer(1200, { graphColumnWidth: 200 });
-    const column = renderer.getGraphColumnLayout(99, PADDING);
-    const internals = renderer as unknown as { ctx: CanvasRenderingContext2D };
-
-    const clipRects: Array<[number, number, number, number]> = [];
-    const originalRect = internals.ctx.rect.bind(internals.ctx);
-    internals.ctx.rect = (x: number, y: number, w: number, h: number) => {
-      clipRects.push([x, y, w, h]);
-      originalRect(x, y, w, h);
-    };
-    renderWide(renderer, column.maxScrollLeft);
-    internals.ctx.rect = originalRect;
-
-    const columnClip = clipRects.find(([x]) => x === column.left);
-    expect(columnClip, 'a clip rect starting at the column edge').to.not.be.undefined;
-    // Wide enough for the column plus the overhang of a node on lane 0
-    expect(columnClip![2]).to.equal(column.width + 10);
-    renderer.destroy();
-  });
-
-  it('does not clip when every lane fits', () => {
-    const renderer = makeWideRenderer(1200);
-    const internals = renderer as unknown as { ctx: CanvasRenderingContext2D };
-
-    const clipRects: number[] = [];
-    const originalRect = internals.ctx.rect.bind(internals.ctx);
-    internals.ctx.rect = (x: number, y: number, w: number, h: number) => {
-      clipRects.push(x);
-      originalRect(x, y, w, h);
-    };
-    renderer.markDirty();
-    renderer.render({
-      nodes: [makeNode('main', 0, 0)],
-      edges: [],
-      range: { startRow: 0, endRow: 0, startLane: 0, endLane: 0 },
-      offsetX: PADDING,
-      scrollLeft: 0,
-      offsetY: PADDING,
-      refsByCommit: {},
-      authorEmails: {},
-      maxLane: 0,
-    });
-    internals.ctx.rect = originalRect;
-
-    // Only the header clip (which starts at x = 0)
-    expect(clipRects.every((x) => x === 0)).to.be.true;
-    renderer.destroy();
-  });
-
-  it('places the text columns after the capped column at any scroll', () => {
-    const renderer = makeWideRenderer(1200, { graphColumnWidth: 200 });
-    const column = renderer.getGraphColumnLayout(99, PADDING);
-    const internals = renderer as unknown as { ctx: CanvasRenderingContext2D };
-
-    for (const scrollLeft of [0, column.maxScrollLeft / 2, column.maxScrollLeft]) {
-      const textXs: number[] = [];
-      const originalFillText = internals.ctx.fillText.bind(internals.ctx);
-      internals.ctx.fillText = (text: string, x: number, y: number, maxWidth?: number) => {
-        if (text === 'msg') textXs.push(x);
-        originalFillText(text, x, y, maxWidth);
-      };
-      renderWide(renderer, scrollLeft);
-      internals.ctx.fillText = originalFillText;
-
-      const expectedMessageX = column.right + 20 + 22 + 8 + 200 + 12;
-      expect(textXs, `scrollLeft ${scrollLeft}`).to.deep.equal([
-        expectedMessageX,
-        expectedMessageX,
-      ]);
-    }
-    renderer.destroy();
-  });
-
-  it('shows a "more" hint for the lanes hidden beyond the column', () => {
-    const renderer = makeWideRenderer(1200, { graphColumnWidth: 320 });
-    const column = renderer.getGraphColumnLayout(99, PADDING);
-    const internals = renderer as unknown as { ctx: CanvasRenderingContext2D };
-
-    const texts: string[] = [];
-    const originalFillText = internals.ctx.fillText.bind(internals.ctx);
-    internals.ctx.fillText = (text: string, x: number, y: number, maxWidth?: number) => {
-      texts.push(text);
-      originalFillText(text, x, y, maxWidth);
-    };
-    renderWide(renderer, column.maxScrollLeft);
-
-    const hiddenLeft = (column.fullLaneWidth - column.width) / LANE;
-    expect(texts).to.include(`◂ ${hiddenLeft} more`);
-    expect(texts.some((t) => t.endsWith('more ▸'))).to.be.false;
-
-    texts.length = 0;
-    renderWide(renderer, 0);
-    expect(texts).to.include(`${hiddenLeft} more ▸`);
-    expect(texts.some((t) => t.startsWith('◂'))).to.be.false;
-    internals.ctx.fillText = originalFillText;
-    renderer.destroy();
-  });
-
-  it('shows no hint when every lane fits', () => {
-    const renderer = makeWideRenderer(1200);
-    const internals = renderer as unknown as { ctx: CanvasRenderingContext2D };
-
-    const texts: string[] = [];
-    const originalFillText = internals.ctx.fillText.bind(internals.ctx);
-    internals.ctx.fillText = (text: string, x: number, y: number, maxWidth?: number) => {
-      texts.push(text);
-      originalFillText(text, x, y, maxWidth);
-    };
-    renderer.markDirty();
-    renderer.render({
-      nodes: [makeNode('main', 0, 0)],
-      edges: [],
-      range: { startRow: 0, endRow: 0, startLane: 0, endLane: 0 },
-      offsetX: PADDING,
-      scrollLeft: 0,
-      offsetY: PADDING,
-      refsByCommit: {},
-      authorEmails: {},
-      maxLane: 0,
-    });
-    internals.ctx.fillText = originalFillText;
-
-    expect(texts.some((t) => t.includes('more'))).to.be.false;
     renderer.destroy();
   });
 });

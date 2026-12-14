@@ -1,17 +1,15 @@
 /**
  * Performance-contract tests for gn-graph-canvas (bug reports 2026-12-09):
  *
- * 1. Fast dock-divider dragging blacked out the graph: every ResizeObserver
- *    event cleared the canvas and synchronously rebuilt the ENTIRE minimap
- *    dots layer (O(loaded commits)) before deferring the repaint to the next
- *    frame. Contract: a container resize must NOT rebuild the dots layer —
- *    the dots layer lives at a fixed resolution and is stretched at composite
- *    time — and the repaint must not leave the canvas cleared across frames.
+ * Deep-history catch-up loading crawled: every load-more batch ran the FULL
+ * applyLayout (sort over ALL loaded commits). Contract: batches during a
+ * catch-up chain apply lightly; the heavy rebuild happens ONCE when the
+ * chain ends.
  *
- * 2. Deep-history catch-up loading crawled: every load-more batch ran the
- *    FULL applyLayout (sort + spatial index + minimap rebuild over ALL
- *    loaded commits). Contract: batches during a catch-up chain apply
- *    lightly; the heavy rebuild happens ONCE when the chain ends.
+ * History: the former "minimap dots layer is resolution-independent" contract
+ * (a fast dock-divider drag used to rebuild the O(loaded commits) dots layer
+ * on every ResizeObserver event) was removed with the lane graph on
+ * 2026-12-14 — the minimap no longer exists.
  */
 
 // ── Tauri mock (must be set before any imports) ────────────────────────────
@@ -111,82 +109,9 @@ describe('gn-graph-canvas resize performance contracts', () => {
       localStorage.removeItem(`gitcraft-hidden-branches-${REPO_PATH}`);
       localStorage.removeItem('gitcraft-graph-zoom');
       localStorage.removeItem('gitcraft-graph-optional-columns');
-      localStorage.removeItem('gitcraft-graph-minimap');
     } catch {
       // Ignore
     }
-  });
-
-  describe('minimap dots layer is resolution-independent', () => {
-    it('does not rebuild the dots layer when the container resizes', async () => {
-      mockInvoke = async (command: string) => {
-        switch (command) {
-          case 'get_commit_history':
-            return makeCommits(20);
-          case 'get_commit_total':
-            return 20;
-          case 'get_refs_by_commit':
-            return {};
-          default:
-            return null;
-        }
-      };
-
-      const el = await renderCanvasAtHeight('228px');
-      const internals = el as unknown as {
-        minimapDots: HTMLCanvasElement | undefined;
-        rebuildMinimapDots(): void;
-      };
-      expect(internals.minimapDots, 'dots layer exists after initial load').to.exist;
-
-      let rebuilds = 0;
-      const original = internals.rebuildMinimapDots;
-      internals.rebuildMinimapDots = function (this: unknown) {
-        rebuilds += 1;
-        return original.call(this);
-      };
-
-      // Resize the container (the dock-divider drag scenario) and let the
-      // ResizeObserver settle.
-      el.style.height = '420px';
-      await el.updateComplete;
-      await sleep(200);
-      await el.updateComplete;
-
-      expect(
-        rebuilds,
-        'a container resize must not rebuild the minimap dots layer'
-      ).to.equal(0);
-    });
-
-    it('keeps the dots layer at a fixed resolution across container sizes', async () => {
-      mockInvoke = async (command: string) => {
-        switch (command) {
-          case 'get_commit_history':
-            return makeCommits(20);
-          case 'get_commit_total':
-            return 20;
-          case 'get_refs_by_commit':
-            return {};
-          default:
-            return null;
-        }
-      };
-
-      const el = await renderCanvasAtHeight('228px');
-      const internals = el as unknown as { minimapDots: HTMLCanvasElement | undefined };
-      const heightAt228 = internals.minimapDots!.height;
-
-      el.style.height = '500px';
-      await el.updateComplete;
-      await sleep(200);
-      await el.updateComplete;
-
-      expect(
-        internals.minimapDots!.height,
-        'the dots layer backing store must not track the container height'
-      ).to.equal(heightAt228);
-    });
   });
 
   describe('catch-up load-more defers the heavy layout rebuild', () => {

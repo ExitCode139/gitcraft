@@ -121,10 +121,6 @@ test.describe('graph perf (synthetic 50k repo)', () => {
         ...scroll,
         frameSamples: t2.frameCount,
       },
-      minimap: {
-        redraws: t2.snapshot.minimap.redraws,
-        avgMs: Math.round(t2.snapshot.minimap.avgMs * 100) / 100,
-      },
       heap: {
         t1SteadyBytes: heapT1,
         afterT2Bytes: heapT2,

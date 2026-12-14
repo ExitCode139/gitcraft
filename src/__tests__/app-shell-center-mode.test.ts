@@ -137,16 +137,17 @@ describe('app-shell center-pane mode', () => {
     expect(getComputedStyle(graphArea).display).to.equal('none');
   });
 
-  // Tower-focus layout ruling (2026-12-13): the graph canvas hides its lane
-  // column so History reads as a pure commit list (Tower-style). The shell
-  // passes showGraphLanes=false down to it.
-  it('passes showGraphLanes=false to the graph canvas (Tower-style commit list)', async () => {
+  // Graph lane removal (2026-12-14): the lane graph is gone entirely, so
+  // gn-graph-canvas is ALWAYS a pure commit list (Tower-style) — the
+  // showGraphLanes toggle no longer exists.
+  it('graph canvas has no showGraphLanes toggle (lane graph removed)', async () => {
     const el = await mountShell();
-    const canvas = el.shadowRoot!.querySelector('gn-graph-canvas') as unknown as {
-      showGraphLanes: boolean;
-    };
+    const canvas = el.shadowRoot!.querySelector('gn-graph-canvas') as unknown as Record<
+      string,
+      unknown
+    >;
     expect(canvas, 'graph canvas mounted').to.exist;
-    expect(canvas.showGraphLanes, 'graph lanes hidden').to.be.false;
+    expect(canvas.showGraphLanes, 'showGraphLanes toggle removed').to.be.undefined;
   });
 
   // ── Task 9 (S4b-5): refresh wiring ───────────────────────────────────────
