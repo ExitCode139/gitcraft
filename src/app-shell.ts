@@ -106,7 +106,8 @@ import './components/sidebar/gn-commit-panel.ts';
 import './components/mcp/gn-mcp-consent-dialog.ts';
 import './components/sidebar/gn-left-panel.ts';
 import './components/sidebar/gn-stash-list.ts';
-import './components/sidebar/gn-tag-list.ts';
+// gn-tag-list: no longer imported here — since the Tower-layout G3 tags-pane
+// retirement the left panel imports and hosts it (its Tags tree child).
 import './components/sidebar/gn-pull-request-list.ts';
 // SPIKE-PROBE: remove before P2b — P2a Q2 native file drag-in probe.
 import './__tests__/spike-dropzone-probe.ts';

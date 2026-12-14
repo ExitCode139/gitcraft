@@ -1161,6 +1161,22 @@ export class GnGraphCanvas extends LitElement {
     // repo switch): the repositoryPath branch above reloads everything, and
     // a re-layout here would race it with a stale walk.
     if (changedProperties.has('refFilter') && !changedProperties.has('repositoryPath')) {
+      // Review fix: changing the filter is a fresh browsing gesture — the
+      // previous selection belongs to the OLD list view (the shell's
+      // applyRefFilter already cleared its own selection). Without this,
+      // validateSelection below would REBIND a survivor reachable from the
+      // filter tip and keep it highlighted while the dock says nothing is
+      // selected. Clear first; announce only when something was selected so
+      // shell + commitsStore stay in sync (the shell is already null there,
+      // so the announcement is harmless).
+      const hadSelection = this.selectedNode !== null || this.selectedNodes.size > 0;
+      if (hadSelection) {
+        this.selectedNode = null;
+        this.selectedNodes.clear();
+        this.lastClickedNode = null;
+        this.renderer?.setMultiSelection(this.selectedNodes, null);
+        this.dispatchSelectionEvent();
+      }
       this.processLayout();
       // A filtered list starts at the ref tip; never leave the user mid-list.
       if (this.scrollEl) this.scrollEl.scrollTop = 0;

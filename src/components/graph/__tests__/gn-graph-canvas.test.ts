@@ -750,6 +750,71 @@ describe('gn-graph-canvas', () => {
       expect(oids).to.include.members([c4.oid, s2.oid, c3.oid, s1.oid, c2.oid, c1.oid]);
     });
 
+    // Review fix (Important #1): the shell's applyRefFilter clears the shell
+    // selection, but the canvas kept its own — validateSelection REBINDS a
+    // survivor reachable from the filter tip, so the highlight stayed while
+    // the dock said nothing was selected. The spec pins "branch click filters
+    // ... and clears the commit selection"; the prototype clears both.
+    it('applying the filter clears a selection the filtered set would keep', async () => {
+      const el = await renderFiltered();
+      // c2 is IN the s2-reachable set {s2, s1, c2, c1} — a survivor that
+      // validateSelection would otherwise rebind and keep highlighted.
+      expect(el.selectCommit(c2.oid), 'the pre-filter selection lands').to.be.true;
+
+      const announced: Array<{ commit: unknown }> = [];
+      el.addEventListener('commit-selected', (e) => {
+        announced.push((e as CustomEvent<{ commit: unknown }>).detail);
+      });
+
+      await setRefFilter(el, { refType: 'localBranch', name: 'feature', oid: s2.oid });
+
+      const state = el as unknown as {
+        selectedNode: { oid: string } | null;
+        selectedNodes: Set<string>;
+      };
+      expect(state.selectedNode, 'the canvas selection is cleared').to.equal(null);
+      expect(state.selectedNodes.size, 'no selected oids remain').to.equal(0);
+      // The clear is announced once (commit null) so shell + commitsStore
+      // stay in sync; the shell is already null there, so it is harmless.
+      expect(announced, 'the clear is announced exactly once').to.have.length(1);
+      expect(announced[0].commit, 'announced as no selection').to.equal(null);
+    });
+
+    it('clearing the filter does not resurrect a stale selection', async () => {
+      const el = await renderFiltered();
+      expect(el.selectCommit(c2.oid)).to.be.true;
+
+      await setRefFilter(el, { refType: 'localBranch', name: 'feature', oid: s2.oid });
+      await setRefFilter(el, null);
+
+      const state = el as unknown as {
+        selectedNode: { oid: string } | null;
+        selectedNodes: Set<string>;
+      };
+      expect(state.selectedNode, 'still cleared after the filter round-trip').to.equal(null);
+      expect(state.selectedNodes.size, 'no selection resurrects').to.equal(0);
+    });
+
+    // Review fix (Minor #2 / Review Focus #3): the reveal race's guarantee is
+    // "the clear re-layout is synchronous inside updated(), so a selectCommit
+    // right after updateComplete sees the fresh list". Pinned end-to-end at
+    // the canvas level with a commit the filter EXCLUDES.
+    it('clearing the filter restores selection of an excluded commit', async () => {
+      const el = await renderFiltered();
+      await setRefFilter(el, { refType: 'localBranch', name: 'feature', oid: s2.oid });
+      expect(getNodeOids(el)).to.not.include(c4.oid);
+      expect(
+        el.selectCommit(c4.oid),
+        'an excluded commit cannot be selected'
+      ).to.be.false;
+
+      await setRefFilter(el, null);
+      expect(
+        el.selectCommit(c4.oid),
+        'the re-laid-out list accepts the selection immediately'
+      ).to.be.true;
+    });
+
     it('refFilter takes precedence over hiddenBranches', async () => {
       const el = await renderFiltered();
       // Hide the branch carrying the filter's OWN tip: without precedence the
