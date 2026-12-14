@@ -5,6 +5,7 @@ import { sharedStyles } from '../../styles/shared-styles.ts';
 import { loadJson, saveJson } from '../../utils/panel-persistence.ts';
 import { repositoryStore } from '../../stores/index.ts';
 import './gn-branch-list.ts';
+import './gn-tag-list.ts';
 import './gn-worktree-list.ts';
 import './gn-remote-list.ts';
 import './gn-submodule-list.ts';
@@ -14,11 +15,13 @@ import './gn-gitflow-panel.ts';
  * Left panel — Tower-style navigation tree (P1-S5 Task 1).
  *
  * Workspace mode entries (Working Copy / History / Stashes / Pull Requests),
- * History-expandable children (Local / Tags mode entry / Remote), a
+ * History-expandable children (Local / Tags / Remote), a
  * collapsed-by-default "more" group (Worktrees / Submodules / Git Flow) and a
  * bottom Settings node. The panel announces mode requests and forwards list
- * events; the shell owns persistence and the center-pane layout. Tags is a
- * center-mode entry, not an inline list.
+ * events; the shell owns persistence and the center-pane layout. Tags is an
+ * expandable child hosting its own tag list (Tower layout G3): selecting a
+ * ref filters the history list instead of switching the center mode, and the
+ * History header also dispatches clear-ref-filter to reset that filter.
  */
 @customElement('gn-left-panel')
 export class GnLeftPanel extends LitElement {
@@ -224,9 +227,11 @@ export class GnLeftPanel extends LitElement {
   ];
 
   @state() private repositoryPath: string | null = null;
-  /** Which pane the center area shows (five modes incl. tags). The shell owns persistence. */
+  /** Which pane the center area shows (four modes; Tags retired as a mode by
+   *  Tower layout G3 — a stored/announced 'tags' never reaches here). The
+   *  shell owns persistence. */
   @property({ type: String })
-  centerMode: 'graph' | 'working-copy' | 'stashes' | 'pull-requests' | 'tags' = 'graph';
+  centerMode: 'graph' | 'working-copy' | 'stashes' | 'pull-requests' = 'graph';
 
   @state() private worktreeCount: number = 0;
 
@@ -307,6 +312,7 @@ export class GnLeftPanel extends LitElement {
 
     const historyExpanded = this.expandedSections.has('history');
     const branchesExpanded = this.expandedSections.has('branches');
+    const tagsExpanded = this.expandedSections.has('tags');
 
     const remotesExpanded = this.expandedSections.has('remotes');
     const worktreesExpanded = this.expandedSections.has('worktrees');
@@ -336,6 +342,11 @@ export class GnLeftPanel extends LitElement {
             @click=${() => {
               this.handleModeChange('graph');
               this.toggleSection('history');
+              // Tower layout (G3): the History header is the "back to the full
+              // list" gesture — clear any sidebar ref filter on the way.
+              this.dispatchEvent(
+                new CustomEvent('clear-ref-filter', { bubbles: true, composed: true })
+              );
             }}
           >
             ${this.renderChevron(historyExpanded)}
@@ -397,19 +408,26 @@ export class GnLeftPanel extends LitElement {
                       ></gn-branch-list>
                     </div>
                   </div>
-                  <!-- Tags is a CENTER-MODE entry (the tag list renders in
-                       the center pane, like Stashes / Pull Requests), not an
-                       inline expandable child. -->
-                  <button
-                    class="tree-mode ${this.centerMode === 'tags' ? 'active' : ''}"
-                    data-node="tags"
-                    data-mode="tags"
-                    title="Show tags in the center pane"
-                    @click=${() => this.handleModeChange('tags')}
-                  >
-                    ${renderModeIcon('tag')}
-                    <span class="title">Tags</span>
-                  </button>
+                  <!-- Tower layout (G3): Tags is an expandable History child
+                       hosting its own tag list — selecting a tag filters the
+                       history list instead of switching the center mode. No
+                       section-action: create-tag lives in the list's context
+                       menu and the shell's dialog. repositoryPath may be
+                       null — bound exactly like gn-branch-list above. -->
+                  <div class="tree-child">
+                    <header
+                      class="tree-node-header"
+                      data-node="tags"
+                      @click=${() => this.toggleSection('tags')}
+                    >
+                      ${this.renderChevron(tagsExpanded)}
+                      ${renderModeIcon('tag')}
+                      <span class="title">Tags</span>
+                    </header>
+                    <div class="tree-body ${tagsExpanded ? '' : 'collapsed'}">
+                      <gn-tag-list .repositoryPath=${this.repositoryPath}></gn-tag-list>
+                    </div>
+                  </div>
                 </div>
               `
             : nothing}

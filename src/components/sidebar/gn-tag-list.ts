@@ -506,6 +506,10 @@ export class GnTagList extends LitElement {
   }
 
   async updated(changedProperties: Map<string, unknown>): Promise<void> {
+    // Tower layout (G3) moved this list into the narrow sidebar — the same
+    // geometry that pushed the BRANCH list's raw position:fixed menus off the
+    // window edges. Keep the open menu inside the viewport after every render.
+    this.clampContextMenuToViewport();
     if (changedProperties.has('repositoryPath') && this.repositoryPath) {
       // A menu entry acts on the tag it was opened over, but resolves the repo
       // from `this.repositoryPath` at click time — and a keyboard tab switch
@@ -517,6 +521,26 @@ export class GnTagList extends LitElement {
       this.remotes = null;
       await this.loadTags();
     }
+  }
+
+  /**
+   * Keep an open context menu inside the window — mirrors gn-branch-list's
+   * clampContextMenuToViewport (same position:fixed-at-raw-coordinates menu,
+   * same failure mode once the list lived in the sidebar). Runs after every
+   * render and writes the DOM directly so clamping cannot schedule another
+   * update loop; a click well inside the viewport is left untouched.
+   */
+  private clampContextMenuToViewport(): void {
+    if (!this.contextMenu.visible) return;
+    const menu = this.renderRoot.querySelector('.context-menu') as HTMLElement | null;
+    if (!menu) return;
+    const margin = 8;
+    const maxX = window.innerWidth - menu.offsetWidth - margin;
+    const maxY = window.innerHeight - menu.offsetHeight - margin;
+    const left = Math.max(margin, Math.min(this.contextMenu.x, maxX));
+    const top = Math.max(margin, Math.min(this.contextMenu.y, maxY));
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
   }
 
   public async refresh(): Promise<void> {

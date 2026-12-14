@@ -654,6 +654,119 @@ describe('gn-graph-canvas', () => {
     });
   });
 
+  describe('refFilter (sidebar ref filtering, G3)', () => {
+    // Topology: mainline c1 ← c2 ← c3 ← c4 (c4 = HEAD tip), plus a side
+    // branch s1 ← s2 forking at c2 (s2 = tip). Reachable from s2:
+    // {s2, s1, c2, c1}; excluded: {c3, c4}.
+    const c1 = makeCommit({
+      oid: 'a'.repeat(40), shortId: 'aaaaaaa', summary: 'c1',
+      message: 'c1', timestamp: 1700000000, parentIds: [],
+    });
+    const c2 = makeCommit({
+      oid: 'b'.repeat(40), shortId: 'bbbbbbb', summary: 'c2',
+      message: 'c2', timestamp: 1700001000, parentIds: [c1.oid],
+    });
+    const s1 = makeCommit({
+      oid: 'c'.repeat(40), shortId: 'ccccccc', summary: 's1',
+      message: 's1', timestamp: 1700001500, parentIds: [c2.oid],
+    });
+    const c3 = makeCommit({
+      oid: 'd'.repeat(40), shortId: 'ddddddd', summary: 'c3',
+      message: 'c3', timestamp: 1700002000, parentIds: [c2.oid],
+    });
+    const s2 = makeCommit({
+      oid: 'e'.repeat(40), shortId: 'eeeeeee', summary: 's2',
+      message: 's2', timestamp: 1700002500, parentIds: [s1.oid],
+    });
+    const c4 = makeCommit({
+      oid: 'f'.repeat(40), shortId: 'fffffff', summary: 'c4',
+      message: 'c4', timestamp: 1700003000, parentIds: [c3.oid],
+    });
+
+    const filterCommits: Commit[] = [c4, s2, c3, s1, c2, c1];
+    const filterRefs: RefsByCommit = {
+      [c4.oid]: [
+        { name: 'refs/heads/main', shorthand: 'main', refType: 'localBranch', isHead: true },
+      ],
+      [s2.oid]: [
+        { name: 'refs/heads/feature', shorthand: 'feature', refType: 'localBranch', isHead: false },
+      ],
+    };
+
+    function getNodeOids(el: GnGraphCanvas): string[] {
+      const nodes = (el as unknown as { sortedNodesByRow: Array<{ oid: string }> })
+        .sortedNodesByRow;
+      return nodes.map((n) => n.oid);
+    }
+
+    interface RefFilterValue {
+      refType: 'localBranch' | 'remoteBranch' | 'tag';
+      name: string;
+      oid: string;
+    }
+
+    async function renderFiltered(): Promise<GnGraphCanvas> {
+      setupDefaultMocks({ commits: filterCommits, refs: filterRefs });
+      const el = await renderCanvas();
+      expect(getNodeOids(el), 'all six commits load unfiltered').to.have.length(6);
+      return el;
+    }
+
+    async function setRefFilter(el: GnGraphCanvas, filter: RefFilterValue | null): Promise<void> {
+      (el as unknown as { refFilter: RefFilterValue | null }).refFilter = filter;
+      await el.updateComplete;
+    }
+
+    it('filters the layout to commits reachable from the filter tip', async () => {
+      const el = await renderFiltered();
+      await setRefFilter(el, { refType: 'localBranch', name: 'feature', oid: s2.oid });
+
+      const oids = getNodeOids(el);
+      expect(oids, 'exactly the s2-reachable set').to.have.length(4);
+      expect(oids).to.include.members([s2.oid, s1.oid, c2.oid, c1.oid]);
+      expect(oids).to.not.include(c3.oid);
+      expect(oids).to.not.include(c4.oid);
+    });
+
+    it('empty layout when the tip is not loaded', async () => {
+      const el = await renderFiltered();
+      // '0'-oid: distinct from every fixture commit (which are a–f repeats).
+      await setRefFilter(el, {
+        refType: 'localBranch',
+        name: 'ancient',
+        oid: '0'.repeat(40),
+      });
+      expect(getNodeOids(el), 'tip outside the loaded window — nothing to show').to.have.length(0);
+    });
+
+    it('restores the full list when the filter is cleared', async () => {
+      const el = await renderFiltered();
+      await setRefFilter(el, { refType: 'localBranch', name: 'feature', oid: s2.oid });
+      expect(getNodeOids(el)).to.have.length(4);
+
+      await setRefFilter(el, null);
+      const oids = getNodeOids(el);
+      expect(oids, 'clearing restores every loaded commit').to.have.length(6);
+      expect(oids).to.include.members([c4.oid, s2.oid, c3.oid, s1.oid, c2.oid, c1.oid]);
+    });
+
+    it('refFilter takes precedence over hiddenBranches', async () => {
+      const el = await renderFiltered();
+      // Hide the branch carrying the filter's OWN tip: without precedence the
+      // hidden-branches walk would drop {s2, s1} and the layout would stay
+      // {c4, c3, c2, c1}. With precedence the ref walk wins outright.
+      el.toggleBranch('feature');
+      await el.updateComplete;
+      expect(getNodeOids(el), 'the hidden branch takes effect on its own').to.have.length(4);
+      expect(getNodeOids(el)).to.not.include(s2.oid);
+
+      await setRefFilter(el, { refType: 'localBranch', name: 'feature', oid: s2.oid });
+      const oids = getNodeOids(el);
+      expect(oids).to.have.length(4);
+      expect(oids).to.include.members([s2.oid, s1.oid, c2.oid, c1.oid]);
+    });
+  });
+
   // ── Export UI ────────────────────────────────────────────────────────
   describe('export UI', () => {
     it('does not show the export menu by default', async () => {

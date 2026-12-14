@@ -628,6 +628,10 @@ export class GnGraphCanvas extends LitElement {
   @property({ type: Number }) commitCount = 1000;
   @property({ type: String }) repositoryPath = '';
   @property({ type: Object }) searchFilter: { query: string; author: string; dateFrom: string; dateTo: string; filePath: string; branch: string } | null = null;
+  /** Sidebar ref filter (G3): when set, the list shows only commits reachable
+   *  from this ref's tip. The shell owns the value; clearing sets null. */
+  @property({ attribute: false })
+  refFilter: { refType: 'localBranch' | 'remoteBranch' | 'tag'; name: string; oid: string } | null = null;
 
   @state() private layout: GraphLayout | null = null;
   @state() private selectedNode: LayoutNode | null = null; // Primary selection (for details panel)
@@ -1149,6 +1153,18 @@ export class GnGraphCanvas extends LitElement {
     // with a spinner.
     if (changedProperties.has('searchFilter') && !changedProperties.has('repositoryPath')) {
       this.loadCommits();
+    }
+
+    // Sidebar ref filter (G3): re-layout over the already-loaded commits —
+    // no fetch, the filter is a walk over this.commits. Skip when the
+    // repository changed in the same update (the shell clears the filter on
+    // repo switch): the repositoryPath branch above reloads everything, and
+    // a re-layout here would race it with a stale walk.
+    if (changedProperties.has('refFilter') && !changedProperties.has('repositoryPath')) {
+      this.processLayout();
+      // A filtered list starts at the ref tip; never leave the user mid-list.
+      if (this.scrollEl) this.scrollEl.scrollTop = 0;
+      this.scrollState?.setScroll(0);
     }
   }
 
@@ -1997,11 +2013,30 @@ export class GnGraphCanvas extends LitElement {
   /**
    * Commits to lay out after applying the branch-visibility filter.
    *
-   * A commit stays visible when it is reachable (via parent links within the
-   * loaded window) from any visible branch tip, from HEAD, or from a tag.
-   * With no hidden branches this is all loaded commits.
+   * A ref filter (G3) wins outright: when set, ONLY commits reachable from
+   * the filter's tip are laid out — hiddenBranches is not consulted (a tip
+   * the user deliberately asked for is never suppressed by visibility state).
+   * Otherwise a commit stays visible when it is reachable (via parent links
+   * within the loaded window) from any visible branch tip, from HEAD, or from
+   * a tag. With no hidden branches this is all loaded commits.
    */
   private getVisibleCommits(): GraphCommit[] {
+    if (this.refFilter) {
+      const byOid = new Map(this.commits.map((c) => [c.oid, c]));
+      if (!byOid.has(this.refFilter.oid)) return []; // tip outside the loaded window
+      const visible = new Set<string>();
+      const stack = [this.refFilter.oid];
+      while (stack.length > 0) {
+        const oid = stack.pop()!;
+        if (visible.has(oid)) continue;
+        const commit = byOid.get(oid);
+        if (!commit) continue; // truncated at the window boundary (accepted, silent)
+        visible.add(oid);
+        for (const pid of commit.parentIds) stack.push(pid);
+      }
+      return this.commits.filter((c) => visible.has(c.oid));
+    }
+
     if (this.hiddenBranches.size === 0) {
       return this.commits;
     }

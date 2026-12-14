@@ -247,10 +247,14 @@ import {
 /**
  * S5a: the center pane's four modes. The left panel's navigation tree
  * announces one of these via `mode-change`; anything else (corrupt storage,
- * stale build) clamps to 'working-copy' (the default landing) rather than
- * stranding the user.
+ * stale build, the retired 'tags' mode) is rejected by `CENTER_MODE_SET`
+ * rather than stranding the user.
+ *
+ * Tower layout (G3): 'tags' retired as a center mode — the tag list lives in
+ * the sidebar's Tags tree child, and selecting a tag filters the history
+ * list (activeRefFilter) instead of switching panes.
  */
-const CENTER_MODES = ['graph', 'working-copy', 'stashes', 'pull-requests', 'tags'] as const;
+const CENTER_MODES = ['graph', 'working-copy', 'stashes', 'pull-requests'] as const;
 type CenterMode = (typeof CENTER_MODES)[number];
 const CENTER_MODE_SET: ReadonlySet<string> = new Set<string>(CENTER_MODES);
 
@@ -583,6 +587,46 @@ export class AppShell extends LitElement {
         flex: 1;
         overflow: hidden;
         background: var(--color-bg-primary);
+        /* Tower layout (G3): the ref-filter chip stacks above the canvas;
+           Task 4's commit-detail view shares this flex column. */
+        display: flex;
+        flex-direction: column;
+      }
+
+      .graph-area > gn-graph-canvas {
+        flex: 1;
+        min-height: 0;
+      }
+
+      .ref-filter-chip {
+        display: flex;
+        align-items: center;
+        gap: var(--spacing-xs);
+        padding: 2px var(--spacing-sm);
+        margin: var(--spacing-xs) var(--spacing-sm) 0;
+        align-self: flex-start;
+        background: var(--color-bg-secondary);
+        border: 1px solid var(--color-border);
+        border-radius: 999px;
+        color: var(--color-text-secondary);
+        font-size: var(--font-size-sm);
+        line-height: 1.4;
+      }
+
+      .ref-filter-chip-clear {
+        border: none;
+        background: none;
+        color: inherit;
+        cursor: pointer;
+        font-size: var(--font-size-sm);
+        line-height: 1;
+        padding: 0 2px;
+        border-radius: 50%;
+      }
+
+      .ref-filter-chip-clear:hover {
+        color: var(--color-text-primary);
+        background: var(--color-bg-hover, rgba(255, 255, 255, 0.08));
       }
 
       .operation-banner {
@@ -1003,6 +1047,15 @@ export class AppShell extends LitElement {
   @state() private detailDockWidth = loadNumber('gn-detail-dock-width', 360, 240, 640);
   @state() private detailDockFileWidth = loadNumber('gn-dock-file-width', 280, 200, 400);
   @state() private detailDockVisible = loadBoolean('gn-detail-dock-visible', true);
+
+  // Tower layout (G3): the sidebar ref filter. When set, the graph list shows
+  // only commits reachable from the ref's tip (the canvas walks parentIds).
+  // Owned here, bound to the canvas; cleared by the chip, the History header,
+  // a reveal-in-history, and the repo-switch block. NOT persisted — a filter
+  // is a session gesture, like the selection.
+  @state() private activeRefFilter:
+    | { refType: 'localBranch' | 'remoteBranch' | 'tag'; name: string; oid: string }
+    | null = null;
   // Expanded output panel height (Task 6 renders the container with this).
   @state() private outputPanelHeight = loadNumber('gn-output-panel-height', 240, 120, 600);
 
@@ -2170,6 +2223,9 @@ export class AppShell extends LitElement {
         // Clear selected commit and refs
         this.selectedCommit = null;
         this.selectedCommitRefs = [];
+        // Tower layout (G3): a ref filter is repo-scoped — the previous repo's
+        // branch/tag means nothing here, so the filter dies with the tab switch.
+        this.activeRefFilter = null;
         // The graph clears its own selection on a repository switch without
         // announcing it (there is no commit to announce), so the multi-select
         // list has to be dropped here or the next repo's commit menu would
@@ -5048,6 +5104,10 @@ export class AppShell extends LitElement {
    * tabs mid-operation. (The old sidebar forwarded repository-changed +
    * window repository-refresh; the center pane has no aside wrapper, so the
    * window channel alone is the whole path.)
+   *
+   * Tower layout (G3): the sidebar's tag list also rides this channel
+   * (tags-changed / tag-checkout), so the 'center-pane' source label is now
+   * slightly stale — kept as-is because consumers only branch on repoPath.
    */
   private handleCenterListRefresh = (e: Event): void => {
     const repoPath = (e as CustomEvent<{ repositoryPath?: string }>).detail
@@ -5060,31 +5120,61 @@ export class AppShell extends LitElement {
   };
 
   /**
-   * tag-selected raised inside the center tags pane: reveal the tag's target
-   * commit in the graph. The graph is hidden in tags mode, so switch mode
-   * FIRST — revealing inside the display:none canvas would land nowhere
-   * visible (the old aside binding did exactly that from the left panel).
+   * Tower layout (G3): tag-selected raised inside the SIDEBAR's tag list (the
+   * Tags tree child). The old center tags pane is retired — selecting a tag
+   * filters the history list to the tag's reachable commits instead of
+   * switching the center mode.
    */
-  private handleCenterTagSelected = (e: CustomEvent<{ tag: Tag }>): void => {
-    this.handleModeChange(new CustomEvent('mode-change', { detail: 'graph' }));
-    const targetOid = e.detail.tag.targetOid;
-    if (targetOid) {
-      this.revealCommitInGraph(targetOid);
-    }
+  private handleSidebarTagSelected = (e: CustomEvent<{ tag: Tag }>): void => {
+    const tag = e.detail.tag;
+    if (!tag.targetOid) return;
+    this.applyRefFilter({ refType: 'tag', name: tag.name, oid: tag.targetOid });
   };
 
   /**
-   * Tower layout (G2): "Reveal in History" from the sidebar branch/tag
-   * context menus. Mode switch FIRST — the shell lands on working-copy, and
-   * revealing inside the display:none canvas lands nowhere (same reason as
-   * handleCenterTagSelected above). The ref's own targetOid guard lives in
-   * the menu (the item is disabled without one), so the oid is always present
-   * here; revealCommitInGraph owns the miss toast.
+   * Tower layout (G3): set (or clear, with null) the sidebar ref filter.
+   *
+   * Setting it clears the commit selection first — the filtered list and the
+   * commit-detail dock would otherwise disagree about what is selected — and
+   * switches to the graph, the only pane the filter applies to. A tip outside
+   * the loaded window renders an empty list AND says so: the walk truncates
+   * silently at the window boundary, so without this toast an older-than-
+   * loaded ref would look like a branch with no history.
    */
-  private handleRevealInHistory = (
-    e: CustomEvent<{ refType: 'branch' | 'tag'; refName: string; oid: string }>
-  ): void => {
+  private applyRefFilter(
+    filter: { refType: 'localBranch' | 'remoteBranch' | 'tag'; name: string; oid: string } | null
+  ): void {
+    this.activeRefFilter = filter;
+    if (!filter) return;
+    this.selectedCommit = null;
+    this.selectedCommitRefs = [];
+    this.selectedCommits = [];
+    if (!this.graphCanvas?.hasLoadedCommit(filter.oid)) {
+      showToast(`'${filter.name}' is older than the loaded history`, 'info', 4000);
+    }
     this.handleModeChange(new CustomEvent('mode-change', { detail: 'graph' }));
+  }
+
+  /**
+   * Tower layout (G2): "Reveal in History" from the sidebar branch/tag
+   * context menus. An active ref filter is cleared FIRST, and the canvas
+   * re-layout must complete before selecting: selectCommit running against
+   * the still-filtered layout misses the target and toasts a false "not
+   * loaded" (Review Focus #3). Mode switch too — the shell lands on
+   * working-copy, and revealing inside the display:none canvas lands nowhere.
+   * The ref's own targetOid guard lives in the menu (the item is disabled
+   * without one), so the oid is always present here; revealCommitInGraph
+   * owns the miss toast.
+   */
+  private handleRevealInHistory = async (
+    e: CustomEvent<{ refType: 'branch' | 'tag'; refName: string; oid: string }>
+  ): Promise<void> => {
+    this.activeRefFilter = null;
+    this.handleModeChange(new CustomEvent('mode-change', { detail: 'graph' }));
+    // Let the shell push refFilter=null into the canvas AND the canvas
+    // re-layout before selecting (the awaits above only queue; these flush).
+    await this.updateComplete;
+    await this.graphCanvas?.updateComplete;
     this.revealCommitInGraph(e.detail.oid);
   };
 
@@ -5109,11 +5199,20 @@ export class AppShell extends LitElement {
     return 'none';
   }
 
+  /**
+   * Tower layout (G3): a branch click FILTERS the history list to the
+   * branch's reachable commits — it no longer scrolls the unfiltered list to
+   * the tip. Remote branches carry refType 'remoteBranch' so the canvas walk
+   * can tell them apart. No targetOid → nothing to filter by; no-op.
+   */
   private handleBranchSelected(e: CustomEvent<{ branch: Branch }>): void {
     const branch = e.detail.branch;
-    if (branch.targetOid) {
-      this.revealCommitInGraph(branch.targetOid);
-    }
+    if (!branch.targetOid) return;
+    this.applyRefFilter({
+      refType: branch.isRemote ? 'remoteBranch' : 'localBranch',
+      name: branch.name,
+      oid: branch.targetOid,
+    });
   }
 
   private getDiffTitle(): string {
@@ -6546,6 +6645,12 @@ export class AppShell extends LitElement {
                 style="width: ${this.leftPanelWidth}px"
                 @branch-selected=${this.handleBranchSelected}
                 @reveal-in-history=${this.handleRevealInHistory}
+                @tag-selected=${this.handleSidebarTagSelected}
+                @create-tag=${(e: CustomEvent<{ targetRef?: string }>) =>
+                  this.createTagDialog?.open(e.detail?.targetRef)}
+                @tags-changed=${this.handleCenterListRefresh}
+                @tag-checkout=${this.handleCenterListRefresh}
+                @clear-ref-filter=${() => this.applyRefFilter(null)}
                 @repository-changed=${(e: CustomEvent<{ repositoryPath?: string }>) =>
                   this.refreshConflictDialogRepo(e.detail?.repositoryPath ?? null)}
                 @create-branch=${(e: CustomEvent<{ startPoint?: string }>) =>
@@ -6663,9 +6768,26 @@ export class AppShell extends LitElement {
                     `
                   : ''}
                 <div class="graph-area">
+                  ${this.activeRefFilter
+                    ? html`
+                        <!-- Tower layout (G3): the active sidebar ref filter —
+                             a status chip naming the ref, with the one gesture
+                             that clears it (the History header clears it too). -->
+                        <div class="ref-filter-chip" role="status">
+                          <span>History: ${this.activeRefFilter.name}</span>
+                          <button
+                            class="ref-filter-chip-clear"
+                            title="Clear filter"
+                            aria-label="Clear ref filter"
+                            @click=${() => this.applyRefFilter(null)}
+                          >×</button>
+                        </div>
+                      `
+                    : ''}
                   <gn-graph-canvas
                     repositoryPath=${this.activeRepository.repository.path}
                     .searchFilter=${this.searchFilter}
+                    .refFilter=${this.activeRefFilter}
                     @commit-selected=${this.handleCommitSelected}
                     @commit-context-menu=${this.handleCommitContextMenu}
                     @ref-context-menu=${this.handleRefContextMenu}
@@ -6717,20 +6839,10 @@ export class AppShell extends LitElement {
                       </div>
                     `
                   : ''}
-                ${this.centerMode === 'tags'
-                  ? html`
-                      <div class="center-mode-pane">
-                        <gn-tag-list
-                          .repositoryPath=${this.activeRepository.repository.path}
-                          @tags-changed=${this.handleCenterListRefresh}
-                          @tag-checkout=${this.handleCenterListRefresh}
-                          @tag-selected=${this.handleCenterTagSelected}
-                          @create-tag=${(e: CustomEvent<{ targetRef?: string }>) =>
-                            this.createTagDialog?.open(e.detail?.targetRef)}
-                        ></gn-tag-list>
-                      </div>
-                    `
-                  : ''}
+                <!-- Tower layout (G3): the tags CENTER pane is retired. The
+                     tag list lives in the sidebar's Tags tree child; its
+                     events (tag-selected/create-tag/tags-changed/tag-checkout)
+                     bind on the aside above. -->
 
                 ${dialogs.isOpen('terminalPanel')
                   ? html`

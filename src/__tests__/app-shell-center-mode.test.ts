@@ -116,7 +116,7 @@ describe('app-shell center-pane mode', () => {
   });
 
   it('always lands on working-copy at startup from any stored mode', async () => {
-    for (const stored of ['graph', 'stashes', 'pull-requests', 'tags']) {
+    for (const stored of ['graph', 'stashes', 'pull-requests']) {
       localStorage.clear();
       localStorage.setItem(MODE_KEY, stored);
       const el = await mountShell();
@@ -253,43 +253,11 @@ describe('app-shell center-pane mode', () => {
     expect((prHost as any).repositoryPath).to.equal('/repo/active');
   });
 
-  it('tags mode mounts the tag host, hides the graph, and routes create-tag', async () => {
-    const el = await mountShell();
-    (el as any).handleModeChange(
-      new CustomEvent('mode-change', { detail: 'tags' })
-    );
-    await el.updateComplete;
-
-    const center = el.shadowRoot!.querySelector('.center-panel') as HTMLElement;
-    expect(
-      center.classList.contains('center-hidden-graph'),
-      'hidden-graph class in tags mode'
-    ).to.be.true;
-    const graphArea = el.shadowRoot!.querySelector('.graph-area') as HTMLElement;
-    expect(getComputedStyle(graphArea).display, 'graph hidden').to.equal('none');
-
-    const tagHost = el.shadowRoot!.querySelector('gn-tag-list');
-    expect(tagHost, 'tag host mounted').to.exist;
-    expect((tagHost as any).repositoryPath).to.equal('/repo/active');
-
-    // The center pane must wire create-tag itself: the left-panel binding
-    // does not cover events raised inside the center.
-    const dlg = (el as any).createTagDialog as { open?: (t?: string) => void } | undefined;
-    expect(dlg, 'create-tag dialog present').to.exist;
-    let opened: unknown = 'not-called';
-    dlg!.open = (target?: string) => { opened = target ?? null; };
-    tagHost!.dispatchEvent(
-      new CustomEvent('create-tag', {
-        detail: { targetRef: 'v9' },
-        bubbles: true,
-        composed: true,
-      })
-    );
-    await el.updateComplete;
-    expect(opened, 'create-tag routed to the dialog with its targetRef').to.equal('v9');
-  });
-
-  it('tags round-trip adds no open_repository invoke', async () => {
+  // Tower layout (G3): the tags CENTER mode is retired — 'tags' is no longer
+  // a valid mode, so a mode-change announcement carrying it is rejected
+  // (handleModeChange's CENTER_MODE_SET guard) and nothing changes. The tag
+  // list now lives in the sidebar's Tags tree child.
+  it("mode-change 'tags' is a no-op", async () => {
     const el = await mountShell();
     const opensBefore = invokeCalls.filter((c) => c === 'open_repository').length;
 
@@ -297,57 +265,245 @@ describe('app-shell center-pane mode', () => {
       new CustomEvent('mode-change', { detail: 'tags' })
     );
     await el.updateComplete;
-    (el as any).handleModeChange(
-      new CustomEvent('mode-change', { detail: 'working-copy' })
+    await new Promise((r) => setTimeout(r, 50));
+
+    expect((el as any).centerMode, 'still on the working-copy landing').to.equal(
+      'working-copy'
     );
+    const opensAfter = invokeCalls.filter((c) => c === 'open_repository').length;
+    expect(opensAfter, 'a rejected mode re-opens nothing').to.equal(opensBefore);
+    const center = el.shadowRoot!.querySelector('.center-panel') as HTMLElement;
+    expect(
+      center.querySelector('gn-tag-list') === null,
+      'the center hosts no tag list (the sidebar hosts its own copy now)'
+    ).to.be.true;
+  });
+
+  // The sidebar's tag list follows the ACTIVE repository — driven through the
+  // store, because the clear/repin behavior rides the store subscription.
+  it('sidebar tag list follows the active repository on a tab switch', async () => {
+    const el = await mountShell();
+    repositoryStore.getState().addRepository(mockRepo('/repo/other', 'other') as any);
+    repositoryStore.getState().setActiveByPath('/repo/other');
     await el.updateComplete;
     await new Promise((r) => setTimeout(r, 50));
 
-    const opensAfter = invokeCalls.filter((c) => c === 'open_repository').length;
-    expect(opensAfter, 'no re-open on tags round-trip').to.equal(opensBefore);
+    const leftPanel = el.shadowRoot!.querySelector('gn-left-panel')!;
+    const tagList = leftPanel.shadowRoot!.querySelector('gn-tag-list') as any;
+    expect(tagList, 'tag list mounted in the sidebar').to.exist;
+    expect(tagList.repositoryPath, 'repinned to the new repo').to.equal('/repo/other');
   });
 
-  it('tag host follows the active repository path on a tab switch', async () => {
-    const el = await mountShell();
-    (el as any).handleModeChange(
-      new CustomEvent('mode-change', { detail: 'tags' })
-    );
-    await el.updateComplete;
+  // ── Tower layout (G3): sidebar ref filtering ─────────────────────────────
 
-    (el as any).activeRepository = { repository: mockRepo('/repo/other', 'other') };
-    await el.updateComplete;
-
-    const tagHost = el.shadowRoot!.querySelector('gn-tag-list') as any;
-    expect(tagHost, 'tag host still mounted').to.exist;
-    expect(tagHost.repositoryPath, 'host repinned to new repo').to.equal(
-      '/repo/other'
-    );
-  });
-
-  it('tag-selected in the tags pane switches to graph and reveals the commit', async () => {
-    const el = await mountShell();
-    (el as any).handleModeChange(
-      new CustomEvent('mode-change', { detail: 'tags' })
-    );
-    await el.updateComplete;
-
-    // Reveal must land on a VISIBLE graph — the bare aside handler revealed
-    // inside the hidden canvas; the center handler switches mode first.
-    let revealed: unknown = 'not-called';
-    (el as any).revealCommitInGraph = (oid: string) => { revealed = oid; };
-
-    const tagHost = el.shadowRoot!.querySelector('gn-tag-list')!;
-    tagHost.dispatchEvent(
-      new CustomEvent('tag-selected', {
-        detail: { tag: { name: 'v1', targetOid: 'abc123' } },
+  // branch-selected raised on the left-panel host (the aside owns the
+  // binding; events dispatched on the shell element never reach it).
+  function selectBranch(el: AppShell, name: string, oid: string, isRemote = false): void {
+    el.shadowRoot!.querySelector('gn-left-panel')!.dispatchEvent(
+      new CustomEvent('branch-selected', {
+        detail: {
+          branch: {
+            name,
+            shorthand: name,
+            isHead: false,
+            isRemote,
+            upstream: null,
+            targetOid: oid,
+            isStale: false,
+          },
+        },
         bubbles: true,
         composed: true,
       })
     );
-    await el.updateComplete;
+  }
 
-    expect((el as any).centerMode, 'mode switched to graph').to.equal('graph');
-    expect(revealed, 'commit revealed in the graph').to.equal('abc123');
+  async function settleShell(el: AppShell): Promise<void> {
+    await el.updateComplete;
+    await new Promise((r) => setTimeout(r, 50));
+    await el.updateComplete;
+  }
+
+  it('tag-selected from the sidebar filters history', async () => {
+    const el = await mountShell();
+    el.shadowRoot!.querySelector('gn-left-panel')!.dispatchEvent(
+      new CustomEvent('tag-selected', {
+        detail: {
+          tag: { name: 'v1.0', targetOid: 'abc123def456', message: null, tagger: null, isAnnotated: false },
+        },
+        bubbles: true,
+        composed: true,
+      })
+    );
+    await settleShell(el);
+
+    const chip = el.shadowRoot!.querySelector('.ref-filter-chip');
+    expect(chip, 'the filter chip shows the tag').to.exist;
+    expect(chip!.textContent).to.include('History: v1.0');
+    const center = el.shadowRoot!.querySelector('.center-panel');
+    expect(
+      center!.classList.contains('center-hidden-graph'),
+      'the graph becomes the visible pane'
+    ).to.be.false;
+    const canvas = el.shadowRoot!.querySelector('gn-graph-canvas') as any;
+    expect(canvas.refFilter).to.deep.equal({
+      refType: 'tag',
+      name: 'v1.0',
+      oid: 'abc123def456',
+    });
+    const dock = el.shadowRoot!.querySelector('gn-detail-dock') as any;
+    expect(
+      dock.mode,
+      'graph mode with the selection cleared keeps the working list'
+    ).to.equal('working');
+  });
+
+  it('branch-selected filters instead of scrolling', async () => {
+    const el = await mountShell();
+    selectBranch(el, 'feature', 'aaa123def456');
+    await settleShell(el);
+
+    const chip = el.shadowRoot!.querySelector('.ref-filter-chip');
+    expect(chip, 'the chip names the branch').to.exist;
+    expect(chip!.textContent).to.include('History: feature');
+    let canvas = el.shadowRoot!.querySelector('gn-graph-canvas') as any;
+    expect(canvas.refFilter.refType, 'a local branch filters localBranch').to.equal(
+      'localBranch'
+    );
+    expect(canvas.refFilter.name).to.equal('feature');
+
+    // A remote branch filters remoteBranch — the ref TYPES differ so the
+    // canvas walk can tell them apart later.
+    selectBranch(el, 'origin/main', 'bbb123def456', true);
+    await settleShell(el);
+    canvas = el.shadowRoot!.querySelector('gn-graph-canvas') as any;
+    expect(canvas.refFilter.refType).to.equal('remoteBranch');
+    expect(canvas.refFilter.name).to.equal('origin/main');
+  });
+
+  it('chip clear button restores the full list', async () => {
+    const el = await mountShell();
+    selectBranch(el, 'feature', 'aaa123def456');
+    await settleShell(el);
+
+    const clearBtn = el.shadowRoot!.querySelector(
+      '.ref-filter-chip-clear'
+    ) as HTMLButtonElement;
+    expect(clearBtn, 'the chip carries a clear button').to.exist;
+    expect(clearBtn.getAttribute('aria-label')).to.equal('Clear ref filter');
+    clearBtn.click();
+    await settleShell(el);
+
+    expect(
+      el.shadowRoot!.querySelector('.ref-filter-chip') === null,
+      'the chip is gone'
+    ).to.be.true;
+    const canvas = el.shadowRoot!.querySelector('gn-graph-canvas') as any;
+    expect(canvas.refFilter, 'the canvas filter is cleared').to.equal(null);
+  });
+
+  it('History node click clears the filter', async () => {
+    const el = await mountShell();
+    // The left panel renders its tree from repositoryStore (reset in
+    // beforeEach) — seed it so the History header exists to click. The path
+    // matches mountShell's direct assignment, so the store subscription sees
+    // no repo change and clears nothing.
+    repositoryStore.getState().addRepository(mockRepo('/repo/active', 'active') as any);
+    repositoryStore.getState().setActiveByPath('/repo/active');
+    await el.updateComplete;
+    await new Promise((r) => setTimeout(r, 50));
+
+    selectBranch(el, 'feature', 'aaa123def456');
+    await settleShell(el);
+    expect(
+      el.shadowRoot!.querySelector('.ref-filter-chip'),
+      'the filter is active before the click'
+    ).to.exist;
+
+    const leftPanel = el.shadowRoot!.querySelector('gn-left-panel')!;
+    const historyHeader = leftPanel.shadowRoot!.querySelector(
+      '[data-node=\'history\']'
+    ) as HTMLElement;
+    expect(historyHeader, 'History header rendered').to.exist;
+    historyHeader.click();
+    await settleShell(el);
+
+    expect(
+      el.shadowRoot!.querySelector('.ref-filter-chip') === null,
+      'clicking History resets the filter'
+    ).to.be.true;
+  });
+
+  it('ref filter persists across mode switches', async () => {
+    const el = await mountShell();
+    selectBranch(el, 'feature', 'aaa123def456');
+    await settleShell(el);
+
+    (el as any).handleModeChange(
+      new CustomEvent('mode-change', { detail: 'working-copy' })
+    );
+    await settleShell(el);
+    (el as any).handleModeChange(
+      new CustomEvent('mode-change', { detail: 'graph' })
+    );
+    await settleShell(el);
+
+    const chip = el.shadowRoot!.querySelector('.ref-filter-chip');
+    expect(chip, 'the chip survives the round-trip').to.exist;
+    expect(chip!.textContent).to.include('History: feature');
+    const canvas = el.shadowRoot!.querySelector('gn-graph-canvas') as any;
+    expect(canvas.refFilter.name, 'the filter binding is unchanged').to.equal('feature');
+  });
+
+  it('branch with an unloaded tip toasts and shows an empty list', async () => {
+    const el = await mountShell();
+    selectBranch(el, 'ancient', 'deadbeefdeadbeef');
+    await settleShell(el);
+
+    const toast = uiStore
+      .getState()
+      .toasts.find((t) => t.message.includes('older than the loaded history'));
+    expect(toast, 'the older-than toast fires').to.exist;
+    expect(toast!.type).to.equal('info');
+
+    const canvas = el.shadowRoot!.querySelector('gn-graph-canvas') as any;
+    expect(
+      canvas.sortedNodesByRow,
+      'the tip is outside the loaded window — nothing to lay out'
+    ).to.have.length(0);
+    expect(
+      el.shadowRoot!.querySelector('.ref-filter-chip'),
+      'the chip still shows so the user can clear it'
+    ).to.exist;
+  });
+
+  // Task-2 integration: revealing while a filter is active must clear the
+  // filter FIRST and let the canvas re-layout before selecting (Review Focus
+  // #3). The canvas cannot load real commits under the null mock, so the
+  // reveal itself is captured with a stub — the same pattern as the
+  // tag-selected test; what this pins is the clear-before-select ORDERING.
+  it('reveal-in-history clears an active filter', async () => {
+    const el = await mountShell();
+    selectBranch(el, 'feature', 'aaa123def456');
+    await settleShell(el);
+
+    let revealed: unknown = 'not-called';
+    (el as any).revealCommitInGraph = (oid: string) => { revealed = oid; };
+
+    el.shadowRoot!.querySelector('gn-left-panel')!.dispatchEvent(
+      new CustomEvent('reveal-in-history', {
+        detail: { refType: 'branch', refName: 'main', oid: 'bbb123def456' },
+        bubbles: true,
+        composed: true,
+      })
+    );
+    await settleShell(el);
+
+    expect(
+      el.shadowRoot!.querySelector('.ref-filter-chip') === null,
+      'the active filter is cleared by the reveal'
+    ).to.be.true;
+    expect(revealed, 'the reveal still runs with the ref oid').to.equal('bbb123def456');
   });
 
   it('stash host follows the active repository path on a tab switch', async () => {

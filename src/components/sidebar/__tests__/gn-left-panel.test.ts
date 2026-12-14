@@ -3,9 +3,13 @@
  *
  * The panel is a tree, not a section wall: Workspace mode entries
  * (Working Copy / History / Stashes / Pull Requests), History-expandable
- * children (Local / a Tags mode entry / Remote), a collapsed-by-default
+ * children (Local / Tags / Remote), a collapsed-by-default
  * "more" group (Worktrees / Submodules / Git Flow), an independent Remotes
  * section at the bottom (Tower Focus) and a bottom Settings node.
+ *
+ * Tower layout (G3): Tags stopped being a center-mode entry and is now an
+ * expandable History child hosting its own tag list; the History header also
+ * dispatches clear-ref-filter so clicking it resets any sidebar ref filter.
  *
  * Coverage transferred OUT of this file (recorded in the commit message):
  * gn-file-tree / gn-stash-list / gn-pull-request-list hosts move to the
@@ -101,15 +105,26 @@ describe('gn-left-panel tree', () => {
 
   // ── Mode entries ─────────────────────────────────────────────────────────
   describe('mode entries', () => {
-    it('renders the mode entries in pinned order (Tags now a mode entry)', async () => {
+    // Tower layout (G3): Tags is no longer a mode entry — four modes, and
+    // the Tags tree-node-header lives among the History children.
+    it('renders the four mode entries in pinned order (Tags retired)', async () => {
       const el = await renderPanel();
       expect(treeModes(el).map(b => b.getAttribute('data-mode'))).to.deep.equal([
         'working-copy',
         'graph',
-        'tags',
         'stashes',
         'pull-requests',
       ]);
+      expect(
+        el.shadowRoot!.querySelector('[data-mode=\'tags\']') === null,
+        'no tags mode button'
+      ).to.be.true;
+      const tagsHeader = el.shadowRoot!.querySelector('[data-node=\'tags\']');
+      expect(tagsHeader, 'Tags is a tree-node-header').to.exist;
+      expect(
+        tagsHeader!.classList.contains('tree-node-header'),
+        'as a History child, not a mode entry'
+      ).to.be.true;
     });
 
     it('clicking a mode entry dispatches mode-change with the mode as detail', async () => {
@@ -119,7 +134,7 @@ describe('gn-left-panel tree', () => {
         details.push((e as CustomEvent).detail);
       });
 
-      treeModes(el)[3].click();
+      treeModes(el)[2].click();
       await el.updateComplete;
       treeModes(el)[0].click();
       await el.updateComplete;
@@ -135,11 +150,10 @@ describe('gn-left-panel tree', () => {
       await el.updateComplete;
 
       const modes = treeModes(el);
-      expect(modes[3].classList.contains('active')).to.be.true;
+      expect(modes[2].classList.contains('active')).to.be.true;
       expect(modes[0].classList.contains('active')).to.be.false;
       expect(modes[1].classList.contains('active')).to.be.false;
-      expect(modes[2].classList.contains('active')).to.be.false;
-      expect(modes[4].classList.contains('active')).to.be.false;
+      expect(modes[3].classList.contains('active')).to.be.false;
     });
 
     it('the S4b segmented mode switch is gone', async () => {
@@ -250,40 +264,47 @@ describe('gn-left-panel tree', () => {
       expect(fired).to.equal(2);
     });
 
-    it('Tags is a center-mode entry: click dispatches mode-change tags, no inline list', async () => {
+    // Tower layout (G3): Tags moved from a center-mode button into an
+    // expandable History child that hosts its own tag list.
+    it('Tags node expands to reveal the tag list', async () => {
       const el = await renderPanel();
       let mode: unknown = null;
       el.addEventListener('mode-change', ((e: CustomEvent) => { mode = e.detail; }) as EventListener);
+
+      const tagsBody = (): HTMLElement =>
+        nodeHeader(el, 'tags').parentElement!.querySelector('.tree-body') as HTMLElement;
+      expect(tagsBody().classList.contains('collapsed'), 'Tags collapsed by default').to.be.true;
+
       nodeHeader(el, 'tags').click();
       await el.updateComplete;
-      expect(mode).to.equal('tags');
-      expect(
-        el.shadowRoot!.querySelector('gn-tag-list') === null,
-        'the left panel hosts no tag list'
-      ).to.be.true;
-      expect(
-        nodeHeader(el, 'tags').querySelector('.section-action') === null,
-        'no create-tag + on the tree row (the list owns it now)'
-      ).to.be.true;
+      expect(tagsBody().classList.contains('collapsed'), 'expands on click').to.be.false;
+      const tagList = el.shadowRoot!.querySelector('gn-tag-list');
+      expect(tagList, 'the tag list lives in the Tags body').to.exist;
+      expect(tagList!.closest('.tree-body')).to.equal(tagsBody());
+
+      nodeHeader(el, 'tags').click();
+      await el.updateComplete;
+      expect(tagsBody().classList.contains('collapsed'), 'collapses again').to.be.true;
+      expect(mode, 'the Tags header dispatches no mode-change').to.equal(null);
     });
 
-    it('Tags row marks active from centerMode and hides with collapsed History', async () => {
-      const el = await fixture<GnLeftPanel>(
-        html`<gn-left-panel .centerMode=${'tags'}></gn-left-panel>`
-      );
-      await new Promise((r) => setTimeout(r, 50));
-      await el.updateComplete;
-      expect(
-        nodeHeader(el, 'tags').classList.contains('active'),
-        'active class when the center shows tags'
-      ).to.be.true;
+    it('Tags section is collapsed by default (DEFAULT_SECTIONS stays [history])', async () => {
+      const el = await renderPanel();
+      const internal = el as unknown as { expandedSections: Set<string> };
+      expect(internal.expandedSections.has('tags'), 'tags not in DEFAULT_SECTIONS').to.be.false;
+      expect(internal.expandedSections.has('history'), 'history stays expanded').to.be.true;
+    });
+
+    // Tower layout (G3): clicking the History header also resets any sidebar
+    // ref filter — the header is the "back to the full list" gesture.
+    it('History header click dispatches clear-ref-filter', async () => {
+      const el = await renderPanel();
+      let fired = 0;
+      el.addEventListener('clear-ref-filter', () => { fired++; });
 
       nodeHeader(el, 'history').click();
       await el.updateComplete;
-      expect(
-        el.shadowRoot!.querySelector('[data-node=\'tags\']') === null,
-        'Tags stays a History child'
-      ).to.be.true;
+      expect(fired, 'clear-ref-filter dispatched (bubbles + composed)').to.equal(1);
     });
   });
 
@@ -463,20 +484,21 @@ describe('gn-left-panel tree', () => {
 
   // ── Expansion persistence ────────────────────────────────────────────────
   describe('expansion persistence', () => {
-    it('a stale stored tags key stays inert (no inline list, no crash)', async () => {
-      // Pre-cleanup builds stored 'tags' as an expandable section; nothing
-      // reads it anymore, so restoring it must neither crash nor resurrect
-      // an inline tag list.
+    // Tower layout (G3): 'tags' is a VALID expansion key again (the Tags tree
+    // child reads it), so a stored tags key expands the child instead of
+    // staying inert — no crash, list mounted, body visible.
+    it('a stored tags key expands the Tags tree child (no longer stale)', async () => {
       localStorage.setItem(
         'gn-sidebar-tree-expanded',
         JSON.stringify({ [REPO_PATH]: ['history', 'tags'] })
       );
       const el = await renderPanel();
-      expect(
-        el.shadowRoot!.querySelector('gn-tag-list') === null,
-        'no inline tag list even with a stored tags key'
-      ).to.be.true;
-      expect(nodeHeader(el, 'tags'), 'Tags row still renders as mode entry').to.exist;
+      const internal = el as unknown as { expandedSections: Set<string> };
+      expect(internal.expandedSections.has('tags'), 'stored tags key restores').to.be.true;
+      const tagsBody = nodeHeader(el, 'tags')
+        .parentElement!.querySelector('.tree-body') as HTMLElement;
+      expect(tagsBody.classList.contains('collapsed'), 'Tags body expanded').to.be.false;
+      expect(el.shadowRoot!.querySelector('gn-tag-list'), 'tag list mounted').to.exist;
     });
 
     it('persists the expanded nodes per repository under gn-sidebar-tree-expanded', async () => {
