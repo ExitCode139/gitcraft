@@ -164,7 +164,7 @@ describe('app-shell right-panel retirement (S5b Task 8)', () => {
     );
     expect(localStorage.getItem(MODE_KEY), 'the mode switch persisted').to.equal('working-copy');
     expect(
-      el.shadowRoot!.querySelector('gn-working-copy-view') === null,
+      el.shadowRoot!.querySelector('ui-working-copy') === null,
       'the WC view is mounted'
     ).to.be.false;
     const call = callsFor('stage_files')[0];
@@ -201,7 +201,7 @@ describe('app-shell right-panel retirement (S5b Task 8)', () => {
       return Promise.resolve(null);
     };
     const el = await mountShell();
-    const wc = el.shadowRoot!.querySelector('gn-working-copy-view') as any;
+    const wc = el.shadowRoot!.querySelector('ui-working-copy') as any;
     expect(wc === null, 'the WC view mounts in working-copy mode').to.be.false;
     expect(
       typeof wc.stageAll === 'function',

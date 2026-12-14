@@ -100,12 +100,11 @@ import '../../components/panels/gn-output-bar.ts';
 import '../../components/panels/gn-terminal-panel.ts';
 import type { GnTerminalPanel } from '../../components/panels/gn-terminal-panel.ts';
 import '../../components/panels/gn-analytics-panel.ts';
-// S5b Task 8 bugfix: this import was missing since S4b — the working-copy
-// center pane's tag rendered but never upgraded (no module side-effect
-// imported it), so the pane was an empty unknown element in the bundle and
-// the shell's stage-all dispatcher found no stageAll to call. The stash/PR
-// panes were imported here from day one; the WC view never was.
-import '../../components/panels/gn-working-copy-view.ts';
+// S5b Task 8 bugfix lesson (still live): if this import is missing, the
+// working-copy center pane's tag renders but never upgrades (no module
+// side-effect imports it), the pane is an empty unknown element, and the
+// shell's stage-all dispatcher finds no stageAll to call.
+import '../center/ui-working-copy.ts';
 import '../../components/sidebar/gn-commit-panel.ts';
 import '../../components/mcp/gn-mcp-consent-dialog.ts';
 import '../../components/sidebar/gn-left-panel.ts';
@@ -5415,7 +5414,7 @@ export class AppShell extends LitElement {
       saveString('gitcraft-center-mode', this.centerMode);
       await this.updateComplete;
     }
-    const wc = this.renderRoot.querySelector('gn-working-copy-view') as
+    const wc = this.renderRoot.querySelector('ui-working-copy') as
       | (LitElement & {
           stageAll?: () => Promise<void>;
           unstageAll?: () => Promise<void>;
@@ -6942,13 +6941,14 @@ export class AppShell extends LitElement {
                     : ''}
                 </div>
 
-                <!-- S4b-1: working-copy pane. Mounted only in wc mode; the
+                <!-- Tower rewrite Task 6: the working-copy pane (prototype
+                     workingCopyHtml anatomy). Mounted only in wc mode; the
                      graph/dock/right-aside above stay mounted but hidden. -->
                 ${this.centerMode === 'working-copy'
                   ? html`
-                      <gn-working-copy-view
+                      <ui-working-copy
                         .repositoryPath=${this.activeRepository.repository.path}
-                      ></gn-working-copy-view>
+                      ></ui-working-copy>
                     `
                   : ''}
 
