@@ -463,7 +463,7 @@ describe('ui-azure-devops-dialog', () => {
         return readable(command, args);
       };
 
-      const selector = el.shadowRoot!.querySelector('gn-account-selector')!;
+      const selector = el.shadowRoot!.querySelector('ui-account-selector')!;
       selector.dispatchEvent(
         new CustomEvent('account-change', {
           detail: { account: other },
@@ -488,7 +488,7 @@ describe('ui-azure-devops-dialog', () => {
       `);
       await waitForLoad(el);
 
-      const selector = el.shadowRoot!.querySelector('gn-account-selector');
+      const selector = el.shadowRoot!.querySelector('ui-account-selector');
       expect(selector).to.not.be.null;
     });
 
@@ -507,7 +507,7 @@ describe('ui-azure-devops-dialog', () => {
       const events: CustomEvent[] = [];
       el.addEventListener('manage-accounts', (e) => events.push(e as CustomEvent));
 
-      const selector = el.shadowRoot!.querySelector('gn-account-selector')!;
+      const selector = el.shadowRoot!.querySelector('ui-account-selector')!;
       selector.dispatchEvent(
         new CustomEvent('manage-accounts', {
           detail: { integrationType: 'azure-devops' },

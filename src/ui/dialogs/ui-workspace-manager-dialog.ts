@@ -537,16 +537,16 @@ export class UiWorkspaceManagerDialog extends LitElement {
 
       .search-input {
         flex: 1;
-        padding: var(--spacing-sm) var(--spacing-md);
+        padding: 7px 10px;
         border: 1px solid var(--border);
-        border-radius: var(--radius-md);
-        background: var(--bg);
+        border-radius: 7px;
+        background: var(--bg-input);
         color: var(--text);
-        font-size: var(--font-size-sm);
+        font-size: 13px;
         font-family: inherit;
         outline: none;
         transition: border-color var(--transition-fast);
-      }
+      }}}
 
       .search-input:focus {
         border-color: var(--accent);

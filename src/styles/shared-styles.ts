@@ -18,7 +18,7 @@ import { css } from 'lit';
  *
  * Indeterminate progress bars translate themselves off-screen and would be left
  * parked at their final keyframe (invisible) by the blanket rule, so app-shell
- * and gn-progress-indicator each carry a small reduced-motion override that
+ * and ui-progress-indicator each carry a small reduced-motion override that
  * paints them as a static filled bar instead.
  */
 export const reducedMotionStyles = css`
@@ -74,7 +74,7 @@ export const focusRingStyles = css`
   [role='checkbox']:focus-visible,
   [role='switch']:focus-visible {
     outline: var(--gn-focus-ring-width, 2px) solid
-      var(--gn-focus-ring-color, var(--color-primary, #1a73e8)) !important;
+      var(--gn-focus-ring-color, var(--accent, #0b6fce)) !important;
     outline-offset: var(--gn-focus-ring-offset, 2px) !important;
   }
 
@@ -87,12 +87,12 @@ export const focusRingStyles = css`
     --gn-focus-ring-offset: 0px;
   }
 
-  /* Hosts that put themselves in the tab order (gn-file-status, ui-diff-view)
-     cannot be reached by the [tabindex] rule above from inside their own
-     shadow root, so they get a matching inset ring here. */
+  /* Hosts that put themselves in the tab order (ui-diff-view and any other
+     such host) cannot be reached by the [tabindex] rule above from inside
+     their own shadow root, so they get a matching inset ring here. */
   :host([tabindex]:not([tabindex='-1']):focus-visible) {
     outline: var(--gn-focus-ring-width, 2px) solid
-      var(--gn-focus-ring-color, var(--color-primary, #1a73e8)) !important;
+      var(--gn-focus-ring-color, var(--accent, #0b6fce)) !important;
     outline-offset: calc(-1 * var(--gn-focus-ring-width, 2px)) !important;
   }
 
@@ -148,7 +148,7 @@ export const sharedStyles = css`
 
   /* Link reset */
   a {
-    color: var(--color-primary);
+    color: var(--accent);
     text-decoration: none;
   }
 
@@ -183,14 +183,14 @@ export const sharedStyles = css`
      it was opened from the Profiles & Accounts manager's attach flow. */
   .attach-breadcrumb {
     font-size: var(--font-size-sm);
-    color: var(--color-text-secondary);
+    color: var(--text-2);
     padding: var(--spacing-xs) var(--spacing-sm);
-    background: var(--color-bg-tertiary);
+    background: var(--bg-tertiary);
     border-radius: var(--radius-sm);
   }
 
   .attach-breadcrumb strong {
-    color: var(--color-text-primary);
+    color: var(--text);
   }
 
   /* ===========================================================
@@ -237,30 +237,30 @@ export const buttonStyles = css`
   }
 
   .btn-primary {
-    background: var(--color-primary);
-    color: var(--color-text-inverse);
+    background: var(--accent);
+    color: #fff;
   }
 
   .btn-primary:hover:not(:disabled) {
-    background: var(--color-primary-hover);
+    filter: brightness(1.08);
   }
 
   .btn-secondary {
-    background: var(--color-bg-tertiary);
-    color: var(--color-text-primary);
+    background: var(--bg-tertiary);
+    color: var(--text);
   }
 
   .btn-secondary:hover:not(:disabled) {
-    background: var(--color-bg-hover);
+    background: var(--bg-hover);
   }
 
   .btn-ghost {
     background: transparent;
-    color: var(--color-text-primary);
+    color: var(--text);
   }
 
   .btn-ghost:hover:not(:disabled) {
-    background: var(--color-bg-hover);
+    background: var(--bg-hover);
   }
 
   .btn-icon {
@@ -276,25 +276,25 @@ export const inputStyles = css`
   .input {
     width: 100%;
     padding: var(--spacing-xs) var(--spacing-sm);
-    background: var(--color-bg-primary);
-    border: 1px solid var(--color-border);
+    background: var(--bg);
+    border: 1px solid var(--border);
     border-radius: var(--radius-md);
-    color: var(--color-text-primary);
+    color: var(--text);
     font-size: var(--font-size-sm);
     transition: border-color var(--transition-fast);
   }
 
   .input:focus {
     outline: none;
-    border-color: var(--color-primary);
+    border-color: var(--accent);
   }
 
   .input::placeholder {
-    color: var(--color-text-muted);
+    color: var(--text-3);
   }
 
   .input:disabled {
-    background: var(--color-bg-tertiary);
+    background: var(--bg-tertiary);
     cursor: not-allowed;
   }
 `;

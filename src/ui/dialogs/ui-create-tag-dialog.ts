@@ -8,7 +8,7 @@ import { customElement, state, property, query } from 'lit/decorators.js';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { createTag } from '../../services/git.service.ts';
 import { containsDeepActiveElement } from '../../utils/focus.ts';
-import '../../components/common/gn-toggle.ts';
+import '../common/ui-toggle.ts';
 import '../common/ui-modal.ts';
 import type { UiModal } from '../common/ui-modal.ts';
 
@@ -397,7 +397,7 @@ export class UiCreateTagDialog extends LitElement {
           </div>
 
           <div class="toggle-field">
-            <gn-toggle
+            <ui-toggle
               label="Annotated Tag"
               description=${this.isAnnotated
                 ? 'Includes message, author, and date'
@@ -405,7 +405,7 @@ export class UiCreateTagDialog extends LitElement {
               .checked=${this.isAnnotated}
               ?disabled=${this.isCreating}
               @change=${this.handleAnnotatedChange}
-            ></gn-toggle>
+            ></ui-toggle>
             <div class="toggle-label">
               <span class="toggle-label-main">Annotated Tag</span>
               <span class="toggle-label-hint">

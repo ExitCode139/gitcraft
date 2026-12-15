@@ -64,7 +64,7 @@ const SKIPPABLE_STATES: readonly RepositoryState[] = ['cherrypick', 'revert'];
 /**
  * The palette query that turns the command palette into a branch switcher.
  *
- * Matches the label gn-command-palette gives every branch entry
+ * Matches the label ui-command-palette gives every branch entry
  * ("Switch to <branch>"), so a prefix match puts them all above every other
  * command. Kept as a constant so the two cannot drift silently.
  */
@@ -85,7 +85,7 @@ function operationLabel(state: RepositoryState): string {
 import './ui-menubar.ts';
 import './ui-toolbar.ts';
 import './ui-statusbar.ts';
-import '../../components/welcome/gn-welcome.ts';
+import '../welcome/ui-welcome.ts';
 // Tower rewrite Task 4: the center host is the Tower commit list now. The
 // canvas module still loads until Task 5 deletes it (evictGraphCache lives
 // there and the repo-close path keeps calling it).
@@ -95,17 +95,17 @@ import '../right/ui-diff-view.ts';
 import type { UiDiffView } from '../right/ui-diff-view.ts';
 import '../right/ui-right-pane.ts';
 import '../right/ui-blame-view.ts';
-import '../../components/panels/gn-output-panel.ts';
-import '../../components/panels/gn-output-bar.ts';
-import '../../components/panels/gn-terminal-panel.ts';
-import type { GnTerminalPanel } from '../../components/panels/gn-terminal-panel.ts';
-import '../../components/panels/gn-analytics-panel.ts';
+import '../panels/ui-output-panel.ts';
+import '../panels/ui-output-bar.ts';
+import '../panels/ui-terminal-panel.ts';
+import type { UiTerminalPanel } from '../panels/ui-terminal-panel.ts';
+import '../panels/ui-analytics-panel.ts';
 // S5b Task 8 bugfix lesson (still live): if this import is missing, the
 // working-copy center pane's tag renders but never upgrades (no module
 // side-effect imports it), the pane is an empty unknown element, and the
 // shell's stage-all dispatcher finds no stageAll to call.
 import '../center/ui-working-copy.ts';
-import '../../components/sidebar/gn-commit-panel.ts';
+import '../dialogs/ui-commit-panel.ts';
 import '../dialogs/ui-mcp-consent-dialog.ts';
 // Tower rewrite Task 8: gn-left-panel is gone — the prototype sidebar hosts
 // the branch/tag lists under src/ui/sidebar/ and registers itself here.
@@ -117,78 +117,78 @@ import '../../ui/sidebar/ui-pr-list.ts';
 // SPIKE-PROBE: remove before P2b — P2a Q2 native file drag-in probe.
 import '../../__tests__/spike-dropzone-probe.ts';
 import '../dialogs/ui-settings-dialog.ts';
-import '../../components/dialogs/gn-modal.ts';
-import '../../components/dialogs/gn-conflict-resolution-dialog.ts';
-import type { GitflowFinishContext } from '../../components/dialogs/gn-conflict-resolution-dialog.ts';
-import '../../components/dialogs/gn-command-palette.ts';
-import '../../components/dialogs/gn-reflog-dialog.ts';
-import '../../components/dialogs/gn-start-agent-dialog.ts';
-import '../../components/dialogs/gn-change-feed-dialog.ts';
-import '../../components/dialogs/gn-agent-sessions-dialog.ts';
+import '../common/ui-modal.ts';
+import '../dialogs/ui-conflict-resolution-dialog.ts';
+import type { GitflowFinishContext } from '../dialogs/ui-conflict-resolution-dialog.ts';
+import '../dialogs/ui-command-palette.ts';
+import '../dialogs/ui-reflog-dialog.ts';
+import '../dialogs/ui-start-agent-dialog.ts';
+import '../dialogs/ui-change-feed-dialog.ts';
+import '../dialogs/ui-agent-sessions-dialog.ts';
 import '../dialogs/ui-checkpoints-dialog.ts';
-import '../../components/dialogs/gn-commit-composer-dialog.ts';
+import '../dialogs/ui-commit-composer-dialog.ts';
 import '../dialogs/ui-describe-dialog.ts';
-import '../../components/dialogs/gn-compare-branches-dialog.ts';
-import '../../components/dialogs/gn-search-dialog.ts';
-import '../../components/dialogs/gn-keyboard-shortcuts-dialog.ts';
-import '../../components/dialogs/gn-remote-dialog.ts';
-import '../../components/dialogs/gn-changelog-dialog.ts';
-import '../../components/dialogs/gn-clean-dialog.ts';
-import '../../components/dialogs/gn-export-import-dialog.ts';
-import '../../components/dialogs/gn-bisect-dialog.ts';
-import '../../components/dialogs/gn-submodule-dialog.ts';
-import '../../components/dialogs/gn-worktree-dialog.ts';
-import '../../components/dialogs/gn-lfs-dialog.ts';
-import '../../components/dialogs/gn-gpg-dialog.ts';
-import '../../components/dialogs/gn-ssh-dialog.ts';
-import '../../components/dialogs/gn-config-dialog.ts';
-import '../../components/dialogs/gn-gitignore-dialog.ts';
-import '../../components/dialogs/gn-credentials-dialog.ts';
+import '../dialogs/ui-compare-branches-dialog.ts';
+import '../dialogs/ui-search-dialog.ts';
+import '../dialogs/ui-keyboard-shortcuts-dialog.ts';
+import '../dialogs/ui-remote-dialog.ts';
+import '../dialogs/ui-changelog-dialog.ts';
+import '../dialogs/ui-clean-dialog.ts';
+import '../dialogs/ui-export-import-dialog.ts';
+import '../dialogs/ui-bisect-dialog.ts';
+import '../dialogs/ui-submodule-dialog.ts';
+import '../dialogs/ui-worktree-dialog.ts';
+import '../dialogs/ui-lfs-dialog.ts';
+import '../dialogs/ui-gpg-dialog.ts';
+import '../dialogs/ui-ssh-dialog.ts';
+import '../dialogs/ui-config-dialog.ts';
+import '../dialogs/ui-gitignore-dialog.ts';
+import '../dialogs/ui-credentials-dialog.ts';
 import '../dialogs/ui-github-dialog.ts';
 import '../dialogs/ui-gitlab-dialog.ts';
 import '../dialogs/ui-oidc-dialog.ts';
 import '../dialogs/ui-bitbucket-dialog.ts';
 import '../dialogs/ui-azure-devops-dialog.ts';
 import '../dialogs/ui-profile-manager-dialog.ts';
-import '../../components/dialogs/gn-migration-dialog.ts';
+import '../dialogs/ui-migration-dialog.ts';
 import '../dialogs/ui-workspace-manager-dialog.ts';
 import '../common/ui-modal.ts';
 import '../dialogs/ui-scan-repositories-dialog.ts';
-import '../../components/dialogs/gn-init-dialog.ts';
-import '../../components/dialogs/gn-hooks-dialog.ts';
-import '../../components/dialogs/gn-jira-dialog.ts';
+import '../dialogs/ui-init-dialog.ts';
+import '../dialogs/ui-hooks-dialog.ts';
+import '../dialogs/ui-jira-dialog.ts';
 import '../dialogs/ui-create-tag-dialog.ts';
 import '../dialogs/ui-create-branch-dialog.ts';
-import '../../components/dialogs/gn-cherry-pick-dialog.ts';
-import '../../components/dialogs/gn-interactive-rebase-dialog.ts';
-import '../../components/dialogs/gn-repository-health-dialog.ts';
+import '../dialogs/ui-cherry-pick-dialog.ts';
+import '../dialogs/ui-interactive-rebase-dialog.ts';
+import '../dialogs/ui-repository-health-dialog.ts';
 import '../right/ui-file-history.ts';
 import '../common/ui-toast.ts';
-import '../../components/common/gn-progress-indicator.ts';
+import '../common/ui-progress-indicator.ts';
 import { progressService } from '../../services/progress.service.ts';
-import type { ProgressOperation } from '../../components/common/gn-progress-indicator.ts';
+import type { ProgressOperation } from '../common/ui-progress-indicator.ts';
 import type { CommitSelectedEvent } from '../center/ui-commit-list.ts';
 import { evictGraphCache } from '../../graph/graph-cache.ts';
 import type { UiCommitList } from '../center/ui-commit-list.ts';
 import type { UiCreateTagDialog } from '../dialogs/ui-create-tag-dialog.ts';
 import type { UiCreateBranchDialog } from '../dialogs/ui-create-branch-dialog.ts';
-import type { GnCherryPickDialog } from '../../components/dialogs/gn-cherry-pick-dialog.ts';
-import type { GnInteractiveRebaseDialog } from '../../components/dialogs/gn-interactive-rebase-dialog.ts';
+import type { UiCherryPickDialog } from '../dialogs/ui-cherry-pick-dialog.ts';
+import type { UiInteractiveRebaseDialog } from '../dialogs/ui-interactive-rebase-dialog.ts';
 import type { UiProfileManagerDialog } from '../dialogs/ui-profile-manager-dialog.ts';
-import type { GnReflogDialog } from '../../components/dialogs/gn-reflog-dialog.ts';
+import type { UiReflogDialog } from '../dialogs/ui-reflog-dialog.ts';
 import type { UiDescribeDialog } from '../dialogs/ui-describe-dialog.ts';
-import type { GnCompareBranchesDialog } from '../../components/dialogs/gn-compare-branches-dialog.ts';
+import type { UiCompareBranchesDialog } from '../dialogs/ui-compare-branches-dialog.ts';
 import type { UiGitHubDialog } from '../dialogs/ui-github-dialog.ts';
 import type { UiGitLabDialog } from '../dialogs/ui-gitlab-dialog.ts';
 import type { UiBitbucketDialog } from '../dialogs/ui-bitbucket-dialog.ts';
 import type { UiAzureDevOpsDialog } from '../dialogs/ui-azure-devops-dialog.ts';
 import type { PullRequestProviderId } from '../../services/pull-request.service.ts';
-import type { SearchDialogMode } from '../../components/dialogs/gn-search-dialog.ts';
-import type { GnCleanDialog } from '../../components/dialogs/gn-clean-dialog.ts';
-import type { GnExportImportDialog } from '../../components/dialogs/gn-export-import-dialog.ts';
-import type { GnRemoteDialog } from '../../components/dialogs/gn-remote-dialog.ts';
-import type { GnRepositoryHealthDialog } from '../../components/dialogs/gn-repository-health-dialog.ts';
-import type { GnChangelogDialog } from '../../components/dialogs/gn-changelog-dialog.ts';
+import type { SearchDialogMode } from '../dialogs/ui-search-dialog.ts';
+import type { UiCleanDialog } from '../dialogs/ui-clean-dialog.ts';
+import type { UiExportImportDialog } from '../dialogs/ui-export-import-dialog.ts';
+import type { UiRemoteDialog } from '../dialogs/ui-remote-dialog.ts';
+import type { UiRepositoryHealthDialog } from '../dialogs/ui-repository-health-dialog.ts';
+import type { UiChangelogDialog } from '../dialogs/ui-changelog-dialog.ts';
 import type { IntegrationOpenContext, IntegrationType } from '../../types/integration-accounts.types.ts';
 import type { Commit, RefInfo, StatusEntry, Tag, Branch, RepositoryState } from '../../types/git.types.ts';
 // The commit-graph search filter. It used to live in gn-search-bar, whose
@@ -202,7 +202,7 @@ export interface SearchFilter {
   filePath: string;
   branch: string;
 }
-import type { PaletteCommand } from '../../components/dialogs/gn-command-palette.ts';
+import type { PaletteCommand } from '../dialogs/ui-command-palette.ts';
 import { buildPaletteCommands, type PaletteCommandHost } from '../../palette-commands.ts';
 import { checkPushGuardrail } from '../../services/push-guardrail.service.ts';
 import { stackStep } from '../../utils/stack-navigation.ts';
@@ -355,9 +355,9 @@ export class AppShell extends LitElement {
 
       /* Drop affordance for the REPOSITORY-OPEN window.
          The OS drop is accepted in both states — dropping a folder with a repo
-         open opens it in a new tab — but only gn-welcome had an overlay, so the
+         open opens it in a new tab — but only ui-welcome had an overlay, so the
          same drag looked accepted on one screen and ignored on the other. Same
-         wording and same dashed frame as gn-welcome's copy; it cannot be shared
+         wording and same dashed frame as ui-welcome's copy; it cannot be shared
          as one element because that one lives inside the welcome component's
          shadow root. Fixed rather than absolute: the shell is a flex column and
          the overlay must cover the whole window, toolbar included. */
@@ -501,7 +501,7 @@ export class AppShell extends LitElement {
         overflow: hidden;
       }
 
-      .terminal-panel-container gn-terminal-panel {
+      .terminal-panel-container ui-terminal-panel {
         flex: 1;
         min-height: 0;
       }
@@ -549,7 +549,7 @@ export class AppShell extends LitElement {
         opacity: 0.7;
       }
 
-      .analytics-overlay-container gn-analytics-panel {
+      .analytics-overlay-container ui-analytics-panel {
         flex: 1;
         min-height: 0;
       }
@@ -597,12 +597,12 @@ export class AppShell extends LitElement {
         opacity: 0.7;
       }
 
-      .commit-panel-container gn-commit-panel {
+      .commit-panel-container ui-commit-panel {
         flex: 1;
         min-height: 0;
       }
 
-      .output-panel-container gn-output-panel {
+      .output-panel-container ui-output-panel {
         flex: 1;
         min-height: 0;
         display: flex;
@@ -784,7 +784,7 @@ export class AppShell extends LitElement {
         background: var(--color-primary);
       }
 
-      gn-welcome {
+      ui-welcome {
         flex: 1;
       }
 
@@ -1120,22 +1120,22 @@ export class AppShell extends LitElement {
   }
   @query('ui-create-tag-dialog') createTagDialog?: UiCreateTagDialog;
   @query('ui-create-branch-dialog') createBranchDialog?: UiCreateBranchDialog;
-  @query('gn-cherry-pick-dialog') private cherryPickDialog?: GnCherryPickDialog;
-  @query('gn-export-import-dialog') exportImportDialog?: GnExportImportDialog;
-  @query('#app-rebase-dialog') private interactiveRebaseDialog?: GnInteractiveRebaseDialog;
+  @query('ui-cherry-pick-dialog') private cherryPickDialog?: UiCherryPickDialog;
+  @query('ui-export-import-dialog') exportImportDialog?: UiExportImportDialog;
+  @query('#app-rebase-dialog') private interactiveRebaseDialog?: UiInteractiveRebaseDialog;
   @query('ui-profile-manager-dialog') private profileManagerDialog?: UiProfileManagerDialog;
-  @query('gn-reflog-dialog') private reflogDialog?: GnReflogDialog;
+  @query('ui-reflog-dialog') private reflogDialog?: UiReflogDialog;
   @query('ui-describe-dialog') describeDialog?: UiDescribeDialog;
-  @query('gn-compare-branches-dialog') compareBranchesDialog?: GnCompareBranchesDialog;
-  @query('gn-clean-dialog') private cleanDialog?: GnCleanDialog;
-  @query('gn-remote-dialog') private remoteDialog?: GnRemoteDialog;
-  @query('gn-repository-health-dialog') private repositoryHealthDialog?: GnRepositoryHealthDialog;
-  @query('gn-changelog-dialog') private changelogDialog?: GnChangelogDialog;
+  @query('ui-compare-branches-dialog') compareBranchesDialog?: UiCompareBranchesDialog;
+  @query('ui-clean-dialog') private cleanDialog?: UiCleanDialog;
+  @query('ui-remote-dialog') private remoteDialog?: UiRemoteDialog;
+  @query('ui-repository-health-dialog') private repositoryHealthDialog?: UiRepositoryHealthDialog;
+  @query('ui-changelog-dialog') private changelogDialog?: UiChangelogDialog;
   @query('ui-github-dialog') private githubDialog?: UiGitHubDialog;
   @query('ui-gitlab-dialog') private gitlabDialog?: UiGitLabDialog;
   @query('ui-bitbucket-dialog') private bitbucketDialog?: UiBitbucketDialog;
   @query('ui-azure-devops-dialog') private azureDevOpsDialog?: UiAzureDevOpsDialog;
-  @query('gn-terminal-panel') private terminalPanel?: GnTerminalPanel;
+  @query('ui-terminal-panel') private terminalPanel?: UiTerminalPanel;
 
   private unsubscribe?: () => void;
   private unsubscribeUi?: () => void;
@@ -1975,8 +1975,8 @@ export class AppShell extends LitElement {
       // set. Open the next repository and the element is reconstructed with
       // ?open=true — a full-screen overlay springing up unbidden over a repo
       // the user just opened, freshly constructed with every button
-      // re-enabled. gn-repository-health-dialog carries that exact story, and
-      // gn-bisect-dialog then reproduced it because it has no pinned path and
+      // re-enabled. ui-repository-health-dialog carries that exact story, and
+      // ui-bisect-dialog then reproduced it because it has no pinned path and
       // so was in neither hand-written sweep.
       //
       // This used to reflect over Lit's reactive-property map and match field
@@ -2032,11 +2032,11 @@ export class AppShell extends LitElement {
           state.openRepositories.some((r) => r.repository.path === path),
         hostHasRepositories: state.openRepositories.length > 0,
         entries: {
-          'gn-cherry-pick-dialog': {
+          'ui-cherry-pick-dialog': {
             dismissed: 'cherry-pick cancelled',
             running: 'cherry-pick',
           },
-          'gn-interactive-rebase-dialog': {
+          'ui-interactive-rebase-dialog': {
             dismissed: 'interactive rebase cancelled',
             running: 'interactive rebase',
           },
@@ -2050,28 +2050,28 @@ export class AppShell extends LitElement {
             dismissed: 'branch creation cancelled',
             running: 'branch creation',
           },
-          'gn-clean-dialog': {
+          'ui-clean-dialog': {
             dismissed: 'clean cancelled',
             running: 'clean',
             clearFlag: () => { dialogs.close('clean'); },
           },
           // No clearFlag: this dialog owns its own open state via open()/close(),
           // like ui-create-branch-dialog.
-          'gn-export-import-dialog': {
+          'ui-export-import-dialog': {
             dismissed: 'export/import cancelled',
             running: 'patch/bundle operation',
           },
-          'gn-start-agent-dialog': {
+          'ui-start-agent-dialog': {
             dismissed: 'agent task cancelled',
             running: 'agent worktree setup',
             clearFlag: () => { dialogs.close('startAgent'); },
           },
-          'gn-change-feed-dialog': {
+          'ui-change-feed-dialog': {
             dismissed: 'agent change feed closed',
             running: 'accept/revert of an agent change',
             clearFlag: () => { dialogs.close('changeFeed'); },
           },
-          'gn-agent-sessions-dialog': {
+          'ui-agent-sessions-dialog': {
             dismissed: 'agent sessions closed',
             running: 'agent session refresh',
             clearFlag: () => { dialogs.close('agentSessions'); },
@@ -2081,12 +2081,12 @@ export class AppShell extends LitElement {
             running: 'checkpoint restore',
             clearFlag: () => { dialogs.close('checkpoints'); },
           },
-          'gn-commit-composer-dialog': {
+          'ui-commit-composer-dialog': {
             dismissed: 'commit composer closed',
             running: 'recompose',
             clearFlag: () => { dialogs.close('commitComposer'); },
           },
-          'gn-reflog-dialog': {
+          'ui-reflog-dialog': {
             dismissed: 'undo history closed',
             running: 'reset',
             clearFlag: () => { dialogs.close('reflog'); },
@@ -2097,16 +2097,16 @@ export class AppShell extends LitElement {
             dismissed: 'describe closed',
             running: 'describe',
           },
-          'gn-compare-branches-dialog': {
+          'ui-compare-branches-dialog': {
             dismissed: 'branch comparison closed',
             running: 'branch comparison',
           },
-          'gn-search-dialog': {
+          'ui-search-dialog': {
             dismissed: 'search closed',
             running: 'search',
             clearFlag: () => { dialogs.close('search'); },
           },
-          'gn-remote-dialog': {
+          'ui-remote-dialog': {
             dismissed: 'remote management closed',
             running: 'remote update',
             clearFlag: () => { dialogs.close('remotes'); },
@@ -2114,52 +2114,52 @@ export class AppShell extends LitElement {
           // Closing this one DESTROYS the element (its render block is gated on
           // the repositoryHealth dialog), so it implements closeWhenIdle() and the
           // sweep hands the close over rather than orphaning a running gc.
-          'gn-repository-health-dialog': {
+          'ui-repository-health-dialog': {
             dismissed: 'repository health closed',
             running: 'maintenance operation',
             clearFlag: () => { dialogs.close('repositoryHealth'); },
           },
-          'gn-worktree-dialog': {
+          'ui-worktree-dialog': {
             dismissed: 'worktrees closed',
             running: 'worktree removal',
             clearFlag: () => { dialogs.close('worktrees'); },
           },
-          'gn-submodule-dialog': {
+          'ui-submodule-dialog': {
             dismissed: 'submodules closed',
             running: 'submodule removal',
             clearFlag: () => { dialogs.close('submodules'); },
           },
-          'gn-lfs-dialog': {
+          'ui-lfs-dialog': {
             dismissed: 'Git LFS closed',
             running: 'LFS prune',
             clearFlag: () => { dialogs.close('lfs'); },
           },
-          'gn-gpg-dialog': {
+          'ui-gpg-dialog': {
             dismissed: 'signing settings closed',
             running: 'signing update',
             clearFlag: () => { dialogs.close('gpg'); },
           },
-          'gn-config-dialog': {
+          'ui-config-dialog': {
             dismissed: 'configuration closed',
             running: 'configuration save',
             clearFlag: () => { dialogs.close('config'); },
           },
-          'gn-credentials-dialog': {
+          'ui-credentials-dialog': {
             dismissed: 'credentials closed',
             running: 'credential test',
             clearFlag: () => { dialogs.close('credentials'); },
           },
-          'gn-hooks-dialog': {
+          'ui-hooks-dialog': {
             dismissed: 'hooks closed',
             running: 'hook save',
             clearFlag: () => { dialogs.close('hooks'); },
           },
-          'gn-gitignore-dialog': {
+          'ui-gitignore-dialog': {
             dismissed: 'ignore rules closed',
             running: 'ignore rule update',
             clearFlag: () => { dialogs.close('gitignore'); },
           },
-          'gn-changelog-dialog': {
+          'ui-changelog-dialog': {
             dismissed: 'changelog closed',
             running: 'changelog generation',
           },
@@ -2678,7 +2678,7 @@ export class AppShell extends LitElement {
 
   /**
    * Walk a DOM subtree, descending through shadow roots, for a blocking
-   * overlay: any open gn-modal, or any dialog reflecting `open`.
+   * overlay: any open ui-modal, or any dialog reflecting `open`.
    */
   private static containsOpenModal(
     root: ParentNode,
@@ -2688,8 +2688,8 @@ export class AppShell extends LitElement {
     if (depth > 10) return false;
     for (const el of root.querySelectorAll('*')) {
       const tag = el.tagName;
-      if (tag === 'GN-MODAL' && el.hasAttribute('open')) return true;
-      if (tag.startsWith('GN-') && tag.endsWith('-DIALOG') && el.hasAttribute('open')) return true;
+      if (tag === 'UI-MODAL' && el.hasAttribute('open')) return true;
+      if (tag.startsWith('UI-') && tag.endsWith('-DIALOG') && el.hasAttribute('open')) return true;
       const shadow = el.shadowRoot;
       if (shadow && !seen.has(shadow)) {
         seen.add(shadow);
@@ -2765,7 +2765,7 @@ export class AppShell extends LitElement {
    */
   private handleRepositoryHealthClose = (): void => {
     if (this.repositoryHealthDialog?.isRunning) {
-      const modal = this.renderRoot.querySelector('gn-modal[modalTitle="Repository Health"]');
+      const modal = this.renderRoot.querySelector('ui-modal[modalTitle="Repository Health"]');
       if (modal) (modal as HTMLElement & { open: boolean }).open = true;
       return;
     }
@@ -2775,7 +2775,7 @@ export class AppShell extends LitElement {
   private handleCloseOverlay(): void {
     // Close any open overlay in priority order
     if (this.hasModalDialogOpen()) {
-      // A modal owns this Escape and dismisses itself, through gn-modal's
+      // A modal owns this Escape and dismisses itself, through ui-modal's
       // handler or its own — each now gated on being the TOPMOST overlay.
       //
       // This arm is FIRST. The shortcuts and command-palette arms used
@@ -3966,12 +3966,12 @@ export class AppShell extends LitElement {
     const path = (e as CustomEvent<{ path?: string }>).detail?.path;
     dialogs.close('repositoryScan');
     await this.updateComplete;
-    const welcome = this.renderRoot.querySelector('gn-welcome');
+    const welcome = this.renderRoot.querySelector('ui-welcome');
     if (welcome) {
       welcome.openInitDialog(path);
       return;
     }
-    const initDialog = this.renderRoot.querySelector('gn-init-dialog');
+    const initDialog = this.renderRoot.querySelector('ui-init-dialog');
     if (initDialog) {
       initDialog.open(path);
       return;
@@ -4983,7 +4983,7 @@ export class AppShell extends LitElement {
    * Copy the graph canvas's loaded commits and tag tips into state.
    *
    * All three fields are sampled together so the repository path always
-   * describes the two lists beside it — gn-export-import-dialog uses exactly
+   * describes the two lists beside it — ui-export-import-dialog uses exactly
    * that comparison to decide whether the lists belong to the repo it shows.
    */
   private syncGraphPaletteData(): void {
@@ -5366,7 +5366,7 @@ export class AppShell extends LitElement {
   }
 
   /**
-   * `trigger-amend` is heard only by `gn-commit-panel` — since S5b it lives in
+   * `trigger-amend` is heard only by `ui-commit-panel` — since S5b it lives in
    * the 'commitPanel' dialog, mounted only while open.
    *
    * The dialog must be open and the render that mounts the panel must have
@@ -5541,8 +5541,9 @@ export class AppShell extends LitElement {
     if (this.workingTreeRefreshTimer !== null) {
       clearTimeout(this.workingTreeRefreshTimer);
     }
-    // Trailing debounce aligned with GnFileStatus.STATUS_REFRESH_DEBOUNCE_MS:
-    // a burst of staged hunks collapses into ONE status re-read after quiet.
+    // Trailing debounce aligned with the retired file-status component's
+    // STATUS_REFRESH_DEBOUNCE_MS: a burst of staged hunks collapses into ONE
+    // status re-read after quiet.
     this.workingTreeRefreshTimer = window.setTimeout(() => {
       this.workingTreeRefreshTimer = null;
       window.dispatchEvent(new CustomEvent('status-refresh'));
@@ -5956,7 +5957,7 @@ export class AppShell extends LitElement {
    * which is why they are not private on this class.
    *
    * Memoised: render() calls this on every update of a component with ~90
-   * reactive fields, and rebuilding the table handed gn-command-palette a new
+   * reactive fields, and rebuilding the table handed ui-command-palette a new
    * array identity each time, making it re-filter its whole list while closed.
    * Nothing in the table varies with repository or dialog state — every action
    * reads live state when it RUNS, which is also what lets the native menu
@@ -6690,7 +6691,7 @@ export class AppShell extends LitElement {
   /**
    * The drag-over affordance for a window that already has a repository open.
    *
-   * gn-welcome renders its own copy (via `.dragActive`), so this one is only
+   * ui-welcome renders its own copy (via `.dragActive`), so this one is only
    * for the other state — otherwise a drag over the welcome screen would show
    * two dashed frames. Without it the window silently accepted a drop it gave
    * no sign of accepting: `startRepositoryDropListener` is bound for the whole
@@ -6994,10 +6995,10 @@ export class AppShell extends LitElement {
                 ${dialogs.isOpen('terminalPanel')
                   ? html`
                       <div class="terminal-panel-container">
-                        <gn-terminal-panel
+                        <ui-terminal-panel
                           .repositoryPath=${this.activeRepository.repository.path}
                           @close=${() => { dialogs.close('terminalPanel'); }}
-                        ></gn-terminal-panel>
+                        ></ui-terminal-panel>
                       </div>
                     `
                   : ''}
@@ -7017,10 +7018,10 @@ export class AppShell extends LitElement {
                             @click=${() => { dialogs.close('analytics'); }}
                           >✕</button>
                         </div>
-                        <gn-analytics-panel
+                        <ui-analytics-panel
                           .repositoryPath=${this.activeRepository.repository.path}
                           .active=${true}
-                        ></gn-analytics-panel>
+                        ></ui-analytics-panel>
                       </div>
                     `
                   : ''}
@@ -7042,11 +7043,11 @@ export class AppShell extends LitElement {
                             @click=${() => { dialogs.close('commitPanel'); }}
                           >✕</button>
                         </div>
-                        <gn-commit-panel
+                        <ui-commit-panel
                           .repositoryPath=${this.activeRepository.repository.path}
                           .stagedCount=${this.activeRepository.stagedFiles?.length ?? 0}
                           @commit-created=${this.handleCommitPanelCreated}
-                        ></gn-commit-panel>
+                        ></ui-commit-panel>
                       </div>
                     `
                   : ''}
@@ -7066,7 +7067,7 @@ export class AppShell extends LitElement {
                 maps them onto the dock's "view" property. mode/commitOid are
                 selectedCommit-driven (graph selection is the commit-browsing
                 entry), and select-commit / show-file-history / copy-sha are
-                heard here: gn-commit-details lives in the dock header and its
+                heard here: ui-commit-details lives in the dock header and its
                 events bubble composed out of the dock's shadow root.
               -->
               ${this.detailDockVisible
@@ -7126,10 +7127,10 @@ export class AppShell extends LitElement {
               wiring are untouched. Height is remembered (gn-output-panel-height)
               and the top edge drags it.
             -->
-            <gn-output-bar
+            <ui-output-bar
               .repositoryPath=${this.activeRepository.repository.path}
               @toggle=${this.handleOutputBarToggle}
-            ></gn-output-bar>
+            ></ui-output-bar>
             ${dialogs.isOpen('outputPanel')
               ? html`
                   <div
@@ -7138,11 +7139,11 @@ export class AppShell extends LitElement {
                     @mousedown=${(e: MouseEvent) => this.handleResizeStart(e, 'output')}
                   ></div>
                   <div class="output-panel-container" style="height: ${this.outputPanelHeight}px">
-                    <gn-output-panel
+                    <ui-output-panel
                       closable
                       .repositoryPath=${this.activeRepository.repository.path}
                       @close=${() => { dialogs.close('outputPanel'); }}
-                    ></gn-output-panel>
+                    ></ui-output-panel>
                   </div>
                 `
               : ''}
@@ -7159,13 +7160,13 @@ export class AppShell extends LitElement {
                  Accounts; the remote-operation buttons the dashboard
                  hosted remain reachable from the toolbar and menus. -->
           `
-        : html`<gn-welcome
+        : html`<ui-welcome
             .dragActive=${this.fileDragActive}
             @open-workspace-manager=${() => { dialogs.open('workspaceManager'); }}
             @open-profile-manager=${() => { dialogs.open('profileManager'); }}
             @open-repository-scan=${this.handleOpenRepositoryScan}
             @manage-accounts=${this.handleManageAccounts}
-          ></gn-welcome>`}
+          ></ui-welcome>`}
 
       ${dialogs.isOpen('settings')
         ? html`
@@ -7184,7 +7185,7 @@ export class AppShell extends LitElement {
 
       ${dialogs.isOpen('conflict') && this.conflictDialogConfig
         ? html`
-            <gn-conflict-resolution-dialog
+            <ui-conflict-resolution-dialog
               open
               repositoryPath=${this.conflictDialogConfig.repoPath}
               operationType=${this.conflictDialogConfig.operationType}
@@ -7197,7 +7198,7 @@ export class AppShell extends LitElement {
               .gitflowFinish=${this.conflictDialogConfig.gitflowFinish}
               @operation-completed=${this.handleConflictResolved}
               @operation-aborted=${this.handleConflictAborted}
-            ></gn-conflict-resolution-dialog>
+            ></ui-conflict-resolution-dialog>
           `
         : ''}
 
@@ -7466,7 +7467,7 @@ export class AppShell extends LitElement {
           `
         : ''}
 
-      <gn-command-palette
+      <ui-command-palette
         ?open=${dialogs.isOpen('commandPalette')}
         .repositoryPath=${this.commandPaletteRepositoryPath ?? ''}
         .initialQuery=${this.commandPaletteQuery}
@@ -7479,7 +7480,7 @@ export class AppShell extends LitElement {
         @checkout-branch=${this.handleCheckoutBranch}
         @open-file=${this.handleOpenFileFromPalette}
         @navigate-to-commit=${this.handleNavigateToCommit}
-      ></gn-command-palette>
+      ></ui-command-palette>
 
       <ui-mcp-consent-dialog
         @mcp-write-applied=${(e: CustomEvent<{ repositoryPath?: string }>) => {
@@ -7490,7 +7491,7 @@ export class AppShell extends LitElement {
       ></ui-mcp-consent-dialog>
 
       ${this.activeRepository ? html`
-        <gn-start-agent-dialog
+        <ui-start-agent-dialog
           ?open=${dialogs.isOpen('startAgent')}
           .repositoryPath=${this.activeRepository.repository.path}
           .defaultBaseRef=${this.activeRepository.currentBranch?.shorthand ?? 'HEAD'}
@@ -7498,22 +7499,22 @@ export class AppShell extends LitElement {
           @worktrees-changed=${(e: CustomEvent<{ repositoryPath?: string }>) => {
             this.refreshConflictDialogRepo(e.detail?.repositoryPath ?? null);
           }}
-        ></gn-start-agent-dialog>
+        ></ui-start-agent-dialog>
 
-        <gn-change-feed-dialog
+        <ui-change-feed-dialog
           ?open=${dialogs.isOpen('changeFeed')}
           .repositoryPath=${this.activeRepository.repository.path}
           @close=${() => { dialogs.close('changeFeed'); }}
           @change-feed-applied=${(e: CustomEvent<{ repositoryPath?: string }>) => {
             this.refreshConflictDialogRepo(e.detail?.repositoryPath ?? null);
           }}
-        ></gn-change-feed-dialog>
+        ></ui-change-feed-dialog>
 
-        <gn-agent-sessions-dialog
+        <ui-agent-sessions-dialog
           ?open=${dialogs.isOpen('agentSessions')}
           .repositoryPath=${this.activeRepository.repository.path}
           @close=${() => { dialogs.close('agentSessions'); }}
-        ></gn-agent-sessions-dialog>
+        ></ui-agent-sessions-dialog>
 
         <ui-checkpoints-dialog
           ?open=${dialogs.isOpen('checkpoints')}
@@ -7528,16 +7529,16 @@ export class AppShell extends LitElement {
           }}
         ></ui-checkpoints-dialog>
 
-        <gn-commit-composer-dialog
+        <ui-commit-composer-dialog
           ?open=${dialogs.isOpen('commitComposer')}
           .repositoryPath=${this.activeRepository.repository.path}
           @close=${() => { dialogs.close('commitComposer'); }}
           @recompose-applied=${(e: CustomEvent<{ repositoryPath?: string }>) => {
             this.refreshConflictDialogRepo(e.detail?.repositoryPath ?? null);
           }}
-        ></gn-commit-composer-dialog>
+        ></ui-commit-composer-dialog>
 
-        <gn-reflog-dialog
+        <ui-reflog-dialog
           ?open=${dialogs.isOpen('reflog')}
           .repositoryPath=${this.activeRepository.repository.path}
           @close=${() => { dialogs.close('reflog'); }}
@@ -7551,9 +7552,9 @@ export class AppShell extends LitElement {
               dialogs.close('reflog');
             }
           }}
-        ></gn-reflog-dialog>
+        ></ui-reflog-dialog>
 
-        <gn-search-dialog
+        <ui-search-dialog
           ?open=${dialogs.isOpen('search')}
           .mode=${this.searchDialogMode}
           .repositoryPath=${this.activeRepository.repository.path}
@@ -7561,57 +7562,57 @@ export class AppShell extends LitElement {
           @mode-changed=${(e: CustomEvent<{ mode: SearchDialogMode }>) => { dialogs.setContext('search', { mode: e.detail.mode }); }}
           @show-blame=${this.handleShowBlame}
           @show-working-diff=${this.handleShowWorkingDiff}
-        ></gn-search-dialog>
+        ></ui-search-dialog>
       ` : ''}
 
-      <gn-keyboard-shortcuts-dialog
+      <ui-keyboard-shortcuts-dialog
         ?open=${dialogs.isOpen('shortcuts')}
         ?vimMode=${this.vimMode}
         @close=${() => { dialogs.close('shortcuts'); }}
         @vim-mode-change=${this.handleVimModeChange}
-      ></gn-keyboard-shortcuts-dialog>
+      ></ui-keyboard-shortcuts-dialog>
 
       ${this.activeRepository ? html`
-        <gn-remote-dialog
+        <ui-remote-dialog
           ?open=${dialogs.isOpen('remotes')}
           .repositoryPath=${this.activeRepository.repository.path}
           @close=${() => { dialogs.close('remotes'); }}
           @remotes-changed=${(e: CustomEvent<{ repositoryPath?: string }>) =>
             this.refreshConflictDialogRepo(e.detail?.repositoryPath ?? null)}
-        ></gn-remote-dialog>
+        ></ui-remote-dialog>
       ` : ''}
 
       ${this.activeRepository ? html`
-        <gn-clean-dialog
+        <ui-clean-dialog
           ?open=${dialogs.isOpen('clean')}
           .repositoryPath=${this.activeRepository.repository.path}
           @close=${() => { dialogs.close('clean'); }}
           @files-cleaned=${(e: CustomEvent<{ repositoryPath?: string }>) =>
             this.refreshConflictDialogRepo(e.detail?.repositoryPath ?? null)}
-        ></gn-clean-dialog>
+        ></ui-clean-dialog>
       ` : ''}
 
       ${this.activeRepository ? html`
-        <gn-changelog-dialog
+        <ui-changelog-dialog
           .repositoryPath=${this.activeRepository.repository.path}
-        ></gn-changelog-dialog>
+        ></ui-changelog-dialog>
       ` : ''}
 
       ${this.activeRepository && dialogs.isOpen('repositoryHealth') ? html`
-        <gn-modal
+        <ui-modal
           modalTitle="Repository Health"
           ?open=${dialogs.isOpen('repositoryHealth')}
           @close=${this.handleRepositoryHealthClose}
         >
-          <gn-repository-health-dialog
+          <ui-repository-health-dialog
             .repositoryPath=${this.activeRepository.repository.path}
             @close=${this.handleRepositoryHealthClose}
-          ></gn-repository-health-dialog>
-        </gn-modal>
+          ></ui-repository-health-dialog>
+        </ui-modal>
       ` : ''}
 
       ${this.activeRepository ? html`
-        <gn-bisect-dialog
+        <ui-bisect-dialog
           ?open=${dialogs.isOpen('bisect')}
           .repositoryPath=${this.activeRepository.repository.path}
           @close=${() => { dialogs.close('bisect'); }}
@@ -7621,11 +7622,11 @@ export class AppShell extends LitElement {
             dialogs.close('bisect');
             this.refreshConflictDialogRepo(e.detail?.repositoryPath ?? null);
           }}
-        ></gn-bisect-dialog>
+        ></ui-bisect-dialog>
       ` : ''}
 
       ${this.activeRepository ? html`
-        <gn-submodule-dialog
+        <ui-submodule-dialog
           ?open=${dialogs.isOpen('submodules')}
           .repositoryPath=${this.activeRepository.repository.path}
           @close=${() => { dialogs.close('submodules'); }}
@@ -7635,11 +7636,11 @@ export class AppShell extends LitElement {
             // operation refreshed the wrong repo — and left the right one out
             // of staleRepoPaths, so it never recovered on re-activation either.
             this.refreshConflictDialogRepo(e.detail?.repositoryPath ?? null)}
-        ></gn-submodule-dialog>
+        ></ui-submodule-dialog>
       ` : ''}
 
       ${this.activeRepository ? html`
-        <gn-worktree-dialog
+        <ui-worktree-dialog
           ?open=${dialogs.isOpen('worktrees')}
           .repositoryPath=${this.activeRepository.repository.path}
           .initialBranch=${this.worktreeDialogInitialBranch}
@@ -7653,11 +7654,11 @@ export class AppShell extends LitElement {
             // operation refreshed the wrong repo — and left the right one out
             // of staleRepoPaths, so it never recovered on re-activation either.
             this.refreshConflictDialogRepo(e.detail?.repositoryPath ?? null)}
-        ></gn-worktree-dialog>
+        ></ui-worktree-dialog>
       ` : ''}
 
       ${this.activeRepository ? html`
-        <gn-lfs-dialog
+        <ui-lfs-dialog
           ?open=${dialogs.isOpen('lfs')}
           .repositoryPath=${this.activeRepository.repository.path}
           @close=${() => { dialogs.close('lfs'); }}
@@ -7667,39 +7668,39 @@ export class AppShell extends LitElement {
             // operation refreshed the wrong repo — and left the right one out
             // of staleRepoPaths, so it never recovered on re-activation either.
             this.refreshConflictDialogRepo(e.detail?.repositoryPath ?? null)}
-        ></gn-lfs-dialog>
+        ></ui-lfs-dialog>
       ` : ''}
 
       ${this.activeRepository ? html`
-        <gn-gpg-dialog
+        <ui-gpg-dialog
           ?open=${dialogs.isOpen('gpg')}
           .repositoryPath=${this.activeRepository.repository.path}
           @close=${() => { dialogs.close('gpg'); }}
           @gpg-changed=${(e: CustomEvent<{ repositoryPath?: string }>) =>
             this.refreshConflictDialogRepo(e.detail?.repositoryPath ?? null)}
-        ></gn-gpg-dialog>
+        ></ui-gpg-dialog>
       ` : ''}
 
-      <gn-ssh-dialog
+      <ui-ssh-dialog
         ?open=${dialogs.isOpen('ssh')}
         @close=${() => { dialogs.close('ssh'); }}
-      ></gn-ssh-dialog>
+      ></ui-ssh-dialog>
 
       ${this.activeRepository ? html`
-        <gn-config-dialog
+        <ui-config-dialog
           ?open=${dialogs.isOpen('config')}
           .repositoryPath=${this.activeRepository.repository.path}
           @git-identity-changed=${() => this.handleRefresh()}
           @close=${() => { dialogs.close('config'); }}
-        ></gn-config-dialog>
+        ></ui-config-dialog>
       ` : ''}
 
       ${this.activeRepository ? html`
-        <gn-credentials-dialog
+        <ui-credentials-dialog
           ?open=${dialogs.isOpen('credentials')}
           .repositoryPath=${this.activeRepository.repository.path}
           @close=${() => { dialogs.close('credentials'); }}
-        ></gn-credentials-dialog>
+        ></ui-credentials-dialog>
       ` : ''}
 
       <ui-github-dialog
@@ -7761,11 +7762,11 @@ export class AppShell extends LitElement {
         @request-restore-provider=${this.handleRestoreProvider}
       ></ui-profile-manager-dialog>
 
-      <gn-migration-dialog
+      <ui-migration-dialog
         ?open=${dialogs.isOpen('migration')}
         @close=${() => { dialogs.close('migration'); }}
         @open-profile-manager=${() => { dialogs.open('profileManager'); }}
-      ></gn-migration-dialog>
+      ></ui-migration-dialog>
 
       <ui-workspace-manager-dialog
         ?open=${dialogs.isOpen('workspaceManager')}
@@ -7785,26 +7786,26 @@ export class AppShell extends LitElement {
       ${this.activeRepository
         // The welcome screen mounts its own init dialog, so this one exists
         // only while a repository is open — never two at once.
-        ? html`<gn-init-dialog></gn-init-dialog>`
+        ? html`<ui-init-dialog></ui-init-dialog>`
         : ''}
 
       ${this.activeRepository ? html`
-        <gn-hooks-dialog
+        <ui-hooks-dialog
           ?open=${dialogs.isOpen('hooks')}
           .repoPath=${this.activeRepository.repository.path}
           @close=${() => { dialogs.close('hooks'); }}
-        ></gn-hooks-dialog>
-        <gn-jira-dialog
+        ></ui-hooks-dialog>
+        <ui-jira-dialog
           ?open=${dialogs.isOpen('jira')}
           .repositoryPath=${this.activeRepository.repository.path}
           @close=${() => { dialogs.close('jira'); }}
           @branch-created=${() => this.handleRefresh()}
           @jira-config-changed=${() => this.handleRefresh()}
-        ></gn-jira-dialog>
+        ></ui-jira-dialog>
       ` : ''}
 
       ${this.activeRepository ? html`
-        <gn-gitignore-dialog
+        <ui-gitignore-dialog
           ?open=${dialogs.isOpen('gitignore')}
           .repositoryPath=${this.activeRepository.repository.path}
           @close=${() => { dialogs.close('gitignore'); }}
@@ -7814,7 +7815,7 @@ export class AppShell extends LitElement {
             // handleRefresh resolves activeRepository at call time, so a Ctrl+Tab
             // during the write would otherwise refresh the wrong repository.
             this.refreshConflictDialogRepo(e.detail?.repositoryPath ?? null)}
-        ></gn-gitignore-dialog>
+        ></ui-gitignore-dialog>
       ` : ''}
 
       ${this.activeRepository ? html`
@@ -7833,10 +7834,10 @@ export class AppShell extends LitElement {
           @describe-create-tag=${(e: CustomEvent<{ target?: string; repositoryPath?: string }>) =>
             this.createTagDialog?.open(e.detail?.target || undefined, e.detail?.repositoryPath || undefined)}
         ></ui-describe-dialog>
-        <gn-compare-branches-dialog
+        <ui-compare-branches-dialog
           .repositoryPath=${this.activeRepository.repository.path}
-        ></gn-compare-branches-dialog>
-        <gn-export-import-dialog
+        ></ui-compare-branches-dialog>
+        <ui-export-import-dialog
           .repositoryPath=${this.activeRepository.repository.path}
           .graphRepositoryPath=${this.graphPaletteRepositoryPath}
           .branches=${this.activeRepository?.branches ?? []}
@@ -7846,24 +7847,24 @@ export class AppShell extends LitElement {
             this.refreshConflictDialogRepo(e.detail?.repositoryPath ?? null)}
           @bundle-imported=${(e: CustomEvent<{ repositoryPath?: string }>) =>
             this.refreshConflictDialogRepo(e.detail?.repositoryPath ?? null)}
-        ></gn-export-import-dialog>
-        <gn-cherry-pick-dialog
+        ></ui-export-import-dialog>
+        <ui-cherry-pick-dialog
           .repositoryPath=${this.activeRepository.repository.path}
           .currentBranch=${this.activeRepository.currentBranch?.shorthand ?? 'HEAD'}
           @cherry-pick-complete=${this.handleCherryPickComplete}
           @cherry-pick-conflict=${this.handleCherryPickConflict}
-        ></gn-cherry-pick-dialog>
-        <gn-interactive-rebase-dialog
+        ></ui-cherry-pick-dialog>
+        <ui-interactive-rebase-dialog
           id="app-rebase-dialog"
           .repositoryPath=${this.activeRepository.repository.path}
-        ></gn-interactive-rebase-dialog>
+        ></ui-interactive-rebase-dialog>
       ` : ''}
 
       <ui-toast></ui-toast>
-      <gn-progress-indicator
+      <ui-progress-indicator
         .operations=${this.progressOperations}
         @cancel-operation=${this.handleCancelOperation}
-      ></gn-progress-indicator>
+      ></ui-progress-indicator>
 
       <!-- SPIKE-PROBE: remove before P2b — P2a Q2 native file drag-in probe
            (window dragenter overlay + Tauri drag-drop recorder). -->

@@ -1185,7 +1185,7 @@ describe('app-shell remote-operation feedback', () => {
 
     /** The dialog's own event, dispatched from the element that listens for it. */
     async function remotesChanged(el: AppShell): Promise<void> {
-      const dialog = el.shadowRoot!.querySelector('gn-remote-dialog');
+      const dialog = el.shadowRoot!.querySelector('ui-remote-dialog');
       expect(dialog, 'the Remotes dialog is mounted for the open repository').to.exist;
       dialog!.dispatchEvent(new CustomEvent('remotes-changed', { bubbles: true, composed: true }));
     }

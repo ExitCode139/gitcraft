@@ -30,8 +30,8 @@ import {
 } from '../../utils/remote-availability.ts';
 import { RefLockController, isPushRunning } from '../../utils/ref-lock.ts';
 import { runningRemoteOperation } from '../../services/remote-operations.service.ts';
-import '../../components/dialogs/gn-clone-dialog.ts';
-import '../../components/dialogs/gn-init-dialog.ts';
+import '../dialogs/ui-clone-dialog.ts';
+import '../dialogs/ui-init-dialog.ts';
 
 type RemoteOp = 'fetch' | 'pull' | 'push';
 
@@ -327,8 +327,8 @@ export class UiToolbar extends LitElement {
       color: var(--text);
     }
 
-    gn-clone-dialog,
-    gn-init-dialog {
+    ui-clone-dialog,
+    ui-init-dialog {
       display: block;
     }
   `;
@@ -694,11 +694,11 @@ export class UiToolbar extends LitElement {
   // ── host-driven dialogs ─────────────────────────────────────────────────
 
   private handleCloneRepo = (): void => {
-    (this.renderRoot.querySelector('gn-clone-dialog') as { open?: () => void } | null)?.open?.();
+    (this.renderRoot.querySelector('ui-clone-dialog') as { open?: () => void } | null)?.open?.();
   };
 
   private handleInitRepo = (): void => {
-    (this.renderRoot.querySelector('gn-init-dialog') as { open?: () => void } | null)?.open?.();
+    (this.renderRoot.querySelector('ui-init-dialog') as { open?: () => void } | null)?.open?.();
   };
 
   // ── icon buttons ────────────────────────────────────────────────────────
@@ -890,8 +890,8 @@ export class UiToolbar extends LitElement {
         </button>
       </div>
 
-      <gn-clone-dialog></gn-clone-dialog>
-      <gn-init-dialog></gn-init-dialog>
+      <ui-clone-dialog></ui-clone-dialog>
+      <ui-init-dialog></ui-init-dialog>
     `;
   }
 }

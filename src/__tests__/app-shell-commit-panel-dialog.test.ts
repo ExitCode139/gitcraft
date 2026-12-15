@@ -22,7 +22,7 @@ import { uiStore } from '../stores/ui.store.ts';
 import { repositoryStore } from '../stores/repository.store.ts';
 import { dialogs } from '../stores/dialog.store.ts';
 import type { Repository } from '../types/git.types.ts';
-import type { GnCommitPanel } from '../components/sidebar/gn-commit-panel.ts';
+import type { UiCommitPanel } from '../ui/dialogs/ui-commit-panel.ts';
 import { collectUnhandledRejections } from '../test-utils/unhandled-rejections.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -56,8 +56,8 @@ function createAppShell(withRepo = false): AppShell {
   return el;
 }
 
-function commitPanel(el: AppShell): GnCommitPanel | null {
-  return el.shadowRoot!.querySelector('gn-commit-panel');
+function commitPanel(el: AppShell): UiCommitPanel | null {
+  return el.shadowRoot!.querySelector('ui-commit-panel');
 }
 
 function getPaletteCommands(el: AppShell): PaletteCommandLike[] {

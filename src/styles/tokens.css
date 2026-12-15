@@ -177,9 +177,10 @@
      Lit component; the rules that consume them live in the focusRingStyles
      fragment in src/styles/shared-styles.ts. Components may override
      --gn-focus-ring-offset locally (e.g. -2px on a full-bleed list row that a
-     scroll container would otherwise clip). The colour tracks --color-primary,
-     which is themed per light/dark, so the ring stays visible in both. */
-  --gn-focus-ring-color: var(--color-primary);
+     scroll container would otherwise clip). The colour tracks the tower
+     --accent token, which is themed per light/dark, so the ring stays
+     visible in both. */
+  --gn-focus-ring-color: var(--accent);
   --gn-focus-ring-width: 2px;
   --gn-focus-ring-offset: 2px;
   --gn-focus-ring: var(--gn-focus-ring-width) solid var(--gn-focus-ring-color);

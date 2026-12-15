@@ -120,20 +120,20 @@ describe('ui-branch-list operationInProgress guards', () => {
     // its state and silently discard what the user had built there.
     const el = await createComponent();
     const internal = el as unknown as { loading: boolean };
-    const dialogBefore = el.shadowRoot!.querySelector('gn-branch-cleanup-dialog');
+    const dialogBefore = el.shadowRoot!.querySelector('ui-branch-cleanup-dialog');
     expect(dialogBefore, 'dialog present when loaded').to.not.be.null;
 
     internal.loading = true;
     await el.updateComplete;
     expect(
-      el.shadowRoot!.querySelector('gn-branch-cleanup-dialog'),
+      el.shadowRoot!.querySelector('ui-branch-cleanup-dialog'),
       'same element instance while loading',
     ).to.equal(dialogBefore);
 
     internal.loading = false;
     await el.updateComplete;
     expect(
-      el.shadowRoot!.querySelector('gn-branch-cleanup-dialog'),
+      el.shadowRoot!.querySelector('ui-branch-cleanup-dialog'),
       'same element instance after loading clears',
     ).to.equal(dialogBefore);
   });
@@ -145,7 +145,7 @@ describe('ui-branch-list operationInProgress guards', () => {
     // instance; this list asks it to open one.
     const el = await createComponent();
     expect(el.shadowRoot!.querySelector('ui-create-branch-dialog')).to.be.null;
-    expect(el.shadowRoot!.querySelector('gn-interactive-rebase-dialog')).to.be.null;
+    expect(el.shadowRoot!.querySelector('ui-interactive-rebase-dialog')).to.be.null;
   });
 
   it('asks the host to open the create-branch dialog instead of opening its own', async () => {
@@ -376,7 +376,7 @@ describe('ui-branch-list operationInProgress guards', () => {
     pinnedTo: string | null,
     operationInFlight = false
   ): Promise<{ closed: () => boolean }> {
-    const dialog = el.shadowRoot!.querySelector('gn-branch-cleanup-dialog')!;
+    const dialog = el.shadowRoot!.querySelector('ui-branch-cleanup-dialog')!;
     expect(dialog, 'branch list embeds a real cleanup dialog').to.exist;
     let closed = false;
     Object.defineProperty(dialog, 'pinnedRepositoryPathIfOpen', {

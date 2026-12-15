@@ -1738,7 +1738,7 @@ export class UiDiffView extends CodeRenderMixin(LitElement) {
    * Cancel editing.
    *
    * Gated on unsaved text, like every other editing surface in the app
-   * (gn-hooks-dialog, gn-merge-editor). Escape reaches here too, and Escape is
+   * (ui-hooks-dialog, ui-merge-editor). Escape reaches here too, and Escape is
    * bound app-wide to "close diff" — so it gets pressed reflexively.
    */
   private async cancelEdit(): Promise<void> {

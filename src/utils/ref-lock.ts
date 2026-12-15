@@ -121,7 +121,7 @@ export function resetRefOpLocks(): void {
  * plain form inputs must stay live: `busy` reflects ANY operation anywhere in
  * the repo, so gating them greys out the most obvious way to leave a dialog —
  * or freezes a textarea mid-keystroke — for a reason that has nothing to do
- * with the dialog. gn-clean-dialog and gn-repository-health-dialog already
+ * with the dialog. ui-clean-dialog and ui-repository-health-dialog already
  * carry that decision in comments; applying the controller uniformly to every
  * binding in a footer walked straight back into it.
  */

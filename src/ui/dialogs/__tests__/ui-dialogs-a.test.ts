@@ -4,8 +4,8 @@
  * RED step of the plan: "modal opens/closes/focus; each dialog renders +
  * submits via existing services".
  *
- * The ui-modal contract pins mirror gn-modal.test.ts (the base survives for
- * family B until Task 10/11); the dialog pins are the light render+submit
+ * The ui-modal contract pins mirror the retired gn-modal.test.ts (gn-modal
+ * itself was deleted in Task 11); the dialog pins are the light render+submit
  * half — the deep behavior pins (lock ordering, re-entry, repo pinning,
  * focus races) travel with the moved per-dialog suites.
  */

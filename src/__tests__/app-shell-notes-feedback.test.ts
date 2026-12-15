@@ -1,7 +1,7 @@
 /**
  * Feedback for note writes made in the commit details panel.
  *
- * gn-commit-details owns the notes UI but has no toast of its own, so — like
+ * ui-commit-details owns the notes UI but has no toast of its own, so — like
  * `copy-sha` before it — it announces a successful write with a bubbling
  * `notes-changed` event and app-shell turns that into the confirmation the
  * user sees. Since S5b Task 6 the panel lives in the detail dock's header
@@ -117,14 +117,14 @@ describe('app-shell note-change feedback', () => {
       await waitUntil(
         () => {
           const dock = el.shadowRoot!.querySelector('ui-right-pane');
-          return dock?.shadowRoot?.querySelector('gn-commit-details') !== null;
+          return dock?.shadowRoot?.querySelector('ui-commit-details') !== null;
         },
         'the dock header hosts the commit details panel',
       );
       const dock = el.shadowRoot!.querySelector('ui-right-pane');
       await (dock as unknown as { updateComplete: Promise<unknown> }).updateComplete;
 
-      const details = dock!.shadowRoot!.querySelector('gn-commit-details');
+      const details = dock!.shadowRoot!.querySelector('ui-commit-details');
       expect(details, 'the commit details panel renders in the dock header').to.exist;
 
       // Session restore may have toasted on mount; only the note matters here.

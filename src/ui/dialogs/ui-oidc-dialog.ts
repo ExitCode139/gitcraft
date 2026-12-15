@@ -28,7 +28,7 @@ import * as oauthService from '../../services/oauth.service.ts';
 import type { OidcDiscovery, OidcUserInfo } from '../../services/oauth.service.ts';
 import type { OAuthFlowState, OAuthTokenResponse } from '../../types/oauth.types.ts';
 import '../common/ui-modal.ts';
-import '../../components/dialogs/gn-account-selector.ts';
+import './ui-account-selector.ts';
 
 @customElement('ui-oidc-dialog')
 export class UiOidcDialog extends LitElement {
@@ -63,13 +63,14 @@ export class UiOidcDialog extends LitElement {
       }
 
       .form-group input {
-        padding: var(--spacing-sm);
+        padding: 7px 10px;
         border: 1px solid var(--border);
-        border-radius: var(--radius-md);
-        background: var(--bg);
-        color: var(--text);
-        font-size: var(--font-size-sm);
-      }
+        border-radius: 7px;
+        background: var(--bg-input);
+        font-family: inherit;
+color: var(--text);
+        font-size: 13px;
+      }}
 
       .form-group input:focus {
         outline: none;
@@ -959,13 +960,13 @@ export class UiOidcDialog extends LitElement {
             : nothing}
           ${this.accounts.length > 0 || this.connected
             ? html`
-                <gn-account-selector
+                <ui-account-selector
                   integrationType="oidc"
                   .selectedAccountId=${this.selectedAccountId}
                   @account-change=${this.handleAccountChange}
                   @add-account=${this.handleAddAccount}
                   @manage-accounts=${this.handleManageAccounts}
-                ></gn-account-selector>
+                ></ui-account-selector>
               `
             : nothing}
 

@@ -19,9 +19,9 @@
  * the composed 'close' event, the overlay stack (Escape belongs to the
  * topmost overlay only), the Tab focus trap and focus save/restore through
  * deepActiveElement, and the rAF focus pass that stands down when the host
- * already focused something of its own. z-index stays --z-modal (200) so
- * family A (ui-modal) and family B (gn-modal, until Task 10/11) modals
- * coexist in the same layer, ordered by DOM exactly as before.
+ * already focused something of its own. z-index stays --z-modal (200) so the
+ * modal layer and the open-reflecting dialogs share one stacking order,
+ * ordered by DOM exactly as before.
  */
 
 import { LitElement, html, css, type PropertyValues } from 'lit';

@@ -24,7 +24,7 @@ import { expect, fixture, html } from '@open-wc/testing';
 import { LitElement, html as litHtml } from 'lit';
 import { sharedStyles, focusRingStyles, reducedMotionStyles } from '../shared-styles.ts';
 import '../../ui/sidebar/ui-branch-list.ts';
-import '../../components/common/gn-progress-indicator.ts';
+import '../../ui/common/ui-progress-indicator.ts';
 
 function sheetsOf(root: ShadowRoot): CSSStyleSheet[] {
   return [...(root.adoptedStyleSheets ?? []), ...Array.from(root.styleSheets ?? [])];
@@ -164,7 +164,7 @@ describe('shared accessibility styles', () => {
   // component paints a static full-width fill instead of nothing.
   describe('indeterminate progress with motion reduced', () => {
     it('keeps the progress indicator fill visible', async () => {
-      const el = await fixture<LitElement>(html`<gn-progress-indicator></gn-progress-indicator>`);
+      const el = await fixture<LitElement>(html`<ui-progress-indicator></ui-progress-indicator>`);
       const overrides = reducedMotionRules(el.shadowRoot as ShadowRoot)
         .flatMap((media) => Array.from(media.cssRules))
         .filter((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule)

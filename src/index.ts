@@ -20,9 +20,6 @@ import { applyPersistedLocale } from './stores/settings.store.ts';
 // Import app shell
 import './ui/chrome/ui-shell.ts';
 
-// Import component registrations
-import './components/index.ts';
-
 import { loggers } from './utils/logger.ts';
 // Tower UI theme: tokens injected + stored theme applied BEFORE the shell
 // mounts, so the first paint is already in the right theme (no flash).

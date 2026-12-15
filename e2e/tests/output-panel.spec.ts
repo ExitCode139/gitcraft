@@ -43,7 +43,7 @@ async function injectOutputPanel(page: import('@playwright/test').Page): Promise
 async function addLogEntries(page: import('@playwright/test').Page): Promise<void> {
   await page.evaluate(() => {
     // @ts-expect-error - dynamic import resolved by Vite at runtime
-    import('/src/components/panels/gn-output-panel.ts').then((mod: Record<string, unknown>) => {
+    import('/src/ui/panels/ui-output-panel.ts').then((mod: Record<string, unknown>) => {
       const logFn = mod.logGitCommand as (cmd: string, output: string, success: boolean) => void;
       logFn('git fetch origin', 'Fetching origin\nFrom github.com:test/repo\n * [new branch]      main -> origin/main', true);
       logFn('git pull origin main', 'Already up to date.', true);
@@ -63,7 +63,7 @@ async function addFailedEntry(
   await page.evaluate(
     ({ cmd, out }) => {
       // @ts-expect-error - dynamic import resolved by Vite at runtime
-      import('/src/components/panels/gn-output-panel.ts').then((mod: Record<string, unknown>) => {
+      import('/src/ui/panels/ui-output-panel.ts').then((mod: Record<string, unknown>) => {
         const logFn = mod.logGitCommand as (cmd: string, output: string, success: boolean) => void;
         logFn(cmd, out, false);
       });
@@ -76,7 +76,7 @@ async function addFailedEntry(
 async function clearEntries(page: import('@playwright/test').Page): Promise<void> {
   await page.evaluate(async () => {
     // @ts-expect-error - dynamic import resolved by Vite at runtime
-    const mod = await import('/src/components/panels/gn-output-panel.ts');
+    const mod = await import('/src/ui/panels/ui-output-panel.ts');
     const clearFn = mod.clearLogEntries as () => void;
     clearFn();
   });

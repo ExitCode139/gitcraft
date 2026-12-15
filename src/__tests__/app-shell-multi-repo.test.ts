@@ -1330,7 +1330,7 @@ describe('app-shell multi-repo behavior', () => {
         (el as any).openConflictDialogFromState();
         await el.updateComplete;
         const dialog = () =>
-          el.shadowRoot!.querySelector('gn-conflict-resolution-dialog') as HTMLElement & {
+          el.shadowRoot!.querySelector('ui-conflict-resolution-dialog') as HTMLElement & {
             repositoryPath: string;
           };
         expect(dialog(), 'dialog should open').to.exist;
@@ -1367,7 +1367,7 @@ describe('app-shell multi-repo behavior', () => {
         await el.updateComplete;
 
         expect(dialogs.isOpen('conflict')).to.be.false;
-        expect(el.shadowRoot!.querySelector('gn-conflict-resolution-dialog')).to.be.null;
+        expect(el.shadowRoot!.querySelector('ui-conflict-resolution-dialog')).to.be.null;
         const toasts = uiStore.getState().toasts;
         expect(toasts.some((t) => t.type === 'warning' && t.message.includes('tab was closed')))
           .to.be.true;
@@ -1395,7 +1395,7 @@ describe('app-shell multi-repo behavior', () => {
         await el.updateComplete;
 
         expect(dialogs.isOpen('conflict')).to.be.false;
-        expect(el.shadowRoot!.querySelector('gn-conflict-resolution-dialog')).to.be.null;
+        expect(el.shadowRoot!.querySelector('ui-conflict-resolution-dialog')).to.be.null;
         const toasts = uiStore.getState().toasts;
         expect(
           toasts.some((t) => t.type === 'warning' && t.message.includes('reopen it'))
@@ -1446,7 +1446,7 @@ describe('app-shell multi-repo behavior', () => {
         await el.updateComplete;
 
         const dialog = el.shadowRoot!.querySelector(
-          'gn-conflict-resolution-dialog'
+          'ui-conflict-resolution-dialog'
         ) as HTMLElement & { repositoryPath: string; operationType: string };
         expect(dialog.repositoryPath).to.equal('/repo/a');
         expect(dialog.operationType).to.equal('stash');
@@ -1477,7 +1477,7 @@ describe('app-shell multi-repo behavior', () => {
 
         expect((el as any).staleRepoPaths.has('/repo/a')).to.be.true;
         const dialog = el.shadowRoot!.querySelector(
-          'gn-conflict-resolution-dialog'
+          'ui-conflict-resolution-dialog'
         ) as HTMLElement & { repositoryPath: string };
         expect(dialog.repositoryPath).to.equal('/repo/a');
       } finally {
@@ -1707,8 +1707,8 @@ describe('app-shell multi-repo behavior', () => {
         // discovers dialogs from the DOM, so a plain object hung off the @query
         // field would never be seen — and the test would pass whatever the
         // sweep did.
-        const cp = stubPinnedDialog(el, 'gn-cherry-pick-dialog', '/repo/a');
-        const rb = stubPinnedDialog(el, 'gn-interactive-rebase-dialog', '/repo/a');
+        const cp = stubPinnedDialog(el, 'ui-cherry-pick-dialog', '/repo/a');
+        const rb = stubPinnedDialog(el, 'ui-interactive-rebase-dialog', '/repo/a');
 
         // Close repo A's tab — the store subscription must dismiss both.
         repositoryStore.getState().removeRepository('/repo/a');
@@ -1737,7 +1737,7 @@ describe('app-shell multi-repo behavior', () => {
 
         dialogs.open('clean');
         await el.updateComplete;
-        const clean = stubPinnedDialog(el, 'gn-clean-dialog', '/repo/a', true);
+        const clean = stubPinnedDialog(el, 'ui-clean-dialog', '/repo/a', true);
         uiStore.setState({ toasts: [] });
 
         repositoryStore.getState().removeRepository('/repo/a');
@@ -1775,7 +1775,7 @@ describe('app-shell multi-repo behavior', () => {
 
         dialogs.open('clean');
         await el.updateComplete;
-        const clean = stubPinnedDialog(el, 'gn-clean-dialog', '/repo/a', false);
+        const clean = stubPinnedDialog(el, 'ui-clean-dialog', '/repo/a', false);
         uiStore.setState({ toasts: [] });
 
         repositoryStore.getState().removeRepository('/repo/a');
@@ -1806,7 +1806,7 @@ describe('app-shell multi-repo behavior', () => {
         repositoryStore.getState().setActiveByPath('/repo/b');
         await el.updateComplete;
 
-        const rb = stubPinnedDialog(el, 'gn-interactive-rebase-dialog', '/repo/a', true);
+        const rb = stubPinnedDialog(el, 'ui-interactive-rebase-dialog', '/repo/a', true);
         uiStore.setState({ toasts: [] });
 
         repositoryStore.getState().removeRepository('/repo/a');
@@ -1833,10 +1833,10 @@ describe('app-shell multi-repo behavior', () => {
       // deinit -f, git lfs prune, and the reflog hard reset all kept running
       // behind a toast saying they had been closed.
       const cases: Array<[string, DialogId, string]> = [
-        ['gn-worktree-dialog', 'worktrees', 'worktree removal'],
-        ['gn-submodule-dialog', 'submodules', 'submodule removal'],
-        ['gn-lfs-dialog', 'lfs', 'LFS prune'],
-        ['gn-reflog-dialog', 'reflog', 'reset'],
+        ['ui-worktree-dialog', 'worktrees', 'worktree removal'],
+        ['ui-submodule-dialog', 'submodules', 'submodule removal'],
+        ['ui-lfs-dialog', 'lfs', 'LFS prune'],
+        ['ui-reflog-dialog', 'reflog', 'reset'],
       ];
       for (const [tag, flag, running] of cases) {
         const el = createAppShell();
@@ -1880,7 +1880,7 @@ describe('app-shell multi-repo behavior', () => {
 
         dialogs.open('clean');
         await el.updateComplete;
-        stubPinnedDialog(el, 'gn-clean-dialog', '/repo/a', true);
+        stubPinnedDialog(el, 'ui-clean-dialog', '/repo/a', true);
         uiStore.setState({ toasts: [] });
 
         repositoryStore.getState().removeRepository('/repo/a');
@@ -1969,7 +1969,7 @@ describe('app-shell multi-repo behavior', () => {
         (el as any).openConflictDialogFromState();
         await el.updateComplete;
         const dialog = el.shadowRoot!.querySelector(
-          'gn-conflict-resolution-dialog'
+          'ui-conflict-resolution-dialog'
         ) as HTMLElement & { repositoryPath: string };
         expect(dialog.repositoryPath).to.equal('/repo/b');
       } finally {
@@ -2190,7 +2190,7 @@ describe('app-shell multi-repo behavior', () => {
           await el.updateComplete;
 
           expect(dialogs.isOpen('conflict')).to.be.false;
-          expect(el.shadowRoot!.querySelector('gn-conflict-resolution-dialog')).to.be.null;
+          expect(el.shadowRoot!.querySelector('ui-conflict-resolution-dialog')).to.be.null;
           const toasts = uiStore.getState().toasts;
           expect(toasts.some((t) => t.type === 'warning' && t.message.includes(state))).to.be
             .true;
@@ -2221,8 +2221,8 @@ describe('closing the last repository closes its dialogs', () => {
   // closing the last tab destroys the ELEMENT while its show* flag stays true.
   // Open the next repository and the element is reconstructed with ?open=true —
   // a full-screen overlay springing up unbidden over a repo the user just
-  // opened. gn-repository-health-dialog carried that story already, and
-  // gn-bisect-dialog then reproduced it because it has no pinned path and so
+  // opened. ui-repository-health-dialog carried that story already, and
+  // ui-bisect-dialog then reproduced it because it has no pinned path and so
   // was in neither hand-written sweep. The fix is an EXCLUSION list, so a
   // newly added dialog defaults to the safe behaviour.
   it('clears every repo-scoped dialog flag when the last tab closes', async () => {
@@ -2577,7 +2577,7 @@ describe('the toolbar command-palette button loads the active repo', () => {
     await (el as unknown as { openCommandPalette: () => Promise<void> }).openCommandPalette();
     await el.updateComplete;
 
-    const palette = el.shadowRoot!.querySelector('gn-command-palette');
+    const palette = el.shadowRoot!.querySelector('ui-command-palette');
     expect(palette, 'the palette must be rendered').to.not.be.null;
     expect((palette as unknown as { repositoryPath: string }).repositoryPath).to.equal('/repo/a');
 
@@ -2620,7 +2620,7 @@ describe('the toolbar command-palette button loads the active repo', () => {
     await waitUntil(() => branchResolvers.length > 0 && fileResolvers.length > 0);
 
     // Escape: the palette dismisses itself and reports it through `close`.
-    const palette = el.shadowRoot!.querySelector('gn-command-palette');
+    const palette = el.shadowRoot!.querySelector('ui-command-palette');
     expect(palette, 'the palette must be rendered').to.not.be.null;
     (palette as unknown as { close: () => void }).close();
     await el.updateComplete;

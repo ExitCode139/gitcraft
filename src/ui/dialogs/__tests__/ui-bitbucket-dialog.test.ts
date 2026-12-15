@@ -390,7 +390,7 @@ describe('ui-bitbucket-dialog', () => {
       `);
       await waitForLoad(el);
 
-      const selector = el.shadowRoot!.querySelector('gn-account-selector');
+      const selector = el.shadowRoot!.querySelector('ui-account-selector');
       expect(selector).to.not.be.null;
     });
 
@@ -409,7 +409,7 @@ describe('ui-bitbucket-dialog', () => {
       const events: CustomEvent[] = [];
       el.addEventListener('manage-accounts', (e) => events.push(e as CustomEvent));
 
-      const selector = el.shadowRoot!.querySelector('gn-account-selector')!;
+      const selector = el.shadowRoot!.querySelector('ui-account-selector')!;
       selector.dispatchEvent(
         new CustomEvent('manage-accounts', {
           detail: { integrationType: 'bitbucket' },

@@ -469,12 +469,12 @@ describe('ui-toolbar', () => {
     let cloneOpened = 0;
     let initOpened = 0;
     (
-      el.shadowRoot!.querySelector('gn-clone-dialog') as unknown as { open: () => void }
+      el.shadowRoot!.querySelector('ui-clone-dialog') as unknown as { open: () => void }
     ).open = () => {
       cloneOpened++;
     };
     (
-      el.shadowRoot!.querySelector('gn-init-dialog') as unknown as { open: () => void }
+      el.shadowRoot!.querySelector('ui-init-dialog') as unknown as { open: () => void }
     ).open = () => {
       initOpened++;
     };

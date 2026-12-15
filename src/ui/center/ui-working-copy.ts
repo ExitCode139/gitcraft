@@ -561,7 +561,7 @@ export class UiWorkingCopy extends LitElement {
   }
 
   /**
-   * Discard follows the gn-file-status recipe exactly: repoPath is captured
+   * Discard follows the retired file-status recipe exactly: repoPath is captured
    * BEFORE the confirm await (the confirm is an IPC round trip during which
    * the user can switch repositories), and the shared working-tree lock is
    * claimed BEFORE the confirm so a double-click cannot stack two

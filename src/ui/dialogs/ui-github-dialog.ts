@@ -9,7 +9,7 @@ import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import { invokeCommand } from '../../services/tauri-api.ts';
 import { loggers, handleExternalLink } from '../../utils/index.ts';
-import { GnProviderDialogBase, providerDialogBaseStyles, type PrReviewComment } from '../../components/dialogs/gn-provider-dialog-base.ts';
+import { UiProviderDialogBase, providerDialogBaseStyles, type PrReviewComment } from './ui-provider-dialog-base.ts';
 export type { PrReviewComment };
 import type {
   GitHubConnectionStatus,
@@ -33,7 +33,7 @@ import type { OAuthFlowState, OAuthTokenResponse } from '../../types/oauth.types
 import * as aiService from '../../services/ai.service.ts';
 import { showToast } from '../../services/notification.service.ts';
 import '../common/ui-modal.ts';
-import '../../components/dialogs/gn-account-selector.ts';
+import './ui-account-selector.ts';
 
 const log = loggers.github;
 
@@ -49,7 +49,7 @@ const WORKFLOW_PAGE_SIZE = 20;
 type TabType = 'connection' | 'pull-requests' | 'issues' | 'releases' | 'actions' | 'create-pr' | 'create-issue' | 'create-release';
 
 @customElement('ui-github-dialog')
-export class UiGitHubDialog extends GnProviderDialogBase<
+export class UiGitHubDialog extends UiProviderDialogBase<
   DetectedGitHubRepo,
   GitHubConnectionStatus,
   TabType
@@ -2797,13 +2797,13 @@ export class UiGitHubDialog extends GnProviderDialogBase<
           ` : ''}
 
           ${this.accounts.length > 0 || this.connectionStatus?.connected ? html`
-            <gn-account-selector
+            <ui-account-selector
               integrationType="github"
               .selectedAccountId=${this.selectedAccountId}
               @account-change=${this.handleAccountChange}
               @add-account=${this.handleAddAccount}
               @manage-accounts=${this.handleManageAccounts}
-            ></gn-account-selector>
+            ></ui-account-selector>
           ` : nothing}
 
           <div class="tabs">

@@ -21,7 +21,7 @@ import { uiStore } from '../stores/ui.store.ts';
 import { repositoryStore } from '../stores/repository.store.ts';
 import { dialogs } from '../stores/dialog.store.ts';
 import type { Repository } from '../types/git.types.ts';
-import type { GnAnalyticsPanel } from '../components/panels/gn-analytics-panel.ts';
+import type { UiAnalyticsPanel } from '../ui/panels/ui-analytics-panel.ts';
 import { collectUnhandledRejections } from '../test-utils/unhandled-rejections.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -55,8 +55,8 @@ function createAppShell(withRepo = false): AppShell {
   return el;
 }
 
-function analyticsPanel(el: AppShell): GnAnalyticsPanel | null {
-  return el.shadowRoot!.querySelector('gn-analytics-panel');
+function analyticsPanel(el: AppShell): UiAnalyticsPanel | null {
+  return el.shadowRoot!.querySelector('ui-analytics-panel');
 }
 
 function getPaletteCommands(el: AppShell): PaletteCommandLike[] {

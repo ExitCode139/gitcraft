@@ -18,7 +18,7 @@
  * initials, date, oid chip and ref badges; sticky group labels; `.rp-file`
  * rows with colored `.st-badge` chips and +/- stats; `.rp-empty` prompts.
  * The four renderers (ui-diff-view / ui-blame-view / ui-file-history /
- * ui-image-diff) moved into src/ui/right/ with this task; gn-commit-details
+ * ui-image-diff) moved into src/ui/right/ with this task; ui-commit-details
  * stays in components/panels/ and is hosted in the collapsible header.
  *
  * The pane is mounted permanently inside the shell (never conditionally
@@ -42,7 +42,7 @@ import type { StatusEntry, CommitFileEntry, Commit, RefInfo } from '../../types/
 import './ui-diff-view.ts';
 import './ui-blame-view.ts';
 import './ui-file-history.ts';
-import '../../components/panels/gn-commit-details.ts';
+import '../panels/ui-commit-details.ts';
 
 /** Initials for the prototype's avatar chip ("Jane Doe" → "JD"). */
 function initialsOf(name: string): string {
@@ -292,7 +292,7 @@ export class UiRightPane extends LitElement {
       color: var(--text-3);
     }
 
-    /* ── Commit header (collapsible; gn-commit-details inside) ─────── */
+    /* ── Commit header (collapsible; ui-commit-details inside) ─────── */
     .rp-commit-header {
       display: flex;
       flex-direction: column;
@@ -416,7 +416,7 @@ export class UiRightPane extends LitElement {
 
   /**
    * The selected commit and its refs, hosted as a collapsible header block
-   * (gn-commit-details) while in commit mode. `attribute: false`: object/
+   * (ui-commit-details) while in commit mode. `attribute: false`: object/
    * array inputs, same as diffFile below.
    */
   @property({ attribute: false }) commit: Commit | null = null;
@@ -800,7 +800,7 @@ export class UiRightPane extends LitElement {
 
   /**
    * Collapsible commit-details header — the metadata surface (message, refs,
-   * notes) gn-commit-details owns. Shown in commit mode with a selected
+   * notes) ui-commit-details owns. Shown in commit mode with a selected
    * commit; the bar carries the prototype's rp-head anatomy (subject, avatar
    * initials, author, date, oid chip, ref badges). Collapsing unmounts the
    * panel (its notes surface rebuilds on re-expand); the block is capped so
@@ -850,13 +850,13 @@ export class UiRightPane extends LitElement {
           ? nothing
           : html`
               <div class="rp-commit-details-host">
-                <gn-commit-details
+                <ui-commit-details
                   .repositoryPath=${this.repositoryPath}
                   .commit=${commit}
                   .refs=${this.refs}
                   .githubOwner=${this.githubOwner}
                   .githubRepo=${this.githubRepo}
-                ></gn-commit-details>
+                ></ui-commit-details>
               </div>
             `}
       </div>

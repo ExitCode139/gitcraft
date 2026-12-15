@@ -11,7 +11,7 @@ import { invokeCommand } from '../../services/tauri-api.ts';
 import * as aiService from '../../services/ai.service.ts';
 import { showToast } from '../../services/notification.service.ts';
 import { loggers, handleExternalLink } from '../../utils/index.ts';
-import { GnProviderDialogBase, providerDialogBaseStyles, type PrReviewComment } from '../../components/dialogs/gn-provider-dialog-base.ts';
+import { UiProviderDialogBase, providerDialogBaseStyles, type PrReviewComment } from './ui-provider-dialog-base.ts';
 export type { PrReviewComment };
 import type {
   GitLabConnectionStatus,
@@ -30,7 +30,7 @@ import * as oauthService from '../../services/oauth.service.ts';
 import { getClientId, isOAuthConfigured } from '../../services/oauth.service.ts';
 import type { OAuthFlowState, OAuthTokenResponse } from '../../types/oauth.types.ts';
 import '../common/ui-modal.ts';
-import '../../components/dialogs/gn-account-selector.ts';
+import './ui-account-selector.ts';
 
 const log = loggers.gitlab;
 
@@ -40,7 +40,7 @@ const GITLAB_PIPELINE_PAGE_SIZE = 20;
 type TabType = 'connection' | 'merge-requests' | 'issues' | 'pipelines' | 'create-mr' | 'create-issue';
 
 @customElement('ui-gitlab-dialog')
-export class UiGitLabDialog extends GnProviderDialogBase<
+export class UiGitLabDialog extends UiProviderDialogBase<
   DetectedGitLabRepo,
   GitLabConnectionStatus,
   TabType
@@ -373,13 +373,14 @@ export class UiGitLabDialog extends GnProviderDialogBase<
       }
 
       .filter-select {
-        padding: var(--spacing-xs) var(--spacing-sm);
+        padding: 7px 10px;
         border: 1px solid var(--border);
-        border-radius: var(--radius-md);
-        background: var(--bg);
-        color: var(--text);
-        font-size: var(--font-size-sm);
-      }
+        border-radius: 7px;
+        background: var(--bg-input);
+        font-family: inherit;
+color: var(--text);
+        font-size: 13px;
+      }}}
 
       .btn-row {
         display: flex;
@@ -2320,13 +2321,13 @@ export class UiGitLabDialog extends GnProviderDialogBase<
           ${this.renderDetectedRepo()}
 
           ${this.accounts.length > 0 || this.connectionStatus?.connected ? html`
-            <gn-account-selector
+            <ui-account-selector
               integrationType="gitlab"
               .selectedAccountId=${this.selectedAccountId}
               @account-change=${this.handleAccountChange}
               @add-account=${this.handleAddAccount}
               @manage-accounts=${this.handleManageAccounts}
-            ></gn-account-selector>
+            ></ui-account-selector>
           ` : nothing}
 
           <div class="tabs">

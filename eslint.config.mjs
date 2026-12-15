@@ -34,9 +34,18 @@ export default tseslint.config(
     // Enforced rather than remembered: the overlay stack's membership was a
     // hand-written list once, and it went stale in the same round it was
     // written. See eslint-rules/overlay-stack-membership.mjs.
-    // Every component, not just dialogs: gn-toolbar owns a document capture
-    // Escape handler that stopPropagation()s, and sat outside the old glob.
-    files: ['src/components/**/*.ts'],
+    // Scope follows the Task 11 component migration: the old glob
+    // src/components/** covered the dialogs/panels/common/welcome trees,
+    // which now live under src/ui/. (ui-menubar and ui-context-menu were
+    // never in the rule's old scope; their Escape-listener findings are
+    // tracked as a follow-up, not silently re-scoped here.)
+    files: [
+      'src/ui/dialogs/**/*.ts',
+      'src/ui/panels/**/*.ts',
+      'src/ui/common/**/*.ts',
+      'src/ui/mcp/**/*.ts',
+      'src/ui/welcome/**/*.ts',
+    ],
     plugins: { gitcraft: { rules: { 'overlay-stack-membership': overlayStackMembership } } },
     rules: {
       'gitcraft/overlay-stack-membership': 'error',

@@ -399,7 +399,7 @@ describe('ui-settings-dialog provider status label, driven through the dialog', 
       (candidate) => candidate.querySelector('.setting-name')?.textContent?.trim() === name,
     );
     expect(row, `no setting row named ${name}`).to.exist;
-    const toggle = row!.querySelector('gn-toggle') as (HTMLElement & {
+    const toggle = row!.querySelector('ui-toggle') as (HTMLElement & {
       updateComplete: Promise<unknown>;
     }) | null;
     expect(toggle, `no switch in the ${name} row`).to.exist;

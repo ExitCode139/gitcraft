@@ -474,7 +474,7 @@ describe('ui-right-pane commit header (rp-head anatomy)', () => {
     };
   }
 
-  it('hosts gn-commit-details with pass-through props when mode=commit and a commit is set', async () => {
+  it('hosts ui-commit-details with pass-through props when mode=commit and a commit is set', async () => {
     const el = makePane();
     el.repositoryPath = '/repo';
     el.mode = 'commit';
@@ -483,7 +483,7 @@ describe('ui-right-pane commit header (rp-head anatomy)', () => {
     el.refs = refs;
     document.body.appendChild(el);
     await el.updateComplete;
-    const details = el.shadowRoot!.querySelector('gn-commit-details') as unknown as {
+    const details = el.shadowRoot!.querySelector('ui-commit-details') as unknown as {
       repositoryPath: string;
       commit: Commit | null;
       refs: unknown[];
@@ -526,7 +526,7 @@ describe('ui-right-pane commit header (rp-head anatomy)', () => {
     document.body.appendChild(el);
     await el.updateComplete;
     expect(
-      el.shadowRoot!.querySelector('gn-commit-details') === null,
+      el.shadowRoot!.querySelector('ui-commit-details') === null,
       'no details panel'
     ).to.be.true;
     expect(el.shadowRoot!.querySelector('.rp-commit-bar') === null, 'no title row either').to.be
@@ -542,7 +542,7 @@ describe('ui-right-pane commit header (rp-head anatomy)', () => {
     document.body.appendChild(el);
     await el.updateComplete;
     expect(
-      el.shadowRoot!.querySelector('gn-commit-details') === null,
+      el.shadowRoot!.querySelector('ui-commit-details') === null,
       'working mode keeps the header away'
     ).to.be.true;
     el.remove();
@@ -555,7 +555,7 @@ describe('ui-right-pane commit header (rp-head anatomy)', () => {
     el.commit = makeCommit('abc123def4567890');
     document.body.appendChild(el);
     await el.updateComplete;
-    expect(el.shadowRoot!.querySelector('gn-commit-details'), 'expanded by default').to.exist;
+    expect(el.shadowRoot!.querySelector('ui-commit-details'), 'expanded by default').to.exist;
 
     const bar = el.shadowRoot!.querySelector('.rp-commit-bar');
     expect(bar, 'title row renders').to.exist;
@@ -563,7 +563,7 @@ describe('ui-right-pane commit header (rp-head anatomy)', () => {
     bar!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await el.updateComplete;
     expect(
-      el.shadowRoot!.querySelector('gn-commit-details') === null,
+      el.shadowRoot!.querySelector('ui-commit-details') === null,
       'collapsing unmounts the panel'
     ).to.be.true;
 
@@ -571,7 +571,7 @@ describe('ui-right-pane commit header (rp-head anatomy)', () => {
       .querySelector('.rp-commit-bar')!
       .dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await el.updateComplete;
-    expect(el.shadowRoot!.querySelector('gn-commit-details'), 'clicking again expands').to.exist;
+    expect(el.shadowRoot!.querySelector('ui-commit-details'), 'clicking again expands').to.exist;
     el.remove();
   });
 });
@@ -593,14 +593,14 @@ describe('ui-right-pane GitHub repo detection', () => {
   }
 
   function detailsOf(el: UiRightPane): { githubOwner: string; githubRepo: string } | null {
-    const d = el.shadowRoot!.querySelector('gn-commit-details') as unknown as {
+    const d = el.shadowRoot!.querySelector('ui-commit-details') as unknown as {
       githubOwner: string;
       githubRepo: string;
     } | null;
     return d;
   }
 
-  it('passes the detected owner/repo to gn-commit-details', async () => {
+  it('passes the detected owner/repo to ui-commit-details', async () => {
     detectResult = { owner: 'acme', repo: 'widgets' };
     const el = makePane();
     el.repositoryPath = '/repo';

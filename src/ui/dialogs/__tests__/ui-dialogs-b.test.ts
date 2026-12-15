@@ -5,8 +5,8 @@
  * closes through the host contract". The deep behavior pins (OAuth lifecycle,
  * profile CRUD, batch gates, settings sections) travel with the moved
  * per-dialog suites; this suite pins the port itself:
- *  - the five provider dialogs + mcp-consent compose <ui-modal> (never
- *    <gn-modal>), with their titles and close wiring;
+ *  - the five provider dialogs + mcp-consent compose <ui-modal> (never the
+ *    legacy gn-modal), with their titles and close wiring;
  *  - settings renders its block anatomy inside the shell's ui-modal wrapper
  *    and closes through 'close';
  *  - profile/workspace managers keep their own overlays but render them on
@@ -73,7 +73,7 @@ async function pinProviderSurface<T extends LitElement>(
 
   const modal = el.shadowRoot!.querySelector('ui-modal');
   expect(modal, `${tag} composes the tower modal`).to.not.be.null;
-  expect(el.shadowRoot!.querySelector('gn-modal'), `${tag} no longer composes gn-modal`).to.be.null;
+  expect(el.shadowRoot!.querySelector('gn-modal'), `${tag} composes no legacy modal`).to.be.null;
   expect((modal as HTMLElement & { modalTitle: string }).modalTitle).to.equal(modalTitle);
   expect((modal as HTMLElement & { open: boolean }).open, 'open flows through').to.be.true;
 
@@ -207,7 +207,7 @@ describe('family B — overlay-owning managers', () => {
 
     expect(el.shadowRoot!.querySelector('.dialog-overlay'), 'overlay').to.not.be.null;
     expect(el.shadowRoot!.querySelector('.dialog'), 'tower-framed dialog').to.not.be.null;
-    expect(el.shadowRoot!.querySelector('gn-modal'), 'never composes gn-modal').to.be.null;
+    expect(el.shadowRoot!.querySelector('gn-modal'), 'never composes a legacy modal').to.be.null;
 
     let detail: { fromView?: string } | null = null;
     el.addEventListener('close', (e) => {
@@ -227,7 +227,7 @@ describe('family B — overlay-owning managers', () => {
 
     expect(el.shadowRoot!.querySelector('.overlay'), 'overlay').to.not.be.null;
     expect(el.shadowRoot!.querySelector('.dialog'), 'tower-framed dialog').to.not.be.null;
-    expect(el.shadowRoot!.querySelector('gn-modal'), 'never composes gn-modal').to.be.null;
+    expect(el.shadowRoot!.querySelector('gn-modal'), 'never composes a legacy modal').to.be.null;
 
     let closed = false;
     el.addEventListener('close', () => {

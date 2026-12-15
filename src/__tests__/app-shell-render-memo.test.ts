@@ -28,7 +28,7 @@ import '../ui/chrome/ui-shell.ts';
 import { repositoryStore } from '../stores/index.ts';
 import { dialogs } from '../stores/dialog.store.ts';
 import type { Commit, Repository } from '../types/git.types.ts';
-import type { PaletteCommand } from '../components/dialogs/gn-command-palette.ts';
+import type { PaletteCommand } from '../ui/dialogs/ui-command-palette.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 

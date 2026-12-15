@@ -143,7 +143,7 @@ describe('ui-branch-list view mode (one remote, flat)', () => {
     // fan out into N+1 stacked modals.
     const el = await mountView('origin');
     expect(
-      el.shadowRoot!.querySelector('gn-branch-cleanup-dialog') === null,
+      el.shadowRoot!.querySelector('ui-branch-cleanup-dialog') === null,
       'view mode renders no cleanup dialog'
     ).to.be.true;
 
@@ -151,7 +151,7 @@ describe('ui-branch-list view mode (one remote, flat)', () => {
     await new Promise((r) => setTimeout(r, 0));
     await el.updateComplete;
     expect(
-      el.shadowRoot!.querySelector('gn-branch-cleanup-dialog') === null,
+      el.shadowRoot!.querySelector('ui-branch-cleanup-dialog') === null,
       'the external open event opens nothing in a view instance'
     ).to.be.true;
   });

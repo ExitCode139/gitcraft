@@ -201,7 +201,7 @@ describe('app-shell destructive guards', () => {
     });
 
     it('mounts the dialog that owns the listener before dispatching', async () => {
-      // trigger-amend is heard only by gn-commit-panel — since S5b it lives in
+      // trigger-amend is heard only by ui-commit-panel — since S5b it lives in
       // the 'commitPanel' dialog, mounted only while open. The dialog has to
       // be up (panel mounted, listener registered) BEFORE the event fires, or
       // amend mode is configured in a component that does not exist yet — the
@@ -217,7 +217,7 @@ describe('app-shell destructive guards', () => {
 
         let mountedWhenDispatched: boolean | null = null;
         const onAmend = (): void => {
-          mountedWhenDispatched = el.shadowRoot!.querySelector('gn-commit-panel') !== null;
+          mountedWhenDispatched = el.shadowRoot!.querySelector('ui-commit-panel') !== null;
         };
         window.addEventListener('trigger-amend', onAmend);
         try {

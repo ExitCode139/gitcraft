@@ -1,14 +1,14 @@
 import type { Commit } from './types/git.types.ts';
 import type { IntegrationType } from './types/integration-accounts.types.ts';
 import type { OpenRepository } from './stores/index.ts';
-import type { PaletteCommand } from './components/dialogs/gn-command-palette.ts';
-import type { SearchDialogMode } from './components/dialogs/gn-search-dialog.ts';
+import type { PaletteCommand } from './ui/dialogs/ui-command-palette.ts';
+import type { SearchDialogMode } from './ui/dialogs/ui-search-dialog.ts';
 import type { UiCommitList } from './ui/center/ui-commit-list.ts';
 import type { UiCreateTagDialog } from './ui/dialogs/ui-create-tag-dialog.ts';
 import type { UiCreateBranchDialog } from './ui/dialogs/ui-create-branch-dialog.ts';
-import type { GnExportImportDialog } from './components/dialogs/gn-export-import-dialog.ts';
+import type { UiExportImportDialog } from './ui/dialogs/ui-export-import-dialog.ts';
 import type { UiDescribeDialog } from './ui/dialogs/ui-describe-dialog.ts';
-import type { GnCompareBranchesDialog } from './components/dialogs/gn-compare-branches-dialog.ts';
+import type { UiCompareBranchesDialog } from './ui/dialogs/ui-compare-branches-dialog.ts';
 import { dialogs } from './stores/dialog.store.ts';
 import { repositoryStore } from './stores/index.ts';
 import { showToast } from './services/notification.service.ts';
@@ -37,9 +37,9 @@ export interface PaletteCommandHost {
   readonly commitList?: UiCommitList;
   readonly createTagDialog?: UiCreateTagDialog;
   readonly createBranchDialog?: UiCreateBranchDialog;
-  readonly exportImportDialog?: GnExportImportDialog;
+  readonly exportImportDialog?: UiExportImportDialog;
   readonly describeDialog?: UiDescribeDialog;
-  readonly compareBranchesDialog?: GnCompareBranchesDialog;
+  readonly compareBranchesDialog?: UiCompareBranchesDialog;
 
   /** Wrap an action so it toasts "open a repository first" when there is none. */
   requiresRepository(action: () => void): () => void;
@@ -262,8 +262,8 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
       category: 'action',
       icon: 'tag',
       action: shell.requiresRepository(() => {
-        const dialog = shell.shadowRoot?.querySelector('gn-changelog-dialog');
-        if (dialog) (dialog as import('./components/dialogs/gn-changelog-dialog.ts').GnChangelogDialog).open();
+        const dialog = shell.shadowRoot?.querySelector('ui-changelog-dialog');
+        if (dialog) (dialog as import('./ui/dialogs/ui-changelog-dialog.ts').UiChangelogDialog).open();
       }),
     },
     {
@@ -323,7 +323,7 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
             'warning'
           );
           if (confirmed) {
-            // The other caller of reset_to_reflog — gn-reflog-dialog — claims
+            // The other caller of reset_to_reflog — ui-reflog-dialog — claims
             // the shared working-tree lock; this palette route to the same
             // command was missed by that sweep. The expected_oid pin guards
             // against a STALE index, not against a checkout moving the branch

@@ -556,7 +556,7 @@ class KeyboardService {
     // shortcut that hides the terminal again — and Cmd combos on macOS, which
     // terminals never receive — may act as app shortcuts while it has focus.
     const isInTerminal = path.some(
-      (el) => el instanceof HTMLElement && el.tagName.toLowerCase() === 'gn-terminal-panel',
+      (el) => el instanceof HTMLElement && el.tagName.toLowerCase() === 'ui-terminal-panel',
     );
     if (isInTerminal && !e.metaKey && this.keyToId.get(this.getShortcutKey(e)) !== 'toggle-terminal') {
       return;

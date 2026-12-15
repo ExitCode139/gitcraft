@@ -105,7 +105,7 @@ describe('app-shell search dialog wiring', () => {
     getCommand(el, 'search-in-files').action();
     await (el as any).updateComplete;
 
-    const dialog = el.shadowRoot!.querySelector('gn-search-dialog');
+    const dialog = el.shadowRoot!.querySelector('ui-search-dialog');
     expect(dialog === null, 'the search dialog is rendered').to.be.false;
     dialog!.dispatchEvent(
       new CustomEvent('mode-changed', {

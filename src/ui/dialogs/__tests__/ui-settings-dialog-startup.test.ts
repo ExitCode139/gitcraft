@@ -49,7 +49,7 @@ const mockInvoke: MockInvoke = async (command: string) => {
 import { expect, fixture, html } from '@open-wc/testing';
 import '../ui-settings-dialog.ts';
 import type { UiSettingsDialog } from '../ui-settings-dialog.ts';
-import type { GnToggle } from '../../../components/common/gn-toggle.ts';
+import type { UiToggle } from '../../common/ui-toggle.ts';
 import { settingsStore } from '../../../stores/settings.store.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -64,13 +64,13 @@ function settingRow(el: UiSettingsDialog, name: string): HTMLElement | null {
     ) as HTMLElement | undefined) ?? null;
 }
 
-/** The `<gn-toggle>` switch in that row. */
-function rowToggle(el: UiSettingsDialog, name: string): GnToggle | null {
-  return settingRow(el, name)?.querySelector<GnToggle>('gn-toggle') ?? null;
+/** The `<ui-toggle>` switch in that row. */
+function rowToggle(el: UiSettingsDialog, name: string): UiToggle | null {
+  return settingRow(el, name)?.querySelector<UiToggle>('ui-toggle') ?? null;
 }
 
 /** Activate a switch the way a user does — through its inner `role="switch"`. */
-function clickToggle(toggle: GnToggle): void {
+function clickToggle(toggle: UiToggle): void {
   toggle.shadowRoot!.querySelector<HTMLButtonElement>('button[role="switch"]')!.click();
 }
 

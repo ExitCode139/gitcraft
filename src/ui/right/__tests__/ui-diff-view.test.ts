@@ -1487,8 +1487,8 @@ describe('ui-diff-view', () => {
     });
 
     it('cancel asks before throwing away typed text', async () => {
-      // Every other editing surface in the app (gn-hooks-dialog,
-      // gn-merge-editor) confirms this; Escape reaches the same handler, and
+      // Every other editing surface in the app (ui-hooks-dialog,
+      // ui-merge-editor) confirms this; Escape reaches the same handler, and
       // Escape is bound app-wide to "close diff", so it gets pressed
       // reflexively.
       setupDefaultMocks({ fileContent: 'original content' });

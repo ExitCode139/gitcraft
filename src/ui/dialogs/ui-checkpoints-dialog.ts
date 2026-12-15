@@ -19,7 +19,7 @@ import type {
 import { showToast } from '../../services/notification.service.ts';
 import { showConfirm } from '../../services/dialog.service.ts';
 import { tryAcquireRefOpOrWarn, releaseRefOp } from '../../utils/ref-lock.ts';
-import { GnRepoScopedDialogBase } from '../../components/dialogs/gn-repo-scoped-dialog-base.ts';
+import { UiRepoScopedDialogBase } from './ui-repo-scoped-dialog-base.ts';
 import '../common/ui-modal.ts';
 
 function timeAgo(seconds: number): string {
@@ -31,7 +31,7 @@ function timeAgo(seconds: number): string {
 }
 
 @customElement('ui-checkpoints-dialog')
-export class UiCheckpointsDialog extends GnRepoScopedDialogBase {
+export class UiCheckpointsDialog extends UiRepoScopedDialogBase {
   static styles = [
     sharedStyles,
     css`

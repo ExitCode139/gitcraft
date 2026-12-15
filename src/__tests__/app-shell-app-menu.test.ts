@@ -162,7 +162,7 @@ describe('app-shell application menu routing', () => {
     await waitUntil(() => dialogs.isOpen('commandPalette'), 'the palette to open');
 
     expect(dialogs.isOpen('commandPalette'), 'the palette opens').to.be.true;
-    // Matches the "Switch to <branch>" label gn-command-palette gives every
+    // Matches the "Switch to <branch>" label ui-command-palette gives every
     // branch entry, which is what pre-filters it to the branches.
     expect((el as any).commandPaletteQuery).to.equal('Switch to ');
   });

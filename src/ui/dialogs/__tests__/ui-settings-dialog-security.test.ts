@@ -85,8 +85,8 @@ describe('ui-settings-dialog Security section', () => {
   it('the Security switches carry an accessible name and reach the store when clicked', async () => {
     // The switches used to be a bare <input type="checkbox"> whose visible
     // label was an unlinked sibling, so a screen reader announced them as
-    // unnamed. gn-toggle names them and reports through a `change` event.
-    const toggles = Array.from(el.shadowRoot!.querySelectorAll('gn-toggle'));
+    // unnamed. ui-toggle names them and reports through a `change` event.
+    const toggles = Array.from(el.shadowRoot!.querySelectorAll('ui-toggle'));
     const offline = toggles.find((t) => t.label === 'Offline Mode');
     expect(offline, 'the Offline Mode switch is named').to.exist;
     expect(offline!.description).to.contain('Block every operation');

@@ -40,7 +40,7 @@ describe('keyboard.service inside the embedded terminal', () => {
     localStorage.removeItem(STORAGE_KEY);
     fired.length = 0;
     // Stand-in for the panel; xterm types into a hidden textarea inside it.
-    terminal = document.createElement('gn-terminal-panel');
+    terminal = document.createElement('ui-terminal-panel');
     helper = document.createElement('textarea');
     terminal.append(helper);
     outside = document.createElement('textarea');

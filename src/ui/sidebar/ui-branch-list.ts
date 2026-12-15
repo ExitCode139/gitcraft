@@ -27,8 +27,8 @@ import {
 } from '../../services/stack-pr.service.ts';
 import { repositoryStore } from '../../stores/repository.store.ts';
 import { fuzzyScore } from '../../utils/fuzzy-search.ts';
-import '../../components/dialogs/gn-branch-cleanup-dialog.ts';
-import type { GnBranchCleanupDialog } from '../../components/dialogs/gn-branch-cleanup-dialog.ts';
+import '../dialogs/ui-branch-cleanup-dialog.ts';
+import type { UiBranchCleanupDialog } from '../dialogs/ui-branch-cleanup-dialog.ts';
 import type { Branch, Stack } from '../../types/git.types.ts';
 import type { Worktree } from '../../services/git.service.ts';
 import { samePath } from '../../utils/path-compare.ts';
@@ -826,7 +826,7 @@ export class UiBranchList extends LitElement {
   @state() private prProvider: PullRequestProviderTarget | null = null;
   @state() private prProviderResolved = false;
 
-  @query('gn-branch-cleanup-dialog') private branchCleanupDialog!: GnBranchCleanupDialog;
+  @query('ui-branch-cleanup-dialog') private branchCleanupDialog!: UiBranchCleanupDialog;
 
   private static readonly HIDDEN_BRANCHES_STORAGE_PREFIX = 'gn-hidden-branches:';
 
@@ -883,7 +883,7 @@ export class UiBranchList extends LitElement {
           state.openRepositories.some((r) => r.repository.path === path),
         hostHasRepositories: state.openRepositories.length > 0,
         entries: {
-          'gn-branch-cleanup-dialog': {
+          'ui-branch-cleanup-dialog': {
             dismissed: 'branch cleanup cancelled',
             running: 'branch cleanup',
           },
@@ -3057,10 +3057,10 @@ export class UiBranchList extends LitElement {
     const dialogs = this.remoteName
       ? nothing
       : html`
-          <gn-branch-cleanup-dialog
+          <ui-branch-cleanup-dialog
             .repositoryPath=${this.repositoryPath}
             @cleanup-complete=${this.handleCleanupComplete}
-          ></gn-branch-cleanup-dialog>
+          ></ui-branch-cleanup-dialog>
         `;
 
     // ONE stable outer template: the dialogs sit at a FIXED position and the

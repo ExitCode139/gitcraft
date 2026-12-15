@@ -13,7 +13,7 @@
  * custom rebinds included.
  */
 
-import type { PaletteCommand } from '../components/dialogs/gn-command-palette.ts';
+import type { PaletteCommand } from '../ui/dialogs/ui-command-palette.ts';
 import { keyboardService, type ShortcutBinding } from './keyboard.service.ts';
 
 /** Event carrying the id of the chosen menu item (DOM, from the HTML menubar). */

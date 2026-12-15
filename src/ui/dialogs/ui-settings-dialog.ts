@@ -26,10 +26,10 @@ import {
 import { openCloneDestinationDialog, showConfirm } from '../../services/dialog.service.ts';
 import * as aiService from '../../services/ai.service.ts';
 import * as mcpService from '../../services/mcp.service.ts';
-import '../../components/mcp/gn-mcp-write-settings.ts';
-import '../../components/mcp/gn-mcp-clients.ts';
-import '../../components/mcp/gn-mcp-external-servers.ts';
-import '../../components/dialogs/gn-ai-routing-ledger.ts';
+import '../mcp/ui-mcp-write-settings.ts';
+import '../mcp/ui-mcp-clients.ts';
+import '../mcp/ui-mcp-external-servers.ts';
+import './ui-ai-routing-ledger.ts';
 import * as gitService from '../../services/git.service.ts';
 import type { MergeToolInfo, AvailableDiffTool } from '../../services/git.service.ts';
 import { avatarBlockedExplanation, GRAVATAR_HOST } from '../../utils/avatar-policy.ts';
@@ -39,7 +39,7 @@ import { providerNetworkBlockReason } from '../../services/ai.service.ts';
 import type { AiNetworkPolicy, AiProviderInfo, AiProviderType } from '../../services/ai.service.ts';
 import { emitSecuritySettings } from '../../services/security-sync.service.ts';
 import type { McpStatus } from '../../services/mcp.service.ts';
-import '../../components/common/gn-toggle.ts';
+import '../common/ui-toggle.ts';
 
 /**
  * How a provider's state reads in the picker.
@@ -58,7 +58,7 @@ import '../../components/common/gn-toggle.ts';
  * that always blamed offline mode told a user with offline mode switched off
  * to go turn off a setting they had never enabled, while the allowlist that
  * actually refused went unnamed. Every sibling surface splits these two
- * (`ui-pr-list`, `gn-account-repo-picker`, `aiBlockedResult` in
+ * (`ui-pr-list`, `ui-account-repo-picker`, `aiBlockedResult` in
  * `ai.service.ts`) and words the second one "remote allowlist", which is what
  * the Security tab calls it; this one now does too.
  *
@@ -1498,7 +1498,7 @@ export class UiSettingsDialog extends LitElement {
             ? html`<span class="setting-unavailable-reason" role="note">${reason}</span>`
             : nothing}
         </div>
-        <gn-toggle
+        <ui-toggle
           .label=${msg('Show Avatars')}
           .description=${reason ? `${description} ${reason}` : description}
           .checked=${this.showAvatars}
@@ -1506,7 +1506,7 @@ export class UiSettingsDialog extends LitElement {
           title=${reason ?? nothing}
           @change=${(e: CustomEvent<{ checked: boolean }>) =>
             this.handleToggle('showAvatars', e.detail.checked)}
-        ></gn-toggle>
+        ></ui-toggle>
       </div>
     `;
   }
@@ -1528,13 +1528,13 @@ export class UiSettingsDialog extends LitElement {
           <span class="setting-name">${name}</span>
           <span class="setting-description">${description}</span>
         </div>
-        <gn-toggle
+        <ui-toggle
           .label=${name}
           .description=${description}
           .checked=${checked}
           @change=${(e: CustomEvent<{ checked: boolean }>) =>
             this.handleToggle(setting, e.detail.checked)}
-        ></gn-toggle>
+        ></ui-toggle>
       </div>
     `;
   }
@@ -2139,7 +2139,7 @@ export class UiSettingsDialog extends LitElement {
             </button>
           </div>
 
-          <gn-ai-routing-ledger></gn-ai-routing-ledger>
+          <ui-ai-routing-ledger></ui-ai-routing-ledger>
         </div>
 
         <div class="settings-section">
@@ -2279,11 +2279,11 @@ export class UiSettingsDialog extends LitElement {
             this.mcpTokenRevealed
           )}</code></pre>
 
-          <gn-mcp-clients .port=${this.mcpPort}></gn-mcp-clients>
+          <ui-mcp-clients .port=${this.mcpPort}></ui-mcp-clients>
 
-          <gn-mcp-write-settings></gn-mcp-write-settings>
+          <ui-mcp-write-settings></ui-mcp-write-settings>
 
-          <gn-mcp-external-servers></gn-mcp-external-servers>
+          <ui-mcp-external-servers></ui-mcp-external-servers>
         </div>
 
         <div class="settings-section">

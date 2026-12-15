@@ -52,7 +52,7 @@ export class AppPage {
     this.statusBar = page.locator('ui-statusbar');
 
     // Welcome screen elements
-    this.welcomeScreen = page.locator('gn-welcome');
+    this.welcomeScreen = page.locator('ui-welcome');
     this.welcomeLogo = this.welcomeScreen.locator('.logo');
     this.welcomeTagline = this.welcomeScreen.locator('.tagline');
 
@@ -68,21 +68,21 @@ export class AppPage {
     this.clearRecentButton = this.welcomeScreen.locator('.clear-btn');
 
     // Dialogs
-    this.cloneDialog = page.locator('gn-clone-dialog');
-    // More than one <gn-init-dialog> is mounted at a time: the toolbar keeps
+    this.cloneDialog = page.locator('ui-clone-dialog');
+    // More than one <ui-init-dialog> is mounted at a time: the toolbar keeps
     // its own for the Init button, and the welcome screen (no repository) or
     // app-shell (a repository open) mounts the one the scan/drop flows use. A
-    // bare `gn-init-dialog` locator therefore matches all of them and trips
+    // bare `ui-init-dialog` locator therefore matches all of them and trips
     // Playwright's strict mode. This resolves to the one actually on screen —
-    // `open` is reflected onto the inner <gn-modal>, and the host itself has
+    // `open` is reflected onto the inner <ui-modal>, and the host itself has
     // no box of its own to be "visible". Its fields are slotted, so they are
     // NOT descendants of this locator: reach them through
     // `DialogsPage.init`'s role-based locators.
-    this.initDialog = page.locator('gn-init-dialog gn-modal[open]');
+    this.initDialog = page.locator('ui-init-dialog ui-modal[open]');
     this.settingsDialog = page.locator('ui-settings-dialog');
 
     // Command palette
-    this.commandPalette = page.locator('gn-command-palette');
+    this.commandPalette = page.locator('ui-command-palette');
     this.commandInput = this.commandPalette.locator('input');
   }
 
@@ -98,7 +98,7 @@ export class AppPage {
    */
   async waitForReady(): Promise<void> {
     // Wait for either welcome screen or main view to be visible
-    await this.page.waitForSelector('gn-welcome, gn-graph-canvas', { timeout: 10000 });
+    await this.page.waitForSelector('ui-welcome, gn-graph-canvas', { timeout: 10000 });
   }
 
   /**

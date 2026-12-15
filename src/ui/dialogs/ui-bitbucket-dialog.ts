@@ -27,9 +27,9 @@ import * as credentialService from '../../services/credential.service.ts';
 import * as unifiedProfileService from '../../services/unified-profile.service.ts';
 import { unifiedProfileStore, getAccountsByType, selectDefaultGlobalAccount, getAccountById, getActiveProfilePreferredAccount } from '../../stores/unified-profile.store.ts';
 import type { IntegrationAccount } from '../../types/unified-profile.types.ts';
-import { GnProviderDialogBase, providerDialogBaseStyles, type PrReviewComment } from '../../components/dialogs/gn-provider-dialog-base.ts';
+import { UiProviderDialogBase, providerDialogBaseStyles, type PrReviewComment } from './ui-provider-dialog-base.ts';
 import '../common/ui-modal.ts';
-import '../../components/dialogs/gn-account-selector.ts';
+import './ui-account-selector.ts';
 
 export type { PrReviewComment };
 
@@ -45,7 +45,7 @@ const BITBUCKET_LIST_PAGE_SIZE = 30;
 const BITBUCKET_PIPELINE_PAGE_SIZE = 20;
 
 @customElement('ui-bitbucket-dialog')
-export class UiBitbucketDialog extends GnProviderDialogBase<
+export class UiBitbucketDialog extends UiProviderDialogBase<
   DetectedBitbucketRepo,
   BitbucketConnectionStatus,
   TabType
@@ -275,13 +275,14 @@ export class UiBitbucketDialog extends GnProviderDialogBase<
       }
 
       .filter-select {
-        padding: var(--spacing-xs) var(--spacing-sm);
+        padding: 7px 10px;
         border: 1px solid var(--border);
-        border-radius: var(--radius-md);
-        background: var(--bg);
-        color: var(--text);
-        font-size: var(--font-size-sm);
-      }
+        border-radius: 7px;
+        background: var(--bg-input);
+        font-family: inherit;
+color: var(--text);
+        font-size: 13px;
+      }}}
 
       .btn-row {
         display: flex;
@@ -2127,13 +2128,13 @@ export class UiBitbucketDialog extends GnProviderDialogBase<
           ${this.renderDetectedRepo()}
 
           ${this.accounts.length > 0 || this.connectionStatus?.connected ? html`
-            <gn-account-selector
+            <ui-account-selector
               integrationType="bitbucket"
               .selectedAccountId=${this.selectedAccountId}
               @account-change=${this.handleAccountChange}
               @add-account=${this.handleAddAccount}
               @manage-accounts=${this.handleManageAccounts}
-            ></gn-account-selector>
+            ></ui-account-selector>
           ` : nothing}
 
           <div class="tabs">

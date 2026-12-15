@@ -29,9 +29,9 @@ import { unifiedProfileStore, getAccountsByType, selectDefaultGlobalAccount, get
 import * as unifiedProfileService from '../../services/unified-profile.service.ts';
 import type { IntegrationAccount } from '../../types/unified-profile.types.ts';
 import * as credentialService from '../../services/credential.service.ts';
-import { GnProviderDialogBase, providerDialogBaseStyles, type PrReviewComment } from '../../components/dialogs/gn-provider-dialog-base.ts';
+import { UiProviderDialogBase, providerDialogBaseStyles, type PrReviewComment } from './ui-provider-dialog-base.ts';
 import '../common/ui-modal.ts';
-import '../../components/dialogs/gn-account-selector.ts';
+import './ui-account-selector.ts';
 
 export type { PrReviewComment };
 
@@ -66,7 +66,7 @@ interface EntraTokens {
 }
 
 @customElement('ui-azure-devops-dialog')
-export class UiAzureDevOpsDialog extends GnProviderDialogBase<
+export class UiAzureDevOpsDialog extends UiProviderDialogBase<
   DetectedAdoRepo,
   AdoConnectionStatus,
   TabType
@@ -413,13 +413,14 @@ export class UiAzureDevOpsDialog extends GnProviderDialogBase<
       }
 
       .filter-select {
-        padding: var(--spacing-xs) var(--spacing-sm);
+        padding: 7px 10px;
         border: 1px solid var(--border);
-        border-radius: var(--radius-md);
-        background: var(--bg);
-        color: var(--text);
-        font-size: var(--font-size-sm);
-      }
+        border-radius: 7px;
+        background: var(--bg-input);
+        font-family: inherit;
+color: var(--text);
+        font-size: 13px;
+      }}}
 
       .btn-row {
         display: flex;
@@ -2692,13 +2693,13 @@ export class UiAzureDevOpsDialog extends GnProviderDialogBase<
           ${this.renderDetectedRepo()}
 
           ${this.accounts.length > 0 || this.connectionStatus?.connected ? html`
-            <gn-account-selector
+            <ui-account-selector
               integrationType="azure-devops"
               .selectedAccountId=${this.selectedAccountId}
               @account-change=${this.handleAccountChange}
               @add-account=${this.handleAddAccount}
               @manage-accounts=${this.handleManageAccounts}
-            ></gn-account-selector>
+            ></ui-account-selector>
           ` : nothing}
 
           <div class="tabs">

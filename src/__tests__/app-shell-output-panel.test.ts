@@ -1,7 +1,7 @@
 /**
  * Integration test for the output panel wiring in app-shell:
  * the command palette exposes "Toggle Output Panel", and its action flips
- * the panel state that renders <gn-output-panel closable> in the center panel.
+ * the panel state that renders <ui-output-panel closable> in the center panel.
  *
  * The panel is rendered ONLY inside the active-repository layout, so the
  * toggle is repository-scoped on both menu halves and in the palette. These
@@ -65,11 +65,11 @@ function createAppShell(withRepo = false): AppShell {
 }
 
 function outputPanel(el: AppShell): Element | null {
-  return el.shadowRoot!.querySelector('gn-output-panel');
+  return el.shadowRoot!.querySelector('ui-output-panel');
 }
 
 function outputBar(el: AppShell): Element | null {
-  return el.shadowRoot!.querySelector('gn-output-bar');
+  return el.shadowRoot!.querySelector('ui-output-bar');
 }
 
 function getPaletteCommands(el: AppShell): PaletteCommandLike[] {

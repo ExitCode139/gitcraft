@@ -374,7 +374,7 @@ describe('ui-oidc-dialog', () => {
       const el = await fixture<UiOidcDialog>(html`<ui-oidc-dialog .open=${true}></ui-oidc-dialog>`);
       await waitForLoad(el);
 
-      expect(el.shadowRoot!.querySelector('gn-account-selector')).to.not.be.null;
+      expect(el.shadowRoot!.querySelector('ui-account-selector')).to.not.be.null;
       const status = el.shadowRoot!.querySelector('.connection-status');
       expect(status).to.not.be.null;
       expect(status!.textContent).to.include('SSO User');
@@ -395,7 +395,7 @@ describe('ui-oidc-dialog', () => {
       const events: CustomEvent[] = [];
       el.addEventListener('manage-accounts', (e) => events.push(e as CustomEvent));
 
-      const selector = el.shadowRoot!.querySelector('gn-account-selector')!;
+      const selector = el.shadowRoot!.querySelector('ui-account-selector')!;
       selector.dispatchEvent(
         new CustomEvent('manage-accounts', {
           detail: { integrationType: 'oidc' },
