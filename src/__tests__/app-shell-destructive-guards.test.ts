@@ -776,7 +776,7 @@ describe('app-shell destructive guards', () => {
       const el = shellOnRepo();
       let heldDuringPull = false;
       mockResponses['pull'] = () => {
-        // What gn-branch-list and gn-file-status read to gate their controls.
+        // What ui-branch-list and gn-file-status read to gate their controls.
         heldDuringPull = isRefOpRunning('/repo/one');
         return null;
       };
@@ -803,7 +803,7 @@ describe('app-shell destructive guards', () => {
   });
 
   describe('the graph lock is shared with the sidebar lists', () => {
-    // app-shell and gn-branch-list/gn-tag-list/gn-stash-list used to hold two
+    // app-shell and ui-branch-list/ui-tag-list/ui-stash-list used to hold two
     // disjoint locks over the same commands, and <gn-left-panel> is rendered
     // with no props, so nothing passed a busy signal between them. A hard
     // reset from the graph and a double-clicked sidebar checkout ran
@@ -817,7 +817,7 @@ describe('app-shell destructive guards', () => {
       (el as any).refContextMenu = {
         visible: true, x: 0, y: 0, fullName: '', refType: 'localBranch', refName: 'feature',
       };
-      // What gn-branch-list.handleCheckout does when the user double-clicks a row.
+      // What ui-branch-list.handleCheckout does when the user double-clicks a row.
       tryAcquireRefOp('/repo/one');
       invokeCallArgs.length = 0;
 
@@ -839,7 +839,7 @@ describe('app-shell destructive guards', () => {
 
       let heldDuringOperation = false;
       mockResponses['delete_branch'] = () => {
-        // gn-branch-list reads exactly this to gate its own handlers.
+        // ui-branch-list reads exactly this to gate its own handlers.
         heldDuringOperation = isRefOpRunning('/repo/one');
         return null;
       };

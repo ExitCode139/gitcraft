@@ -248,7 +248,7 @@ describe('app-shell center-pane mode', () => {
     expect(graphArea, 'graph area stays mounted').to.exist;
     expect(getComputedStyle(graphArea).display, 'graph hidden').to.equal('none');
 
-    const stashHost = el.shadowRoot!.querySelector('gn-stash-list');
+    const stashHost = el.shadowRoot!.querySelector('ui-stash-list');
     expect(stashHost, 'stash host mounted').to.exist;
     expect((stashHost as any).repositoryPath).to.equal('/repo/active');
   });
@@ -260,7 +260,7 @@ describe('app-shell center-pane mode', () => {
     );
     await el.updateComplete;
 
-    const prHost = el.shadowRoot!.querySelector('gn-pull-request-list');
+    const prHost = el.shadowRoot!.querySelector('ui-pr-list');
     expect(prHost, 'PR host mounted').to.exist;
     expect((prHost as any).expanded, 'expanded lazy-load trigger').to.be.true;
     expect((prHost as any).repositoryPath).to.equal('/repo/active');
@@ -287,7 +287,7 @@ describe('app-shell center-pane mode', () => {
     expect(opensAfter, 'a rejected mode re-opens nothing').to.equal(opensBefore);
     const center = el.shadowRoot!.querySelector('.center-panel') as HTMLElement;
     expect(
-      center.querySelector('gn-tag-list') === null,
+      center.querySelector('ui-tag-list') === null,
       'the center hosts no tag list (the sidebar hosts its own copy now)'
     ).to.be.true;
   });
@@ -301,8 +301,8 @@ describe('app-shell center-pane mode', () => {
     await el.updateComplete;
     await new Promise((r) => setTimeout(r, 50));
 
-    const leftPanel = el.shadowRoot!.querySelector('gn-left-panel')!;
-    const tagList = leftPanel.shadowRoot!.querySelector('gn-tag-list') as any;
+    const leftPanel = el.shadowRoot!.querySelector('ui-sidebar')!;
+    const tagList = leftPanel.shadowRoot!.querySelector('ui-tag-list') as any;
     expect(tagList, 'tag list mounted in the sidebar').to.exist;
     expect(tagList.repositoryPath, 'repinned to the new repo').to.equal('/repo/other');
   });
@@ -312,7 +312,7 @@ describe('app-shell center-pane mode', () => {
   // branch-selected raised on the left-panel host (the aside owns the
   // binding; events dispatched on the shell element never reach it).
   function selectBranch(el: AppShell, name: string, oid: string, isRemote = false): void {
-    el.shadowRoot!.querySelector('gn-left-panel')!.dispatchEvent(
+    el.shadowRoot!.querySelector('ui-sidebar')!.dispatchEvent(
       new CustomEvent('branch-selected', {
         detail: {
           branch: {
@@ -339,7 +339,7 @@ describe('app-shell center-pane mode', () => {
 
   it('tag-selected from the sidebar filters history', async () => {
     const el = await mountShell();
-    el.shadowRoot!.querySelector('gn-left-panel')!.dispatchEvent(
+    el.shadowRoot!.querySelector('ui-sidebar')!.dispatchEvent(
       new CustomEvent('tag-selected', {
         detail: {
           tag: { name: 'v1.0', targetOid: 'abc123def456', message: null, tagger: null, isAnnotated: false },
@@ -433,9 +433,11 @@ describe('app-shell center-pane mode', () => {
       'the filter is active before the click'
     ).to.exist;
 
-    const leftPanel = el.shadowRoot!.querySelector('gn-left-panel')!;
+    const leftPanel = el.shadowRoot!.querySelector('ui-sidebar')!;
+    // Tower rewrite Task 8: the old panel's history tree-header is the
+    // sidebar's History mode row.
     const historyHeader = leftPanel.shadowRoot!.querySelector(
-      '[data-node=\'history\']'
+      '[data-view=\'history\']'
     ) as HTMLElement;
     expect(historyHeader, 'History header rendered').to.exist;
     historyHeader.click();
@@ -503,7 +505,7 @@ describe('app-shell center-pane mode', () => {
     let revealed: unknown = 'not-called';
     (el as any).revealCommitInGraph = (oid: string) => { revealed = oid; };
 
-    el.shadowRoot!.querySelector('gn-left-panel')!.dispatchEvent(
+    el.shadowRoot!.querySelector('ui-sidebar')!.dispatchEvent(
       new CustomEvent('reveal-in-history', {
         detail: { refType: 'branch', refName: 'main', oid: 'bbb123def456' },
         bubbles: true,
@@ -529,7 +531,7 @@ describe('app-shell center-pane mode', () => {
     (el as any).activeRepository = { repository: mockRepo('/repo/other', 'other') };
     await el.updateComplete;
 
-    const stashHost = el.shadowRoot!.querySelector('gn-stash-list') as any;
+    const stashHost = el.shadowRoot!.querySelector('ui-stash-list') as any;
     expect(stashHost, 'stash host still mounted').to.exist;
     expect(stashHost.repositoryPath, 'host repinned to new repo').to.equal(
       '/repo/other'
@@ -714,7 +716,7 @@ describe('app-shell center-pane mode', () => {
     let revealed: unknown = 'not-called';
     (el as any).revealCommitInGraph = (oid: string) => { revealed = oid; };
 
-    const leftPanel = el.shadowRoot!.querySelector('gn-left-panel')!;
+    const leftPanel = el.shadowRoot!.querySelector('ui-sidebar')!;
     leftPanel.dispatchEvent(
       new CustomEvent('reveal-in-history', {
         detail: { refType: 'branch', refName: 'main', oid: 'abc123def4567890' },
@@ -739,7 +741,7 @@ describe('app-shell center-pane mode', () => {
 
   it('reveal-in-history toasts when the oid is not loaded', async () => {
     const el = await mountShell();
-    const leftPanel = el.shadowRoot!.querySelector('gn-left-panel')!;
+    const leftPanel = el.shadowRoot!.querySelector('ui-sidebar')!;
     leftPanel.dispatchEvent(
       new CustomEvent('reveal-in-history', {
         detail: { refType: 'branch', refName: 'main', oid: 'deadbeefdeadbeef' },
@@ -842,9 +844,9 @@ describe('app-shell center-pane mode', () => {
       'drill-down open before the click'
     ).to.exist;
 
-    const leftPanel = el.shadowRoot!.querySelector('gn-left-panel')!;
+    const leftPanel = el.shadowRoot!.querySelector('ui-sidebar')!;
     const historyHeader = leftPanel.shadowRoot!.querySelector(
-      "[data-node='history']"
+      "[data-view='history']"
     ) as HTMLElement;
     expect(historyHeader, 'History header rendered').to.exist;
     historyHeader.click();

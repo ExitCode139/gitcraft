@@ -20,8 +20,8 @@ import {
   type CoAuthor,
   type Trailer,
 } from '../../utils/commit-trailers.ts';
-import './gn-ai-staging-modal.ts';
-import type { AiStagingMode } from './gn-ai-staging-modal.ts';
+import '../dialogs/gn-ai-staging-modal.ts';
+import type { AiStagingMode } from '../dialogs/gn-ai-staging-modal.ts';
 
 /** Fallback when get_conventional_types has not loaded (or failed). */
 const DEFAULT_CONVENTIONAL_TYPES = [

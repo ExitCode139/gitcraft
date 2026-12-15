@@ -68,7 +68,7 @@ export class GnPromptDialog extends LitElement {
     // used to overwrite `this.resolve` outright — orphaning the previous
     // promise, which then never settled. That is not just a leak: several
     // callers claim the shared working-tree lock BEFORE awaiting a prompt
-    // (gn-branch-list's rename among them), so the awaiting handler never
+    // (ui-branch-list's rename among them), so the awaiting handler never
     // reached its release and the repo's lock was held for the rest of the
     // session, disabling every ref control in every surface. The command
     // palette renders over other dialogs by design and its own actions call

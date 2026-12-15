@@ -29,14 +29,17 @@ export class LeftPanelPage {
 
   constructor(page: Page) {
     this.page = page;
-    this.panel = page.locator('gn-left-panel');
+    this.panel = page.locator('ui-sidebar');
 
     // Section headers - used to expand/collapse sections
     this.stashesHeader = page.getByText('Stashes').first();
     this.tagsHeader = page.getByText('Tags').first();
 
     // Branch list - use role-based selectors that work with shadow DOM
-    this.branchList = page.locator('gn-branch-list');
+    // Tower rewrite Task 8: the sidebar hosts TWO ui-branch-list instances
+    // (Local + Remote scopes); specs scoping to one need .first()/.nth() —
+    // full adaptation lands with the Task 12 e2e pass.
+    this.branchList = page.locator('ui-branch-list');
     // Local branches are branch-item elements inside .local-section
     this.localBranches = this.branchList.locator('.local-section li.branch-item');
     // Remote branches are branch-item elements inside .group (remote groups)
@@ -44,14 +47,14 @@ export class LeftPanelPage {
     this.currentBranch = this.branchList.locator('li.branch-item.active').first();
 
     // Stash list - the component itself
-    this.stashList = page.locator('gn-stash-list');
+    this.stashList = page.locator('ui-stash-list');
     // Stash items are rendered with stash-item class
     this.stashItems = this.stashList.locator('.stash-item');
     // The inline `git stash show` preview, revealed by clicking a stash row
     this.stashDetails = this.stashList.locator('.stash-details');
 
     // Tag list - the component itself
-    this.tagList = page.locator('gn-tag-list');
+    this.tagList = page.locator('ui-tag-list');
     // Tag items are rendered with tag-item class
     this.tagItems = this.tagList.locator('.tag-item');
   }

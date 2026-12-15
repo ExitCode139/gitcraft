@@ -20,7 +20,7 @@ import {
 import * as gitService from '../../services/git.service.ts';
 import { showToast } from '../../services/notification.service.ts';
 import { GnRepoScopedDialogBase } from './gn-repo-scoped-dialog-base.ts';
-import { openOrSwitchWorktreeTab } from '../sidebar/gn-worktree-list.ts';
+import { openOrSwitchWorktreeTab } from '../../utils/worktree-tabs.ts';
 import { samePath } from '../../utils/path-compare.ts';
 import './gn-modal.ts';
 

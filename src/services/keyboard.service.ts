@@ -530,15 +530,15 @@ class KeyboardService {
     }
 
     // Check if event originated from a component with its own keyboard handling
-    // (e.g., file-status panel, graph canvas) - let those handle navigation keys themselves
+    // (e.g., diff view, commit list) - let those handle navigation keys themselves.
+    // Tower rewrite Task 8: the gn-file-status and gn-branches-panel entries
+    // are gone with the deleted sidebar components.
     const isInLocalKeyboardHandler = path.some((el) => {
       if (el instanceof HTMLElement) {
         const tagName = el.tagName.toLowerCase();
         return (
-          tagName === 'gn-file-status' ||
           tagName === 'ui-diff-view' ||
           tagName === 'ui-commit-list' ||
-          tagName === 'gn-branches-panel' ||
           el.hasAttribute('data-keyboard-nav')
         );
       }
@@ -787,8 +787,9 @@ export function registerDefaultShortcuts(actions: {
 
   // Staging.
   // These act on the files the Changes list is SHOWING, which is the whole
-  // list unless a path filter is typed; gn-file-status toasts the narrowed
-  // scope in that case, so the unqualified description here cannot mislead.
+  // list unless a path filter is typed; the working-copy pane toasts the
+  // narrowed scope in that case, so the unqualified description here cannot
+  // mislead.
   keyboardService.register('stage-all', {
     key: 's',
     action: actions.stageAll,

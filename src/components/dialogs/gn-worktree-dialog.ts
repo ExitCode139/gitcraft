@@ -19,7 +19,7 @@ import {
   subscribeRefOps,
 } from '../../utils/ref-lock.ts';
 import { samePath } from '../../utils/path-compare.ts';
-import { closeRemovedWorktreeTab, openOrSwitchWorktreeTab } from '../sidebar/gn-worktree-list.ts';
+import { closeRemovedWorktreeTab, openOrSwitchWorktreeTab } from '../../utils/worktree-tabs.ts';
 import { defaultWorktreePath } from '../../services/agent-task.service.ts';
 import { GnRepoScopedDialogBase } from './gn-repo-scoped-dialog-base.ts';
 

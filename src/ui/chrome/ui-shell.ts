@@ -107,11 +107,13 @@ import '../../components/panels/gn-analytics-panel.ts';
 import '../center/ui-working-copy.ts';
 import '../../components/sidebar/gn-commit-panel.ts';
 import '../../components/mcp/gn-mcp-consent-dialog.ts';
-import '../../components/sidebar/gn-left-panel.ts';
-import '../../components/sidebar/gn-stash-list.ts';
-// gn-tag-list: no longer imported here — since the Tower-layout G3 tags-pane
+// Tower rewrite Task 8: gn-left-panel is gone — the prototype sidebar hosts
+// the branch/tag lists under src/ui/sidebar/ and registers itself here.
+import '../sidebar/ui-sidebar.ts';
+import '../../ui/sidebar/ui-stash-list.ts';
+// ui-tag-list: no longer imported here — since the Tower-layout G3 tags-pane
 // retirement the left panel imports and hosts it (its Tags tree child).
-import '../../components/sidebar/gn-pull-request-list.ts';
+import '../../ui/sidebar/ui-pr-list.ts';
 // SPIKE-PROBE: remove before P2b — P2a Q2 native file drag-in probe.
 import '../../__tests__/spike-dropzone-probe.ts';
 import '../../components/dialogs/gn-settings-dialog.ts';
@@ -429,7 +431,7 @@ export class AppShell extends LitElement {
          detached the subtree mid-execute, so the open-conflict-dialog event
          it raises on REBASE_CONFLICT never reached app-shell's listener and
          the repo was left mid-rebase with no conflict dialog. Keeping it
-         mounted also means gn-branch-list's window listeners stay registered. */
+         mounted also means ui-branch-list's window listeners stay registered. */
       .left-panel.hidden,
       .resize-handle-h.hidden {
         display: none;
@@ -1149,7 +1151,7 @@ export class AppShell extends LitElement {
   // must only restart timers when THIS value actually changes)
   /** Repos with a window-focus fetch already running. */
   private focusFetchInFlight = new Set<string>();
-  /** Guards the graph ref menu's merge/rebase the way gn-branch-list guards
+  /** Guards the graph ref menu's merge/rebase the way ui-branch-list guards
    * its own: from the graph you could right-click a second ref and start a
    * second history rewrite while the first was still running.
    *
@@ -1383,18 +1385,18 @@ export class AppShell extends LitElement {
    * Open the branch-cleanup dialog from the command palette.
    *
    * Unlike every sibling palette action, this one cannot just flip a flag on
-   * app-shell: the dialog is owned by `gn-branch-list`, which is rendered only
+   * app-shell: the dialog is owned by `ui-branch-list`, which is rendered only
    * while the left panel is visible. With the panel hidden (Ctrl+B) the
    * `open-branch-cleanup` event had no listener at all and the command
    * silently did nothing. Reveal the panel first, then wait for the panel AND
-   * its branch list to render — `gn-branch-list` registers the window listener
+   * its branch list to render — `ui-branch-list` registers the window listener
    * in connectedCallback, so dispatching before it exists is the same dead end.
    */
   async openBranchCleanup(): Promise<void> {
     if (!this.leftPanelVisible) {
       uiStore.getState().togglePanel('left');
       await this.updateComplete;
-      const panel = this.renderRoot.querySelector('gn-left-panel') as LitElement | null;
+      const panel = this.renderRoot.querySelector('ui-sidebar') as LitElement | null;
       await panel?.updateComplete;
     }
     window.dispatchEvent(new CustomEvent('open-branch-cleanup'));
@@ -2720,7 +2722,7 @@ export class AppShell extends LitElement {
    * key goes dead app-wide with no visible cause.
    */
   private hasSidebarDialogOpen(): boolean {
-    const panel = this.renderRoot.querySelector('gn-left-panel');
+    const panel = this.renderRoot.querySelector('ui-sidebar');
     return panel?.shadowRoot
       ? AppShell.containsOpenModal(panel.shadowRoot, new Set<ShadowRoot>())
       : false;
@@ -3056,7 +3058,7 @@ export class AppShell extends LitElement {
     this.refContextMenu = { ...this.refContextMenu, visible: false };
 
     // Deleting from the graph's ref menu destroys the same branch as the
-    // sidebar's delete, so it must be gated the same way (gn-branch-list.ts
+    // sidebar's delete, so it must be gated the same way (ui-branch-list.ts
     // handleDeleteBranch). Without this, one click on a graph label is enough.
     const confirmed = await showConfirm(
       'Delete Branch',
@@ -3101,7 +3103,7 @@ export class AppShell extends LitElement {
     if (!this.claimRefOperation(repoPath)) return;
     this.refContextMenu = { ...this.refContextMenu, visible: false };
 
-    // Gated to match the sidebar's tag delete (gn-tag-list.ts) — the graph ref
+    // Gated to match the sidebar's tag delete (ui-tag-list.ts) — the graph ref
     // menu deletes the same tag and must not be the one unguarded path. Shared
     // wording so the two surfaces cannot drift.
     const confirmed = await confirmDeleteTag(tagName);
@@ -3868,7 +3870,7 @@ export class AppShell extends LitElement {
     // This fires from the "Force Delete" action on an error-suggestion toast,
     // i.e. one click away from an ordinary delete that just failed as unmerged.
     // Force-deleting discards commits that exist on no other ref, so it needs
-    // its own gate — the sidebar escalation (gn-branch-list.ts) re-confirms
+    // its own gate — the sidebar escalation (ui-branch-list.ts) re-confirms
     // here too, and the toast button must not be the cheaper route to the same
     // irreversible outcome.
     const confirmed = await showConfirm(
@@ -5753,7 +5755,7 @@ export class AppShell extends LitElement {
     if (this.activeRepository) {
       const path = this.activeRepository.repository.path;
       // S5b: the always-mounted branch list mirrors branches into the store
-      // (gn-branch-list.ts), and background repos get them via badge
+      // (ui-branch-list.ts), and background repos get them via badge
       // hydration; every mutating operation re-mirrors through
       // `repository-refresh`. Read the store instead of re-walking refs on
       // every palette open; fall back to IPC only when the store has none
@@ -6367,7 +6369,7 @@ export class AppShell extends LitElement {
     if (message === null) return;
     const stashMessage = message.trim();
 
-    // includeUntracked matches the stash-list button (gn-stash-list.ts): both
+    // includeUntracked matches the stash-list button (ui-stash-list.ts): both
     // surfaces report an identical "Stash created", so they must stash the same
     // set — otherwise the shortcut silently leaves untracked files behind and
     // the divergence only surfaces during a later checkout or clean.
@@ -6806,7 +6808,7 @@ export class AppShell extends LitElement {
                 @mode-change=${this.handleModeChange}
                 @open-settings=${() => { dialogs.open('settings'); }}
               >
-                <gn-left-panel .centerMode=${this.centerMode}></gn-left-panel>
+                <ui-sidebar .centerMode=${this.centerMode}></ui-sidebar>
               </aside>
 
               <div
@@ -6964,22 +6966,22 @@ export class AppShell extends LitElement {
                 ${this.centerMode === 'stashes'
                   ? html`
                       <div class="center-mode-pane">
-                        <gn-stash-list
+                        <ui-stash-list
                           .repositoryPath=${this.activeRepository.repository.path}
                           @stash-applied=${this.handleCenterListRefresh}
                           @stash-created=${this.handleCenterListRefresh}
                           @stash-dropped=${this.handleCenterListRefresh}
-                        ></gn-stash-list>
+                        ></ui-stash-list>
                       </div>
                     `
                   : ''}
                 ${this.centerMode === 'pull-requests'
                   ? html`
                       <div class="center-mode-pane">
-                        <gn-pull-request-list
+                        <ui-pr-list
                           .repositoryPath=${this.activeRepository.repository.path}
                           .expanded=${true}
-                        ></gn-pull-request-list>
+                        ></ui-pr-list>
                       </div>
                     `
                   : ''}

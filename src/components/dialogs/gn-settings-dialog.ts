@@ -58,7 +58,7 @@ import '../common/gn-toggle.ts';
  * that always blamed offline mode told a user with offline mode switched off
  * to go turn off a setting they had never enabled, while the allowlist that
  * actually refused went unnamed. Every sibling surface splits these two
- * (`gn-pull-request-list`, `gn-account-repo-picker`, `aiBlockedResult` in
+ * (`ui-pr-list`, `gn-account-repo-picker`, `aiBlockedResult` in
  * `ai.service.ts`) and words the second one "remote allowlist", which is what
  * the Security tab calls it; this one now does too.
  *

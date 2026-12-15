@@ -6,8 +6,8 @@ import { showToast } from '../services/notification.service.ts';
  *
  * Two disjoint locks used to guard the same commands: app-shell held
  * `refOperationsInFlight` for the graph ref menu, the commit context menu and
- * the command palette, while `gn-branch-list`, `gn-tag-list` and
- * `gn-stash-list` each held their own component-local `operationInProgress`.
+ * the command palette, while `ui-branch-list`, `ui-tag-list` and
+ * `ui-stash-list` each held their own component-local `operationInProgress`.
  * Nothing passed a busy signal between them — `<gn-left-panel>` is rendered
  * with no props at all — so a hard reset started from the graph and a
  * double-clicked sidebar checkout ran concurrently against the same working

@@ -23,8 +23,7 @@ let cbId = 0;
 import { expect, fixture, html } from '@open-wc/testing';
 import { LitElement, html as litHtml } from 'lit';
 import { sharedStyles, focusRingStyles, reducedMotionStyles } from '../shared-styles.ts';
-import '../../components/sidebar/gn-branch-list.ts';
-import '../../components/sidebar/gn-remote-list.ts';
+import '../../ui/sidebar/ui-branch-list.ts';
 import '../../components/common/gn-progress-indicator.ts';
 
 function sheetsOf(root: ShadowRoot): CSSStyleSheet[] {
@@ -146,21 +145,16 @@ describe('shared accessibility styles', () => {
     });
 
     it('insets the ring on full-bleed list rows so a scroll container cannot clip it', async () => {
-      const el = await fixture<LitElement>(html`<gn-branch-list></gn-branch-list>`);
+      const el = await fixture<LitElement>(html`<ui-branch-list></ui-branch-list>`);
       const rule = styleRules(el.shadowRoot as ShadowRoot).find(
         (r) => r.selectorText === '.group-header'
       );
-      expect(rule, 'gn-branch-list has no .group-header rule').to.exist;
+      expect(rule, 'ui-branch-list has no .group-header rule').to.exist;
       expect(rule?.style.getPropertyValue('--gn-focus-ring-offset').trim()).to.equal('-2px');
 
-      // The REMOTE block's expandable row is the other full-bleed focusable
-      // row in the sidebar (sidebar Local/Remote split).
-      const remote = await fixture<LitElement>(html`<gn-remote-list></gn-remote-list>`);
-      const remoteRule = styleRules(remote.shadowRoot as ShadowRoot).find(
-        (r) => r.selectorText === '.remote-row-header'
-      );
-      expect(remoteRule, 'gn-remote-list has no .remote-row-header rule').to.exist;
-      expect(remoteRule?.style.getPropertyValue('--gn-focus-ring-offset').trim()).to.equal('-2px');
+      // Tower rewrite Task 8: gn-remote-list is gone (the prototype folds
+      // remote branches into the sidebar's Remote toggle row), so its
+      // full-bleed-row pin died with the component.
     });
   });
 

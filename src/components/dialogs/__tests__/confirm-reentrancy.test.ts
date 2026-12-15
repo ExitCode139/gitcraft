@@ -52,7 +52,7 @@ import '../gn-lfs-dialog.ts';
 import '../gn-remote-dialog.ts';
 import '../gn-workspace-manager-dialog.ts';
 import '../gn-reflog-dialog.ts';
-import '../../sidebar/gn-file-status.ts';
+import '../../../ui/center/ui-working-copy.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -150,24 +150,28 @@ describe('destructive buttons claim their guard before the confirm', () => {
     expect(invoked.filter((c) => c === 'delete_workspace').length).to.equal(1);
   });
 
-  it('the file-status discard controls', async () => {
-    // The row × and the "Discard" toolbar button stay on screen through the
-    // confirm — unlike the context menus, which close synchronously — so this
-    // component needed the claim too and was missed by the round-29 sweep.
+  it('the working-copy discard control', async () => {
+    // The row Discard action stays on screen through the confirm — unlike the
+    // context menus, which close synchronously — so this component needed the
+    // claim too and was missed by the round-29 sweep. Tower rewrite Task 8:
+    // the surface moved from gn-file-status (deleted) to ui-working-copy.
     statusEntries = [
       { path: 'untracked.txt', status: 'untracked', isStaged: false, isConflicted: false },
       { path: 'other.txt', status: 'untracked', isStaged: false, isConflicted: false },
     ];
     const el = await fixture<any>(
-      html`<gn-file-status .repositoryPath=${'/repo/a'}></gn-file-status>`,
+      html`<ui-working-copy .repositoryPath=${'/repo/a'}></ui-working-copy>`,
     );
     await el.updateComplete;
     await new Promise((r) => setTimeout(r, 50));
-    el.unstagedFiles = statusEntries;
-    el.selectedFiles = new Set(['untracked.txt', 'other.txt']);
-    await el.updateComplete;
 
-    const prompts = await doubleClick(() => el.handleDiscardSelected());
+    const entry = {
+      path: 'untracked.txt',
+      status: 'untracked',
+      isStaged: false,
+      isConflicted: false,
+    };
+    const prompts = await doubleClick(() => el.handleRowDiscard(entry));
 
     expect(prompts, 'one "permanently delete" prompt, not two').to.equal(1);
     expect(invoked.filter((c) => c === 'discard_changes').length).to.equal(1);

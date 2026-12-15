@@ -1392,7 +1392,7 @@ export class GnBranchCleanupDialog extends LitElement {
       }
     }
 
-    // Escalation, mirroring the sidebar's force path (gn-branch-list.ts): the
+    // Escalation, mirroring the sidebar's force path (ui-branch-list.ts): the
     // user already confirmed the delete, so ask once about the subset git
     // refused rather than reporting a failure they cannot act on.
     if (unmergedRefusals.length > 0) {
