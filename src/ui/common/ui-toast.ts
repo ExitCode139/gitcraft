@@ -1,97 +1,77 @@
+/**
+ * ui-toast (Tower UI rewrite, Task 9) — the tower toast primitive.
+ *
+ * Replaces gn-toast-container (deleted with this task). One-to-one with the
+ * prototype's #toasts/.toast vocabulary (docs/prototypes/2026-12-13-tower-replica.html):
+ *   #toasts  fixed right 16px, bottom 36px (clears the status bar), column, gap 8px
+ *   .toast   padding 8px 14px, radius 8px, font 12.5px, bg --bg, 1px --border,
+ *            --shadow, max-width 340px, tin .16s entrance
+ *   kinds    border-left 3px: success --green / info --accent / warning --amber
+ *            / error --red (the app adds error; the prototype shows success/info/warn)
+ *
+ * The prototype's toasts are text-only — the colored border IS the type cue —
+ * so the old icon column is dropped. Everything functional carries over
+ * verbatim: the uiStore subscription, per-toast auto-dismiss timers, the
+ * action button with its firedActions double-click guard (the three
+ * destructive actions — Force Push, Force Push Tag, Force Delete — live only
+ * on toasts, and firing one twice meant two native confirms for one gesture),
+ * the close button, the 200ms exit window the guard depends on, and the
+ * aria-live region with role alert for errors.
+ */
+
 import { LitElement, html, css } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { uiStore, type Toast } from '../../stores/ui.store.ts';
 
-/**
- * Toast notification container component
- * Renders toast notifications from the UI store
- */
-@customElement('gn-toast-container')
-export class GnToastContainer extends LitElement {
+@customElement('ui-toast')
+export class UiToast extends LitElement {
   static styles = [
     sharedStyles,
     css`
       :host {
         position: fixed;
-        bottom: var(--spacing-lg);
-        right: var(--spacing-lg);
+        right: 16px;
+        bottom: 36px;
         z-index: var(--z-toast, 9999);
         display: flex;
-        flex-direction: column-reverse;
-        gap: var(--spacing-sm);
+        flex-direction: column;
+        gap: 8px;
         pointer-events: none;
-        max-width: 400px;
       }
 
       .toast {
         display: flex;
         align-items: flex-start;
-        gap: var(--spacing-sm);
-        padding: var(--spacing-sm) var(--spacing-md);
-        background: var(--color-bg-secondary);
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-md);
-        box-shadow: var(--shadow-lg);
+        gap: 8px;
+        padding: 8px 14px;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        box-shadow: var(--shadow);
+        font-size: 12.5px;
+        color: var(--text);
+        max-width: 340px;
         pointer-events: auto;
-        animation: slideIn 0.2s ease-out;
-        min-width: 280px;
+        animation: tin 0.16s ease-out;
       }
 
       .toast.exiting {
-        animation: slideOut 0.2s ease-in forwards;
+        animation: tout 0.16s ease-in forwards;
       }
 
-      @keyframes slideIn {
+      @keyframes tin {
         from {
           opacity: 0;
-          transform: translateX(100%);
-        }
-        to {
-          opacity: 1;
-          transform: translateX(0);
+          transform: translateY(6px);
         }
       }
 
-      @keyframes slideOut {
-        from {
-          opacity: 1;
-          transform: translateX(0);
-        }
+      @keyframes tout {
         to {
           opacity: 0;
-          transform: translateX(100%);
+          transform: translateY(6px);
         }
-      }
-
-      .toast-icon {
-        flex-shrink: 0;
-        width: 20px;
-        height: 20px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-
-      .toast-icon svg {
-        width: 16px;
-        height: 16px;
-      }
-
-      .toast.info .toast-icon {
-        color: var(--color-primary);
-      }
-
-      .toast.success .toast-icon {
-        color: var(--color-success);
-      }
-
-      .toast.warning .toast-icon {
-        color: var(--color-warning);
-      }
-
-      .toast.error .toast-icon {
-        color: var(--color-error);
       }
 
       .toast-content {
@@ -100,72 +80,70 @@ export class GnToastContainer extends LitElement {
       }
 
       .toast-message {
-        font-size: var(--font-size-sm);
-        color: var(--color-text-primary);
         word-wrap: break-word;
       }
 
       .toast-close {
         flex-shrink: 0;
-        width: 20px;
-        height: 20px;
+        width: 18px;
+        height: 18px;
         display: flex;
         align-items: center;
         justify-content: center;
         border: none;
         background: transparent;
-        color: var(--color-text-muted);
+        color: var(--text-3);
         cursor: pointer;
-        border-radius: var(--radius-sm);
-        transition: all var(--transition-fast);
+        border-radius: 5px;
+        transition: background 100ms ease, color 100ms ease;
         padding: 0;
       }
 
       .toast-close:hover {
-        background: var(--color-bg-hover);
-        color: var(--color-text-primary);
+        background: var(--bg-hover);
+        color: var(--text);
       }
 
       .toast-close svg {
-        width: 14px;
-        height: 14px;
+        width: 12px;
+        height: 12px;
       }
 
       .toast-action {
-        margin-top: var(--spacing-xs);
+        margin-top: 6px;
       }
 
       .toast-action-btn {
         background: transparent;
-        border: 1px solid var(--color-primary);
-        color: var(--color-primary);
-        padding: var(--spacing-xs) var(--spacing-sm);
-        border-radius: var(--radius-sm);
-        font-size: var(--font-size-xs);
+        border: 1px solid var(--accent);
+        color: var(--accent);
+        padding: 2px 8px;
+        border-radius: 5px;
+        font-size: 11px;
         cursor: pointer;
-        transition: all var(--transition-fast);
+        transition: background 100ms ease, color 100ms ease;
       }
 
       .toast-action-btn:hover {
-        background: var(--color-primary);
-        color: white;
+        background: var(--accent);
+        color: #fff;
       }
 
-      /* Border colors by type */
+      /* Border colors by type — the prototype's only type cue. */
       .toast.info {
-        border-left: 3px solid var(--color-primary);
+        border-left: 3px solid var(--accent);
       }
 
       .toast.success {
-        border-left: 3px solid var(--color-success);
+        border-left: 3px solid var(--green);
       }
 
       .toast.warning {
-        border-left: 3px solid var(--color-warning);
+        border-left: 3px solid var(--amber);
       }
 
       .toast.error {
-        border-left: 3px solid var(--color-error);
+        border-left: 3px solid var(--red);
       }
     `,
   ];
@@ -243,42 +221,6 @@ export class GnToastContainer extends LitElement {
     this.dismissToast(id);
   }
 
-  private getIcon(type: Toast['type']) {
-    switch (type) {
-      case 'info':
-        return html`
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="10"></circle>
-            <line x1="12" y1="16" x2="12" y2="12"></line>
-            <line x1="12" y1="8" x2="12.01" y2="8"></line>
-          </svg>
-        `;
-      case 'success':
-        return html`
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-            <polyline points="22 4 12 14.01 9 11.01"></polyline>
-          </svg>
-        `;
-      case 'warning':
-        return html`
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
-            <line x1="12" y1="9" x2="12" y2="13"></line>
-            <line x1="12" y1="17" x2="12.01" y2="17"></line>
-          </svg>
-        `;
-      case 'error':
-        return html`
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="10"></circle>
-            <line x1="15" y1="9" x2="9" y2="15"></line>
-            <line x1="9" y1="9" x2="15" y2="15"></line>
-          </svg>
-        `;
-    }
-  }
-
   private handleAction(toast: Toast): void {
     // Dismissal is animated: dismissToast only marks the toast `.exiting` and
     // removes it from the store 200ms later, and `.exiting` drives a slideOut
@@ -307,9 +249,6 @@ export class GnToastContainer extends LitElement {
             class="toast ${toast.type} ${this.exitingToasts.has(toast.id) ? 'exiting' : ''}"
             role="${toast.type === 'error' ? 'alert' : 'status'}"
           >
-            <div class="toast-icon">
-              ${this.getIcon(toast.type)}
-            </div>
             <div class="toast-content">
               <span class="toast-message">${toast.message}</span>
               ${toast.action ? html`
@@ -343,6 +282,6 @@ export class GnToastContainer extends LitElement {
 
 declare global {
   interface HTMLElementTagNameMap {
-    'gn-toast-container': GnToastContainer;
+    'ui-toast': UiToast;
   }
 }

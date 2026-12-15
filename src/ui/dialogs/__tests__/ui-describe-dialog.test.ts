@@ -54,12 +54,12 @@ const mockInvoke: MockInvoke = async (command: string, args?: unknown) => {
 };
 
 import { expect, fixture, html } from '@open-wc/testing';
-import '../gn-describe-dialog.ts';
-import type { GnDescribeDialog } from '../gn-describe-dialog.ts';
+import '../ui-describe-dialog.ts';
+import type { UiDescribeDialog } from '../ui-describe-dialog.ts';
 
 /** Open the dialog and let its describe round trip settle. */
 async function openAndSettle(
-  el: GnDescribeDialog,
+  el: UiDescribeDialog,
   commitish?: string,
   summary?: string,
 ): Promise<void> {
@@ -69,8 +69,8 @@ async function openAndSettle(
   await el.updateComplete;
 }
 
-describe('gn-describe-dialog', () => {
-  let el: GnDescribeDialog;
+describe('ui-describe-dialog', () => {
+  let el: UiDescribeDialog;
 
   beforeEach(async () => {
     describeArgs = undefined;
@@ -84,8 +84,8 @@ describe('gn-describe-dialog', () => {
       commitHash: 'abc1234',
       isDirty: false,
     };
-    el = await fixture<GnDescribeDialog>(
-      html`<gn-describe-dialog .repositoryPath=${'/test/repo'}></gn-describe-dialog>`,
+    el = await fixture<UiDescribeDialog>(
+      html`<ui-describe-dialog .repositoryPath=${'/test/repo'}></ui-describe-dialog>`,
     );
   });
 
@@ -238,7 +238,7 @@ describe('gn-describe-dialog', () => {
   });
 
   /** Let a settled describe reach the DOM. */
-  async function settle(el: GnDescribeDialog): Promise<void> {
+  async function settle(el: UiDescribeDialog): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 0));
     await el.updateComplete;
   }

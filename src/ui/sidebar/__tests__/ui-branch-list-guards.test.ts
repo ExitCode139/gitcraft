@@ -144,7 +144,7 @@ describe('ui-branch-list operationInProgress guards', () => {
     // dialogs holding different pinned targets. app-shell owns the only
     // instance; this list asks it to open one.
     const el = await createComponent();
-    expect(el.shadowRoot!.querySelector('gn-create-branch-dialog')).to.be.null;
+    expect(el.shadowRoot!.querySelector('ui-create-branch-dialog')).to.be.null;
     expect(el.shadowRoot!.querySelector('gn-interactive-rebase-dialog')).to.be.null;
   });
 
@@ -550,7 +550,7 @@ describe('ui-branch-list operationInProgress guards', () => {
     let dialog: (Element & { value: string }) | null = null;
     for (let i = 0; i < 50; i++) {
       await new Promise((r) => setTimeout(r, 10));
-      dialog = document.querySelector('gn-prompt-dialog') as (Element & { value: string }) | null;
+      dialog = document.querySelector('ui-prompt-dialog') as (Element & { value: string }) | null;
       if (dialog && (dialog as unknown as { resolve: unknown }).resolve) break;
     }
     expect(dialog, 'prompt dialog mounted').to.not.be.null;

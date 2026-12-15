@@ -5,9 +5,9 @@
 
 import { LitElement, html, css } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
-import { sharedStyles, buttonStyles, inputStyles } from '../../styles/shared-styles.ts';
-import './gn-modal.ts';
-import type { GnModal } from './gn-modal.ts';
+import { sharedStyles } from '../../styles/shared-styles.ts';
+import '../common/ui-modal.ts';
+import type { UiModal } from '../common/ui-modal.ts';
 
 export interface PromptDialogOptions {
   title: string;
@@ -18,39 +18,77 @@ export interface PromptDialogOptions {
   cancelLabel?: string;
 }
 
-@customElement('gn-prompt-dialog')
-export class GnPromptDialog extends LitElement {
+@customElement('ui-prompt-dialog')
+export class UiPromptDialog extends LitElement {
   static styles = [
     sharedStyles,
-    buttonStyles,
-    inputStyles,
     css`
       .prompt-message {
         font-size: var(--font-size-sm);
-        color: var(--color-text-secondary);
+        color: var(--text-2);
         margin-bottom: var(--spacing-md);
       }
 
       .prompt-input {
         width: 100%;
-        padding: var(--spacing-sm) var(--spacing-md);
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-md);
-        background: var(--color-bg-primary);
-        color: var(--color-text-primary);
-        font-size: var(--font-size-md);
+        padding: 7px 10px;
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        background: var(--bg-input);
+        color: var(--text);
+        font-size: 13px;
         font-family: inherit;
       }
 
       .prompt-input:focus {
         outline: none;
-        border-color: var(--color-primary);
-        box-shadow: 0 0 0 2px var(--color-primary-light);
+        border-color: var(--accent);
       }
 
       .prompt-input::placeholder {
-        color: var(--color-text-muted);
+        color: var(--text-3);
       }
+
+      .btn {
+        padding: 4px 9px;
+        border-radius: 6px;
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 100ms ease;
+      }
+
+      .btn-primary {
+        background: var(--accent);
+        color: #fff;
+        border: none;
+      }
+
+      .btn-primary:hover:not(:disabled) {
+        filter: brightness(1.08);
+      }
+
+      .btn-primary:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+
+      .btn-secondary {
+        background: var(--bg-tertiary);
+        color: var(--text);
+        border: none;
+      }
+
+      .btn-secondary:hover:not(:disabled) {
+        background: var(--bg-hover);
+        color: var(--text);
+      }
+
+      .btn-secondary:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+
     `,
   ];
 
@@ -89,7 +127,7 @@ export class GnPromptDialog extends LitElement {
     this.confirmLabel = options.confirmLabel ?? 'OK';
     this.cancelLabel = options.cancelLabel ?? 'Cancel';
 
-    const modal = this.shadowRoot?.querySelector<GnModal>('gn-modal');
+    const modal = this.shadowRoot?.querySelector<UiModal>('ui-modal');
     if (modal) {
       modal.open = true;
     }
@@ -111,7 +149,7 @@ export class GnPromptDialog extends LitElement {
     if (!this.resolve) return;
     const resolve = this.resolve;
     this.resolve = null;
-    const modal = this.shadowRoot?.querySelector<GnModal>('gn-modal');
+    const modal = this.shadowRoot?.querySelector<UiModal>('ui-modal');
     if (modal) {
       modal.open = false;
     }
@@ -122,7 +160,7 @@ export class GnPromptDialog extends LitElement {
     if (!this.resolve) return;
     const resolve = this.resolve;
     this.resolve = null;
-    const modal = this.shadowRoot?.querySelector<GnModal>('gn-modal');
+    const modal = this.shadowRoot?.querySelector<UiModal>('ui-modal');
     if (modal) {
       modal.open = false;
     }
@@ -150,7 +188,7 @@ export class GnPromptDialog extends LitElement {
 
   render() {
     return html`
-      <gn-modal
+      <ui-modal
         .modalTitle=${this.promptTitle}
         @close=${this.handleModalClose}
       >
@@ -171,13 +209,13 @@ export class GnPromptDialog extends LitElement {
             ${this.confirmLabel}
           </button>
         </div>
-      </gn-modal>
+      </ui-modal>
     `;
   }
 }
 
 declare global {
   interface HTMLElementTagNameMap {
-    'gn-prompt-dialog': GnPromptDialog;
+    'ui-prompt-dialog': UiPromptDialog;
   }
 }

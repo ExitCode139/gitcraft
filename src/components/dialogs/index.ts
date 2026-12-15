@@ -4,14 +4,11 @@
 export { GnModal } from './gn-modal.ts';
 export { GnCloneDialog } from './gn-clone-dialog.ts';
 export { GnInitDialog } from './gn-init-dialog.ts';
-export { GnCreateBranchDialog } from './gn-create-branch-dialog.ts';
 export { GnSettingsDialog } from './gn-settings-dialog.ts';
-export { GnCreateTagDialog } from './gn-create-tag-dialog.ts';
 export { GnInteractiveRebaseDialog } from './gn-interactive-rebase-dialog.ts';
 export { GnConflictResolutionDialog } from './gn-conflict-resolution-dialog.ts';
 export { GnCommandPalette, type PaletteCommand } from './gn-command-palette.ts';
 export { GnReflogDialog } from './gn-reflog-dialog.ts';
-export { GnDescribeDialog } from './gn-describe-dialog.ts';
 export { GnCompareBranchesDialog } from './gn-compare-branches-dialog.ts';
 export { GnSearchDialog, type SearchDialogMode } from './gn-search-dialog.ts';
 export { GnKeyboardShortcutsDialog } from './gn-keyboard-shortcuts-dialog.ts';

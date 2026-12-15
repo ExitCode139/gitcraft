@@ -125,9 +125,9 @@ import '../../components/dialogs/gn-reflog-dialog.ts';
 import '../../components/dialogs/gn-start-agent-dialog.ts';
 import '../../components/dialogs/gn-change-feed-dialog.ts';
 import '../../components/dialogs/gn-agent-sessions-dialog.ts';
-import '../../components/dialogs/gn-checkpoints-dialog.ts';
+import '../dialogs/ui-checkpoints-dialog.ts';
 import '../../components/dialogs/gn-commit-composer-dialog.ts';
-import '../../components/dialogs/gn-describe-dialog.ts';
+import '../dialogs/ui-describe-dialog.ts';
 import '../../components/dialogs/gn-compare-branches-dialog.ts';
 import '../../components/dialogs/gn-search-dialog.ts';
 import '../../components/dialogs/gn-keyboard-shortcuts-dialog.ts';
@@ -152,30 +152,30 @@ import '../../components/dialogs/gn-azure-devops-dialog.ts';
 import '../../components/dialogs/gn-profile-manager-dialog.ts';
 import '../../components/dialogs/gn-migration-dialog.ts';
 import '../../components/dialogs/gn-workspace-manager-dialog.ts';
-import '../../components/dialogs/gn-scan-repositories-dialog.ts';
+import '../dialogs/ui-scan-repositories-dialog.ts';
 import '../../components/dialogs/gn-init-dialog.ts';
 import '../../components/dialogs/gn-hooks-dialog.ts';
 import '../../components/dialogs/gn-jira-dialog.ts';
-import '../../components/dialogs/gn-create-tag-dialog.ts';
-import '../../components/dialogs/gn-create-branch-dialog.ts';
+import '../dialogs/ui-create-tag-dialog.ts';
+import '../dialogs/ui-create-branch-dialog.ts';
 import '../../components/dialogs/gn-cherry-pick-dialog.ts';
 import '../../components/dialogs/gn-interactive-rebase-dialog.ts';
 import '../../components/dialogs/gn-repository-health-dialog.ts';
 import '../right/ui-file-history.ts';
-import '../../components/common/gn-toast-container.ts';
+import '../common/ui-toast.ts';
 import '../../components/common/gn-progress-indicator.ts';
 import { progressService } from '../../services/progress.service.ts';
 import type { ProgressOperation } from '../../components/common/gn-progress-indicator.ts';
 import type { CommitSelectedEvent } from '../center/ui-commit-list.ts';
 import { evictGraphCache } from '../../graph/graph-cache.ts';
 import type { UiCommitList } from '../center/ui-commit-list.ts';
-import type { GnCreateTagDialog } from '../../components/dialogs/gn-create-tag-dialog.ts';
-import type { GnCreateBranchDialog } from '../../components/dialogs/gn-create-branch-dialog.ts';
+import type { UiCreateTagDialog } from '../dialogs/ui-create-tag-dialog.ts';
+import type { UiCreateBranchDialog } from '../dialogs/ui-create-branch-dialog.ts';
 import type { GnCherryPickDialog } from '../../components/dialogs/gn-cherry-pick-dialog.ts';
 import type { GnInteractiveRebaseDialog } from '../../components/dialogs/gn-interactive-rebase-dialog.ts';
 import type { GnProfileManagerDialog } from '../../components/dialogs/gn-profile-manager-dialog.ts';
 import type { GnReflogDialog } from '../../components/dialogs/gn-reflog-dialog.ts';
-import type { GnDescribeDialog } from '../../components/dialogs/gn-describe-dialog.ts';
+import type { UiDescribeDialog } from '../dialogs/ui-describe-dialog.ts';
 import type { GnCompareBranchesDialog } from '../../components/dialogs/gn-compare-branches-dialog.ts';
 import type { GnGitHubDialog } from '../../components/dialogs/gn-github-dialog.ts';
 import type { GnGitLabDialog } from '../../components/dialogs/gn-gitlab-dialog.ts';
@@ -1117,14 +1117,14 @@ export class AppShell extends LitElement {
     const dock = this.shadowRoot?.querySelector('ui-right-pane');
     return dock?.shadowRoot?.querySelector('ui-diff-view') ?? undefined;
   }
-  @query('gn-create-tag-dialog') createTagDialog?: GnCreateTagDialog;
-  @query('gn-create-branch-dialog') createBranchDialog?: GnCreateBranchDialog;
+  @query('ui-create-tag-dialog') createTagDialog?: UiCreateTagDialog;
+  @query('ui-create-branch-dialog') createBranchDialog?: UiCreateBranchDialog;
   @query('gn-cherry-pick-dialog') private cherryPickDialog?: GnCherryPickDialog;
   @query('gn-export-import-dialog') exportImportDialog?: GnExportImportDialog;
   @query('#app-rebase-dialog') private interactiveRebaseDialog?: GnInteractiveRebaseDialog;
   @query('gn-profile-manager-dialog') private profileManagerDialog?: GnProfileManagerDialog;
   @query('gn-reflog-dialog') private reflogDialog?: GnReflogDialog;
-  @query('gn-describe-dialog') describeDialog?: GnDescribeDialog;
+  @query('ui-describe-dialog') describeDialog?: UiDescribeDialog;
   @query('gn-compare-branches-dialog') compareBranchesDialog?: GnCompareBranchesDialog;
   @query('gn-clean-dialog') private cleanDialog?: GnCleanDialog;
   @query('gn-remote-dialog') private remoteDialog?: GnRemoteDialog;
@@ -2041,11 +2041,11 @@ export class AppShell extends LitElement {
           },
           // create-branch even moves HEAD via checkout, so a "cancelled" it did
           // not honour is a silent mutation of a repo not in the tab bar.
-          'gn-create-tag-dialog': {
+          'ui-create-tag-dialog': {
             dismissed: 'tag creation cancelled',
             running: 'tag creation',
           },
-          'gn-create-branch-dialog': {
+          'ui-create-branch-dialog': {
             dismissed: 'branch creation cancelled',
             running: 'branch creation',
           },
@@ -2055,7 +2055,7 @@ export class AppShell extends LitElement {
             clearFlag: () => { dialogs.close('clean'); },
           },
           // No clearFlag: this dialog owns its own open state via open()/close(),
-          // like gn-create-branch-dialog.
+          // like ui-create-branch-dialog.
           'gn-export-import-dialog': {
             dismissed: 'export/import cancelled',
             running: 'patch/bundle operation',
@@ -2075,7 +2075,7 @@ export class AppShell extends LitElement {
             running: 'agent session refresh',
             clearFlag: () => { dialogs.close('agentSessions'); },
           },
-          'gn-checkpoints-dialog': {
+          'ui-checkpoints-dialog': {
             dismissed: 'checkpoints closed',
             running: 'checkpoint restore',
             clearFlag: () => { dialogs.close('checkpoints'); },
@@ -2092,7 +2092,7 @@ export class AppShell extends LitElement {
           },
           // Read-only: it never reports work in flight, so the sweep always
           // takes the dismissal branch here.
-          'gn-describe-dialog': {
+          'ui-describe-dialog': {
             dismissed: 'describe closed',
             running: 'describe',
           },
@@ -2703,7 +2703,7 @@ export class AppShell extends LitElement {
    *
    * Walks from document.body, not from this element. Two earlier attempts
    * drifted by enumerating dialogs; the third fixed that but still hard-coded
-   * its ROOT as app-shell's renderRoot, which made gn-prompt-dialog invisible
+   * its ROOT as app-shell's renderRoot, which made ui-prompt-dialog invisible
    * by construction — showPrompt appends that singleton to document.body, so
    * it is app-shell's SIBLING. Escape then closed the diff behind an open
    * prompt as soon as focus left its autofocused input (the keyboard service's
@@ -3951,7 +3951,7 @@ export class AppShell extends LitElement {
     const path = (e as CustomEvent<{ path?: string }>).detail?.path;
     if (!path || path !== this.repositoryScanPath) return;
     if (!dialogs.isOpen('repositoryScan')) return;
-    const dialog = this.shadowRoot?.querySelector('gn-scan-repositories-dialog');
+    const dialog = this.shadowRoot?.querySelector('ui-scan-repositories-dialog');
     if (dialog && !dialog.isOfferingInitialize) return;
     dialogs.close('repositoryScan');
   };
@@ -7514,7 +7514,7 @@ export class AppShell extends LitElement {
           @close=${() => { dialogs.close('agentSessions'); }}
         ></gn-agent-sessions-dialog>
 
-        <gn-checkpoints-dialog
+        <ui-checkpoints-dialog
           ?open=${dialogs.isOpen('checkpoints')}
           .repositoryPath=${this.activeRepository.repository.path}
           @close=${() => { dialogs.close('checkpoints'); }}
@@ -7525,7 +7525,7 @@ export class AppShell extends LitElement {
               this.refreshConflictDialogRepo(e.detail.repositoryPath ?? null);
             }
           }}
-        ></gn-checkpoints-dialog>
+        ></ui-checkpoints-dialog>
 
         <gn-commit-composer-dialog
           ?open=${dialogs.isOpen('commitComposer')}
@@ -7772,14 +7772,14 @@ export class AppShell extends LitElement {
         @open-repo-file=${this.handleWorkspaceOpenRepoFile}
       ></gn-workspace-manager-dialog>
 
-      <gn-scan-repositories-dialog
+      <ui-scan-repositories-dialog
         ?open=${dialogs.isOpen('repositoryScan')}
         .scanPath=${this.repositoryScanPath}
         .mode=${this.repositoryScanMode}
         .requestId=${this.repositoryScanRequest}
         @close=${() => { dialogs.close('repositoryScan'); }}
         @initialize-repository=${this.handleInitializeRepositoryRequest}
-      ></gn-scan-repositories-dialog>
+      ></ui-scan-repositories-dialog>
 
       ${this.activeRepository
         // The welcome screen mounts its own init dialog, so this one exists
@@ -7817,21 +7817,21 @@ export class AppShell extends LitElement {
       ` : ''}
 
       ${this.activeRepository ? html`
-        <gn-create-tag-dialog
+        <ui-create-tag-dialog
           .repositoryPath=${this.activeRepository.repository.path}
           @tag-created=${(e: CustomEvent<{ repositoryPath?: string }>) =>
             this.refreshConflictDialogRepo(e.detail?.repositoryPath ?? null)}
-        ></gn-create-tag-dialog>
-        <gn-create-branch-dialog
+        ></ui-create-tag-dialog>
+        <ui-create-branch-dialog
           .repositoryPath=${this.activeRepository.repository.path}
           @branch-created=${(e: CustomEvent<{ repositoryPath?: string }>) =>
             this.refreshConflictDialogRepo(e.detail?.repositoryPath ?? null)}
-        ></gn-create-branch-dialog>
-        <gn-describe-dialog
+        ></ui-create-branch-dialog>
+        <ui-describe-dialog
           .repositoryPath=${this.activeRepository.repository.path}
           @describe-create-tag=${(e: CustomEvent<{ target?: string; repositoryPath?: string }>) =>
             this.createTagDialog?.open(e.detail?.target || undefined, e.detail?.repositoryPath || undefined)}
-        ></gn-describe-dialog>
+        ></ui-describe-dialog>
         <gn-compare-branches-dialog
           .repositoryPath=${this.activeRepository.repository.path}
         ></gn-compare-branches-dialog>
@@ -7858,7 +7858,7 @@ export class AppShell extends LitElement {
         ></gn-interactive-rebase-dialog>
       ` : ''}
 
-      <gn-toast-container></gn-toast-container>
+      <ui-toast></ui-toast>
       <gn-progress-indicator
         .operations=${this.progressOperations}
         @cancel-operation=${this.handleCancelOperation}

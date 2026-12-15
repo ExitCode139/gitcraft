@@ -1,7 +1,7 @@
 /**
  * Prompt Dialog Tests
  *
- * Tests the gn-prompt-dialog component that provides a themed replacement
+ * Tests the ui-prompt-dialog component that provides a themed replacement
  * for native prompt() calls.
  */
 
@@ -16,14 +16,14 @@ let cbId = 0;
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
 import { expect, fixture, html } from '@open-wc/testing';
 
-import '../gn-prompt-dialog.ts';
-import type { GnPromptDialog } from '../gn-prompt-dialog.ts';
+import '../ui-prompt-dialog.ts';
+import type { UiPromptDialog } from '../ui-prompt-dialog.ts';
 
-describe('gn-prompt-dialog', () => {
-  let el: GnPromptDialog;
+describe('ui-prompt-dialog', () => {
+  let el: UiPromptDialog;
 
   beforeEach(async () => {
-    el = await fixture<GnPromptDialog>(html`<gn-prompt-dialog></gn-prompt-dialog>`);
+    el = await fixture<UiPromptDialog>(html`<ui-prompt-dialog></ui-prompt-dialog>`);
   });
 
   it('settles a superseded prompt instead of orphaning it', async () => {
@@ -66,7 +66,7 @@ describe('gn-prompt-dialog', () => {
 
     await el.updateComplete;
 
-    const modal = el.shadowRoot!.querySelector('gn-modal')!;
+    const modal = el.shadowRoot!.querySelector('ui-modal')!;
     expect(modal.modalTitle).to.equal('Test Title');
     expect(modal.open).to.be.true;
 
@@ -154,7 +154,7 @@ describe('gn-prompt-dialog', () => {
 
     await el.updateComplete;
 
-    const modal = el.shadowRoot!.querySelector('gn-modal')!;
+    const modal = el.shadowRoot!.querySelector('ui-modal')!;
     modal.close();
 
     const result = await resultPromise;

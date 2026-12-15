@@ -9,11 +9,11 @@ import { sharedStyles } from '../../styles/shared-styles.ts';
 import { describeCommit } from '../../services/git.service.ts';
 import { showToast } from '../../services/notification.service.ts';
 import type { DescribeResult } from '../../types/api.types.ts';
-import './gn-modal.ts';
-import type { GnModal } from './gn-modal.ts';
+import '../common/ui-modal.ts';
+import type { UiModal } from '../common/ui-modal.ts';
 
-@customElement('gn-describe-dialog')
-export class GnDescribeDialog extends LitElement {
+@customElement('ui-describe-dialog')
+export class UiDescribeDialog extends LitElement {
   static styles = [
     sharedStyles,
     css`
@@ -30,19 +30,19 @@ export class GnDescribeDialog extends LitElement {
         align-items: baseline;
         gap: var(--spacing-sm);
         padding-bottom: var(--spacing-sm);
-        border-bottom: 1px solid var(--color-border);
+        border-bottom: 1px solid var(--border);
       }
 
       .target-oid {
         font-family: var(--font-mono);
         font-size: var(--font-size-sm);
-        color: var(--color-primary);
+        color: var(--accent);
         flex-shrink: 0;
       }
 
       .target-summary {
         font-size: var(--font-size-sm);
-        color: var(--color-text-secondary);
+        color: var(--text-2);
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -53,11 +53,11 @@ export class GnDescribeDialog extends LitElement {
         align-items: center;
         gap: var(--spacing-sm);
         font-size: var(--font-size-sm);
-        color: var(--color-text-secondary);
+        color: var(--text-2);
       }
 
       .option input {
-        accent-color: var(--color-primary);
+        accent-color: var(--accent);
       }
 
       .result-line {
@@ -65,8 +65,8 @@ export class GnDescribeDialog extends LitElement {
         align-items: center;
         gap: var(--spacing-sm);
         padding: var(--spacing-md);
-        background: var(--color-bg-primary);
-        border: 1px solid var(--color-border);
+        background: var(--bg);
+        border: 1px solid var(--border);
         border-radius: var(--radius-md);
       }
 
@@ -74,7 +74,7 @@ export class GnDescribeDialog extends LitElement {
         flex: 1;
         font-family: var(--font-mono);
         font-size: var(--font-size-md);
-        color: var(--color-text-primary);
+        color: var(--text);
         word-break: break-all;
         user-select: text;
       }
@@ -88,14 +88,14 @@ export class GnDescribeDialog extends LitElement {
       }
 
       .field-label {
-        color: var(--color-text-secondary);
+        color: var(--text-2);
       }
 
       .field-value {
         display: flex;
         align-items: center;
         gap: var(--spacing-xs);
-        color: var(--color-text-primary);
+        color: var(--text);
         user-select: text;
       }
 
@@ -108,17 +108,17 @@ export class GnDescribeDialog extends LitElement {
         align-items: center;
         gap: 4px;
         padding: 4px 8px;
-        border: 1px solid var(--color-border);
+        border: 1px solid var(--border);
         border-radius: var(--radius-sm);
         background: transparent;
-        color: var(--color-text-secondary);
+        color: var(--text-2);
         font-size: var(--font-size-xs);
         cursor: pointer;
       }
 
       .copy-btn:hover {
-        background: var(--color-bg-hover);
-        color: var(--color-text-primary);
+        background: var(--bg-hover);
+        color: var(--text);
       }
 
       .copy-btn.icon-only {
@@ -132,15 +132,15 @@ export class GnDescribeDialog extends LitElement {
         justify-content: center;
         gap: var(--spacing-sm);
         padding: var(--spacing-xl) 0;
-        color: var(--color-text-secondary);
+        color: var(--text-2);
         font-size: var(--font-size-sm);
       }
 
       .spinner {
         width: 16px;
         height: 16px;
-        border: 2px solid var(--color-border);
-        border-top-color: var(--color-primary);
+        border: 2px solid var(--border);
+        border-top-color: var(--accent);
         border-radius: 50%;
         animation: spin 0.8s linear infinite;
       }
@@ -159,34 +159,59 @@ export class GnDescribeDialog extends LitElement {
       }
 
       .empty-state svg {
-        color: var(--color-text-muted);
+        color: var(--text-3);
       }
 
       .empty-title {
         font-size: var(--font-size-md);
         font-weight: var(--font-weight-medium);
-        color: var(--color-text-primary);
+        color: var(--text);
       }
 
       .empty-text {
         font-size: var(--font-size-sm);
-        color: var(--color-text-secondary);
+        color: var(--text-2);
         line-height: 1.5;
       }
 
       .empty-hint {
         font-size: var(--font-size-xs);
-        color: var(--color-text-muted);
+        color: var(--text-3);
         line-height: 1.5;
       }
 
       .error-message {
         padding: var(--spacing-sm) var(--spacing-md);
-        background: var(--color-bg-error, rgba(255, 0, 0, 0.08));
-        border: 1px solid var(--color-border-error, rgba(255, 0, 0, 0.3));
+        background: var(--red-bg);
+        border: 1px solid var(--red);
         border-radius: var(--radius-sm);
-        color: var(--color-text-error, #ff6b6b);
+        color: var(--red);
         font-size: var(--font-size-sm);
+      }
+
+      .btn {
+        padding: 4px 9px;
+        border-radius: 6px;
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 100ms ease;
+      }
+
+      .btn-secondary {
+        background: var(--bg-tertiary);
+        color: var(--text);
+        border: none;
+      }
+
+      .btn-secondary:hover:not(:disabled) {
+        background: var(--bg-hover);
+        color: var(--text);
+      }
+
+      .btn-secondary:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
       }
 
       .footer-actions {
@@ -245,7 +270,7 @@ export class GnDescribeDialog extends LitElement {
    */
   @state() private noTags = false;
 
-  @query('gn-modal') private modal!: GnModal;
+  @query('ui-modal') private modal!: UiModal;
 
   /**
    * @param commitish - Commit to describe; omit for HEAD
@@ -456,7 +481,7 @@ export class GnDescribeDialog extends LitElement {
 
   render() {
     return html`
-      <gn-modal modalTitle="Describe Commit" @close=${() => { this.markClosed(); }}>
+      <ui-modal modalTitle="Describe Commit" @close=${() => { this.markClosed(); }}>
         <div class="body">
           ${this.renderTargetHeader()}
 
@@ -494,13 +519,13 @@ export class GnDescribeDialog extends LitElement {
         <div slot="footer" class="footer-actions">
           <button class="btn btn-secondary" @click=${this.close}>Close</button>
         </div>
-      </gn-modal>
+      </ui-modal>
     `;
   }
 }
 
 declare global {
   interface HTMLElementTagNameMap {
-    'gn-describe-dialog': GnDescribeDialog;
+    'ui-describe-dialog': UiDescribeDialog;
   }
 }

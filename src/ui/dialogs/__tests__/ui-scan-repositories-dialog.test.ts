@@ -27,8 +27,8 @@ let cbId = 0;
 
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
 import { aTimeout, expect, fixture, html, waitUntil } from '@open-wc/testing';
-import '../gn-scan-repositories-dialog.ts';
-import type { GnScanRepositoriesDialog } from '../gn-scan-repositories-dialog.ts';
+import '../ui-scan-repositories-dialog.ts';
+import type { UiScanRepositoriesDialog } from '../ui-scan-repositories-dialog.ts';
 import { repositoryStore, uiStore } from '../../../stores/index.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -62,7 +62,7 @@ function mockRepoPayload(path: string) {
 }
 
 async function openDialog(
-  el: GnScanRepositoriesDialog,
+  el: UiScanRepositoriesDialog,
   mode: 'scan' | 'offer',
   path = '/code',
 ): Promise<void> {
@@ -72,24 +72,24 @@ async function openDialog(
   await el.updateComplete;
 }
 
-function query<T extends Element>(el: GnScanRepositoriesDialog, selector: string): T | null {
+function query<T extends Element>(el: UiScanRepositoriesDialog, selector: string): T | null {
   return el.shadowRoot!.querySelector<T>(selector);
 }
 
 /** Lit interpolation leaves newlines between values; compare on one line. */
-function text(el: GnScanRepositoriesDialog, selector: string): string {
+function text(el: UiScanRepositoriesDialog, selector: string): string {
   return (query(el, selector)?.textContent ?? '').replace(/\s+/g, ' ').trim();
 }
 
-function allText(el: GnScanRepositoriesDialog): string {
+function allText(el: UiScanRepositoriesDialog): string {
   return (el.shadowRoot?.textContent ?? '').replace(/\s+/g, ' ').trim();
 }
 
-function queryAll<T extends Element>(el: GnScanRepositoriesDialog, selector: string): T[] {
+function queryAll<T extends Element>(el: UiScanRepositoriesDialog, selector: string): T[] {
   return Array.from(el.shadowRoot!.querySelectorAll<T>(selector));
 }
 
-function buttonWithText(el: GnScanRepositoriesDialog, text: string): HTMLButtonElement {
+function buttonWithText(el: UiScanRepositoriesDialog, text: string): HTMLButtonElement {
   const match = queryAll<HTMLButtonElement>(el, 'button').find((b) =>
     (b.textContent ?? '').trim().includes(text),
   );
@@ -130,7 +130,7 @@ function scannedPaths(): unknown[] {
   return invokeCallArgs.filter((c) => c.command === 'scan_for_repositories').map((c) => c.args.path);
 }
 
-describe('gn-scan-repositories-dialog', () => {
+describe('ui-scan-repositories-dialog', () => {
   beforeEach(() => {
     invokeCallArgs.length = 0;
     for (const key of Object.keys(mockResponses)) {
@@ -143,8 +143,8 @@ describe('gn-scan-repositories-dialog', () => {
 
   it('scans the chosen folder and lists what it found', async () => {
     mockResponses['scan_for_repositories'] = () => scanResult();
-    const el = await fixture<GnScanRepositoriesDialog>(
-      html`<gn-scan-repositories-dialog></gn-scan-repositories-dialog>`,
+    const el = await fixture<UiScanRepositoriesDialog>(
+      html`<ui-scan-repositories-dialog></ui-scan-repositories-dialog>`,
     );
 
     await openDialog(el, 'scan');
@@ -159,8 +159,8 @@ describe('gn-scan-repositories-dialog', () => {
 
   it('opens only the selected repositories and closes', async () => {
     mockResponses['scan_for_repositories'] = () => scanResult();
-    const el = await fixture<GnScanRepositoriesDialog>(
-      html`<gn-scan-repositories-dialog></gn-scan-repositories-dialog>`,
+    const el = await fixture<UiScanRepositoriesDialog>(
+      html`<ui-scan-repositories-dialog></ui-scan-repositories-dialog>`,
     );
     let closed = false;
     el.addEventListener('close', () => {
@@ -195,8 +195,8 @@ describe('gn-scan-repositories-dialog', () => {
 
   it('selects and clears every result', async () => {
     mockResponses['scan_for_repositories'] = () => scanResult();
-    const el = await fixture<GnScanRepositoriesDialog>(
-      html`<gn-scan-repositories-dialog></gn-scan-repositories-dialog>`,
+    const el = await fixture<UiScanRepositoriesDialog>(
+      html`<ui-scan-repositories-dialog></ui-scan-repositories-dialog>`,
     );
 
     await openDialog(el, 'scan');
@@ -215,8 +215,8 @@ describe('gn-scan-repositories-dialog', () => {
     mockResponses['scan_for_repositories'] = () => scanResult();
     repositoryStore.getState().addRepository(mockRepoPayload('/code/alpha') as any);
 
-    const el = await fixture<GnScanRepositoriesDialog>(
-      html`<gn-scan-repositories-dialog></gn-scan-repositories-dialog>`,
+    const el = await fixture<UiScanRepositoriesDialog>(
+      html`<ui-scan-repositories-dialog></ui-scan-repositories-dialog>`,
     );
     await openDialog(el, 'scan');
     await waitUntil(() => queryAll(el, '.result-item').length > 0, 'the results list');
@@ -230,8 +230,8 @@ describe('gn-scan-repositories-dialog', () => {
     mockResponses['open_repository'] = () => {
       throw new Error('permission denied');
     };
-    const el = await fixture<GnScanRepositoriesDialog>(
-      html`<gn-scan-repositories-dialog></gn-scan-repositories-dialog>`,
+    const el = await fixture<UiScanRepositoriesDialog>(
+      html`<ui-scan-repositories-dialog></ui-scan-repositories-dialog>`,
     );
 
     await openDialog(el, 'scan');
@@ -249,8 +249,8 @@ describe('gn-scan-repositories-dialog', () => {
   it('reports an empty scan and offers to initialize the folder', async () => {
     mockResponses['scan_for_repositories'] = () =>
       scanResult({ repositories: [], scannedDirectories: 40 });
-    const el = await fixture<GnScanRepositoriesDialog>(
-      html`<gn-scan-repositories-dialog></gn-scan-repositories-dialog>`,
+    const el = await fixture<UiScanRepositoriesDialog>(
+      html`<ui-scan-repositories-dialog></ui-scan-repositories-dialog>`,
     );
 
     let initPath: string | undefined;
@@ -270,8 +270,8 @@ describe('gn-scan-repositories-dialog', () => {
   it('shows the truncation and cancellation notices with the partial results', async () => {
     mockResponses['scan_for_repositories'] = () =>
       scanResult({ truncated: true, cancelled: true });
-    const el = await fixture<GnScanRepositoriesDialog>(
-      html`<gn-scan-repositories-dialog></gn-scan-repositories-dialog>`,
+    const el = await fixture<UiScanRepositoriesDialog>(
+      html`<ui-scan-repositories-dialog></ui-scan-repositories-dialog>`,
     );
 
     await openDialog(el, 'scan');
@@ -286,8 +286,8 @@ describe('gn-scan-repositories-dialog', () => {
     mockResponses['scan_for_repositories'] = () => {
       throw new Error('/code no longer exists');
     };
-    const el = await fixture<GnScanRepositoriesDialog>(
-      html`<gn-scan-repositories-dialog></gn-scan-repositories-dialog>`,
+    const el = await fixture<UiScanRepositoriesDialog>(
+      html`<ui-scan-repositories-dialog></ui-scan-repositories-dialog>`,
     );
 
     await openDialog(el, 'scan');
@@ -302,8 +302,8 @@ describe('gn-scan-repositories-dialog', () => {
       if (attempts === 1) throw new Error('/code no longer exists');
       return scanResult({ root: args.path as string });
     };
-    const el = await fixture<GnScanRepositoriesDialog>(
-      html`<gn-scan-repositories-dialog></gn-scan-repositories-dialog>`,
+    const el = await fixture<UiScanRepositoriesDialog>(
+      html`<ui-scan-repositories-dialog></ui-scan-repositories-dialog>`,
     );
 
     await openDialog(el, 'scan');
@@ -321,8 +321,8 @@ describe('gn-scan-repositories-dialog', () => {
   });
 
   it('does not offer a retry when there is no folder to scan', async () => {
-    const el = await fixture<GnScanRepositoriesDialog>(
-      html`<gn-scan-repositories-dialog></gn-scan-repositories-dialog>`,
+    const el = await fixture<UiScanRepositoriesDialog>(
+      html`<ui-scan-repositories-dialog></ui-scan-repositories-dialog>`,
     );
 
     // The only way into that branch: the offer step with nothing to scan.
@@ -344,8 +344,8 @@ describe('gn-scan-repositories-dialog', () => {
       });
     mockResponses['cancel_repository_scan'] = () => null;
 
-    const el = await fixture<GnScanRepositoriesDialog>(
-      html`<gn-scan-repositories-dialog></gn-scan-repositories-dialog>`,
+    const el = await fixture<UiScanRepositoriesDialog>(
+      html`<ui-scan-repositories-dialog></ui-scan-repositories-dialog>`,
     );
     await openDialog(el, 'scan');
     await waitUntil(() => query(el, '.spinner') !== null, 'the scanning state');
@@ -380,8 +380,8 @@ describe('gn-scan-repositories-dialog', () => {
     mockResponses['scan_for_repositories'] = () => scanResult();
     mockResponses['cancel_repository_scan'] = () => null;
 
-    const el = await fixture<GnScanRepositoriesDialog>(
-      html`<gn-scan-repositories-dialog></gn-scan-repositories-dialog>`,
+    const el = await fixture<UiScanRepositoriesDialog>(
+      html`<ui-scan-repositories-dialog></ui-scan-repositories-dialog>`,
     );
     await openDialog(el, 'scan');
     await waitUntil(() => query(el, '.spinner') !== null, 'the scanning state');
@@ -401,8 +401,8 @@ describe('gn-scan-repositories-dialog', () => {
 
   it('offers a scan or an init for a dropped folder that is not a repository', async () => {
     mockResponses['scan_for_repositories'] = () => scanResult();
-    const el = await fixture<GnScanRepositoriesDialog>(
-      html`<gn-scan-repositories-dialog></gn-scan-repositories-dialog>`,
+    const el = await fixture<UiScanRepositoriesDialog>(
+      html`<ui-scan-repositories-dialog></ui-scan-repositories-dialog>`,
     );
 
     await openDialog(el, 'offer', '/projects');
@@ -421,8 +421,8 @@ describe('gn-scan-repositories-dialog', () => {
   it('re-scans a folder dropped while the dialog is already open', async () => {
     mockResponses['scan_for_repositories'] = (args) =>
       scanResult({ root: args.path as string });
-    const el = await fixture<GnScanRepositoriesDialog>(
-      html`<gn-scan-repositories-dialog></gn-scan-repositories-dialog>`,
+    const el = await fixture<UiScanRepositoriesDialog>(
+      html`<ui-scan-repositories-dialog></ui-scan-repositories-dialog>`,
     );
 
     await openDialog(el, 'scan', '/code');
@@ -456,8 +456,8 @@ describe('gn-scan-repositories-dialog', () => {
         : scanResult({ root: args.path as string });
     mockResponses['cancel_repository_scan'] = () => null;
 
-    const el = await fixture<GnScanRepositoriesDialog>(
-      html`<gn-scan-repositories-dialog></gn-scan-repositories-dialog>`,
+    const el = await fixture<UiScanRepositoriesDialog>(
+      html`<ui-scan-repositories-dialog></ui-scan-repositories-dialog>`,
     );
     await openDialog(el, 'scan', '/code');
     await waitUntil(
@@ -496,8 +496,8 @@ describe('gn-scan-repositories-dialog', () => {
         : scanResult({ root: args.path as string });
     mockResponses['cancel_repository_scan'] = () => null;
 
-    const el = await fixture<GnScanRepositoriesDialog>(
-      html`<gn-scan-repositories-dialog></gn-scan-repositories-dialog>`,
+    const el = await fixture<UiScanRepositoriesDialog>(
+      html`<ui-scan-repositories-dialog></ui-scan-repositories-dialog>`,
     );
     await openDialog(el, 'scan', '/code');
     await waitUntil(
@@ -529,8 +529,8 @@ describe('gn-scan-repositories-dialog', () => {
     // folder they never cancelled.
     const { release, cancelSeenByScanOf } = deferCancel();
 
-    const el = await fixture<GnScanRepositoriesDialog>(
-      html`<gn-scan-repositories-dialog></gn-scan-repositories-dialog>`,
+    const el = await fixture<UiScanRepositoriesDialog>(
+      html`<ui-scan-repositories-dialog></ui-scan-repositories-dialog>`,
     );
     await openDialog(el, 'scan', '/code');
     await waitUntil(
@@ -574,8 +574,8 @@ describe('gn-scan-repositories-dialog', () => {
     // be in flight when the new folder's scan started.
     const { release, cancelSeenByScanOf } = deferCancel();
 
-    const el = await fixture<GnScanRepositoriesDialog>(
-      html`<gn-scan-repositories-dialog></gn-scan-repositories-dialog>`,
+    const el = await fixture<UiScanRepositoriesDialog>(
+      html`<ui-scan-repositories-dialog></ui-scan-repositories-dialog>`,
     );
     await openDialog(el, 'scan', '/code');
     await waitUntil(
@@ -619,8 +619,8 @@ describe('gn-scan-repositories-dialog', () => {
       return null;
     };
 
-    const el = await fixture<GnScanRepositoriesDialog>(
-      html`<gn-scan-repositories-dialog></gn-scan-repositories-dialog>`,
+    const el = await fixture<UiScanRepositoriesDialog>(
+      html`<ui-scan-repositories-dialog></ui-scan-repositories-dialog>`,
     );
     await openDialog(el, 'scan', '/code');
     await waitUntil(
@@ -648,8 +648,8 @@ describe('gn-scan-repositories-dialog', () => {
     // that unanswered cancel.
     const { release, cancelSeenByScanOf } = deferCancel();
 
-    const el = await fixture<GnScanRepositoriesDialog>(
-      html`<gn-scan-repositories-dialog></gn-scan-repositories-dialog>`,
+    const el = await fixture<UiScanRepositoriesDialog>(
+      html`<ui-scan-repositories-dialog></ui-scan-repositories-dialog>`,
     );
     await openDialog(el, 'scan', '/code');
     await waitUntil(
@@ -689,8 +689,8 @@ describe('gn-scan-repositories-dialog', () => {
   it('initializes the folder that replaced the one it was showing', async () => {
     mockResponses['scan_for_repositories'] = (args) =>
       scanResult({ root: args.path as string, repositories: [], scannedDirectories: 3 });
-    const el = await fixture<GnScanRepositoriesDialog>(
-      html`<gn-scan-repositories-dialog></gn-scan-repositories-dialog>`,
+    const el = await fixture<UiScanRepositoriesDialog>(
+      html`<ui-scan-repositories-dialog></ui-scan-repositories-dialog>`,
     );
 
     let initPath: string | undefined;
@@ -733,8 +733,8 @@ describe('gn-scan-repositories-dialog', () => {
       return mockRepoPayload(path);
     };
 
-    const el = await fixture<GnScanRepositoriesDialog>(
-      html`<gn-scan-repositories-dialog></gn-scan-repositories-dialog>`,
+    const el = await fixture<UiScanRepositoriesDialog>(
+      html`<ui-scan-repositories-dialog></ui-scan-repositories-dialog>`,
     );
     let closed = 0;
     el.addEventListener('close', () => {
@@ -796,8 +796,8 @@ describe('gn-scan-repositories-dialog', () => {
       return mockRepoPayload(path);
     };
 
-    const el = await fixture<GnScanRepositoriesDialog>(
-      html`<gn-scan-repositories-dialog></gn-scan-repositories-dialog>`,
+    const el = await fixture<UiScanRepositoriesDialog>(
+      html`<ui-scan-repositories-dialog></ui-scan-repositories-dialog>`,
     );
     await openDialog(el, 'scan', '/code');
     await waitUntil(() => queryAll(el, '.result-item').length > 0, 'the first results list');
@@ -845,8 +845,8 @@ describe('gn-scan-repositories-dialog', () => {
       return mockRepoPayload(path);
     };
 
-    const el = await fixture<GnScanRepositoriesDialog>(
-      html`<gn-scan-repositories-dialog></gn-scan-repositories-dialog>`,
+    const el = await fixture<UiScanRepositoriesDialog>(
+      html`<ui-scan-repositories-dialog></ui-scan-repositories-dialog>`,
     );
     let closed = 0;
     el.addEventListener('close', () => {
@@ -864,7 +864,7 @@ describe('gn-scan-repositories-dialog', () => {
     );
 
     // Escape, the overlay and the × all arrive as the modal's close event.
-    query(el, 'gn-modal')!.dispatchEvent(new CustomEvent('close'));
+    query(el, 'ui-modal')!.dispatchEvent(new CustomEvent('close'));
     await el.updateComplete;
     expect(closed, 'Escape is refused while repositories are opening').to.equal(0);
     expect(el.open).to.equal(true);
@@ -881,8 +881,8 @@ describe('gn-scan-repositories-dialog', () => {
    */
   it('rescans and says so when the same folder is dropped again', async () => {
     mockResponses['scan_for_repositories'] = (args) => scanResult({ root: args.path as string });
-    const el = await fixture<GnScanRepositoriesDialog>(
-      html`<gn-scan-repositories-dialog></gn-scan-repositories-dialog>`,
+    const el = await fixture<UiScanRepositoriesDialog>(
+      html`<ui-scan-repositories-dialog></ui-scan-repositories-dialog>`,
     );
 
     await openDialog(el, 'scan', '/code');
@@ -910,8 +910,8 @@ describe('gn-scan-repositories-dialog', () => {
     // a tab. The shell closes this dialog when that happens; initialising must
     // be refused here too, so the action can never hand a real repository to
     // `init_repository` in the frame before the close lands.
-    const el = await fixture<GnScanRepositoriesDialog>(
-      html`<gn-scan-repositories-dialog></gn-scan-repositories-dialog>`,
+    const el = await fixture<UiScanRepositoriesDialog>(
+      html`<ui-scan-repositories-dialog></ui-scan-repositories-dialog>`,
     );
 
     const initPaths: string[] = [];
@@ -939,8 +939,8 @@ describe('gn-scan-repositories-dialog', () => {
 
   it('restates the offer when a folder that is not a repository is dropped again', async () => {
     mockResponses['scan_for_repositories'] = () => scanResult();
-    const el = await fixture<GnScanRepositoriesDialog>(
-      html`<gn-scan-repositories-dialog></gn-scan-repositories-dialog>`,
+    const el = await fixture<UiScanRepositoriesDialog>(
+      html`<ui-scan-repositories-dialog></ui-scan-repositories-dialog>`,
     );
 
     await openDialog(el, 'offer', '/projects');
@@ -961,8 +961,8 @@ describe('gn-scan-repositories-dialog', () => {
 
   it('rescans a dropped folder that has already been scanned once', async () => {
     mockResponses['scan_for_repositories'] = (args) => scanResult({ root: args.path as string });
-    const el = await fixture<GnScanRepositoriesDialog>(
-      html`<gn-scan-repositories-dialog></gn-scan-repositories-dialog>`,
+    const el = await fixture<UiScanRepositoriesDialog>(
+      html`<ui-scan-repositories-dialog></ui-scan-repositories-dialog>`,
     );
 
     await openDialog(el, 'offer', '/projects');
@@ -991,8 +991,8 @@ describe('gn-scan-repositories-dialog', () => {
       if (attempts === 1) throw new Error('/code no longer exists');
       return scanResult({ root: args.path as string });
     };
-    const el = await fixture<GnScanRepositoriesDialog>(
-      html`<gn-scan-repositories-dialog></gn-scan-repositories-dialog>`,
+    const el = await fixture<UiScanRepositoriesDialog>(
+      html`<ui-scan-repositories-dialog></ui-scan-repositories-dialog>`,
     );
 
     await openDialog(el, 'scan', '/code');
@@ -1009,8 +1009,8 @@ describe('gn-scan-repositories-dialog', () => {
     mockResponses['scan_for_repositories'] = () => new Promise(() => {});
     mockResponses['cancel_repository_scan'] = () => null;
 
-    const el = await fixture<GnScanRepositoriesDialog>(
-      html`<gn-scan-repositories-dialog></gn-scan-repositories-dialog>`,
+    const el = await fixture<UiScanRepositoriesDialog>(
+      html`<ui-scan-repositories-dialog></ui-scan-repositories-dialog>`,
     );
     await openDialog(el, 'scan');
     await waitUntil(

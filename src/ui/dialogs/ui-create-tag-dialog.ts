@@ -8,19 +8,19 @@ import { customElement, state, property, query } from 'lit/decorators.js';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { createTag } from '../../services/git.service.ts';
 import { containsDeepActiveElement } from '../../utils/focus.ts';
-import '../common/gn-toggle.ts';
-import './gn-modal.ts';
-import type { GnModal } from './gn-modal.ts';
+import '../../components/common/gn-toggle.ts';
+import '../common/ui-modal.ts';
+import type { UiModal } from '../common/ui-modal.ts';
 
-@customElement('gn-create-tag-dialog')
-export class GnCreateTagDialog extends LitElement {
+@customElement('ui-create-tag-dialog')
+export class UiCreateTagDialog extends LitElement {
   static styles = [
     sharedStyles,
     css`
       .form {
         display: flex;
         flex-direction: column;
-        gap: var(--spacing-md);
+        gap: 10px;
         min-width: 400px;
       }
 
@@ -33,30 +33,29 @@ export class GnCreateTagDialog extends LitElement {
       .field label {
         font-size: var(--font-size-sm);
         font-weight: var(--font-weight-medium);
-        color: var(--color-text-secondary);
+        color: var(--text-2);
       }
 
       .field input,
       .field textarea {
-        padding: var(--spacing-sm) var(--spacing-md);
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-md);
-        background: var(--color-bg-primary);
-        color: var(--color-text-primary);
-        font-size: var(--font-size-md);
+        padding: 7px 10px;
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        background: var(--bg-input);
+        color: var(--text);
+        font-size: 13px;
         font-family: inherit;
       }
 
       .field input:focus,
       .field textarea:focus {
         outline: none;
-        border-color: var(--color-primary);
-        box-shadow: 0 0 0 2px var(--color-primary-light);
+        border-color: var(--accent);
       }
 
       .field input::placeholder,
       .field textarea::placeholder {
-        color: var(--color-text-muted);
+        color: var(--text-3);
       }
 
       .field textarea {
@@ -66,7 +65,7 @@ export class GnCreateTagDialog extends LitElement {
 
       .field-hint {
         font-size: var(--font-size-xs);
-        color: var(--color-text-muted);
+        color: var(--text-3);
       }
 
       .toggle-field {
@@ -83,40 +82,40 @@ export class GnCreateTagDialog extends LitElement {
 
       .toggle-label-main {
         font-size: var(--font-size-sm);
-        color: var(--color-text-primary);
+        color: var(--text);
       }
 
       .toggle-label-hint {
         font-size: var(--font-size-xs);
-        color: var(--color-text-muted);
+        color: var(--text-3);
       }
 
       .error-message {
         padding: var(--spacing-sm) var(--spacing-md);
-        background: var(--color-error-bg);
-        border: 1px solid var(--color-error);
+        background: var(--red-bg);
+        border: 1px solid var(--red);
         border-radius: var(--radius-md);
-        color: var(--color-error);
+        color: var(--red);
         font-size: var(--font-size-sm);
       }
 
       .btn {
-        padding: var(--spacing-sm) var(--spacing-lg);
-        border-radius: var(--radius-md);
-        font-size: var(--font-size-sm);
+        padding: 4px 9px;
+        border-radius: 6px;
+        font-size: 12px;
         font-weight: var(--font-weight-medium);
         cursor: pointer;
         transition: all var(--transition-fast);
       }
 
       .btn-primary {
-        background: var(--color-primary);
-        color: var(--color-text-inverse);
+        background: var(--accent);
+        color: #fff;
         border: none;
       }
 
       .btn-primary:hover:not(:disabled) {
-        background: var(--color-primary-hover);
+        filter: brightness(1.08);
       }
 
       .btn-primary:disabled {
@@ -125,14 +124,14 @@ export class GnCreateTagDialog extends LitElement {
       }
 
       .btn-secondary {
-        background: transparent;
-        color: var(--color-text-secondary);
-        border: 1px solid var(--color-border);
+        background: var(--bg-tertiary);
+        color: var(--text);
+        border: none;
       }
 
       .btn-secondary:hover {
-        background: var(--color-bg-hover);
-        color: var(--color-text-primary);
+        background: var(--bg-hover);
+        color: var(--text);
       }
     `,
   ];
@@ -167,7 +166,7 @@ export class GnCreateTagDialog extends LitElement {
   @state() private isCreating = false;
   @state() private error = '';
 
-  @query('gn-modal') private modal!: GnModal;
+  @query('ui-modal') private modal!: UiModal;
   @query('#tag-name-input') private inputEl!: HTMLInputElement;
 
   /**
@@ -223,7 +222,7 @@ export class GnCreateTagDialog extends LitElement {
       // fired long after the user could click or Tab into Target or Message and
       // yanked the caret back into the name box mid-keystroke: the rest of the
       // message landed in the tag name, and Create Tag stayed disabled because
-      // Message was still empty. A rAF also lands before gn-modal's own focus
+      // Message was still empty. A rAF also lands before ui-modal's own focus
       // pass, which then sees focus inside and backs off.
       requestAnimationFrame(() => {
         if (!this.isOpen) return;
@@ -346,7 +345,7 @@ export class GnCreateTagDialog extends LitElement {
 
   private handleModalClose(): void {
     // Escape, the overlay and the × must honour the same rule as the disabled
-    // Cancel button. gn-modal.close() sets open=false BEFORE dispatching, and
+    // Cancel button. ui-modal.close() sets open=false BEFORE dispatching, and
     // this handler additionally dropped `isOpen`, so tag creation carried on with
     // no visible surface and reported failure into a hidden dialog.
     if (this.isCreating) {
@@ -366,7 +365,7 @@ export class GnCreateTagDialog extends LitElement {
 
   render() {
     return html`
-      <gn-modal
+      <ui-modal
         modalTitle="Create Tag"
         @close=${this.handleModalClose}
       >
@@ -451,13 +450,13 @@ export class GnCreateTagDialog extends LitElement {
             ${this.isCreating ? 'Creating...' : 'Create Tag'}
           </button>
         </div>
-      </gn-modal>
+      </ui-modal>
     `;
   }
 }
 
 declare global {
   interface HTMLElementTagNameMap {
-    'gn-create-tag-dialog': GnCreateTagDialog;
+    'ui-create-tag-dialog': UiCreateTagDialog;
   }
 }

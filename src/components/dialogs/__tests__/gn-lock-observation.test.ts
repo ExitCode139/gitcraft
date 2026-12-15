@@ -42,7 +42,7 @@ const mockInvoke: MockInvoke = async (command: string) => {
 import { expect, fixture } from '@open-wc/testing';
 import '../gn-interactive-rebase-dialog.ts';
 import '../gn-bisect-dialog.ts';
-import '../gn-create-branch-dialog.ts';
+import '../../../ui/dialogs/ui-create-branch-dialog.ts';
 import '../gn-cherry-pick-dialog.ts';
 import '../gn-branch-cleanup-dialog.ts';
 import '../../dashboard/gn-context-dashboard.ts';
@@ -65,7 +65,7 @@ const SEED: Record<string, (el: Updatable) => void> = {
       { oid: 'abc1234', shortId: 'abc1234', summary: 'a commit', action: 'pick' },
     ];
   },
-  'gn-create-branch-dialog': (el) => {
+  'ui-create-branch-dialog': (el) => {
     const internal = el as unknown as { branchName: string; checkoutAfterCreate: boolean };
     internal.branchName = 'feature/x';
     internal.checkoutAfterCreate = true;
@@ -153,7 +153,7 @@ async function expectSomeControlTracksLock(el: Updatable, what: string): Promise
 const SURFACES = [
   'gn-interactive-rebase-dialog',
   'gn-bisect-dialog',
-  'gn-create-branch-dialog',
+  'ui-create-branch-dialog',
   'gn-cherry-pick-dialog',
   'gn-branch-cleanup-dialog',
 ] as const;
@@ -204,8 +204,8 @@ describe('every lock-claiming surface observes the lock', () => {
   // ref without checking it out touches no working tree. The binding said
   // otherwise, so Create Branch sat greyed out for the whole of an unrelated
   // checkout even with "Checkout after creation" unticked.
-  it('gn-create-branch-dialog allows a no-checkout create while the repo is busy', async () => {
-    const el = await open('gn-create-branch-dialog');
+  it('ui-create-branch-dialog allows a no-checkout create while the repo is busy', async () => {
+    const el = await open('ui-create-branch-dialog');
     const internal = el as unknown as { branchName: string; checkoutAfterCreate: boolean };
     internal.checkoutAfterCreate = false;
     await el.updateComplete;

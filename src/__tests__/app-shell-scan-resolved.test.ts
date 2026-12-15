@@ -37,7 +37,7 @@ import {
   REPOSITORY_SCAN_OFFER_EVENT,
   REPOSITORY_SCAN_RESOLVED_EVENT,
 } from '../services/window-drop.service.ts';
-import type { GnScanRepositoriesDialog } from '../components/dialogs/gn-scan-repositories-dialog.ts';
+import type { UiScanRepositoriesDialog } from '../ui/dialogs/ui-scan-repositories-dialog.ts';
 import type { RepositoryScanResult } from '../services/repo-scan.service.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -65,14 +65,14 @@ async function mountShell(): Promise<AppShell> {
   return el;
 }
 
-function scanDialog(el: AppShell): GnScanRepositoriesDialog {
-  const dialog = el.shadowRoot!.querySelector('gn-scan-repositories-dialog');
+function scanDialog(el: AppShell): UiScanRepositoriesDialog {
+  const dialog = el.shadowRoot!.querySelector('ui-scan-repositories-dialog');
   if (!dialog) throw new Error('the shell renders no scan dialog');
   return dialog;
 }
 
 /** Drop a folder that is not a repository, as the drop service does. */
-async function openOffer(el: AppShell): Promise<GnScanRepositoriesDialog> {
+async function openOffer(el: AppShell): Promise<UiScanRepositoriesDialog> {
   window.dispatchEvent(
     new CustomEvent<{ path: string }>(REPOSITORY_SCAN_OFFER_EVENT, { detail: { path: DROPPED } }),
   );
@@ -84,8 +84,8 @@ async function openOffer(el: AppShell): Promise<GnScanRepositoriesDialog> {
 
 /** Take the offer, and wait for the phase the mocked scan produces. */
 async function scanFromOffer(
-  dialog: GnScanRepositoriesDialog,
-  ready: (dialog: GnScanRepositoriesDialog) => boolean,
+  dialog: UiScanRepositoriesDialog,
+  ready: (dialog: UiScanRepositoriesDialog) => boolean,
 ): Promise<void> {
   const scanButton = [
     ...dialog.shadowRoot!.querySelectorAll<HTMLButtonElement>('.offer-actions button'),

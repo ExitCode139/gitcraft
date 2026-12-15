@@ -10,23 +10,23 @@ import { createBranch } from '../../services/git.service.ts';
 import { suggestBranchName } from '../../services/ai-explain.service.ts';
 import { showToast } from '../../services/notification.service.ts';
 import { containsDeepActiveElement } from '../../utils/focus.ts';
-import './gn-modal.ts';
-import type { GnModal } from './gn-modal.ts';
+import '../common/ui-modal.ts';
+import type { UiModal } from '../common/ui-modal.ts';
 import {
   tryAcquireRefOp,
   releaseRefOp,
   RefLockController,
 } from '../../utils/ref-lock.ts';
 
-@customElement('gn-create-branch-dialog')
-export class GnCreateBranchDialog extends LitElement {
+@customElement('ui-create-branch-dialog')
+export class UiCreateBranchDialog extends LitElement {
   static styles = [
     sharedStyles,
     css`
       .form {
         display: flex;
         flex-direction: column;
-        gap: var(--spacing-md);
+        gap: 10px;
         min-width: 400px;
       }
 
@@ -39,32 +39,31 @@ export class GnCreateBranchDialog extends LitElement {
       .field label {
         font-size: var(--font-size-sm);
         font-weight: var(--font-weight-medium);
-        color: var(--color-text-secondary);
+        color: var(--text-2);
       }
 
       .field input {
-        padding: var(--spacing-sm) var(--spacing-md);
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-md);
-        background: var(--color-bg-primary);
-        color: var(--color-text-primary);
-        font-size: var(--font-size-md);
+        padding: 7px 10px;
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        background: var(--bg-input);
+        color: var(--text);
+        font-size: 13px;
         font-family: inherit;
       }
 
       .field input:focus {
         outline: none;
-        border-color: var(--color-primary);
-        box-shadow: 0 0 0 2px var(--color-primary-light);
+        border-color: var(--accent);
       }
 
       .field input::placeholder {
-        color: var(--color-text-muted);
+        color: var(--text-3);
       }
 
       .field-hint {
         font-size: var(--font-size-xs);
-        color: var(--color-text-muted);
+        color: var(--text-3);
       }
 
       .input-with-action {
@@ -83,10 +82,10 @@ export class GnCreateBranchDialog extends LitElement {
         align-items: center;
         gap: 6px;
         padding: 0 var(--spacing-sm);
-        border: 1px solid var(--color-border);
+        border: 1px solid var(--border);
         border-radius: var(--radius-md);
-        background: var(--color-bg-tertiary);
-        color: var(--color-text-secondary);
+        background: var(--bg-tertiary);
+        color: var(--text-2);
         font-size: var(--font-size-xs);
         font-weight: var(--font-weight-medium);
         cursor: pointer;
@@ -95,9 +94,9 @@ export class GnCreateBranchDialog extends LitElement {
       }
 
       .suggest-ai-btn:hover:not(:disabled) {
-        background: var(--color-primary);
+        background: var(--accent);
         color: white;
-        border-color: var(--color-primary);
+        border-color: var(--accent);
       }
 
       .suggest-ai-btn:disabled {
@@ -120,10 +119,10 @@ export class GnCreateBranchDialog extends LitElement {
 
       .alt-chip {
         padding: 2px 8px;
-        border: 1px solid var(--color-border);
+        border: 1px solid var(--border);
         border-radius: var(--radius-sm);
-        background: var(--color-bg-tertiary);
-        color: var(--color-text-secondary);
+        background: var(--bg-tertiary);
+        color: var(--text-2);
         font-family: var(--font-family-mono);
         font-size: var(--font-size-xs);
         cursor: pointer;
@@ -131,14 +130,14 @@ export class GnCreateBranchDialog extends LitElement {
       }
 
       .alt-chip:hover {
-        background: var(--color-bg-hover);
-        color: var(--color-primary);
-        border-color: var(--color-primary);
+        background: var(--bg-hover);
+        color: var(--accent);
+        border-color: var(--accent);
       }
 
       .rationale-hint {
         font-size: var(--font-size-xs);
-        color: var(--color-text-secondary);
+        color: var(--text-2);
         font-style: italic;
       }
 
@@ -151,41 +150,41 @@ export class GnCreateBranchDialog extends LitElement {
       .checkbox-field input[type="checkbox"] {
         width: 16px;
         height: 16px;
-        accent-color: var(--color-primary);
+        accent-color: var(--accent);
       }
 
       .checkbox-field label {
         font-size: var(--font-size-sm);
-        color: var(--color-text-primary);
+        color: var(--text);
         cursor: pointer;
       }
 
       .error-message {
         padding: var(--spacing-sm) var(--spacing-md);
-        background: var(--color-error-bg);
-        border: 1px solid var(--color-error);
+        background: var(--red-bg);
+        border: 1px solid var(--red);
         border-radius: var(--radius-md);
-        color: var(--color-error);
+        color: var(--red);
         font-size: var(--font-size-sm);
       }
 
       .btn {
-        padding: var(--spacing-sm) var(--spacing-lg);
-        border-radius: var(--radius-md);
-        font-size: var(--font-size-sm);
+        padding: 4px 9px;
+        border-radius: 6px;
+        font-size: 12px;
         font-weight: var(--font-weight-medium);
         cursor: pointer;
         transition: all var(--transition-fast);
       }
 
       .btn-primary {
-        background: var(--color-primary);
-        color: var(--color-text-inverse);
+        background: var(--accent);
+        color: #fff;
         border: none;
       }
 
       .btn-primary:hover:not(:disabled) {
-        background: var(--color-primary-hover);
+        filter: brightness(1.08);
       }
 
       .btn-primary:disabled {
@@ -194,14 +193,14 @@ export class GnCreateBranchDialog extends LitElement {
       }
 
       .btn-secondary {
-        background: transparent;
-        color: var(--color-text-secondary);
-        border: 1px solid var(--color-border);
+        background: var(--bg-tertiary);
+        color: var(--text);
+        border: none;
       }
 
       .btn-secondary:hover {
-        background: var(--color-bg-hover);
-        color: var(--color-text-primary);
+        background: var(--bg-hover);
+        color: var(--text);
       }
     `,
   ];
@@ -250,7 +249,7 @@ export class GnCreateBranchDialog extends LitElement {
   @state() private suggestionRationale = '';
   @state() private error = '';
 
-  @query('gn-modal') private modal!: GnModal;
+  @query('ui-modal') private modal!: UiModal;
   @query('#branch-name-input') private inputEl!: HTMLInputElement;
 
   public open(startPoint?: string): void {
@@ -291,7 +290,7 @@ export class GnCreateBranchDialog extends LitElement {
       // is still nobody's. The unguarded 100ms timer this replaces fired long
       // after the user could click or Tab into another control and yanked the
       // caret back into the name box mid-keystroke. A rAF also lands before
-      // gn-modal's own focus pass, which then sees focus inside and backs off.
+      // ui-modal's own focus pass, which then sees focus inside and backs off.
       requestAnimationFrame(() => {
         if (!this.isOpen) return;
         if (containsDeepActiveElement(this)) return;
@@ -435,7 +434,7 @@ export class GnCreateBranchDialog extends LitElement {
 
   private handleModalClose(): void {
     // Escape, the overlay and the × must honour the same rule as the disabled
-    // Cancel button. gn-modal.close() sets open=false BEFORE dispatching, and
+    // Cancel button. ui-modal.close() sets open=false BEFORE dispatching, and
     // this handler additionally dropped `isOpen`, so branch creation carried on with
     // no visible surface and reported failure into a hidden dialog.
     if (this.isCreating) {
@@ -453,7 +452,7 @@ export class GnCreateBranchDialog extends LitElement {
 
   render() {
     return html`
-      <gn-modal
+      <ui-modal
         modalTitle="Create Branch"
         @close=${this.handleModalClose}
       >
@@ -513,7 +512,7 @@ export class GnCreateBranchDialog extends LitElement {
                 type="text"
                 .value=${this.startPoint}
                 disabled
-                style="background: var(--color-bg-tertiary);"
+                style="background: var(--bg-tertiary);"
               />
             </div>
           ` : ''}
@@ -555,13 +554,13 @@ export class GnCreateBranchDialog extends LitElement {
             ${this.isCreating ? 'Creating...' : 'Create Branch'}
           </button>
         </div>
-      </gn-modal>
+      </ui-modal>
     `;
   }
 }
 
 declare global {
   interface HTMLElementTagNameMap {
-    'gn-create-branch-dialog': GnCreateBranchDialog;
+    'ui-create-branch-dialog': UiCreateBranchDialog;
   }
 }

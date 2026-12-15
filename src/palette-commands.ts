@@ -4,10 +4,10 @@ import type { OpenRepository } from './stores/index.ts';
 import type { PaletteCommand } from './components/dialogs/gn-command-palette.ts';
 import type { SearchDialogMode } from './components/dialogs/gn-search-dialog.ts';
 import type { UiCommitList } from './ui/center/ui-commit-list.ts';
-import type { GnCreateTagDialog } from './components/dialogs/gn-create-tag-dialog.ts';
-import type { GnCreateBranchDialog } from './components/dialogs/gn-create-branch-dialog.ts';
+import type { UiCreateTagDialog } from './ui/dialogs/ui-create-tag-dialog.ts';
+import type { UiCreateBranchDialog } from './ui/dialogs/ui-create-branch-dialog.ts';
 import type { GnExportImportDialog } from './components/dialogs/gn-export-import-dialog.ts';
-import type { GnDescribeDialog } from './components/dialogs/gn-describe-dialog.ts';
+import type { UiDescribeDialog } from './ui/dialogs/ui-describe-dialog.ts';
 import type { GnCompareBranchesDialog } from './components/dialogs/gn-compare-branches-dialog.ts';
 import { dialogs } from './stores/dialog.store.ts';
 import { repositoryStore } from './stores/index.ts';
@@ -35,10 +35,10 @@ export interface PaletteCommandHost {
   readonly shadowRoot: ShadowRoot | null;
 
   readonly commitList?: UiCommitList;
-  readonly createTagDialog?: GnCreateTagDialog;
-  readonly createBranchDialog?: GnCreateBranchDialog;
+  readonly createTagDialog?: UiCreateTagDialog;
+  readonly createBranchDialog?: UiCreateBranchDialog;
   readonly exportImportDialog?: GnExportImportDialog;
-  readonly describeDialog?: GnDescribeDialog;
+  readonly describeDialog?: UiDescribeDialog;
   readonly compareBranchesDialog?: GnCompareBranchesDialog;
 
   /** Wrap an action so it toasts "open a repository first" when there is none. */

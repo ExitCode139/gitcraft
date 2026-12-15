@@ -16,8 +16,8 @@ let mockInvoke: MockInvoke = () => Promise.resolve(null);
 };
 
 import { expect, fixture, html, waitUntil } from '@open-wc/testing';
-import '../gn-checkpoints-dialog.ts';
-import type { GnCheckpointsDialog } from '../gn-checkpoints-dialog.ts';
+import '../ui-checkpoints-dialog.ts';
+import type { UiCheckpointsDialog } from '../ui-checkpoints-dialog.ts';
 import type { Checkpoint } from '../../../services/git.service.ts';
 import { uiStore } from '../../../stores/ui.store.ts';
 import { releaseRefOp, tryAcquireRefOp } from '../../../utils/ref-lock.ts';
@@ -96,9 +96,9 @@ function toasts(type: string) {
   return uiStore.getState().toasts.filter((t) => t.type === type).map((t) => t.message);
 }
 
-async function render(): Promise<GnCheckpointsDialog> {
-  const el = await fixture<GnCheckpointsDialog>(
-    html`<gn-checkpoints-dialog .repositoryPath=${REPO}></gn-checkpoints-dialog>`,
+async function render(): Promise<UiCheckpointsDialog> {
+  const el = await fixture<UiCheckpointsDialog>(
+    html`<ui-checkpoints-dialog .repositoryPath=${REPO}></ui-checkpoints-dialog>`,
   );
   el.open = true;
   await el.updateComplete;
@@ -108,11 +108,11 @@ async function render(): Promise<GnCheckpointsDialog> {
   return el;
 }
 
-const $ = (el: GnCheckpointsDialog, sel: string) => el.shadowRoot!.querySelector<HTMLElement>(sel);
-const $$ = (el: GnCheckpointsDialog, sel: string) =>
+const $ = (el: UiCheckpointsDialog, sel: string) => el.shadowRoot!.querySelector<HTMLElement>(sel);
+const $$ = (el: UiCheckpointsDialog, sel: string) =>
   Array.from(el.shadowRoot!.querySelectorAll<HTMLElement>(sel));
 
-describe('gn-checkpoints-dialog', () => {
+describe('ui-checkpoints-dialog', () => {
   beforeEach(() => {
     invokeCalls.length = 0;
     uiStore.setState({ toasts: [] });

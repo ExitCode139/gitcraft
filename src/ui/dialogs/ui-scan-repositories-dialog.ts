@@ -26,7 +26,7 @@ import { openRepositoryPath } from '../../services/repository-open.service.ts';
 import { showToast } from '../../services/notification.service.ts';
 import { repositoryStore } from '../../stores/index.ts';
 import type { UnlistenFn } from '@tauri-apps/api/event';
-import './gn-modal.ts';
+import '../common/ui-modal.ts';
 
 type ScanPhase = 'offer' | 'scanning' | 'results' | 'error';
 
@@ -36,8 +36,8 @@ function folderName(path: string): string {
   return segments[segments.length - 1] ?? path;
 }
 
-@customElement('gn-scan-repositories-dialog')
-export class GnScanRepositoriesDialog extends LitElement {
+@customElement('ui-scan-repositories-dialog')
+export class UiScanRepositoriesDialog extends LitElement {
   static styles = [
     sharedStyles,
     css`
@@ -52,13 +52,13 @@ export class GnScanRepositoriesDialog extends LitElement {
       .folder-path {
         font-family: var(--font-family-mono);
         font-size: var(--font-size-xs);
-        color: var(--color-text-secondary);
+        color: var(--text-2);
         word-break: break-all;
       }
 
       .explanation {
         font-size: var(--font-size-sm);
-        color: var(--color-text-secondary);
+        color: var(--text-2);
       }
 
       .offer-actions {
@@ -72,14 +72,14 @@ export class GnScanRepositoriesDialog extends LitElement {
         align-items: center;
         gap: var(--spacing-sm);
         font-size: var(--font-size-sm);
-        color: var(--color-text-secondary);
+        color: var(--text-2);
       }
 
       .spinner {
         width: 16px;
         height: 16px;
-        border: 2px solid var(--color-border);
-        border-top-color: var(--color-primary);
+        border: 2px solid var(--border);
+        border-top-color: var(--accent);
         border-radius: 50%;
         animation: spin 0.8s linear infinite;
         flex-shrink: 0;
@@ -103,7 +103,7 @@ export class GnScanRepositoriesDialog extends LitElement {
         justify-content: space-between;
         gap: var(--spacing-sm);
         font-size: var(--font-size-xs);
-        color: var(--color-text-muted);
+        color: var(--text-3);
       }
 
       .toolbar-actions {
@@ -114,7 +114,7 @@ export class GnScanRepositoriesDialog extends LitElement {
       .link-btn {
         background: none;
         border: none;
-        color: var(--color-primary);
+        color: var(--accent);
         cursor: pointer;
         font-size: var(--font-size-xs);
         padding: 0;
@@ -130,7 +130,7 @@ export class GnScanRepositoriesDialog extends LitElement {
         gap: 2px;
         max-height: 320px;
         overflow-y: auto;
-        border: 1px solid var(--color-border);
+        border: 1px solid var(--border);
         border-radius: var(--radius-md);
         padding: var(--spacing-xs);
       }
@@ -145,7 +145,7 @@ export class GnScanRepositoriesDialog extends LitElement {
       }
 
       .result-item:hover {
-        background: var(--color-bg-hover);
+        background: var(--bg-hover);
       }
 
       .result-info {
@@ -155,7 +155,7 @@ export class GnScanRepositoriesDialog extends LitElement {
 
       .result-name {
         font-size: var(--font-size-sm);
-        color: var(--color-text-primary);
+        color: var(--text);
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -163,7 +163,7 @@ export class GnScanRepositoriesDialog extends LitElement {
 
       .result-path {
         font-size: var(--font-size-xs);
-        color: var(--color-text-muted);
+        color: var(--text-3);
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -172,8 +172,8 @@ export class GnScanRepositoriesDialog extends LitElement {
       .badge {
         flex-shrink: 0;
         font-size: var(--font-size-xs);
-        color: var(--color-text-muted);
-        border: 1px solid var(--color-border);
+        color: var(--text-3);
+        border: 1px solid var(--border);
         border-radius: var(--radius-sm);
         padding: 0 var(--spacing-xs);
       }
@@ -182,35 +182,35 @@ export class GnScanRepositoriesDialog extends LitElement {
         font-size: var(--font-size-xs);
         padding: var(--spacing-sm);
         border-radius: var(--radius-md);
-        background: var(--color-bg-secondary);
-        color: var(--color-text-secondary);
+        background: var(--bg);
+        color: var(--text-2);
       }
 
       .notice.warning {
-        color: var(--color-warning);
+        color: var(--amber);
       }
 
       .error-message {
         font-size: var(--font-size-sm);
-        color: var(--color-error);
+        color: var(--red);
       }
 
       .btn {
-        padding: var(--spacing-sm) var(--spacing-lg);
-        border-radius: var(--radius-md);
-        font-size: var(--font-size-sm);
+        padding: 4px 9px;
+        border-radius: 6px;
+        font-size: 12px;
         font-weight: var(--font-weight-medium);
         cursor: pointer;
       }
 
       .btn-primary {
-        background: var(--color-primary);
-        color: var(--color-text-inverse);
+        background: var(--accent);
+        color: #fff;
         border: none;
       }
 
       .btn-primary:hover:not(:disabled) {
-        background: var(--color-primary-hover);
+        filter: brightness(1.08);
       }
 
       .btn-primary:disabled {
@@ -219,14 +219,14 @@ export class GnScanRepositoriesDialog extends LitElement {
       }
 
       .btn-secondary {
-        background: transparent;
-        color: var(--color-text-secondary);
-        border: 1px solid var(--color-border);
+        background: var(--bg-tertiary);
+        color: var(--text);
+        border: none;
       }
 
       .btn-secondary:hover:not(:disabled) {
-        background: var(--color-bg-hover);
-        color: var(--color-text-primary);
+        background: var(--bg-hover);
+        color: var(--text);
       }
 
       .btn-secondary:disabled {
@@ -876,7 +876,7 @@ export class GnScanRepositoriesDialog extends LitElement {
 
   render() {
     return html`
-      <gn-modal
+      <ui-modal
         modalTitle="Scan for Repositories"
         ?open=${this.open}
         @close=${this.handleModalClose}
@@ -886,13 +886,13 @@ export class GnScanRepositoriesDialog extends LitElement {
         ${this.phase === 'results' ? this.renderResults() : ''}
         ${this.phase === 'error' ? this.renderError() : ''}
         <div slot="footer">${this.renderFooter()}</div>
-      </gn-modal>
+      </ui-modal>
     `;
   }
 }
 
 declare global {
   interface HTMLElementTagNameMap {
-    'gn-scan-repositories-dialog': GnScanRepositoriesDialog;
+    'ui-scan-repositories-dialog': UiScanRepositoriesDialog;
   }
 }

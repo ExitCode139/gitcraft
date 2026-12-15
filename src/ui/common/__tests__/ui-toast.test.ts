@@ -17,7 +17,7 @@
 };
 
 import { expect, fixture, html } from '@open-wc/testing';
-import '../gn-toast-container.ts';
+import '../ui-toast.ts';
 import { uiStore } from '../../../stores/ui.store.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -30,7 +30,7 @@ import { uiStore } from '../../../stores/ui.store.ts';
 async function containerWith(
   toasts: Array<{ message: string; action: { label: string; callback: () => void } }>,
 ): Promise<any> {
-  const el = await fixture<any>(html`<gn-toast-container></gn-toast-container>`);
+  const el = await fixture<any>(html`<ui-toast></ui-toast>`);
   await el.updateComplete;
   for (const t of toasts) {
     uiStore.getState().addToast({ message: t.message, type: 'error', action: t.action });

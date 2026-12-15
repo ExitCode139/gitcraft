@@ -25,15 +25,15 @@ const mockInvoke: MockInvoke = () => Promise.resolve(null);
 };
 
 import { expect, fixture, html } from '@open-wc/testing';
-import type { GnCreateTagDialog } from '../gn-create-tag-dialog.ts';
-import '../gn-create-tag-dialog.ts';
+import type { UiCreateTagDialog } from '../ui-create-tag-dialog.ts';
+import '../ui-create-tag-dialog.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 /** An open dialog with a name and the first line of a message typed. */
-async function armedDialog(): Promise<GnCreateTagDialog> {
-  const el = await fixture<GnCreateTagDialog>(
-    html`<gn-create-tag-dialog .repositoryPath=${'/test/repo'}></gn-create-tag-dialog>`,
+async function armedDialog(): Promise<UiCreateTagDialog> {
+  const el = await fixture<UiCreateTagDialog>(
+    html`<ui-create-tag-dialog .repositoryPath=${'/test/repo'}></ui-create-tag-dialog>`,
   );
   await el.updateComplete;
   el.open();
@@ -67,7 +67,7 @@ async function waitForCreateTag(): Promise<void> {
   }
 }
 
-describe('gn-create-tag-dialog Enter handling', () => {
+describe('ui-create-tag-dialog Enter handling', () => {
   beforeEach(() => {
     invokeCalls.length = 0;
   });

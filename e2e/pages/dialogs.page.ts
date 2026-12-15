@@ -151,11 +151,11 @@ export class CreateBranchDialogPage extends BaseDialog {
   readonly checkoutCheckbox: Locator;
 
   constructor(page: Page) {
-    super(page, 'gn-create-branch-dialog');
+    super(page, 'ui-create-branch-dialog');
     // Use role-based selector for the Branch Name input
     this.nameInput = page.getByRole('textbox', { name: 'Branch Name' });
     // Use exact match for Create Branch button to avoid matching "Create tag" button
-    this.createButton = page.locator('gn-create-branch-dialog').getByRole('button', { name: 'Create Branch' });
+    this.createButton = page.locator('ui-create-branch-dialog').getByRole('button', { name: 'Create Branch' });
     this.checkoutCheckbox = this.dialog.locator('input[type="checkbox"]');
   }
 

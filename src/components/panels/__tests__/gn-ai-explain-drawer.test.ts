@@ -101,8 +101,8 @@ Object.defineProperty(navigator, 'clipboard', {
 
 import '../gn-ai-explain-drawer.ts';
 import type { GnAiExplainDrawer } from '../gn-ai-explain-drawer.ts';
-import '../../dialogs/gn-create-branch-dialog.ts';
-import type { GnCreateBranchDialog } from '../../dialogs/gn-create-branch-dialog.ts';
+import '../../../ui/dialogs/ui-create-branch-dialog.ts';
+import type { UiCreateBranchDialog } from '../../../ui/dialogs/ui-create-branch-dialog.ts';
 
 describe('gn-ai-explain-drawer', () => {
   beforeEach(() => {
@@ -229,9 +229,9 @@ describe('gn-ai-explain-drawer', () => {
     ).to.be.false;
   });
 
-  it('populates branch name and alternatives via Suggest with AI in gn-create-branch-dialog', async () => {
-    const dialog = await fixture<GnCreateBranchDialog>(html`
-      <gn-create-branch-dialog .repositoryPath=${'/test/repo'}></gn-create-branch-dialog>
+  it('populates branch name and alternatives via Suggest with AI in ui-create-branch-dialog', async () => {
+    const dialog = await fixture<UiCreateBranchDialog>(html`
+      <ui-create-branch-dialog .repositoryPath=${'/test/repo'}></ui-create-branch-dialog>
     `);
 
     dialog.open();

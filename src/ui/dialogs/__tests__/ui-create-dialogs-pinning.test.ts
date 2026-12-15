@@ -25,10 +25,10 @@ const invokeCalls: Array<{ command: string; args?: unknown }> = [];
 
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
 import { expect, fixture, html } from '@open-wc/testing';
-import type { GnCreateTagDialog } from '../gn-create-tag-dialog.ts';
-import type { GnCreateBranchDialog } from '../gn-create-branch-dialog.ts';
-import '../gn-create-tag-dialog.ts';
-import '../gn-create-branch-dialog.ts';
+import type { UiCreateTagDialog } from '../ui-create-tag-dialog.ts';
+import type { UiCreateBranchDialog } from '../ui-create-branch-dialog.ts';
+import '../ui-create-tag-dialog.ts';
+import '../ui-create-branch-dialog.ts';
 
 const REPO_A = '/repo/a';
 const REPO_B = '/repo/b';
@@ -39,8 +39,8 @@ describe('create-branch start point does not leak between entry points', () => {
     // reset() cleared every field except startPoint, so a ref picked once from
     // the context menu stuck for the session: every later Create Branch cut
     // from that ref instead of HEAD, shown only in a disabled "Based on" field.
-    const el = await fixture<GnCreateBranchDialog>(
-      html`<gn-create-branch-dialog .repositoryPath=${REPO_A}></gn-create-branch-dialog>`,
+    const el = await fixture<UiCreateBranchDialog>(
+      html`<ui-create-branch-dialog .repositoryPath=${REPO_A}></ui-create-branch-dialog>`,
     );
     await el.updateComplete;
 
@@ -57,8 +57,8 @@ describe('create-branch start point does not leak between entry points', () => {
   });
 
   it('create_branch is invoked with no start point after a reopen', async () => {
-    const el = await fixture<GnCreateBranchDialog>(
-      html`<gn-create-branch-dialog .repositoryPath=${REPO_A}></gn-create-branch-dialog>`,
+    const el = await fixture<UiCreateBranchDialog>(
+      html`<ui-create-branch-dialog .repositoryPath=${REPO_A}></ui-create-branch-dialog>`,
     );
     await el.updateComplete;
 
@@ -80,8 +80,8 @@ describe('create-branch start point does not leak between entry points', () => {
   });
 
   it('an explicit start point still reaches create_branch', async () => {
-    const el = await fixture<GnCreateBranchDialog>(
-      html`<gn-create-branch-dialog .repositoryPath=${REPO_A}></gn-create-branch-dialog>`,
+    const el = await fixture<UiCreateBranchDialog>(
+      html`<ui-create-branch-dialog .repositoryPath=${REPO_A}></ui-create-branch-dialog>`,
     );
     await el.updateComplete;
 
@@ -105,8 +105,8 @@ describe('create-tag / create-branch dialog pinning', () => {
   });
 
   it('create-tag targets the repo it was opened for after a mid-dialog tab switch', async () => {
-    const el = await fixture<GnCreateTagDialog>(
-      html`<gn-create-tag-dialog .repositoryPath=${REPO_A}></gn-create-tag-dialog>`,
+    const el = await fixture<UiCreateTagDialog>(
+      html`<ui-create-tag-dialog .repositoryPath=${REPO_A}></ui-create-tag-dialog>`,
     );
     await el.updateComplete;
 
@@ -140,8 +140,8 @@ describe('create-tag / create-branch dialog pinning', () => {
   });
 
   it('create-tag exposes its pinned repo only while open, for host self-close', async () => {
-    const el = await fixture<GnCreateTagDialog>(
-      html`<gn-create-tag-dialog .repositoryPath=${REPO_A}></gn-create-tag-dialog>`,
+    const el = await fixture<UiCreateTagDialog>(
+      html`<ui-create-tag-dialog .repositoryPath=${REPO_A}></ui-create-tag-dialog>`,
     );
     await el.updateComplete;
 
@@ -154,8 +154,8 @@ describe('create-tag / create-branch dialog pinning', () => {
   });
 
   it('create-branch targets the repo it was opened for after a mid-dialog tab switch', async () => {
-    const el = await fixture<GnCreateBranchDialog>(
-      html`<gn-create-branch-dialog .repositoryPath=${REPO_A}></gn-create-branch-dialog>`,
+    const el = await fixture<UiCreateBranchDialog>(
+      html`<ui-create-branch-dialog .repositoryPath=${REPO_A}></ui-create-branch-dialog>`,
     );
     await el.updateComplete;
 
@@ -185,8 +185,8 @@ describe('create-tag / create-branch dialog pinning', () => {
   });
 
   it('create-branch exposes its pinned repo only while open, for host self-close', async () => {
-    const el = await fixture<GnCreateBranchDialog>(
-      html`<gn-create-branch-dialog .repositoryPath=${REPO_A}></gn-create-branch-dialog>`,
+    const el = await fixture<UiCreateBranchDialog>(
+      html`<ui-create-branch-dialog .repositoryPath=${REPO_A}></ui-create-branch-dialog>`,
     );
     await el.updateComplete;
 
@@ -206,8 +206,8 @@ describe('create-tag / create-branch deferred reveal', () => {
   // e.g. by the host's tab-close sweep — which would leave modal.open true
   // while isOpen is false: a visible dialog the app believes is shut.
   it('does not re-reveal the tag dialog when close() lands first', async () => {
-    const el = await fixture<GnCreateTagDialog>(
-      html`<gn-create-tag-dialog .repositoryPath=${REPO_A}></gn-create-tag-dialog>`
+    const el = await fixture<UiCreateTagDialog>(
+      html`<ui-create-tag-dialog .repositoryPath=${REPO_A}></ui-create-tag-dialog>`
     );
     await el.updateComplete;
 
@@ -216,15 +216,15 @@ describe('create-tag / create-branch deferred reveal', () => {
     await el.updateComplete;
     await new Promise((r) => setTimeout(r, 0));
 
-    const modal = el.shadowRoot!.querySelector('gn-modal') as HTMLElement & { open: boolean };
+    const modal = el.shadowRoot!.querySelector('ui-modal') as HTMLElement & { open: boolean };
     expect(modal.open, 'modal must stay closed').to.be.false;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     expect((el as any).isOpen, 'isOpen agrees with the modal').to.be.false;
   });
 
   it('does not re-reveal the branch dialog when close() lands first', async () => {
-    const el = await fixture<GnCreateBranchDialog>(
-      html`<gn-create-branch-dialog .repositoryPath=${REPO_A}></gn-create-branch-dialog>`
+    const el = await fixture<UiCreateBranchDialog>(
+      html`<ui-create-branch-dialog .repositoryPath=${REPO_A}></ui-create-branch-dialog>`
     );
     await el.updateComplete;
 
@@ -233,15 +233,15 @@ describe('create-tag / create-branch deferred reveal', () => {
     await el.updateComplete;
     await new Promise((r) => setTimeout(r, 0));
 
-    const modal = el.shadowRoot!.querySelector('gn-modal') as HTMLElement & { open: boolean };
+    const modal = el.shadowRoot!.querySelector('ui-modal') as HTMLElement & { open: boolean };
     expect(modal.open, 'modal must stay closed').to.be.false;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     expect((el as any).isOpen, 'isOpen agrees with the modal').to.be.false;
   });
 
   it('still opens normally when close() does not intervene', async () => {
-    const el = await fixture<GnCreateTagDialog>(
-      html`<gn-create-tag-dialog .repositoryPath=${REPO_A}></gn-create-tag-dialog>`
+    const el = await fixture<UiCreateTagDialog>(
+      html`<ui-create-tag-dialog .repositoryPath=${REPO_A}></ui-create-tag-dialog>`
     );
     await el.updateComplete;
 
@@ -249,7 +249,7 @@ describe('create-tag / create-branch deferred reveal', () => {
     await el.updateComplete;
     await new Promise((r) => setTimeout(r, 0));
 
-    const modal = el.shadowRoot!.querySelector('gn-modal') as HTMLElement & { open: boolean };
+    const modal = el.shadowRoot!.querySelector('ui-modal') as HTMLElement & { open: boolean };
     expect(modal.open, 'deferral still reveals the dialog').to.be.true;
   });
 });

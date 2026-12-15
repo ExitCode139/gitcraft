@@ -28,8 +28,8 @@ import type { UiStashList } from '../ui-stash-list.ts';
 // Import the actual component
 import '../ui-stash-list.ts';
 // Side-effect import so showPrompt finds the singleton already in the DOM.
-import '../../../components/dialogs/gn-prompt-dialog.ts';
-import type { GnPromptDialog } from '../../../components/dialogs/gn-prompt-dialog.ts';
+import '../../../ui/dialogs/ui-prompt-dialog.ts';
+import type { UiPromptDialog } from '../../../ui/dialogs/ui-prompt-dialog.ts';
 import { tryAcquireRefOp, resetRefOpLocks } from '../../../utils/ref-lock.ts';
 import { uiStore } from '../../../stores/ui.store.ts';
 
@@ -39,16 +39,16 @@ import { uiStore } from '../../../stores/ui.store.ts';
  * which keeps git's default naming and the exact behaviour asserted below.
  */
 function setupMockPrompt(value: string | null): void {
-  let dialog = document.querySelector<GnPromptDialog>('gn-prompt-dialog');
+  let dialog = document.querySelector<UiPromptDialog>('ui-prompt-dialog');
   if (!dialog) {
-    dialog = document.createElement('gn-prompt-dialog') as GnPromptDialog;
+    dialog = document.createElement('ui-prompt-dialog') as UiPromptDialog;
     document.body.appendChild(dialog);
   }
   dialog.open = async () => value;
 }
 
 function cleanupMockPrompt(): void {
-  const dialog = document.querySelector('gn-prompt-dialog');
+  const dialog = document.querySelector('ui-prompt-dialog');
   if (dialog) dialog.remove();
 }
 

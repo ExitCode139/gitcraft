@@ -94,7 +94,7 @@ describe('ui-tag-list operationInProgress guards', () => {
     // dialogs with different pinned targets. app-shell owns the only instance.
     const el = await createComponent();
     await el.updateComplete;
-    expect(el.shadowRoot!.querySelector('gn-create-tag-dialog')).to.be.null;
+    expect(el.shadowRoot!.querySelector('ui-create-tag-dialog')).to.be.null;
   });
 
   it('asks the host to open create-tag, carrying the tag it was invoked on', async () => {

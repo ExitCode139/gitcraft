@@ -19,10 +19,10 @@ let cbId = 0;
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
 import { expect, fixture, html } from '@open-wc/testing';
 import type { LitElement } from 'lit';
-import type { GnCreateTagDialog } from '../gn-create-tag-dialog.ts';
-import type { GnCreateBranchDialog } from '../gn-create-branch-dialog.ts';
-import '../gn-create-tag-dialog.ts';
-import '../gn-create-branch-dialog.ts';
+import type { UiCreateTagDialog } from '../ui-create-tag-dialog.ts';
+import type { UiCreateBranchDialog } from '../ui-create-branch-dialog.ts';
+import '../ui-create-tag-dialog.ts';
+import '../ui-create-branch-dialog.ts';
 import { deepActiveElement } from '../../../utils/focus.ts';
 
 /**
@@ -40,22 +40,22 @@ function afterFocusPass(): Promise<void> {
  * Advance to the point where the modal is visible but the dialog's deferred
  * focus pass has not yet run — the window in which a real user can click into
  * another field. `open()` reveals the modal from a `updateComplete.then`, and
- * the reveal only takes effect once <gn-modal> has reflected `open`; both are
+ * the reveal only takes effect once <ui-modal> has reflected `open`; both are
  * microtasks, so they all land before the pending frame.
  */
 async function openAndSettleBeforeFocusPass(el: LitElement): Promise<void> {
   (el as unknown as { open: () => void }).open();
   await el.updateComplete;
   await el.updateComplete;
-  const modal = el.shadowRoot!.querySelector('gn-modal') as LitElement & { open: boolean };
+  const modal = el.shadowRoot!.querySelector('ui-modal') as LitElement & { open: boolean };
   expect(modal.open).to.equal(true);
   await modal.updateComplete;
 }
 
 describe('create-tag / create-branch deferred focus', () => {
   it('create-tag focuses the name field when the user has not taken focus', async () => {
-    const el = await fixture<GnCreateTagDialog>(
-      html`<gn-create-tag-dialog .repositoryPath=${'/repo'}></gn-create-tag-dialog>`,
+    const el = await fixture<UiCreateTagDialog>(
+      html`<ui-create-tag-dialog .repositoryPath=${'/repo'}></ui-create-tag-dialog>`,
     );
     await openAndSettleBeforeFocusPass(el);
     await afterFocusPass();
@@ -64,8 +64,8 @@ describe('create-tag / create-branch deferred focus', () => {
   });
 
   it('create-tag does not steal focus back from a field the user moved to', async () => {
-    const el = await fixture<GnCreateTagDialog>(
-      html`<gn-create-tag-dialog .repositoryPath=${'/repo'}></gn-create-tag-dialog>`,
+    const el = await fixture<UiCreateTagDialog>(
+      html`<ui-create-tag-dialog .repositoryPath=${'/repo'}></ui-create-tag-dialog>`,
     );
     await openAndSettleBeforeFocusPass(el);
 
@@ -79,8 +79,8 @@ describe('create-tag / create-branch deferred focus', () => {
   });
 
   it('create-branch focuses the name field when the user has not taken focus', async () => {
-    const el = await fixture<GnCreateBranchDialog>(
-      html`<gn-create-branch-dialog .repositoryPath=${'/repo'}></gn-create-branch-dialog>`,
+    const el = await fixture<UiCreateBranchDialog>(
+      html`<ui-create-branch-dialog .repositoryPath=${'/repo'}></ui-create-branch-dialog>`,
     );
     await openAndSettleBeforeFocusPass(el);
     await afterFocusPass();
@@ -89,8 +89,8 @@ describe('create-tag / create-branch deferred focus', () => {
   });
 
   it('create-branch does not steal focus back from a field the user moved to', async () => {
-    const el = await fixture<GnCreateBranchDialog>(
-      html`<gn-create-branch-dialog .repositoryPath=${'/repo'}></gn-create-branch-dialog>`,
+    const el = await fixture<UiCreateBranchDialog>(
+      html`<ui-create-branch-dialog .repositoryPath=${'/repo'}></ui-create-branch-dialog>`,
     );
     await openAndSettleBeforeFocusPass(el);
 

@@ -31,8 +31,8 @@ import type { AppShell } from '../ui/chrome/ui-shell.ts';
 import '../ui/chrome/ui-shell.ts';
 import { dialogs } from '../stores/dialog.store.ts';
 // Side-effect import so showPrompt finds the singleton already in the DOM.
-import '../components/dialogs/gn-prompt-dialog.ts';
-import type { GnPromptDialog } from '../components/dialogs/gn-prompt-dialog.ts';
+import '../ui/dialogs/ui-prompt-dialog.ts';
+import type { UiPromptDialog } from '../ui/dialogs/ui-prompt-dialog.ts';
 import { uiStore, repositoryStore } from '../stores/index.ts';
 import type { Repository, StatusEntry } from '../types/git.types.ts';
 import { tryAcquireRefOp, isRefOpRunning, resetRefOpLocks } from '../utils/ref-lock.ts';
@@ -45,16 +45,16 @@ import { tryAcquireRefOp, isRefOpRunning, resetRefOpLocks } from '../utils/ref-l
  * dismissal.
  */
 function setupMockPrompt(value: string | null): void {
-  let dialog = document.querySelector<GnPromptDialog>('gn-prompt-dialog');
+  let dialog = document.querySelector<UiPromptDialog>('ui-prompt-dialog');
   if (!dialog) {
-    dialog = document.createElement('gn-prompt-dialog') as GnPromptDialog;
+    dialog = document.createElement('ui-prompt-dialog') as UiPromptDialog;
     document.body.appendChild(dialog);
   }
   dialog.open = async () => value;
 }
 
 function cleanupMockPrompt(): void {
-  const dialog = document.querySelector('gn-prompt-dialog');
+  const dialog = document.querySelector('ui-prompt-dialog');
   if (dialog) dialog.remove();
 }
 

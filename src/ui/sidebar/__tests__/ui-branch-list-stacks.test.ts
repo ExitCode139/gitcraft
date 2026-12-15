@@ -84,7 +84,7 @@ function openMenuFor(el: UiBranchList, name: string): void {
 
 async function answerPrompt(value: string | null): Promise<void> {
   type PromptEl = Element & { value: string; resolve?: unknown };
-  const find = (): PromptEl | null => document.querySelector('gn-prompt-dialog') as unknown as PromptEl | null;
+  const find = (): PromptEl | null => document.querySelector('ui-prompt-dialog') as unknown as PromptEl | null;
   let dialog = find();
   for (let i = 0; i < 50 && !dialog?.resolve; i++) {
     await new Promise((r) => setTimeout(r, 10));
@@ -111,7 +111,7 @@ describe('ui-branch-list stacks', () => {
   });
 
   afterEach(() => {
-    document.querySelectorAll('gn-prompt-dialog').forEach((d) => d.remove());
+    document.querySelectorAll('ui-prompt-dialog').forEach((d) => d.remove());
   });
 
   it('renders each stack bottom-to-top with depth, ahead count and restack badge', async () => {

@@ -23,8 +23,8 @@ let mockInvoke: MockInvoke = () => Promise.resolve(null);
 
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
 import { expect, fixture, html } from '@open-wc/testing';
-import '../gn-create-branch-dialog.ts';
-import type { GnCreateBranchDialog } from '../gn-create-branch-dialog.ts';
+import '../ui-create-branch-dialog.ts';
+import type { UiCreateBranchDialog } from '../ui-create-branch-dialog.ts';
 import {
   tryAcquireRefOp,
   isRefOpRunning,
@@ -40,9 +40,9 @@ interface Internal {
   handleCreate: () => Promise<void>;
 }
 
-async function openDialog(checkout: boolean): Promise<GnCreateBranchDialog> {
-  const el = await fixture<GnCreateBranchDialog>(
-    html`<gn-create-branch-dialog .repositoryPath=${REPO_PATH}></gn-create-branch-dialog>`
+async function openDialog(checkout: boolean): Promise<UiCreateBranchDialog> {
+  const el = await fixture<UiCreateBranchDialog>(
+    html`<ui-create-branch-dialog .repositoryPath=${REPO_PATH}></ui-create-branch-dialog>`
   );
   el.open();
   await el.updateComplete;
@@ -53,7 +53,7 @@ async function openDialog(checkout: boolean): Promise<GnCreateBranchDialog> {
   return el;
 }
 
-describe('gn-create-branch-dialog and the working-tree lock', () => {
+describe('ui-create-branch-dialog and the working-tree lock', () => {
   beforeEach(() => {
     resetRefOpLocks();
     invokeHistory.length = 0;

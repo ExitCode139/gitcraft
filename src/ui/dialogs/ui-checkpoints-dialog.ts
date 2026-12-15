@@ -9,7 +9,7 @@
 
 import { html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
-import { sharedStyles, buttonStyles } from '../../styles/shared-styles.ts';
+import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import type {
   AgentHooksStatus,
@@ -19,8 +19,8 @@ import type {
 import { showToast } from '../../services/notification.service.ts';
 import { showConfirm } from '../../services/dialog.service.ts';
 import { tryAcquireRefOpOrWarn, releaseRefOp } from '../../utils/ref-lock.ts';
-import { GnRepoScopedDialogBase } from './gn-repo-scoped-dialog-base.ts';
-import './gn-modal.ts';
+import { GnRepoScopedDialogBase } from '../../components/dialogs/gn-repo-scoped-dialog-base.ts';
+import '../common/ui-modal.ts';
 
 function timeAgo(seconds: number): string {
   const diff = Math.max(0, Math.floor(Date.now() / 1000) - seconds);
@@ -30,11 +30,10 @@ function timeAgo(seconds: number): string {
   return `${Math.floor(diff / 86400)}d ago`;
 }
 
-@customElement('gn-checkpoints-dialog')
-export class GnCheckpointsDialog extends GnRepoScopedDialogBase {
+@customElement('ui-checkpoints-dialog')
+export class UiCheckpointsDialog extends GnRepoScopedDialogBase {
   static styles = [
     sharedStyles,
-    buttonStyles,
     css`
       .content {
         display: flex;
@@ -46,7 +45,7 @@ export class GnCheckpointsDialog extends GnRepoScopedDialogBase {
       .intro {
         margin: 0;
         font-size: var(--font-size-sm);
-        color: var(--color-text-secondary);
+        color: var(--text-2);
       }
 
       .create-row {
@@ -57,10 +56,10 @@ export class GnCheckpointsDialog extends GnRepoScopedDialogBase {
       .create-row input {
         flex: 1;
         padding: var(--spacing-xs) var(--spacing-sm);
-        border: 1px solid var(--color-border);
+        border: 1px solid var(--border);
         border-radius: var(--radius-sm);
-        background: var(--color-bg-primary);
-        color: var(--color-text-primary);
+        background: var(--bg);
+        color: var(--text);
         font-size: var(--font-size-sm);
       }
 
@@ -70,12 +69,12 @@ export class GnCheckpointsDialog extends GnRepoScopedDialogBase {
         padding: 0;
         max-height: 50vh;
         overflow-y: auto;
-        border: 1px solid var(--color-border);
+        border: 1px solid var(--border);
         border-radius: var(--radius-sm);
       }
 
       .checkpoint {
-        border-bottom: 1px solid var(--color-border);
+        border-bottom: 1px solid var(--border);
       }
 
       .checkpoint:last-child {
@@ -107,7 +106,7 @@ export class GnCheckpointsDialog extends GnRepoScopedDialogBase {
       .label {
         font-size: var(--font-size-sm);
         font-weight: var(--font-weight-medium);
-        color: var(--color-text-primary);
+        color: var(--text);
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -116,7 +115,7 @@ export class GnCheckpointsDialog extends GnRepoScopedDialogBase {
 
       .meta {
         font-size: var(--font-size-xs);
-        color: var(--color-text-muted);
+        color: var(--text-3);
       }
 
       .session {
@@ -129,7 +128,7 @@ export class GnCheckpointsDialog extends GnRepoScopedDialogBase {
         padding: 0 var(--spacing-sm) var(--spacing-sm) var(--spacing-lg);
         font-family: var(--font-family-mono);
         font-size: var(--font-size-xs);
-        color: var(--color-text-secondary);
+        color: var(--text-2);
       }
 
       .file-status {
@@ -138,11 +137,11 @@ export class GnCheckpointsDialog extends GnRepoScopedDialogBase {
         font-weight: var(--font-weight-medium);
       }
 
-      .file-status.added { color: var(--color-success); }
-      .file-status.deleted { color: var(--color-error); }
+      .file-status.added { color: var(--green); }
+      .file-status.deleted { color: var(--red); }
       .file-status.modified,
       .file-status.renamed,
-      .file-status.typechange { color: var(--color-warning); }
+      .file-status.typechange { color: var(--amber); }
 
       .empty-state,
       .loading,
@@ -150,11 +149,11 @@ export class GnCheckpointsDialog extends GnRepoScopedDialogBase {
         padding: var(--spacing-lg);
         text-align: center;
         font-size: var(--font-size-sm);
-        color: var(--color-text-muted);
+        color: var(--text-3);
       }
 
       .error-state {
-        color: var(--color-error);
+        color: var(--red);
       }
 
       .hooks-row {
@@ -162,13 +161,13 @@ export class GnCheckpointsDialog extends GnRepoScopedDialogBase {
         align-items: center;
         gap: var(--spacing-md);
         padding: var(--spacing-sm);
-        border: 1px solid var(--color-border);
+        border: 1px solid var(--border);
         border-radius: var(--radius-sm);
-        background: var(--color-bg-secondary);
+        background: var(--bg);
       }
 
       .hooks-row.error .hooks-status {
-        color: var(--color-error);
+        color: var(--red);
       }
 
       .hooks-text {
@@ -181,12 +180,12 @@ export class GnCheckpointsDialog extends GnRepoScopedDialogBase {
       .hooks-title {
         font-size: var(--font-size-sm);
         font-weight: var(--font-weight-medium);
-        color: var(--color-text-primary);
+        color: var(--text);
       }
 
       .hooks-status {
         font-size: var(--font-size-xs);
-        color: var(--color-text-secondary);
+        color: var(--text-2);
       }
 
       .hooks-btn {
@@ -201,8 +200,60 @@ export class GnCheckpointsDialog extends GnRepoScopedDialogBase {
         flex-shrink: 0;
       }
 
+      .btn {
+        padding: 4px 9px;
+        border-radius: 6px;
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 100ms ease;
+      }
+
+      .btn-primary {
+        background: var(--accent);
+        color: #fff;
+        border: none;
+      }
+
+      .btn-primary:hover:not(:disabled) {
+        filter: brightness(1.08);
+      }
+
+      .btn-primary:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+
+      .btn-secondary {
+        background: var(--bg-tertiary);
+        color: var(--text);
+        border: none;
+      }
+
+      .btn-secondary:hover:not(:disabled) {
+        background: var(--bg-hover);
+        color: var(--text);
+      }
+
+      .btn-secondary:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+
+      .btn-ghost {
+        background: transparent;
+        color: var(--text);
+        border: none;
+      }
+
+      .btn-ghost:hover:not(:disabled) {
+        background: var(--bg-hover);
+        color: var(--text);
+      }
+
+
       .delete-btn {
-        color: var(--color-error);
+        color: var(--red);
       }
     `,
   ];
@@ -521,7 +572,7 @@ export class GnCheckpointsDialog extends GnRepoScopedDialogBase {
 
   render() {
     return html`
-      <gn-modal
+      <ui-modal
         .open=${this.open}
         modalTitle="Checkpoints"
         @close=${() => {
@@ -562,13 +613,13 @@ export class GnCheckpointsDialog extends GnRepoScopedDialogBase {
           </div>
           ${this.renderList()}
         </div>
-      </gn-modal>
+      </ui-modal>
     `;
   }
 }
 
 declare global {
   interface HTMLElementTagNameMap {
-    'gn-checkpoints-dialog': GnCheckpointsDialog;
+    'ui-checkpoints-dialog': UiCheckpointsDialog;
   }
 }

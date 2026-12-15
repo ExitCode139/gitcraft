@@ -30,8 +30,8 @@ import '../gn-remote-dialog.ts';
 import '../gn-config-dialog.ts';
 import '../gn-hooks-dialog.ts';
 import '../gn-gitignore-dialog.ts';
-import '../gn-create-tag-dialog.ts';
-import '../gn-create-branch-dialog.ts';
+import '../../../ui/dialogs/ui-create-tag-dialog.ts';
+import '../../../ui/dialogs/ui-create-branch-dialog.ts';
 import '../gn-credentials-dialog.ts';
 import '../gn-repository-health-dialog.ts';
 import '../gn-changelog-dialog.ts';
@@ -59,8 +59,8 @@ const IN_FLIGHT_FIELDS: Array<[string, string, unknown]> = [
   ['gn-config-dialog', 'saving', true],
   ['gn-hooks-dialog', 'saving', true],
   ['gn-gitignore-dialog', 'saving', true],
-  ['gn-create-tag-dialog', 'isCreating', true],
-  ['gn-create-branch-dialog', 'isCreating', true],
+  ['ui-create-tag-dialog', 'isCreating', true],
+  ['ui-create-branch-dialog', 'isCreating', true],
   ['gn-credentials-dialog', 'testing', true],
   ['gn-repository-health-dialog', 'runningAction', 'gc'],
   ['gn-changelog-dialog', 'isGenerating', true],

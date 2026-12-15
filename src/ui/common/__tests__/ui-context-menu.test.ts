@@ -1,0 +1,176 @@
+/**
+ * ui-context-menu contract tests (Tower UI rewrite, Task 9).
+ *
+ * Pins the primitive's behavior against the prototype vocabulary
+ * (docs/prototypes/2026-12-13-tower-replica.html #ctx-menu):
+ *  - show(x, y, items) renders items and reflects [open]
+ *  - item click hides the menu BEFORE dispatching ctx-action {action, arg}
+ *  - 'sep' renders a divider, not a button
+ *  - disabled items never dispatch
+ *  - an outside click hides; Escape hides
+ *  - the menu clamps into the viewport instead of overflowing it
+ */
+
+import { expect, fixture, html, aTimeout } from '@open-wc/testing';
+import '../ui-context-menu.ts';
+import type { UiContextMenu, UiContextMenuItemSpec } from '../ui-context-menu.ts';
+
+async function mount(): Promise<UiContextMenu> {
+  const el = await fixture<UiContextMenu>(html`<ui-context-menu></ui-context-menu>`);
+  return el;
+}
+
+function itemButtons(el: UiContextMenu): HTMLButtonElement[] {
+  return Array.from(el.shadowRoot!.querySelectorAll('button.menu-item'));
+}
+
+describe('ui-context-menu', () => {
+  it('starts closed and renders nothing', async () => {
+    const el = await mount();
+    expect(el.hasAttribute('open'), 'closed by default').to.be.false;
+    expect(itemButtons(el), 'no items before show()').to.have.length(0);
+  });
+
+  it('show() renders every item spec and opens', async () => {
+    const el = await mount();
+    const items: UiContextMenuItemSpec[] = [
+      { label: 'Fetch', action: 'fetch' },
+      { label: 'Pull', action: 'pull', arg: 'origin/main' },
+      'sep',
+      { label: 'Delete', action: 'delete', disabled: true },
+    ];
+    el.show(100, 200, items);
+    await el.updateComplete;
+
+    expect(el.hasAttribute('open'), 'show() opens').to.be.true;
+    expect(el.style.left, 'positioned at x').to.equal('100px');
+    expect(el.style.top, 'positioned at y').to.equal('200px');
+    const buttons = itemButtons(el);
+    expect(buttons, 'seps are not buttons').to.have.length(3);
+    expect(buttons.map((b) => b.textContent!.trim())).to.deep.equal(['Fetch', 'Pull', 'Delete']);
+    expect(el.shadowRoot!.querySelectorAll('.menu-sep'), 'one divider').to.have.length(1);
+    expect(buttons[2].disabled, 'disabled item renders disabled').to.be.true;
+  });
+
+  it('item click hides the menu before dispatching ctx-action', async () => {
+    const el = await mount();
+    el.show(50, 50, [{ label: 'Fetch', action: 'fetch' }]);
+    await el.updateComplete;
+
+    let openWhenFired: boolean | null = null;
+    el.addEventListener('ctx-action', () => {
+      openWhenFired = el.open;
+    });
+
+    itemButtons(el)[0].click();
+    await el.updateComplete;
+
+    expect(el.open, 'menu hidden after click').to.be.false;
+    expect(el.hasAttribute('open'), 'open attribute removed').to.be.false;
+    expect(openWhenFired, 'the menu was already hidden when the action fired').to.be.false;
+  });
+
+  it('ctx-action carries action and arg', async () => {
+    const el = await mount();
+    el.show(50, 50, [{ label: 'Checkout', action: 'checkout', arg: 'feature/x' }]);
+    await el.updateComplete;
+
+    let detail: { action: string; arg: string } | null = null;
+    el.addEventListener('ctx-action', (e) => {
+      detail = (e as CustomEvent).detail;
+    });
+
+    itemButtons(el)[0].click();
+    await el.updateComplete;
+
+    expect(detail).to.deep.equal({ action: 'checkout', arg: 'feature/x' });
+  });
+
+  it('a click without an arg dispatches an empty-string arg', async () => {
+    const el = await mount();
+    el.show(50, 50, [{ label: 'Fetch', action: 'fetch' }]);
+    await el.updateComplete;
+
+    let detail: { action: string; arg: string } | null = null;
+    el.addEventListener('ctx-action', (e) => {
+      detail = (e as CustomEvent).detail;
+    });
+
+    itemButtons(el)[0].click();
+    await el.updateComplete;
+
+    expect(detail).to.deep.equal({ action: 'fetch', arg: '' });
+  });
+
+  it('disabled items never dispatch', async () => {
+    const el = await mount();
+    el.show(50, 50, [{ label: 'Delete', action: 'delete', disabled: true }]);
+    await el.updateComplete;
+
+    let fired = false;
+    el.addEventListener('ctx-action', () => {
+      fired = true;
+    });
+
+    // Disabled buttons swallow their own click; call the guard path directly
+    // to pin the contract even if the browser would not deliver the event.
+    const button = itemButtons(el)[0];
+    expect(button.disabled, 'guard precondition').to.be.true;
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
+    await el.updateComplete;
+
+    expect(fired, 'no ctx-action for disabled items').to.be.false;
+  });
+
+  it('an outside click hides the menu', async () => {
+    const el = await mount();
+    el.show(50, 50, [{ label: 'Fetch', action: 'fetch' }]);
+    await el.updateComplete;
+
+    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
+    await el.updateComplete;
+
+    expect(el.open, 'outside click hides').to.be.false;
+  });
+
+  it('Escape hides the menu', async () => {
+    const el = await mount();
+    el.show(50, 50, [{ label: 'Fetch', action: 'fetch' }]);
+    await el.updateComplete;
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await el.updateComplete;
+
+    expect(el.open, 'Escape hides').to.be.false;
+  });
+
+  it('re-showing replaces the items', async () => {
+    const el = await mount();
+    el.show(50, 50, [{ label: 'One', action: 'one' }]);
+    await el.updateComplete;
+    el.show(60, 60, [{ label: 'Two', action: 'two' }]);
+    await el.updateComplete;
+
+    expect(itemButtons(el)).to.have.length(1);
+    expect(itemButtons(el)[0].textContent!.trim()).to.equal('Two');
+    expect(el.open, 'still open').to.be.true;
+  });
+
+  it('clamps into the viewport near the right/bottom edge', async () => {
+    const el = await mount();
+    const many: UiContextMenuItemSpec[] = Array.from({ length: 12 }, (_, i) => ({
+      label: `Item ${i}`,
+      action: `item-${i}`,
+    }));
+    // Ask for a position the menu cannot fit into; clamping must pull it back.
+    el.show(window.innerWidth - 4, window.innerHeight - 4, many);
+    await el.updateComplete;
+    await aTimeout(10); // the clamp runs in a .then after updateComplete
+
+    const rect = el.getBoundingClientRect();
+    expect(rect.right, 'does not overflow right').to.be.at.most(window.innerWidth);
+    expect(rect.bottom, 'does not overflow bottom').to.be.at.most(window.innerHeight);
+    expect(rect.left, 'stays inside the left margin').to.be.at.least(0);
+    expect(rect.top, 'stays inside the top margin').to.be.at.least(0);
+  });
+});

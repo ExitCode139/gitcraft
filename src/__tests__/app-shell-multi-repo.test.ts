@@ -1275,7 +1275,7 @@ describe('app-shell multi-repo behavior', () => {
         repositoryStore.getState().setActiveByPath('/repo/a');
         await el.updateComplete;
 
-        const describeDialog = el.shadowRoot!.querySelector('gn-describe-dialog');
+        const describeDialog = el.shadowRoot!.querySelector('ui-describe-dialog');
         expect(describeDialog, 'describe dialog is rendered').to.exist;
 
         // Describe was opened on a commit in repo A; the user then switched
@@ -1293,7 +1293,7 @@ describe('app-shell multi-repo behavior', () => {
         );
         await el.updateComplete;
 
-        const tagDialog = el.shadowRoot!.querySelector('gn-create-tag-dialog') as HTMLElement & {
+        const tagDialog = el.shadowRoot!.querySelector('ui-create-tag-dialog') as HTMLElement & {
           pinnedRepositoryPathIfOpen: string | null;
           updateComplete: Promise<unknown>;
         };
