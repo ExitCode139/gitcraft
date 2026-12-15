@@ -106,7 +106,7 @@ import '../../components/panels/gn-analytics-panel.ts';
 // shell's stage-all dispatcher finds no stageAll to call.
 import '../center/ui-working-copy.ts';
 import '../../components/sidebar/gn-commit-panel.ts';
-import '../../components/mcp/gn-mcp-consent-dialog.ts';
+import '../dialogs/ui-mcp-consent-dialog.ts';
 // Tower rewrite Task 8: gn-left-panel is gone — the prototype sidebar hosts
 // the branch/tag lists under src/ui/sidebar/ and registers itself here.
 import '../sidebar/ui-sidebar.ts';
@@ -116,7 +116,7 @@ import '../../ui/sidebar/ui-stash-list.ts';
 import '../../ui/sidebar/ui-pr-list.ts';
 // SPIKE-PROBE: remove before P2b — P2a Q2 native file drag-in probe.
 import '../../__tests__/spike-dropzone-probe.ts';
-import '../../components/dialogs/gn-settings-dialog.ts';
+import '../dialogs/ui-settings-dialog.ts';
 import '../../components/dialogs/gn-modal.ts';
 import '../../components/dialogs/gn-conflict-resolution-dialog.ts';
 import type { GitflowFinishContext } from '../../components/dialogs/gn-conflict-resolution-dialog.ts';
@@ -144,14 +144,15 @@ import '../../components/dialogs/gn-ssh-dialog.ts';
 import '../../components/dialogs/gn-config-dialog.ts';
 import '../../components/dialogs/gn-gitignore-dialog.ts';
 import '../../components/dialogs/gn-credentials-dialog.ts';
-import '../../components/dialogs/gn-github-dialog.ts';
-import '../../components/dialogs/gn-gitlab-dialog.ts';
-import '../../components/dialogs/gn-oidc-dialog.ts';
-import '../../components/dialogs/gn-bitbucket-dialog.ts';
-import '../../components/dialogs/gn-azure-devops-dialog.ts';
-import '../../components/dialogs/gn-profile-manager-dialog.ts';
+import '../dialogs/ui-github-dialog.ts';
+import '../dialogs/ui-gitlab-dialog.ts';
+import '../dialogs/ui-oidc-dialog.ts';
+import '../dialogs/ui-bitbucket-dialog.ts';
+import '../dialogs/ui-azure-devops-dialog.ts';
+import '../dialogs/ui-profile-manager-dialog.ts';
 import '../../components/dialogs/gn-migration-dialog.ts';
-import '../../components/dialogs/gn-workspace-manager-dialog.ts';
+import '../dialogs/ui-workspace-manager-dialog.ts';
+import '../common/ui-modal.ts';
 import '../dialogs/ui-scan-repositories-dialog.ts';
 import '../../components/dialogs/gn-init-dialog.ts';
 import '../../components/dialogs/gn-hooks-dialog.ts';
@@ -173,14 +174,14 @@ import type { UiCreateTagDialog } from '../dialogs/ui-create-tag-dialog.ts';
 import type { UiCreateBranchDialog } from '../dialogs/ui-create-branch-dialog.ts';
 import type { GnCherryPickDialog } from '../../components/dialogs/gn-cherry-pick-dialog.ts';
 import type { GnInteractiveRebaseDialog } from '../../components/dialogs/gn-interactive-rebase-dialog.ts';
-import type { GnProfileManagerDialog } from '../../components/dialogs/gn-profile-manager-dialog.ts';
+import type { UiProfileManagerDialog } from '../dialogs/ui-profile-manager-dialog.ts';
 import type { GnReflogDialog } from '../../components/dialogs/gn-reflog-dialog.ts';
 import type { UiDescribeDialog } from '../dialogs/ui-describe-dialog.ts';
 import type { GnCompareBranchesDialog } from '../../components/dialogs/gn-compare-branches-dialog.ts';
-import type { GnGitHubDialog } from '../../components/dialogs/gn-github-dialog.ts';
-import type { GnGitLabDialog } from '../../components/dialogs/gn-gitlab-dialog.ts';
-import type { GnBitbucketDialog } from '../../components/dialogs/gn-bitbucket-dialog.ts';
-import type { GnAzureDevOpsDialog } from '../../components/dialogs/gn-azure-devops-dialog.ts';
+import type { UiGitHubDialog } from '../dialogs/ui-github-dialog.ts';
+import type { UiGitLabDialog } from '../dialogs/ui-gitlab-dialog.ts';
+import type { UiBitbucketDialog } from '../dialogs/ui-bitbucket-dialog.ts';
+import type { UiAzureDevOpsDialog } from '../dialogs/ui-azure-devops-dialog.ts';
 import type { PullRequestProviderId } from '../../services/pull-request.service.ts';
 import type { SearchDialogMode } from '../../components/dialogs/gn-search-dialog.ts';
 import type { GnCleanDialog } from '../../components/dialogs/gn-clean-dialog.ts';
@@ -1122,7 +1123,7 @@ export class AppShell extends LitElement {
   @query('gn-cherry-pick-dialog') private cherryPickDialog?: GnCherryPickDialog;
   @query('gn-export-import-dialog') exportImportDialog?: GnExportImportDialog;
   @query('#app-rebase-dialog') private interactiveRebaseDialog?: GnInteractiveRebaseDialog;
-  @query('gn-profile-manager-dialog') private profileManagerDialog?: GnProfileManagerDialog;
+  @query('ui-profile-manager-dialog') private profileManagerDialog?: UiProfileManagerDialog;
   @query('gn-reflog-dialog') private reflogDialog?: GnReflogDialog;
   @query('ui-describe-dialog') describeDialog?: UiDescribeDialog;
   @query('gn-compare-branches-dialog') compareBranchesDialog?: GnCompareBranchesDialog;
@@ -1130,10 +1131,10 @@ export class AppShell extends LitElement {
   @query('gn-remote-dialog') private remoteDialog?: GnRemoteDialog;
   @query('gn-repository-health-dialog') private repositoryHealthDialog?: GnRepositoryHealthDialog;
   @query('gn-changelog-dialog') private changelogDialog?: GnChangelogDialog;
-  @query('gn-github-dialog') private githubDialog?: GnGitHubDialog;
-  @query('gn-gitlab-dialog') private gitlabDialog?: GnGitLabDialog;
-  @query('gn-bitbucket-dialog') private bitbucketDialog?: GnBitbucketDialog;
-  @query('gn-azure-devops-dialog') private azureDevOpsDialog?: GnAzureDevOpsDialog;
+  @query('ui-github-dialog') private githubDialog?: UiGitHubDialog;
+  @query('ui-gitlab-dialog') private gitlabDialog?: UiGitLabDialog;
+  @query('ui-bitbucket-dialog') private bitbucketDialog?: UiBitbucketDialog;
+  @query('ui-azure-devops-dialog') private azureDevOpsDialog?: UiAzureDevOpsDialog;
   @query('gn-terminal-panel') private terminalPanel?: GnTerminalPanel;
 
   private unsubscribe?: () => void;
@@ -7168,16 +7169,16 @@ export class AppShell extends LitElement {
 
       ${dialogs.isOpen('settings')
         ? html`
-            <gn-modal
+            <ui-modal
               open
               modalTitle=${msg('Settings')}
               @close=${this.handleCloseSettings}
             >
-              <gn-settings-dialog
+              <ui-settings-dialog
                 @close=${this.handleCloseSettings}
                 @open-profile-manager=${() => { dialogs.open('profileManager'); }}
-              ></gn-settings-dialog>
-            </gn-modal>
+              ></ui-settings-dialog>
+            </ui-modal>
           `
         : ''}
 
@@ -7480,13 +7481,13 @@ export class AppShell extends LitElement {
         @navigate-to-commit=${this.handleNavigateToCommit}
       ></gn-command-palette>
 
-      <gn-mcp-consent-dialog
+      <ui-mcp-consent-dialog
         @mcp-write-applied=${(e: CustomEvent<{ repositoryPath?: string }>) => {
           // An agent changed a repository over MCP: refresh it like any other
           // state-modifying operation.
           this.refreshConflictDialogRepo(e.detail?.repositoryPath ?? null);
         }}
-      ></gn-mcp-consent-dialog>
+      ></ui-mcp-consent-dialog>
 
       ${this.activeRepository ? html`
         <gn-start-agent-dialog
@@ -7701,51 +7702,51 @@ export class AppShell extends LitElement {
         ></gn-credentials-dialog>
       ` : ''}
 
-      <gn-github-dialog
+      <ui-github-dialog
         ?open=${dialogs.isOpen('gitHub')}
         ?backButton=${this.integrationBackButton}
         .attachToProfileName=${this.integrationAttachName}
         .repositoryPath=${this.activeRepository?.repository.path ?? ''}
         @close=${() => this.handleIntegrationDialogClose('github')}
         @manage-accounts=${this.handleManageAccounts}
-      ></gn-github-dialog>
+      ></ui-github-dialog>
 
-      <gn-gitlab-dialog
+      <ui-gitlab-dialog
         ?open=${dialogs.isOpen('gitLab')}
         ?backButton=${this.integrationBackButton}
         .attachToProfileName=${this.integrationAttachName}
         .repositoryPath=${this.activeRepository?.repository.path ?? ''}
         @close=${() => this.handleIntegrationDialogClose('gitlab')}
         @manage-accounts=${this.handleManageAccounts}
-      ></gn-gitlab-dialog>
+      ></ui-gitlab-dialog>
 
-      <gn-bitbucket-dialog
+      <ui-bitbucket-dialog
         ?open=${dialogs.isOpen('bitbucket')}
         ?backButton=${this.integrationBackButton}
         .attachToProfileName=${this.integrationAttachName}
         .repositoryPath=${this.activeRepository?.repository.path ?? ''}
         @close=${() => this.handleIntegrationDialogClose('bitbucket')}
         @manage-accounts=${this.handleManageAccounts}
-      ></gn-bitbucket-dialog>
+      ></ui-bitbucket-dialog>
 
-      <gn-azure-devops-dialog
+      <ui-azure-devops-dialog
         ?open=${dialogs.isOpen('azureDevOps')}
         ?backButton=${this.integrationBackButton}
         .attachToProfileName=${this.integrationAttachName}
         .repositoryPath=${this.activeRepository?.repository.path ?? ''}
         @close=${() => this.handleIntegrationDialogClose('azure-devops')}
         @manage-accounts=${this.handleManageAccounts}
-      ></gn-azure-devops-dialog>
+      ></ui-azure-devops-dialog>
 
-      <gn-oidc-dialog
+      <ui-oidc-dialog
         ?open=${dialogs.isOpen('oidc')}
         ?backButton=${this.integrationBackButton}
         .attachToProfileName=${this.integrationAttachName}
         @close=${() => this.handleIntegrationDialogClose('oidc')}
         @manage-accounts=${this.handleManageAccounts}
-      ></gn-oidc-dialog>
+      ></ui-oidc-dialog>
 
-      <gn-profile-manager-dialog
+      <ui-profile-manager-dialog
         ?open=${dialogs.isOpen('profileManager')}
         ?demoted=${this.profileManagerDemoted}
         .repoPath=${this.activeRepository?.repository.path ?? ''}
@@ -7758,7 +7759,7 @@ export class AppShell extends LitElement {
         @open-oidc=${(e: CustomEvent<IntegrationOpenContext>) => this.handleOpenIntegrationFromManager('oidc', e)}
         @migration-needed=${() => { dialogs.open('migration'); }}
         @request-restore-provider=${this.handleRestoreProvider}
-      ></gn-profile-manager-dialog>
+      ></ui-profile-manager-dialog>
 
       <gn-migration-dialog
         ?open=${dialogs.isOpen('migration')}
@@ -7766,11 +7767,11 @@ export class AppShell extends LitElement {
         @open-profile-manager=${() => { dialogs.open('profileManager'); }}
       ></gn-migration-dialog>
 
-      <gn-workspace-manager-dialog
+      <ui-workspace-manager-dialog
         ?open=${dialogs.isOpen('workspaceManager')}
         @close=${() => { dialogs.close('workspaceManager'); }}
         @open-repo-file=${this.handleWorkspaceOpenRepoFile}
-      ></gn-workspace-manager-dialog>
+      ></ui-workspace-manager-dialog>
 
       <ui-scan-repositories-dialog
         ?open=${dialogs.isOpen('repositoryScan')}

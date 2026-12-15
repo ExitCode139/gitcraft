@@ -16,7 +16,7 @@ call site is here, and nothing else in `src/` has one.
 
 - `src/ui/chrome/ui-shell.ts` — the Settings modal's title.
 - `src/components/dialogs/gn-clone-dialog.ts` — the recursive submodule clone option.
-- `src/components/dialogs/gn-settings-dialog.ts` — everything the dialog
+- `src/ui/dialogs/ui-settings-dialog.ts` — everything the dialog
   renders (section titles, setting names and descriptions, options, buttons,
   status text) plus the language picker's own error toast.
 - `src/components/welcome/gn-welcome.ts` — the whole component, including its

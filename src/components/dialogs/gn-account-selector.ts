@@ -26,14 +26,14 @@ export class GnAccountSelector extends LitElement {
         align-items: center;
         gap: var(--spacing-sm);
         padding: var(--spacing-sm) var(--spacing-md);
-        background: var(--color-bg-tertiary);
+        background: var(--bg-tertiary);
         border-radius: var(--radius-md);
         margin-bottom: var(--spacing-md);
       }
 
       .selector-label {
         font-size: var(--font-size-xs);
-        color: var(--color-text-tertiary);
+        color: var(--text-3);
         text-transform: uppercase;
         letter-spacing: 0.5px;
       }
@@ -46,18 +46,18 @@ export class GnAccountSelector extends LitElement {
         min-width: 0;
         height: 36px;
         padding: 0 var(--spacing-md);
-        border: 1px solid var(--color-border);
+        border: 1px solid var(--border);
         border-radius: var(--radius-md);
-        background: var(--color-bg-secondary);
-        color: var(--color-text-primary);
+        background: var(--bg);
+        color: var(--text);
         font-size: var(--font-size-sm);
         cursor: pointer;
         transition: all var(--transition-fast);
       }
 
       .selector-btn:hover:not(:disabled) {
-        border-color: var(--color-border-hover);
-        background: var(--color-bg-hover);
+        border-color: var(--border-hover);
+        background: var(--bg-hover);
       }
 
       .selector-btn:disabled {
@@ -99,7 +99,7 @@ export class GnAccountSelector extends LitElement {
 
       .account-username {
         font-size: var(--font-size-xs);
-        color: var(--color-text-tertiary);
+        color: var(--text-3);
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -112,7 +112,7 @@ export class GnAccountSelector extends LitElement {
       }
 
       .no-account {
-        color: var(--color-text-tertiary);
+        color: var(--text-3);
         font-style: italic;
       }
 
@@ -123,10 +123,10 @@ export class GnAccountSelector extends LitElement {
         left: 0;
         right: 0;
         margin-top: var(--spacing-xs);
-        background: var(--color-bg-primary);
-        border: 1px solid var(--color-border);
+        background: var(--bg);
+        border: 1px solid var(--border);
         border-radius: var(--radius-md);
-        box-shadow: var(--shadow-lg);
+        box-shadow: var(--shadow);
         z-index: var(--z-dropdown);
         overflow: hidden;
       }
@@ -135,10 +135,10 @@ export class GnAccountSelector extends LitElement {
         padding: var(--spacing-sm) var(--spacing-md);
         font-size: var(--font-size-xs);
         font-weight: var(--font-weight-medium);
-        color: var(--color-text-tertiary);
+        color: var(--text-3);
         text-transform: uppercase;
         letter-spacing: 0.5px;
-        border-bottom: 1px solid var(--color-border);
+        border-bottom: 1px solid var(--border);
       }
 
       .dropdown-item {
@@ -149,7 +149,7 @@ export class GnAccountSelector extends LitElement {
         padding: var(--spacing-sm) var(--spacing-md);
         border: none;
         background: none;
-        color: var(--color-text-primary);
+        color: var(--text);
         font-size: var(--font-size-sm);
         text-align: left;
         cursor: pointer;
@@ -157,11 +157,11 @@ export class GnAccountSelector extends LitElement {
       }
 
       .dropdown-item:hover {
-        background: var(--color-bg-hover);
+        background: var(--bg-hover);
       }
 
       .dropdown-item.active {
-        background: var(--color-accent-bg);
+        background: var(--accent-soft);
       }
 
       .dropdown-item .account-color {
@@ -191,28 +191,28 @@ export class GnAccountSelector extends LitElement {
 
       .dropdown-item .item-detail {
         font-size: var(--font-size-xs);
-        color: var(--color-text-tertiary);
+        color: var(--text-3);
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
       }
 
       .dropdown-item .check-icon {
-        color: var(--color-accent);
+        color: var(--accent);
         flex-shrink: 0;
       }
 
       .dropdown-item .default-badge {
         font-size: var(--font-size-xs);
         padding: 1px 4px;
-        background: var(--color-primary-bg);
-        color: var(--color-primary);
+        background: var(--accent-soft);
+        color: var(--accent);
         border-radius: var(--radius-sm);
       }
 
       .dropdown-divider {
         height: 1px;
-        background: var(--color-border);
+        background: var(--border);
         margin: var(--spacing-xs) 0;
       }
 
@@ -224,7 +224,7 @@ export class GnAccountSelector extends LitElement {
         padding: var(--spacing-sm) var(--spacing-md);
         border: none;
         background: none;
-        color: var(--color-text-secondary);
+        color: var(--text-2);
         font-size: var(--font-size-sm);
         text-align: left;
         cursor: pointer;
@@ -232,8 +232,8 @@ export class GnAccountSelector extends LitElement {
       }
 
       .dropdown-action:hover {
-        background: var(--color-bg-hover);
-        color: var(--color-text-primary);
+        background: var(--bg-hover);
+        color: var(--text);
       }
 
       .dropdown-action svg {
@@ -242,13 +242,13 @@ export class GnAccountSelector extends LitElement {
       }
 
       .dropdown-action.primary {
-        color: var(--color-primary);
+        color: var(--accent);
       }
 
       .empty-state {
         padding: var(--spacing-md);
         text-align: center;
-        color: var(--color-text-tertiary);
+        color: var(--text-3);
         font-size: var(--font-size-sm);
       }
     `,

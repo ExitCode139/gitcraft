@@ -2322,7 +2322,7 @@ describe('closing the last repository closes its dialogs', () => {
     // Drive the REAL handler: the manager stacks a provider dialog on itself to
     // connect an account to a profile. The listener is bound directly on the
     // element, so the event does not need to bubble.
-    el.shadowRoot!.querySelector('gn-profile-manager-dialog')!.dispatchEvent(
+    el.shadowRoot!.querySelector('ui-profile-manager-dialog')!.dispatchEvent(
       new CustomEvent('open-github', {
         detail: {
           returnTo: 'profile-manager',
@@ -2342,11 +2342,11 @@ describe('closing the last repository closes its dialogs', () => {
     repositoryStore.setState({ openRepositories: [] as never, activeIndex: -1 });
     await el.updateComplete;
 
-    const gh = el.shadowRoot!.querySelector('gn-github-dialog') as HTMLElement & {
+    const gh = el.shadowRoot!.querySelector('ui-github-dialog') as HTMLElement & {
       open: boolean;
     };
     expect(gh.open, 'the connect dialog survives the tab close').to.be.true;
-    const pm = el.shadowRoot!.querySelector('gn-profile-manager-dialog') as HTMLElement & {
+    const pm = el.shadowRoot!.querySelector('ui-profile-manager-dialog') as HTMLElement & {
       open: boolean;
     };
     expect(pm.open, 'the manager underneath stays open').to.be.true;

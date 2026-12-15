@@ -85,7 +85,7 @@ describe('app-shell status bar slimming (S5c Task 10)', () => {
     dialogs.open('settings');
     await el.updateComplete;
 
-    const settings = el.shadowRoot!.querySelector('gn-settings-dialog') as any;
+    const settings = el.shadowRoot!.querySelector('ui-settings-dialog') as any;
     expect(settings === null, 'the settings dialog mounts').to.be.false;
 
     const buttons = Array.from(

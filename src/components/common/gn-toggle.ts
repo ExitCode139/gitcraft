@@ -56,7 +56,7 @@ export class GnToggle extends LitElement {
         inset: 0;
         border: 1px solid var(--gn-toggle-track-border, transparent);
         border-radius: calc(var(--gn-toggle-height, 22px) / 2);
-        background: var(--gn-toggle-track-bg, var(--color-border));
+        background: var(--gn-toggle-track-bg, var(--border));
         transition:
           background var(--transition-fast, 0.2s),
           border-color var(--transition-fast, 0.2s);
@@ -79,8 +79,8 @@ export class GnToggle extends LitElement {
       }
 
       .toggle-switch[aria-checked='true'] .toggle-slider {
-        background: var(--gn-toggle-track-bg-checked, var(--color-primary));
-        border-color: var(--gn-toggle-track-border-checked, var(--color-primary));
+        background: var(--gn-toggle-track-bg-checked, var(--accent));
+        border-color: var(--gn-toggle-track-border-checked, var(--accent));
       }
 
       .toggle-switch[aria-checked='true'] .toggle-slider::before {

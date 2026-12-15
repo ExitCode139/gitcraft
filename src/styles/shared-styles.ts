@@ -13,7 +13,7 @@ import { css } from 'lit';
  * `!important` is deliberate: `sharedStyles` comes first in every styles array,
  * so at equal specificity the component's own `animation:` / `transition:`
  * declarations would otherwise win — and the spinner markup in
- * gn-azure-devops-dialog sets `animation` in an inline `style` attribute, which
+ * ui-azure-devops-dialog sets `animation` in an inline `style` attribute, which
  * only an important declaration can override.
  *
  * Indeterminate progress bars translate themselves off-screen and would be left

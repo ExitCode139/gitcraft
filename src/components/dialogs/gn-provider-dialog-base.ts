@@ -1,6 +1,6 @@
 /**
  * Shared base class for Git hosting provider integration dialogs
- * (`gn-github-dialog`, `gn-gitlab-dialog`, `gn-bitbucket-dialog`, `gn-azure-devops-dialog`).
+ * (`ui-github-dialog`, `ui-gitlab-dialog`, `ui-bitbucket-dialog`, `ui-azure-devops-dialog`).
  *
  * Centralizes:
  * - Dialog open / repositoryPath lifecycle (`willUpdate`, `updated`, `disconnectedCallback`)
@@ -58,7 +58,7 @@ export const providerDialogBaseStyles = css`
   .tabs {
     display: flex;
     gap: var(--spacing-xs);
-    border-bottom: 1px solid var(--color-border);
+    border-bottom: 1px solid var(--border);
     padding-bottom: var(--spacing-sm);
   }
 
@@ -66,7 +66,7 @@ export const providerDialogBaseStyles = css`
     padding: var(--spacing-xs) var(--spacing-md);
     border: none;
     background: none;
-    color: var(--color-text-secondary);
+    color: var(--text-2);
     font-size: var(--font-size-sm);
     cursor: pointer;
     border-radius: var(--radius-sm);
@@ -74,13 +74,13 @@ export const providerDialogBaseStyles = css`
   }
 
   .tab:hover {
-    background: var(--color-bg-hover);
-    color: var(--color-text-primary);
+    background: var(--bg-hover);
+    color: var(--text);
   }
 
   .tab.active {
-    background: var(--color-primary-bg);
-    color: var(--color-primary);
+    background: var(--accent-soft);
+    color: var(--accent);
     font-weight: var(--font-weight-medium);
   }
 
@@ -94,7 +94,7 @@ export const providerDialogBaseStyles = css`
     align-items: center;
     gap: var(--spacing-md);
     padding: var(--spacing-md);
-    background: var(--color-bg-tertiary);
+    background: var(--bg-tertiary);
     border-radius: var(--radius-md);
   }
 
@@ -104,7 +104,7 @@ export const providerDialogBaseStyles = css`
 
   .user-name {
     font-weight: var(--font-weight-semibold);
-    color: var(--color-text-primary);
+    color: var(--text);
   }
 
   .token-form {
@@ -122,18 +122,18 @@ export const providerDialogBaseStyles = css`
   .form-group label {
     font-size: var(--font-size-sm);
     font-weight: var(--font-weight-medium);
-    color: var(--color-text-secondary);
+    color: var(--text-2);
   }
 
   .form-group input,
   .form-group textarea,
   .form-group select {
-    padding: var(--spacing-sm);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    background: var(--color-bg-secondary);
-    color: var(--color-text-primary);
-    font-size: var(--font-size-sm);
+    padding: 7px 10px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--bg-input);
+    color: var(--text);
+    font-size: 13px;
   }
 
   .form-group textarea {
@@ -146,16 +146,16 @@ export const providerDialogBaseStyles = css`
   .form-group textarea:focus,
   .form-group select:focus {
     outline: none;
-    border-color: var(--color-primary);
+    border-color: var(--accent);
   }
 
   .help-text {
     font-size: var(--font-size-xs);
-    color: var(--color-text-muted);
+    color: var(--text-3);
   }
 
   .help-link {
-    color: var(--color-primary);
+    color: var(--accent);
     text-decoration: none;
   }
 
@@ -166,15 +166,15 @@ export const providerDialogBaseStyles = css`
   .pr-card-wrapper {
     display: flex;
     flex-direction: column;
-    background: var(--color-bg-tertiary);
+    background: var(--bg-tertiary);
     border-radius: var(--radius-md);
     overflow: hidden;
   }
 
   .pr-comments-drawer {
-    border-top: 1px solid var(--color-border);
+    border-top: 1px solid var(--border);
     padding: var(--spacing-md);
-    background: var(--color-bg-secondary);
+    background: var(--bg);
     display: flex;
     flex-direction: column;
     gap: var(--spacing-sm);
@@ -190,9 +190,9 @@ export const providerDialogBaseStyles = css`
 
   .pr-comment-item {
     padding: var(--spacing-sm);
-    background: var(--color-bg-tertiary);
+    background: var(--bg-tertiary);
     border-radius: var(--radius-sm);
-    border: 1px solid var(--color-border);
+    border: 1px solid var(--border);
   }
 
   .pr-comment-header {
@@ -201,32 +201,32 @@ export const providerDialogBaseStyles = css`
     gap: var(--spacing-sm);
     margin-bottom: var(--spacing-xs);
     font-size: var(--font-size-xs);
-    color: var(--color-text-muted);
+    color: var(--text-3);
   }
 
   .pr-comment-author {
     font-weight: var(--font-weight-semibold);
-    color: var(--color-text-primary);
+    color: var(--text);
   }
 
   .pr-comment-location {
     font-family: var(--font-family-mono);
-    background: var(--color-bg-hover);
-    color: var(--color-primary);
+    background: var(--bg-hover);
+    color: var(--accent);
     padding: 1px 6px;
     border-radius: var(--radius-sm);
   }
 
   .pr-comment-body {
     font-size: var(--font-size-sm);
-    color: var(--color-text-primary);
+    color: var(--text);
     white-space: pre-wrap;
     word-break: break-word;
   }
 
   .pr-comments-empty {
     font-size: var(--font-size-xs);
-    color: var(--color-text-muted);
+    color: var(--text-3);
     padding: var(--spacing-xs) 0;
   }
 
@@ -245,10 +245,10 @@ export const providerDialogBaseStyles = css`
   .pr-comment-file-input {
     flex: 1;
     padding: 6px var(--spacing-sm);
-    border: 1px solid var(--color-border);
+    border: 1px solid var(--border);
     border-radius: var(--radius-sm);
-    background: var(--color-bg-primary);
-    color: var(--color-text-primary);
+    background: var(--bg);
+    color: var(--text);
     font-size: var(--font-size-xs);
     font-family: var(--font-family-mono);
   }
@@ -256,10 +256,10 @@ export const providerDialogBaseStyles = css`
   .pr-comment-line-input {
     width: 90px;
     padding: 6px var(--spacing-sm);
-    border: 1px solid var(--color-border);
+    border: 1px solid var(--border);
     border-radius: var(--radius-sm);
-    background: var(--color-bg-primary);
-    color: var(--color-text-primary);
+    background: var(--bg);
+    color: var(--text);
     font-size: var(--font-size-xs);
     font-family: var(--font-family-mono);
   }
@@ -273,10 +273,10 @@ export const providerDialogBaseStyles = css`
   .pr-comment-body-input {
     flex: 1;
     padding: var(--spacing-xs) var(--spacing-sm);
-    border: 1px solid var(--color-border);
+    border: 1px solid var(--border);
     border-radius: var(--radius-sm);
-    background: var(--color-bg-primary);
-    color: var(--color-text-primary);
+    background: var(--bg);
+    color: var(--text);
     font-size: var(--font-size-sm);
     font-family: inherit;
     resize: vertical;
@@ -289,7 +289,7 @@ export const providerDialogBaseStyles = css`
     align-items: center;
     justify-content: center;
     padding: var(--spacing-xl);
-    color: var(--color-text-muted);
+    color: var(--text-3);
     text-align: center;
   }
 
@@ -305,7 +305,7 @@ export const providerDialogBaseStyles = css`
     align-items: center;
     justify-content: center;
     padding: var(--spacing-xl);
-    color: var(--color-text-muted);
+    color: var(--text-3);
   }
 
   .connection-actions {
@@ -324,7 +324,7 @@ export const providerDialogBaseStyles = css`
   .pr-comments-drawer-title {
     font-size: var(--font-size-xs);
     font-weight: var(--font-weight-semibold);
-    color: var(--color-text-secondary);
+    color: var(--text-2);
   }
 
   .pr-ai-review-btn,

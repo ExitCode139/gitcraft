@@ -50,7 +50,7 @@ import '../gn-worktree-dialog.ts';
 import '../gn-submodule-dialog.ts';
 import '../gn-lfs-dialog.ts';
 import '../gn-remote-dialog.ts';
-import '../gn-workspace-manager-dialog.ts';
+import '../../../ui/dialogs/ui-workspace-manager-dialog.ts';
 import '../gn-reflog-dialog.ts';
 import '../../../ui/center/ui-working-copy.ts';
 
@@ -137,7 +137,7 @@ describe('destructive buttons claim their guard before the confirm', () => {
 
   it('workspace deletion', async () => {
     const el = await fixture<any>(
-      html`<gn-workspace-manager-dialog ?open=${true}></gn-workspace-manager-dialog>`,
+      html`<ui-workspace-manager-dialog ?open=${true}></ui-workspace-manager-dialog>`,
     );
     await el.updateComplete;
     el.workspaces = [{ id: 'ws1', name: 'Team', repositories: [], color: null, description: '' }];

@@ -4,7 +4,6 @@
 export { GnModal } from './gn-modal.ts';
 export { GnCloneDialog } from './gn-clone-dialog.ts';
 export { GnInitDialog } from './gn-init-dialog.ts';
-export { GnSettingsDialog } from './gn-settings-dialog.ts';
 export { GnInteractiveRebaseDialog } from './gn-interactive-rebase-dialog.ts';
 export { GnConflictResolutionDialog } from './gn-conflict-resolution-dialog.ts';
 export { GnCommandPalette, type PaletteCommand } from './gn-command-palette.ts';
@@ -23,7 +22,5 @@ export { GnSshDialog } from './gn-ssh-dialog.ts';
 export { GnConfigDialog } from './gn-config-dialog.ts';
 export { GnGitignoreDialog } from './gn-gitignore-dialog.ts';
 export { GnCredentialsDialog } from './gn-credentials-dialog.ts';
-export { GnGitHubDialog } from './gn-github-dialog.ts';
-export { GnProfileManagerDialog } from './gn-profile-manager-dialog.ts';
 export { GnCherryPickDialog } from './gn-cherry-pick-dialog.ts';
 export { GnExportImportDialog } from './gn-export-import-dialog.ts';

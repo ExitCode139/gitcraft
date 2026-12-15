@@ -186,17 +186,17 @@ export class SettingsDialogPage extends BaseDialog {
   readonly resetButton: Locator;
 
   constructor(page: Page) {
-    // Settings dialog uses gn-modal which adds role="dialog" with aria-labelledby
-    super(page, 'gn-modal:has(gn-settings-dialog)');
-    // Use locator for modal dialog (gn-modal with Settings title)
-    this.dialog = page.locator('gn-modal:has(gn-settings-dialog)');
+    // Settings dialog uses ui-modal which adds role="dialog" with aria-labelledby
+    super(page, 'ui-modal:has(ui-settings-dialog)');
+    // Use locator for modal dialog (ui-modal with Settings title)
+    this.dialog = page.locator('ui-modal:has(ui-settings-dialog)');
     // Theme select - the select element inside settings-dialog
-    this.themeSelect = page.locator('gn-settings-dialog #theme-select');
+    this.themeSelect = page.locator('ui-settings-dialog #theme-select');
     // Toggle switches for boolean settings (showAvatars, showCommitSize, wordWrap, confirmBeforeDiscard)
     // Note: vim mode toggle is in keyboard shortcuts dialog, not settings
-    this.vimModeToggle = page.locator('gn-settings-dialog gn-toggle').first();
-    this.doneButton = page.locator('gn-settings-dialog button:has-text("Done")');
-    this.resetButton = page.locator('gn-settings-dialog button:has-text("Reset to Defaults")');
+    this.vimModeToggle = page.locator('ui-settings-dialog gn-toggle').first();
+    this.doneButton = page.locator('ui-settings-dialog button:has-text("Done")');
+    this.resetButton = page.locator('ui-settings-dialog button:has-text("Reset to Defaults")');
   }
 
   async setTheme(theme: 'light' | 'dark' | 'system'): Promise<void> {
@@ -236,12 +236,12 @@ export class ProfileManagerDialogPage extends BaseDialog {
   readonly pickerAccountRows: Locator;
 
   constructor(page: Page) {
-    super(page, 'gn-profile-manager-dialog');
+    super(page, 'ui-profile-manager-dialog');
     // The dialog header contains "Profiles" text - use that to verify visibility
     // Custom element tags aren't in accessibility tree, so use text matching
-    this.dialog = page.locator('gn-profile-manager-dialog[open]');
+    this.dialog = page.locator('ui-profile-manager-dialog[open]');
     // Fallback - check for the New Profile button which is only visible in the dialog
-    this.profileList = page.locator('gn-profile-manager-dialog[open] .profile-list');
+    this.profileList = page.locator('ui-profile-manager-dialog[open] .profile-list');
     // "New Profile" button - use accessible role selector
     this.addProfileButton = page.getByRole('button', { name: 'New Profile' });
     // Profile name input (placeholder: "e.g., Work, Personal, Open Source")
@@ -264,7 +264,7 @@ export class ProfileManagerDialogPage extends BaseDialog {
     // The "Integration Accounts" section of the profile edit form (distinct from
     // the "Assigned Repositories" section, which shares the .accounts-section class).
     this.integrationAccountsSection = page
-      .locator('gn-profile-manager-dialog .accounts-section')
+      .locator('ui-profile-manager-dialog .accounts-section')
       .filter({ hasText: 'Integration Accounts' });
     this.attachAccountButton = this.integrationAccountsSection.getByRole('button', {
       name: 'Add',
@@ -272,7 +272,7 @@ export class ProfileManagerDialogPage extends BaseDialog {
     });
     this.attachedAccountItems = this.integrationAccountsSection.locator('.account-item');
     // Selectable rows shown in the account picker (select-account view).
-    this.pickerAccountRows = page.locator('gn-profile-manager-dialog .account-item.selectable');
+    this.pickerAccountRows = page.locator('ui-profile-manager-dialog .account-item.selectable');
   }
 
   async getProfileCount(): Promise<number> {
@@ -383,45 +383,45 @@ export class GitHubDialogPage extends BaseDialog {
   readonly createIssueButton: Locator;
 
   constructor(page: Page) {
-    super(page, 'gn-github-dialog');
-    // GitHub dialog uses gn-modal wrapper - check the modal's dialog role
+    super(page, 'ui-github-dialog');
+    // GitHub dialog uses ui-modal wrapper - check the modal's dialog role
     this.dialog = page.getByRole('dialog', { name: 'GitHub' });
 
     // Tabs - buttons with class .tab inside .tabs container
-    this.connectionTab = page.locator('gn-github-dialog .tab:has-text("Connection")');
-    this.pullRequestsTab = page.locator('gn-github-dialog .tab:has-text("Pull Requests")');
-    this.issuesTab = page.locator('gn-github-dialog .tab:has-text("Issues")');
-    this.releasesTab = page.locator('gn-github-dialog .tab:has-text("Releases")');
-    this.actionsTab = page.locator('gn-github-dialog .tab:has-text("Actions")');
+    this.connectionTab = page.locator('ui-github-dialog .tab:has-text("Connection")');
+    this.pullRequestsTab = page.locator('ui-github-dialog .tab:has-text("Pull Requests")');
+    this.issuesTab = page.locator('ui-github-dialog .tab:has-text("Issues")');
+    this.releasesTab = page.locator('ui-github-dialog .tab:has-text("Releases")');
+    this.actionsTab = page.locator('ui-github-dialog .tab:has-text("Actions")');
 
     // Connection
-    this.tokenInput = page.locator('gn-github-dialog input[type="password"]');
-    this.connectButton = page.locator('gn-github-dialog button:has-text("Connect to GitHub")');
-    this.connectionStatus = page.locator('gn-github-dialog .connection-status');
+    this.tokenInput = page.locator('ui-github-dialog input[type="password"]');
+    this.connectButton = page.locator('ui-github-dialog button:has-text("Connect to GitHub")');
+    this.connectionStatus = page.locator('ui-github-dialog .connection-status');
 
     // OAuth elements
-    this.authMethodToggle = page.locator('gn-github-dialog .auth-method-toggle');
-    this.oauthButton = page.locator('gn-github-dialog .auth-method-toggle button:has-text("Sign in with GitHub")');
-    this.patButton = page.locator('gn-github-dialog .auth-method-toggle button:has-text("Personal Access Token")');
-    this.oauthSignInButton = page.locator('gn-github-dialog .btn-oauth');
-    this.oauthSpinner = page.locator('gn-github-dialog .oauth-spinner');
-    this.oauthStatus = page.locator('gn-github-dialog .oauth-status');
-    this.oauthDivider = page.locator('gn-github-dialog .oauth-divider');
+    this.authMethodToggle = page.locator('ui-github-dialog .auth-method-toggle');
+    this.oauthButton = page.locator('ui-github-dialog .auth-method-toggle button:has-text("Sign in with GitHub")');
+    this.patButton = page.locator('ui-github-dialog .auth-method-toggle button:has-text("Personal Access Token")');
+    this.oauthSignInButton = page.locator('ui-github-dialog .btn-oauth');
+    this.oauthSpinner = page.locator('ui-github-dialog .oauth-spinner');
+    this.oauthStatus = page.locator('ui-github-dialog .oauth-status');
+    this.oauthDivider = page.locator('ui-github-dialog .oauth-divider');
 
     // GitHub App elements
-    this.appButton = page.locator('gn-github-dialog .auth-method-toggle button:has-text("GitHub App")');
-    this.appIdInput = page.locator('gn-github-dialog input[placeholder="123456"]');
-    this.appPrivateKeyInput = page.locator('gn-github-dialog textarea[placeholder^="Paste your private key"]');
-    this.appInstallationInput = page.locator('gn-github-dialog input[placeholder^="Installation ID"]');
-    this.connectViaAppButton = page.locator('gn-github-dialog button:has-text("Connect via GitHub App")');
+    this.appButton = page.locator('ui-github-dialog .auth-method-toggle button:has-text("GitHub App")');
+    this.appIdInput = page.locator('ui-github-dialog input[placeholder="123456"]');
+    this.appPrivateKeyInput = page.locator('ui-github-dialog textarea[placeholder^="Paste your private key"]');
+    this.appInstallationInput = page.locator('ui-github-dialog input[placeholder^="Installation ID"]');
+    this.connectViaAppButton = page.locator('ui-github-dialog button:has-text("Connect via GitHub App")');
 
     // PRs
-    this.prList = page.locator('gn-github-dialog .pr-list');
-    this.createPrButton = page.locator('gn-github-dialog button:has-text("New PR")');
+    this.prList = page.locator('ui-github-dialog .pr-list');
+    this.createPrButton = page.locator('ui-github-dialog button:has-text("New PR")');
 
     // Issues
-    this.issueList = page.locator('gn-github-dialog .issue-list');
-    this.createIssueButton = page.locator('gn-github-dialog button:has-text("New Issue")');
+    this.issueList = page.locator('ui-github-dialog .issue-list');
+    this.createIssueButton = page.locator('ui-github-dialog button:has-text("New Issue")');
   }
 
   async switchToConnectionTab(): Promise<void> {
@@ -521,32 +521,32 @@ export class GitLabDialogPage extends BaseDialog {
   readonly oauthStatus: Locator;
 
   constructor(page: Page) {
-    super(page, 'gn-gitlab-dialog');
+    super(page, 'ui-gitlab-dialog');
     // Use element locator since the modal title attribute may vary
-    this.dialog = page.locator('gn-gitlab-dialog gn-modal[open]');
+    this.dialog = page.locator('ui-gitlab-dialog ui-modal[open]');
 
     // Tabs
-    this.connectionTab = page.locator('gn-gitlab-dialog .tab:has-text("Connection")');
-    this.mergeRequestsTab = page.locator('gn-gitlab-dialog .tab:has-text("Merge Requests")');
-    this.issuesTab = page.locator('gn-gitlab-dialog .tab:has-text("Issues")');
-    this.pipelinesTab = page.locator('gn-gitlab-dialog .tab:has-text("Pipelines")');
+    this.connectionTab = page.locator('ui-gitlab-dialog .tab:has-text("Connection")');
+    this.mergeRequestsTab = page.locator('ui-gitlab-dialog .tab:has-text("Merge Requests")');
+    this.issuesTab = page.locator('ui-gitlab-dialog .tab:has-text("Issues")');
+    this.pipelinesTab = page.locator('ui-gitlab-dialog .tab:has-text("Pipelines")');
 
     // Create-issue label picker
-    this.labelChips = page.locator('gn-gitlab-dialog .label-chip');
+    this.labelChips = page.locator('ui-gitlab-dialog .label-chip');
 
     // Connection
-    this.instanceUrlInput = page.locator('gn-gitlab-dialog input[type="text"]').first();
-    this.tokenInput = page.locator('gn-gitlab-dialog input[type="password"]');
-    this.connectButton = page.locator('gn-gitlab-dialog button:has-text("Connect with Token")');
-    this.connectionStatus = page.locator('gn-gitlab-dialog .connection-status');
+    this.instanceUrlInput = page.locator('ui-gitlab-dialog input[type="text"]').first();
+    this.tokenInput = page.locator('ui-gitlab-dialog input[type="password"]');
+    this.connectButton = page.locator('ui-gitlab-dialog button:has-text("Connect with Token")');
+    this.connectionStatus = page.locator('ui-gitlab-dialog .connection-status');
 
     // OAuth
-    this.authMethodToggle = page.locator('gn-gitlab-dialog .auth-method-toggle');
-    this.oauthButton = page.locator('gn-gitlab-dialog .auth-method-toggle button:has-text("Sign in with GitLab")');
-    this.patButton = page.locator('gn-gitlab-dialog .auth-method-toggle button:has-text("Personal Access Token")');
-    this.oauthSignInButton = page.locator('gn-gitlab-dialog .btn-oauth');
-    this.oauthSpinner = page.locator('gn-gitlab-dialog .oauth-spinner');
-    this.oauthStatus = page.locator('gn-gitlab-dialog .oauth-status');
+    this.authMethodToggle = page.locator('ui-gitlab-dialog .auth-method-toggle');
+    this.oauthButton = page.locator('ui-gitlab-dialog .auth-method-toggle button:has-text("Sign in with GitLab")');
+    this.patButton = page.locator('ui-gitlab-dialog .auth-method-toggle button:has-text("Personal Access Token")');
+    this.oauthSignInButton = page.locator('ui-gitlab-dialog .btn-oauth');
+    this.oauthSpinner = page.locator('ui-gitlab-dialog .oauth-spinner');
+    this.oauthStatus = page.locator('ui-gitlab-dialog .oauth-status');
   }
 
   async switchToConnectionTab(): Promise<void> {
@@ -591,29 +591,29 @@ export class AzureDevOpsDialogPage extends BaseDialog {
   readonly oauthStatus: Locator;
 
   constructor(page: Page) {
-    super(page, 'gn-azure-devops-dialog');
+    super(page, 'ui-azure-devops-dialog');
     // Use element locator since the modal title attribute may vary
-    this.dialog = page.locator('gn-azure-devops-dialog gn-modal[open]');
+    this.dialog = page.locator('ui-azure-devops-dialog ui-modal[open]');
 
     // Tabs
-    this.connectionTab = page.locator('gn-azure-devops-dialog .tab:has-text("Connection")');
-    this.pullRequestsTab = page.locator('gn-azure-devops-dialog .tab:has-text("Pull Requests")');
-    this.workItemsTab = page.locator('gn-azure-devops-dialog .tab:has-text("Work Items")');
-    this.pipelinesTab = page.locator('gn-azure-devops-dialog .tab:has-text("Pipelines")');
+    this.connectionTab = page.locator('ui-azure-devops-dialog .tab:has-text("Connection")');
+    this.pullRequestsTab = page.locator('ui-azure-devops-dialog .tab:has-text("Pull Requests")');
+    this.workItemsTab = page.locator('ui-azure-devops-dialog .tab:has-text("Work Items")');
+    this.pipelinesTab = page.locator('ui-azure-devops-dialog .tab:has-text("Pipelines")');
 
     // Connection
-    this.organizationInput = page.locator('gn-azure-devops-dialog input[type="text"]').first();
-    this.tokenInput = page.locator('gn-azure-devops-dialog input[type="password"]');
-    this.connectButton = page.locator('gn-azure-devops-dialog .btn-primary:has-text("Connect")');
-    this.connectionStatus = page.locator('gn-azure-devops-dialog .connection-status');
+    this.organizationInput = page.locator('ui-azure-devops-dialog input[type="text"]').first();
+    this.tokenInput = page.locator('ui-azure-devops-dialog input[type="password"]');
+    this.connectButton = page.locator('ui-azure-devops-dialog .btn-primary:has-text("Connect")');
+    this.connectionStatus = page.locator('ui-azure-devops-dialog .connection-status');
 
     // OAuth
-    this.authMethodToggle = page.locator('gn-azure-devops-dialog .auth-method-toggle');
-    this.oauthButton = page.locator('gn-azure-devops-dialog .auth-method-toggle button:has-text("Sign in with Microsoft")');
-    this.patButton = page.locator('gn-azure-devops-dialog .auth-method-toggle button:has-text("Personal Access Token")');
-    this.oauthSignInButton = page.locator('gn-azure-devops-dialog .btn-oauth');
-    this.oauthSpinner = page.locator('gn-azure-devops-dialog .oauth-spinner');
-    this.oauthStatus = page.locator('gn-azure-devops-dialog .oauth-status');
+    this.authMethodToggle = page.locator('ui-azure-devops-dialog .auth-method-toggle');
+    this.oauthButton = page.locator('ui-azure-devops-dialog .auth-method-toggle button:has-text("Sign in with Microsoft")');
+    this.patButton = page.locator('ui-azure-devops-dialog .auth-method-toggle button:has-text("Personal Access Token")');
+    this.oauthSignInButton = page.locator('ui-azure-devops-dialog .btn-oauth');
+    this.oauthSpinner = page.locator('ui-azure-devops-dialog .oauth-spinner');
+    this.oauthStatus = page.locator('ui-azure-devops-dialog .oauth-status');
   }
 
   async switchToConnectionTab(): Promise<void> {
@@ -659,30 +659,30 @@ export class BitbucketDialogPage extends BaseDialog {
   readonly oauthStatus: Locator;
 
   constructor(page: Page) {
-    super(page, 'gn-bitbucket-dialog');
+    super(page, 'ui-bitbucket-dialog');
     // Use element locator since the modal title attribute may vary
-    this.dialog = page.locator('gn-bitbucket-dialog gn-modal[open]');
+    this.dialog = page.locator('ui-bitbucket-dialog ui-modal[open]');
 
     // Tabs
-    this.connectionTab = page.locator('gn-bitbucket-dialog .tab:has-text("Connection")');
-    this.pullRequestsTab = page.locator('gn-bitbucket-dialog .tab:has-text("Pull Requests")');
-    this.issuesTab = page.locator('gn-bitbucket-dialog .tab:has-text("Issues")');
-    this.pipelinesTab = page.locator('gn-bitbucket-dialog .tab:has-text("Pipelines")');
+    this.connectionTab = page.locator('ui-bitbucket-dialog .tab:has-text("Connection")');
+    this.pullRequestsTab = page.locator('ui-bitbucket-dialog .tab:has-text("Pull Requests")');
+    this.issuesTab = page.locator('ui-bitbucket-dialog .tab:has-text("Issues")');
+    this.pipelinesTab = page.locator('ui-bitbucket-dialog .tab:has-text("Pipelines")');
 
     // Connection
-    this.usernameInput = page.locator('gn-bitbucket-dialog input[type="text"]').first();
-    this.appPasswordInput = page.locator('gn-bitbucket-dialog input[type="password"]');
-    this.connectButton = page.locator('gn-bitbucket-dialog button:has-text("Connect with App Password")');
-    this.connectionStatus = page.locator('gn-bitbucket-dialog .connection-status');
+    this.usernameInput = page.locator('ui-bitbucket-dialog input[type="text"]').first();
+    this.appPasswordInput = page.locator('ui-bitbucket-dialog input[type="password"]');
+    this.connectButton = page.locator('ui-bitbucket-dialog button:has-text("Connect with App Password")');
+    this.connectionStatus = page.locator('ui-bitbucket-dialog .connection-status');
 
     // OAuth
-    this.authMethodToggle = page.locator('gn-bitbucket-dialog .auth-method-toggle');
-    this.oauthButton = page.locator('gn-bitbucket-dialog .auth-method-toggle button:has-text("Sign in with Bitbucket")');
-    this.appPasswordButton = page.locator('gn-bitbucket-dialog .auth-method-toggle button:has-text("App Password")');
-    this.oauthSignInButton = page.locator('gn-bitbucket-dialog .btn-oauth');
-    this.oauthCancelButton = page.locator('gn-bitbucket-dialog .oauth-cancel');
-    this.oauthSpinner = page.locator('gn-bitbucket-dialog .oauth-spinner');
-    this.oauthStatus = page.locator('gn-bitbucket-dialog .oauth-status');
+    this.authMethodToggle = page.locator('ui-bitbucket-dialog .auth-method-toggle');
+    this.oauthButton = page.locator('ui-bitbucket-dialog .auth-method-toggle button:has-text("Sign in with Bitbucket")');
+    this.appPasswordButton = page.locator('ui-bitbucket-dialog .auth-method-toggle button:has-text("App Password")');
+    this.oauthSignInButton = page.locator('ui-bitbucket-dialog .btn-oauth');
+    this.oauthCancelButton = page.locator('ui-bitbucket-dialog .oauth-cancel');
+    this.oauthSpinner = page.locator('ui-bitbucket-dialog .oauth-spinner');
+    this.oauthStatus = page.locator('ui-bitbucket-dialog .oauth-status');
   }
 
   async switchToConnectionTab(): Promise<void> {
@@ -698,7 +698,7 @@ export class BitbucketDialogPage extends BaseDialog {
   async waitUntilReady(): Promise<void> {
     await this.authMethodToggle
       .page()
-      .locator('gn-bitbucket-dialog[data-ready]')
+      .locator('ui-bitbucket-dialog[data-ready]')
       .waitFor({ state: 'attached', timeout: 10000 });
   }
 

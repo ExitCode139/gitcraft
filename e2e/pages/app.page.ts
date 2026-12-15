@@ -79,7 +79,7 @@ export class AppPage {
     // NOT descendants of this locator: reach them through
     // `DialogsPage.init`'s role-based locators.
     this.initDialog = page.locator('gn-init-dialog gn-modal[open]');
-    this.settingsDialog = page.locator('gn-settings-dialog');
+    this.settingsDialog = page.locator('ui-settings-dialog');
 
     // Command palette
     this.commandPalette = page.locator('gn-command-palette');
