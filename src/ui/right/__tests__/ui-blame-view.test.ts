@@ -1,7 +1,7 @@
 /**
- * Unit tests for gn-blame-view component.
+ * Unit tests for ui-blame-view component.
  *
- * Renders the REAL gn-blame-view, mocks only the Tauri invoke layer, and
+ * Renders the REAL ui-blame-view, mocks only the Tauri invoke layer, and
  * verifies:
  *   - a failed CommandResult surfaces the backend error MESSAGE (not a generic
  *     fallback) — the old `typeof result.error === 'string'` check was always
@@ -24,17 +24,17 @@ let mockInvoke: MockInvoke = () => Promise.resolve(null);
 import { expect, fixture, html } from '@open-wc/testing';
 import { uiStore } from '../../../stores/ui.store.ts';
 import type { BlameResult } from '../../../types/git.types.ts';
-import type { GnBlameView } from '../gn-blame-view.ts';
-import '../gn-blame-view.ts';
+import type { UiBlameView } from '../ui-blame-view.ts';
+import '../ui-blame-view.ts';
 
 const REPO_PATH = '/test/repo';
 
-async function renderBlame(): Promise<GnBlameView> {
-  const el = await fixture<GnBlameView>(
-    html`<gn-blame-view
+async function renderBlame(): Promise<UiBlameView> {
+  const el = await fixture<UiBlameView>(
+    html`<ui-blame-view
       .repositoryPath=${REPO_PATH}
       .filePath=${'src/main.ts'}
-    ></gn-blame-view>`
+    ></ui-blame-view>`
   );
   await el.updateComplete;
   const start = Date.now();
@@ -69,7 +69,7 @@ function blameResultAged(secondsAgo: number): BlameResult {
   };
 }
 
-describe('gn-blame-view', () => {
+describe('ui-blame-view', () => {
   beforeEach(() => {
     uiStore.setState({ toasts: [] });
   });

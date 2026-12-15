@@ -563,9 +563,9 @@ test.describe('File Status Context Menu - History and Blame', () => {
     await expect(historyItem).toBeVisible();
     await historyItem.click();
 
-    await expect(page.locator('gn-file-history')).toBeVisible();
-    await expect(page.locator('gn-file-history .file-path')).toHaveText('src/tracked.ts');
-    await expect(page.locator('gn-file-history .commit-item')).toHaveCount(1);
+    await expect(page.locator('ui-file-history')).toBeVisible();
+    await expect(page.locator('ui-file-history .file-path')).toHaveText('src/tracked.ts');
+    await expect(page.locator('ui-file-history .commit-item')).toHaveCount(1);
 
     const calls = await findCommand(page, 'get_file_history');
     expect(calls.length).toBeGreaterThan(0);
@@ -579,8 +579,8 @@ test.describe('File Status Context Menu - History and Blame', () => {
     await expect(blameItem).toBeVisible();
     await blameItem.click();
 
-    await expect(page.locator('gn-blame-view')).toBeVisible();
-    await expect(page.locator('gn-blame-view .blame-line')).toHaveCount(1);
+    await expect(page.locator('ui-blame-view')).toBeVisible();
+    await expect(page.locator('ui-blame-view .blame-line')).toHaveCount(1);
 
     const calls = await findCommand(page, 'get_file_blame');
     expect(calls.length).toBeGreaterThan(0);
@@ -633,7 +633,7 @@ test.describe('File Status Context Menu - History and Blame', () => {
 
     // No panel opens, and the refusal is spoken rather than silent.
     await expect(page.locator('gn-toast-container .toast')).toContainText('no history');
-    await expect(page.locator('gn-file-history')).toHaveCount(0);
+    await expect(page.locator('ui-file-history')).toHaveCount(0);
   });
 
   test('a deleted file offers history but not blame', async ({ page }) => {
@@ -650,7 +650,7 @@ test.describe('File Status Context Menu - History and Blame', () => {
     await page.locator('.context-menu-item', { hasText: 'File history' }).click();
 
     await expect(
-      page.locator('gn-file-history .error, gn-file-history .error-message, gn-toast-container .toast').first(),
+      page.locator('ui-file-history .error, ui-file-history .error-message, gn-toast-container .toast').first(),
     ).toBeVisible();
   });
 });

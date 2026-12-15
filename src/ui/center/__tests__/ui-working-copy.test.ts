@@ -706,7 +706,7 @@ describe('ui-working-copy (diff column)', () => {
     };
     const el = await mountView();
     expect(
-      el.shadowRoot!.querySelector('gn-diff-view') === null,
+      el.shadowRoot!.querySelector('ui-diff-view') === null,
       'no diff before selection'
     ).to.be.true;
     const placeholder = el.shadowRoot!.querySelector('.wc-diff-placeholder');
@@ -727,7 +727,7 @@ describe('ui-working-copy (diff column)', () => {
     const el = await mountView();
     await clickFirstRow(el);
 
-    const diffView = el.shadowRoot!.querySelector<HTMLElement>('gn-diff-view');
+    const diffView = el.shadowRoot!.querySelector<HTMLElement>('ui-diff-view');
     expect(diffView, 'diff column appears for the selected file').to.exist;
     expect(
       (diffView as unknown as { file: StatusEntry | null }).file?.path

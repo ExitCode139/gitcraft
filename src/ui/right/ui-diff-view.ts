@@ -21,7 +21,7 @@ import {
   isWhitespaceOnlyChange,
   type InlineDiffSegment,
 } from '../../utils/diff-utils.ts';
-import './gn-image-diff.ts';
+import './ui-image-diff.ts';
 import { DiffVirtualScrollManager, DIFF_LINE_HEIGHT, type VisibleRange } from './diff-virtual-scroll.ts';
 
 type DiffViewMode = 'unified' | 'split';
@@ -169,8 +169,8 @@ type LineKey = `${number}-${number}`;
  * Displays file diff with syntax highlighting and line numbers
  * Supports unified and split view modes
  */
-@customElement('gn-diff-view')
-export class GnDiffView extends CodeRenderMixin(LitElement) {
+@customElement('ui-diff-view')
+export class UiDiffView extends CodeRenderMixin(LitElement) {
   static styles = [
     sharedStyles,
     codeStyles,
@@ -180,7 +180,7 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
         flex-direction: column;
         height: 100%;
         overflow: hidden;
-        font-family: var(--font-family-mono);
+        font-family: var(--font-mono, monospace);
         font-size: var(--font-size-xs);
       }
 
@@ -189,8 +189,8 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
         align-items: center;
         justify-content: space-between;
         padding: var(--spacing-sm);
-        background: var(--color-bg-tertiary);
-        border-bottom: 1px solid var(--color-border);
+        background: var(--bg-tertiary);
+        border-bottom: 1px solid var(--border);
         flex-shrink: 0;
       }
 
@@ -207,7 +207,7 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
         align-items: center;
         gap: var(--spacing-xs);
         font-weight: var(--font-weight-medium);
-        color: var(--color-text-primary);
+        color: var(--text);
         overflow: hidden;
       }
 
@@ -228,18 +228,18 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
 
       .file-status.new,
       .file-status.untracked {
-        background: var(--color-success-bg);
-        color: var(--color-success);
+        background: var(--green-bg);
+        color: var(--green);
       }
 
       .file-status.modified {
-        background: var(--color-warning-bg);
-        color: var(--color-warning);
+        background: color-mix(in srgb, var(--amber) 12%, transparent);
+        color: var(--amber);
       }
 
       .file-status.deleted {
-        background: var(--color-error-bg);
-        color: var(--color-error);
+        background: var(--red-bg);
+        color: var(--red);
       }
 
       .file-stats {
@@ -250,11 +250,11 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
       }
 
       .additions {
-        color: var(--color-success);
+        color: var(--green);
       }
 
       .deletions {
-        color: var(--color-error);
+        color: var(--red);
       }
 
       .view-controls {
@@ -269,24 +269,24 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
         align-items: center;
         justify-content: center;
         padding: var(--spacing-xs) var(--spacing-sm);
-        border: 1px solid var(--color-border);
+        border: 1px solid var(--border);
         border-radius: var(--radius-sm);
-        background: var(--color-bg-primary);
-        color: var(--color-text-secondary);
+        background: var(--bg);
+        color: var(--text-2);
         font-size: var(--font-size-xs);
         cursor: pointer;
         transition: all var(--transition-fast);
       }
 
       .view-btn:hover {
-        background: var(--color-bg-hover);
-        color: var(--color-text-primary);
+        background: var(--bg-hover);
+        color: var(--text);
       }
 
       .view-btn.active {
-        background: var(--color-primary);
-        color: var(--color-text-inverse);
-        border-color: var(--color-primary);
+        background: var(--accent);
+        color: #fff;
+        border-color: var(--accent);
       }
 
       .view-btn svg {
@@ -303,10 +303,10 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
       .diff-option select,
       .diff-option input {
         padding: var(--spacing-xs) var(--spacing-sm);
-        border: 1px solid var(--color-border);
+        border: 1px solid var(--border);
         border-radius: var(--radius-sm);
-        background: var(--color-bg-primary);
-        color: var(--color-text-secondary);
+        background: var(--bg);
+        color: var(--text-2);
         font-size: var(--font-size-xs);
         font-family: inherit;
         cursor: pointer;
@@ -319,17 +319,17 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
 
       .diff-option select:hover,
       .diff-option input:hover {
-        color: var(--color-text-primary);
+        color: var(--text);
       }
 
       .diff-option select:focus-visible,
       .diff-option input:focus-visible {
-        outline: 2px solid var(--color-primary);
+        outline: 2px solid var(--accent);
         outline-offset: 1px;
       }
 
       .diff-option-label {
-        color: var(--color-text-muted);
+        color: var(--text-3);
         font-size: var(--font-size-xs);
         white-space: nowrap;
       }
@@ -341,7 +341,7 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
 
       /* Unified view styles */
       .hunk {
-        border-bottom: 1px solid var(--color-border);
+        border-bottom: 1px solid var(--border);
       }
 
       .hunk:last-child {
@@ -359,7 +359,7 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
       .hunk-separator-line {
         flex: 1;
         height: 1px;
-        background: var(--color-border);
+        background: var(--border);
       }
 
       .hunk-separator-actions {
@@ -383,7 +383,7 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
         align-items: center;
         justify-content: flex-end;
         padding: 0 var(--spacing-sm);
-        border-top: 1px solid var(--color-border);
+        border-top: 1px solid var(--border);
         min-width: max-content;
       }
 
@@ -395,7 +395,7 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
       }
 
       .hunk.active {
-        border-left: 3px solid var(--color-primary);
+        border-left: 3px solid var(--accent);
       }
 
       .stage-btn {
@@ -403,10 +403,10 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
         align-items: center;
         gap: 4px;
         padding: 2px 8px;
-        border: 1px solid var(--color-border);
+        border: 1px solid var(--border);
         border-radius: var(--radius-sm);
-        background: var(--color-bg-primary);
-        color: var(--color-text-secondary);
+        background: var(--bg);
+        color: var(--text-2);
         font-size: 11px;
         font-style: normal;
         cursor: pointer;
@@ -414,21 +414,21 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
       }
 
       .stage-btn:hover {
-        background: var(--color-bg-hover);
-        color: var(--color-text-primary);
-        border-color: var(--color-text-muted);
+        background: var(--bg-hover);
+        color: var(--text);
+        border-color: var(--text-3);
       }
 
       .stage-btn.stage:hover {
-        background: var(--color-success-bg);
-        color: var(--color-success);
-        border-color: var(--color-success);
+        background: var(--green-bg);
+        color: var(--green);
+        border-color: var(--green);
       }
 
       .stage-btn.unstage:hover {
-        background: var(--color-warning-bg);
-        color: var(--color-warning);
-        border-color: var(--color-warning);
+        background: color-mix(in srgb, var(--amber) 12%, transparent);
+        color: var(--amber);
+        border-color: var(--amber);
       }
 
       /* The .stage-btn.stage:hover / .stage-btn.unstage:hover rules above are
@@ -438,9 +438,9 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
       .stage-btn.unstage:disabled:hover {
         opacity: 0.6;
         cursor: not-allowed;
-        background: var(--color-bg-primary);
-        color: var(--color-text-secondary);
-        border-color: var(--color-border);
+        background: var(--bg);
+        color: var(--text-2);
+        border-color: var(--border);
       }
 
       .stage-btn svg {
@@ -469,9 +469,9 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
         width: 50px;
         padding: 0 var(--spacing-xs);
         text-align: right;
-        color: var(--color-text-muted);
-        background: var(--color-bg-secondary);
-        border-right: 1px solid var(--color-border);
+        color: var(--text-3);
+        background: var(--bg-sidebar);
+        border-right: 1px solid var(--border);
       }
 
       .line-no.old {
@@ -492,11 +492,11 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
       }
 
       .line.code-addition .line-origin {
-        color: var(--color-success);
+        color: var(--green);
       }
 
       .line.code-deletion .line-origin {
-        color: var(--color-error);
+        color: var(--red);
       }
 
       /* Split view styles */
@@ -513,7 +513,7 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
       }
 
       .split-pane:first-child {
-        border-right: 1px solid var(--color-border);
+        border-right: 1px solid var(--border);
       }
 
       .split-pane-header {
@@ -521,10 +521,10 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
         top: 0;
         z-index: 1;
         padding: var(--spacing-xs) var(--spacing-sm);
-        background: var(--color-bg-tertiary);
-        border-bottom: 1px solid var(--color-border);
+        background: var(--bg-tertiary);
+        border-bottom: 1px solid var(--border);
         font-weight: var(--font-weight-medium);
-        color: var(--color-text-secondary);
+        color: var(--text-2);
         text-align: center;
       }
 
@@ -543,9 +543,9 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
         width: 50px;
         padding: 0 var(--spacing-xs);
         text-align: right;
-        color: var(--color-text-muted);
-        background: var(--color-bg-secondary);
-        border-right: 1px solid var(--color-border);
+        color: var(--text-3);
+        background: var(--bg-sidebar);
+        border-right: 1px solid var(--border);
         flex-shrink: 0;
         user-select: none;
       }
@@ -557,7 +557,7 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
       }
 
       .split-line.empty {
-        background: var(--color-bg-tertiary);
+        background: var(--bg-tertiary);
       }
 
 
@@ -566,7 +566,7 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
         align-items: center;
         justify-content: center;
         height: 100%;
-        color: var(--color-text-muted);
+        color: var(--text-3);
       }
 
       .error {
@@ -574,7 +574,7 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
         align-items: center;
         justify-content: center;
         height: 100%;
-        color: var(--color-error);
+        color: var(--red);
         padding: var(--spacing-md);
         text-align: center;
       }
@@ -585,7 +585,7 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
         align-items: center;
         justify-content: center;
         height: 100%;
-        color: var(--color-text-muted);
+        color: var(--text-3);
         text-align: center;
         padding: var(--spacing-lg);
       }
@@ -602,7 +602,7 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
         align-items: center;
         justify-content: center;
         height: 100%;
-        color: var(--color-text-muted);
+        color: var(--text-3);
         font-style: italic;
       }
 
@@ -627,9 +627,9 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
       .edit-btn {
         padding: var(--spacing-xs) var(--spacing-sm);
         background: transparent;
-        border: 1px solid var(--color-border);
+        border: 1px solid var(--border);
         border-radius: var(--radius-sm);
-        color: var(--color-text-secondary);
+        color: var(--text-2);
         cursor: pointer;
         font-size: var(--font-size-xs);
         display: flex;
@@ -639,13 +639,13 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
       }
 
       .edit-btn:hover {
-        background: var(--color-bg-hover);
+        background: var(--bg-hover);
       }
 
       .edit-btn.active {
-        background: var(--color-accent-bg);
-        border-color: var(--color-accent);
-        color: var(--color-accent);
+        background: var(--accent-soft);
+        border-color: var(--accent);
+        color: var(--accent);
       }
 
       .edit-btn svg {
@@ -666,8 +666,8 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
         justify-content: flex-end;
         gap: var(--spacing-sm);
         padding: var(--spacing-sm);
-        background: var(--color-bg-tertiary);
-        border-bottom: 1px solid var(--color-border);
+        background: var(--bg-tertiary);
+        border-bottom: 1px solid var(--border);
       }
 
       .editor-toolbar button {
@@ -680,17 +680,17 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
 
       .editor-toolbar .cancel-btn {
         background: transparent;
-        border: 1px solid var(--color-border);
-        color: var(--color-text-secondary);
+        border: 1px solid var(--border);
+        color: var(--text-2);
       }
 
       .editor-toolbar .cancel-btn:hover {
-        background: var(--color-bg-hover);
+        background: var(--bg-hover);
       }
 
       .editor-toolbar .save-btn {
-        background: var(--color-accent);
-        border: 1px solid var(--color-accent);
+        background: var(--accent);
+        border: 1px solid var(--accent);
         color: white;
       }
 
@@ -708,9 +708,9 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
         width: 100%;
         padding: var(--spacing-sm);
         border: none;
-        background: var(--color-bg-primary);
-        color: var(--color-text-primary);
-        font-family: var(--font-family-mono);
+        background: var(--bg);
+        color: var(--text);
+        font-family: var(--font-mono, monospace);
         font-size: var(--font-size-xs);
         line-height: 20px;
         resize: none;
@@ -731,8 +731,8 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
 
       .edit-indicator {
         padding: var(--spacing-xs) var(--spacing-sm);
-        background: var(--color-warning-bg);
-        color: var(--color-warning);
+        background: color-mix(in srgb, var(--amber) 12%, transparent);
+        color: var(--amber);
         font-size: var(--font-size-xs);
         text-align: center;
       }
@@ -747,19 +747,19 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
         height: 100%;
         padding: var(--spacing-lg);
         text-align: center;
-        color: var(--color-text-secondary);
+        color: var(--text-2);
       }
 
       .conflict-redirect svg {
         width: 32px;
         height: 32px;
-        color: var(--color-warning);
+        color: var(--amber);
       }
 
       .conflict-redirect-title {
         font-size: var(--font-size-md);
         font-weight: var(--font-weight-semibold);
-        color: var(--color-text-primary);
+        color: var(--text);
       }
 
       .conflict-redirect-btn {
@@ -768,13 +768,13 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
         font-size: var(--font-size-sm);
         font-weight: var(--font-weight-medium);
         cursor: pointer;
-        border: 1px solid var(--color-primary);
-        background: var(--color-primary);
-        color: var(--color-text-inverse);
+        border: 1px solid var(--accent);
+        background: var(--accent);
+        color: #fff;
       }
 
       .conflict-redirect-btn:hover {
-        background: var(--color-primary-hover);
+        background: var(--accent);
       }
 
       /* Line selection mode */
@@ -796,7 +796,7 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
 
       .line.selected,
       .split-line.selected {
-        outline: 2px solid var(--color-primary);
+        outline: 2px solid var(--accent);
         outline-offset: -2px;
         position: relative;
       }
@@ -809,7 +809,7 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
         top: 0;
         bottom: 0;
         width: 4px;
-        background: var(--color-primary);
+        background: var(--accent);
       }
 
       .line-checkbox {
@@ -818,7 +818,7 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
         height: 16px;
         margin: 0 4px;
         cursor: pointer;
-        accent-color: var(--color-primary);
+        accent-color: var(--accent);
         flex-shrink: 0;
       }
 
@@ -832,14 +832,14 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
         align-items: center;
         gap: var(--spacing-sm);
         padding: var(--spacing-xs) var(--spacing-sm);
-        background: var(--color-primary-alpha);
-        border-bottom: 1px solid var(--color-primary);
+        background: var(--accent-soft);
+        border-bottom: 1px solid var(--accent);
         font-size: var(--font-size-xs);
       }
 
       .selection-info {
         flex: 1;
-        color: var(--color-primary);
+        color: var(--accent);
         font-weight: var(--font-weight-medium);
       }
 
@@ -848,24 +848,24 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
         align-items: center;
         gap: 4px;
         padding: 4px 12px;
-        border: 1px solid var(--color-border);
+        border: 1px solid var(--border);
         border-radius: var(--radius-sm);
-        background: var(--color-bg-primary);
-        color: var(--color-text-secondary);
+        background: var(--bg);
+        color: var(--text-2);
         font-size: 11px;
         cursor: pointer;
         transition: all var(--transition-fast);
       }
 
       .selection-btn:hover {
-        background: var(--color-bg-hover);
-        color: var(--color-text-primary);
+        background: var(--bg-hover);
+        color: var(--text);
       }
 
       .selection-btn.primary {
-        background: var(--color-primary);
-        color: var(--color-text-inverse);
-        border-color: var(--color-primary);
+        background: var(--accent);
+        color: #fff;
+        border-color: var(--accent);
       }
 
       .selection-btn.primary:hover {
@@ -886,7 +886,7 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
 
       /* Whitespace-only change origin color (diff-view specific) */
       .line.code-ws-change .line-origin {
-        color: var(--color-warning);
+        color: var(--amber);
       }
 
       /* Hunk navigation */
@@ -898,7 +898,7 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
 
       .hunk-counter {
         font-size: var(--font-size-xs);
-        color: var(--color-text-muted);
+        color: var(--text-3);
         padding: 0 4px;
         min-width: 32px;
         text-align: center;
@@ -909,8 +909,8 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
         position: fixed;
         z-index: var(--z-dropdown, 100);
         min-width: 180px;
-        background: var(--color-bg-secondary);
-        border: 1px solid var(--color-border);
+        background: var(--bg-sidebar);
+        border: 1px solid var(--border);
         border-radius: var(--radius-md);
         box-shadow: var(--shadow-lg);
         padding: var(--spacing-xs) 0;
@@ -924,15 +924,15 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
         padding: var(--spacing-xs) var(--spacing-md);
         border: none;
         background: none;
-        color: var(--color-text-primary);
+        color: var(--text);
         font-size: var(--font-size-sm);
-        font-family: var(--font-family-base);
+        font-family: inherit;
         text-align: left;
         cursor: pointer;
       }
 
       .context-menu-item:hover {
-        background: var(--color-bg-hover);
+        background: var(--bg-hover);
       }
 
       .context-menu-item:disabled,
@@ -945,12 +945,12 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
       .context-menu-item svg {
         width: 14px;
         height: 14px;
-        color: var(--color-text-muted);
+        color: var(--text-3);
       }
 
       .context-menu-divider {
         height: 1px;
-        background: var(--color-border);
+        background: var(--border);
         margin: var(--spacing-xs) 0;
       }
 
@@ -989,9 +989,9 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
       .large-diff-info {
         padding: 8px 12px;
         background: var(--color-bg-secondary, #1e1e2e);
-        color: var(--color-text-secondary);
+        color: var(--text-2);
         font-size: 12px;
-        border-bottom: 1px solid var(--color-border);
+        border-bottom: 1px solid var(--border);
         position: sticky;
         top: 0;
         z-index: 1;
@@ -1000,7 +1000,7 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
       .large-diff-info .btn-link {
         background: none;
         border: none;
-        color: var(--color-primary);
+        color: var(--accent);
         cursor: pointer;
         font-size: 12px;
         padding: 0;
@@ -1021,7 +1021,7 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
 
       .virtual-hunk-header {
         align-items: center;
-        color: var(--color-text-muted);
+        color: var(--text-3);
         font-style: italic;
       }
 
@@ -3253,13 +3253,13 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
       const staged = this.file?.isStaged ?? false;
       const commitOid = this.commitFile?.commitOid;
       return html`
-        <gn-image-diff
+        <ui-image-diff
           .repoPath=${this.repositoryPath}
           .filePath=${filePath}
           .status=${this.diff.status}
           .staged=${staged}
           .commitOid=${commitOid}
-        ></gn-image-diff>
+        ></ui-image-diff>
       `;
     }
 
@@ -3487,6 +3487,6 @@ export class GnDiffView extends CodeRenderMixin(LitElement) {
 
 declare global {
   interface HTMLElementTagNameMap {
-    'gn-diff-view': GnDiffView;
+    'ui-diff-view': UiDiffView;
   }
 }

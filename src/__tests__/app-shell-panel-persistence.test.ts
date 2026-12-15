@@ -179,7 +179,7 @@ describe('app-shell detail dock geometry (Task 5)', () => {
       await el.updateComplete;
       expect((el as any).detailDockVisible).to.be.false;
       expect(localStorage.getItem('gn-detail-dock-visible')).to.equal('0');
-      const dock = el.shadowRoot!.querySelector('gn-detail-dock') as HTMLElement;
+      const dock = el.shadowRoot!.querySelector('ui-right-pane') as HTMLElement;
       expect(dock.style.display, 'hidden, not unmounted').to.equal('none');
 
       cmd.action();

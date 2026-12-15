@@ -250,7 +250,7 @@ describe('app-shell right-panel retirement (S5b Task 8)', () => {
     );
     await el.updateComplete;
 
-    const dock = el.shadowRoot!.querySelector('gn-detail-dock') as any;
+    const dock = el.shadowRoot!.querySelector('ui-right-pane') as any;
     expect(dock === null, 'the dock is mounted').to.be.false;
     expect(dock.mode, 'commit selection is commit-browsing context').to.equal('commit');
     expect(dock.commitOid, 'the dock loads THAT commit file list').to.equal('abc123def4567890');
@@ -274,7 +274,7 @@ describe('app-shell right-panel retirement (S5b Task 8)', () => {
     );
     await el.updateComplete;
 
-    const dock = el.shadowRoot!.querySelector('gn-detail-dock') as any;
+    const dock = el.shadowRoot!.querySelector('ui-right-pane') as any;
     // Tower layout (G1): the shell lands on working-copy, where the idle dock
     // is the empty-state prompt; graph mode keeps the live status list.
     expect(dock.mode, 'no commit selected in wc mode — the G1 empty prompt').to.equal('empty');

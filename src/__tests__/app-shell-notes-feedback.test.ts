@@ -107,7 +107,7 @@ describe('app-shell note-change feedback', () => {
       // clears selection state, so the commit selection is set AFTER it —
       // the same order the user's gestures produce.
       await waitUntil(
-        () => el.shadowRoot!.querySelector('gn-detail-dock') !== null,
+        () => el.shadowRoot!.querySelector('ui-right-pane') !== null,
         'the dock renders for an open repository',
       );
       // S5b Task 6: the details panel lives in the detail dock's header —
@@ -116,12 +116,12 @@ describe('app-shell note-change feedback', () => {
       (el as any).diffCommitFile = { commitOid: 'abc123def4567890', filePath: 'a.ts' };
       await waitUntil(
         () => {
-          const dock = el.shadowRoot!.querySelector('gn-detail-dock');
+          const dock = el.shadowRoot!.querySelector('ui-right-pane');
           return dock?.shadowRoot?.querySelector('gn-commit-details') !== null;
         },
         'the dock header hosts the commit details panel',
       );
-      const dock = el.shadowRoot!.querySelector('gn-detail-dock');
+      const dock = el.shadowRoot!.querySelector('ui-right-pane');
       await (dock as unknown as { updateComplete: Promise<unknown> }).updateComplete;
 
       const details = dock!.shadowRoot!.querySelector('gn-commit-details');

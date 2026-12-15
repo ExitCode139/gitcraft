@@ -364,7 +364,7 @@ describe('app-shell center-pane mode', () => {
       name: 'v1.0',
       oid: 'abc123def456',
     });
-    const dock = el.shadowRoot!.querySelector('gn-detail-dock') as any;
+    const dock = el.shadowRoot!.querySelector('ui-right-pane') as any;
     expect(
       dock.mode,
       'graph mode with the selection cleared keeps the working list'
@@ -563,13 +563,13 @@ describe('app-shell center-pane mode', () => {
     );
     await el.updateComplete;
     expect(
-      el.shadowRoot!.querySelector('.main-content > gn-detail-dock'),
+      el.shadowRoot!.querySelector('.main-content > ui-right-pane'),
       'dock sits beside the center panel'
     ).to.exist;
     // Boolean form on purpose: a failing `.to.be.null` with a DOM element as
     // the actual value hangs the test browser during chai serialization.
     expect(
-      el.shadowRoot!.querySelector('.center-panel > gn-detail-dock') === null,
+      el.shadowRoot!.querySelector('.center-panel > ui-right-pane') === null,
       'dock no longer lives inside the center panel'
     ).to.be.true;
   });
@@ -578,7 +578,7 @@ describe('app-shell center-pane mode', () => {
   // display:none exists only as the detailDockVisible escape hatch.
   it('dock visible in working-copy mode', async () => {
     const el = await mountShell(); // default landing is working-copy
-    const dock = el.shadowRoot!.querySelector('gn-detail-dock') as HTMLElement;
+    const dock = el.shadowRoot!.querySelector('ui-right-pane') as HTMLElement;
     expect(dock, 'dock stays mounted (never unmounted)').to.exist;
     expect(getComputedStyle(dock).display, 'visible in wc mode').to.not.equal('none');
   });
@@ -589,7 +589,7 @@ describe('app-shell center-pane mode', () => {
       new CustomEvent('mode-change', { detail: 'graph' })
     );
     await el.updateComplete;
-    const dock = el.shadowRoot!.querySelector('gn-detail-dock') as HTMLElement;
+    const dock = el.shadowRoot!.querySelector('ui-right-pane') as HTMLElement;
     expect(getComputedStyle(dock).display, 'visible in graph mode').to.not.equal(
       'none'
     );
@@ -603,7 +603,7 @@ describe('app-shell center-pane mode', () => {
       new CustomEvent('mode-change', { detail: 'stashes' })
     );
     await el.updateComplete;
-    const dock = el.shadowRoot!.querySelector('gn-detail-dock') as HTMLElement;
+    const dock = el.shadowRoot!.querySelector('ui-right-pane') as HTMLElement;
     expect(dock, 'dock stays mounted (never unmounted)').to.exist;
     expect(getComputedStyle(dock).display, 'visible in stashes mode').to.not.equal(
       'none'
@@ -616,7 +616,7 @@ describe('app-shell center-pane mode', () => {
       new CustomEvent('mode-change', { detail: 'pull-requests' })
     );
     await el.updateComplete;
-    const dock = el.shadowRoot!.querySelector('gn-detail-dock') as HTMLElement;
+    const dock = el.shadowRoot!.querySelector('ui-right-pane') as HTMLElement;
     expect(dock, 'dock stays mounted (never unmounted)').to.exist;
     expect(
       getComputedStyle(dock).display,
@@ -636,7 +636,7 @@ describe('app-shell center-pane mode', () => {
         new CustomEvent('mode-change', { detail: mode })
       );
       await el.updateComplete;
-      const dock = el.shadowRoot!.querySelector('gn-detail-dock') as HTMLElement;
+      const dock = el.shadowRoot!.querySelector('ui-right-pane') as HTMLElement;
       expect(getComputedStyle(dock).flexShrink, `dock can shrink (${mode})`).to.equal('1');
       expect(getComputedStyle(dock).minWidth, `yielding stops at the floor (${mode})`).to.equal(
         '240px'
@@ -648,7 +648,7 @@ describe('app-shell center-pane mode', () => {
 
   it('dock shows the empty-state prompt in working-copy mode with no selection', async () => {
     const el = await mountShell();
-    const dock = el.shadowRoot!.querySelector('gn-detail-dock') as unknown as {
+    const dock = el.shadowRoot!.querySelector('ui-right-pane') as unknown as {
       mode: string;
       shadowRoot: ShadowRoot | null;
     };
@@ -665,7 +665,7 @@ describe('app-shell center-pane mode', () => {
       new CustomEvent('mode-change', { detail: 'graph' })
     );
     await el.updateComplete;
-    const dock = el.shadowRoot!.querySelector('gn-detail-dock') as unknown as {
+    const dock = el.shadowRoot!.querySelector('ui-right-pane') as unknown as {
       mode: string;
     };
     expect(
@@ -697,7 +697,7 @@ describe('app-shell center-pane mode', () => {
       new CustomEvent('mode-change', { detail: 'working-copy' })
     );
     await el.updateComplete;
-    const dock = el.shadowRoot!.querySelector('gn-detail-dock') as unknown as {
+    const dock = el.shadowRoot!.querySelector('ui-right-pane') as unknown as {
       mode: string;
     };
     expect(dock.mode, 'selection follows the user across modes').to.equal('commit');
@@ -877,7 +877,7 @@ describe('app-shell center-pane mode', () => {
     (row as HTMLElement).click();
     await settleShell(el);
 
-    const dock = el.shadowRoot!.querySelector('gn-detail-dock') as any;
+    const dock = el.shadowRoot!.querySelector('ui-right-pane') as any;
     expect(dock.mode, 'dock switched to commit mode').to.equal('commit');
     expect(dock.view, 'dock shows the diff view').to.equal('diff');
     expect((el as any).diffCommitFile).to.deep.equal({

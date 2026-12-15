@@ -442,8 +442,8 @@ export class GraphPanelPage {
   constructor(page: Page) {
     this.page = page;
     this.canvas = page.locator('gn-graph-canvas');
-    this.diffOverlay = page.locator('gn-diff-view');
-    this.blameOverlay = page.locator('gn-blame-view');
+    this.diffOverlay = page.locator('ui-diff-view');
+    this.blameOverlay = page.locator('ui-blame-view');
   }
 
   /**

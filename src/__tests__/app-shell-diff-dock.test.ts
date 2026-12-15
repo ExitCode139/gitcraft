@@ -8,7 +8,7 @@
  * untouched — only the render location changed.
  *
  * The sharpest regression this file guards: `warnIfDiscardingEdits` reads the
- * shell's `diffView` query, which used to be `@query('gn-diff-view')` over
+ * shell's `diffView` query, which used to be `@query('ui-diff-view')` over
  * the SHELL's shadow root. Once the view moved into the dock's shadow root
  * that query silently finds nothing and the unsaved-edits warning dies —
  * exactly the failure mode Review Focus #1 names.
@@ -59,7 +59,7 @@ function createAppShell(withRepo = false): AppShell {
 }
 
 function dock(el: AppShell): Element | null {
-  return el.shadowRoot!.querySelector('gn-detail-dock');
+  return el.shadowRoot!.querySelector('ui-right-pane');
 }
 
 beforeEach(() => {
@@ -102,8 +102,8 @@ describe('app-shell diff-in-dock', () => {
       await el.updateComplete;
 
       expect(dialogs.isOpen('diff')).to.be.true;
-      const innerDiff = dock(el)!.shadowRoot!.querySelector('gn-diff-view');
-      expect(innerDiff, 'gn-diff-view lives inside the dock').to.not.equal(null);
+      const innerDiff = dock(el)!.shadowRoot!.querySelector('ui-diff-view');
+      expect(innerDiff, 'ui-diff-view lives inside the dock').to.not.equal(null);
       expect(el.shadowRoot!.querySelector('.diff-area')).to.equal(null);
     } finally {
       el.remove();
@@ -149,7 +149,7 @@ describe('app-shell diff-in-dock', () => {
       );
       await el.updateComplete;
 
-      // The editor inside gn-diff-view reports unsaved edits; the shell's
+      // The editor inside ui-diff-view reports unsaved edits; the shell's
       // diffView lookup must still find it THROUGH the dock's shadow root.
       Object.defineProperty(el, 'diffView', {
         configurable: true,
@@ -157,7 +157,7 @@ describe('app-shell diff-in-dock', () => {
       });
 
       dock(el)!.shadowRoot!
-        .querySelector('.dock-close-btn')!
+        .querySelector('.rp-close-btn')!
         .dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
       await el.updateComplete;
 

@@ -1,7 +1,7 @@
 /**
- * Unit tests for gn-diff-view component.
+ * Unit tests for ui-diff-view component.
  *
- * Renders the REAL gn-diff-view component, mocks only the Tauri invoke
+ * Renders the REAL ui-diff-view component, mocks only the Tauri invoke
  * layer, and verifies the actual component behavior and DOM output.
  */
 
@@ -23,10 +23,10 @@ let mockInvoke: MockInvoke = () => Promise.resolve(null);
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
 import { expect, fixture, html } from '@open-wc/testing';
 import type { DiffFile, DiffHunk, DiffLine, StatusEntry } from '../../../types/git.types.ts';
-import type { GnDiffView } from '../gn-diff-view.ts';
+import type { UiDiffView } from '../ui-diff-view.ts';
 
-// Import the actual component — registers <gn-diff-view> custom element
-import '../gn-diff-view.ts';
+// Import the actual component — registers <ui-diff-view> custom element
+import '../ui-diff-view.ts';
 import { uiStore } from '../../../stores/ui.store.ts';
 import { settingsStore } from '../../../stores/settings.store.ts';
 
@@ -115,14 +115,14 @@ function deferred<T>(): {
   return { promise, resolve, reject };
 }
 
-async function flushAsyncUpdates(el: GnDiffView): Promise<void> {
+async function flushAsyncUpdates(el: UiDiffView): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 0));
   await el.updateComplete;
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 /** Flush repeatedly so a chain of awaited invokes settles before asserting. */
-async function settleAsyncUpdates(el: GnDiffView, times = 5): Promise<void> {
+async function settleAsyncUpdates(el: UiDiffView, times = 5): Promise<void> {
   for (let i = 0; i < times; i++) await flushAsyncUpdates(el);
 }
 
@@ -166,18 +166,18 @@ async function renderDiffView(props: {
   file?: StatusEntry | null;
   commitFile?: { commitOid: string; filePath: string } | null;
   hasPartialStaging?: boolean;
-} = {}): Promise<GnDiffView> {
+} = {}): Promise<UiDiffView> {
   const file = props.file !== undefined ? props.file : makeStatusEntry();
   const commitFile = props.commitFile ?? null;
   const hasPartialStaging = props.hasPartialStaging ?? false;
 
-  const el = await fixture<GnDiffView>(
-    html`<gn-diff-view
+  const el = await fixture<UiDiffView>(
+    html`<ui-diff-view
       .repositoryPath=${REPO_PATH}
       .file=${file}
       .commitFile=${commitFile}
       .hasPartialStaging=${hasPartialStaging}
-    ></gn-diff-view>`
+    ></ui-diff-view>`
   );
 
   // Wait for initial loadWorkingDiff / loadCommitDiff to complete
@@ -195,7 +195,7 @@ async function renderDiffView(props: {
   return el;
 }
 
-function findWordWrapButton(el: GnDiffView): HTMLElement | null {
+function findWordWrapButton(el: UiDiffView): HTMLElement | null {
   const viewBtns = el.shadowRoot!.querySelectorAll('.view-btn');
   return (
     (Array.from(viewBtns).find((btn) => btn.getAttribute('title') === 'Toggle word wrap') as
@@ -204,14 +204,14 @@ function findWordWrapButton(el: GnDiffView): HTMLElement | null {
   );
 }
 
-function clickWordWrapButton(el: GnDiffView): void {
+function clickWordWrapButton(el: UiDiffView): void {
   const btn = findWordWrapButton(el);
   expect(btn, 'the word wrap toolbar button exists').to.not.be.null;
   btn!.click();
 }
 
 // ── Tests ──────────────────────────────────────────────────────────────────
-describe('gn-diff-view', () => {
+describe('ui-diff-view', () => {
   beforeEach(() => {
     clearHistory();
     setupDefaultMocks();
@@ -227,7 +227,7 @@ describe('gn-diff-view', () => {
 
   describe('async diff context pinning', () => {
     it('ignores a working diff response for a file that is no longer selected', async () => {
-      const el = document.createElement('gn-diff-view') as GnDiffView;
+      const el = document.createElement('ui-diff-view') as UiDiffView;
       const first = deferred<DiffFile>();
       const second = deferred<DiffFile>();
 
@@ -262,7 +262,7 @@ describe('gn-diff-view', () => {
     });
 
     it('ignores a commit diff response for a commit file that is no longer selected', async () => {
-      const el = document.createElement('gn-diff-view') as GnDiffView;
+      const el = document.createElement('ui-diff-view') as UiDiffView;
       const first = deferred<DiffFile>();
       const second = deferred<DiffFile>();
 
@@ -348,7 +348,7 @@ describe('gn-diff-view', () => {
     });
 
     it('does not let an older file read replace a newer edit buffer', async () => {
-      const el = document.createElement('gn-diff-view') as GnDiffView;
+      const el = document.createElement('ui-diff-view') as UiDiffView;
       const first = deferred<string>();
       const second = deferred<string>();
       let reads = 0;
@@ -469,7 +469,7 @@ describe('gn-diff-view', () => {
     });
 
     it('does not let an older save completion discard a newer edit buffer', async () => {
-      const el = document.createElement('gn-diff-view') as GnDiffView;
+      const el = document.createElement('ui-diff-view') as UiDiffView;
       const write = deferred<unknown>();
       mockInvoke = async (command: string) => {
         if (command === 'write_file_content') return write.promise;
@@ -1983,13 +1983,13 @@ describe('gn-diff-view', () => {
 
   // ── Whitespace mode / context lines ───────────────────────────────────
   describe('diff render options', () => {
-    function whitespaceSelect(el: GnDiffView): HTMLSelectElement {
+    function whitespaceSelect(el: UiDiffView): HTMLSelectElement {
       const select = el.shadowRoot!.querySelector<HTMLSelectElement>('#diff-ignore-whitespace');
       expect(select, 'the whitespace toolbar control exists').to.not.be.null;
       return select!;
     }
 
-    function contextInput(el: GnDiffView): HTMLInputElement {
+    function contextInput(el: UiDiffView): HTMLInputElement {
       const input = el.shadowRoot!.querySelector<HTMLInputElement>('#diff-context-lines');
       expect(input, 'the context-lines toolbar control exists').to.not.be.null;
       return input!;
@@ -2260,7 +2260,7 @@ describe('gn-diff-view', () => {
   // checkboxes, no click-to-select and no selection actions bar — while the
   // header still offered the line-selection toggle that did nothing there.
   describe('split view staging', () => {
-    function headerBtn(el: GnDiffView, title: string): HTMLElement {
+    function headerBtn(el: UiDiffView, title: string): HTMLElement {
       const btn = Array.from(el.shadowRoot!.querySelectorAll('.view-btn')).find(
         (b) => b.getAttribute('title') === title
       );
@@ -2268,18 +2268,18 @@ describe('gn-diff-view', () => {
       return btn as HTMLElement;
     }
 
-    async function switchToSplit(el: GnDiffView): Promise<void> {
+    async function switchToSplit(el: UiDiffView): Promise<void> {
       headerBtn(el, 'Split view').click();
       await el.updateComplete;
     }
 
-    async function enterLineSelectionMode(el: GnDiffView): Promise<void> {
+    async function enterLineSelectionMode(el: UiDiffView): Promise<void> {
       headerBtn(el, 'Toggle line selection mode for staging individual lines').click();
       await el.updateComplete;
     }
 
     /** The Modified pane, which is where the hunk actions live. */
-    function modifiedPane(el: GnDiffView): Element {
+    function modifiedPane(el: UiDiffView): Element {
       const panes = el.shadowRoot!.querySelectorAll('.split-pane');
       expect(panes.length, 'both split panes render').to.equal(2);
       return panes[1];
@@ -2630,8 +2630,8 @@ describe('gn-diff-view', () => {
   // Regression tests for hunk/line staging producing patches that byte-match
   // the index (findings: EOFNL markers and CR stripping).
   describe('patch construction', () => {
-    async function bareView(): Promise<GnDiffView> {
-      const el = await fixture<GnDiffView>(html`<gn-diff-view></gn-diff-view>`);
+    async function bareView(): Promise<UiDiffView> {
+      const el = await fixture<UiDiffView>(html`<ui-diff-view></ui-diff-view>`);
       await el.updateComplete;
       return el;
     }
@@ -2680,7 +2680,7 @@ describe('gn-diff-view', () => {
       });
     }
 
-    async function viewWithMixedHunk(): Promise<GnDiffView> {
+    async function viewWithMixedHunk(): Promise<UiDiffView> {
       const el = await bareView();
       (el as unknown as { repositoryPath: string }).repositoryPath = REPO_PATH;
       (el as unknown as { file: unknown }).file = makeStatusEntry({ path: 'f.txt' });
@@ -2897,13 +2897,13 @@ describe('gn-diff-view', () => {
     }
 
     /** The virtualized scroll container, which only exists on the virtualized path. */
-    function container(el: GnDiffView): HTMLElement {
+    function container(el: UiDiffView): HTMLElement {
       const node = el.shadowRoot!.querySelector('.diff-virtualized-container');
       expect(node, 'expected the virtualized container to be rendered').to.not.be.null;
       return node as HTMLElement;
     }
 
-    async function settle(el: GnDiffView): Promise<void> {
+    async function settle(el: UiDiffView): Promise<void> {
       const start = Date.now();
       while (Date.now() - start < 2000) {
         await new Promise((r) => setTimeout(r, 25));
@@ -2913,7 +2913,7 @@ describe('gn-diff-view', () => {
       await el.updateComplete;
     }
 
-    async function enableLineSelectionMode(el: GnDiffView): Promise<void> {
+    async function enableLineSelectionMode(el: UiDiffView): Promise<void> {
       const toggle = Array.from(el.shadowRoot!.querySelectorAll('button.view-btn')).find((b) =>
         (b.getAttribute('title') ?? '').startsWith('Toggle line selection mode')
       ) as HTMLElement | undefined;
@@ -3136,7 +3136,7 @@ describe('gn-diff-view', () => {
      */
     async function viewWithOpenContextMenu(
       opts: { isStaged?: boolean; hunkFails?: boolean; emptyAfterApply?: boolean } = {},
-    ): Promise<GnDiffView> {
+    ): Promise<UiDiffView> {
       const original = makeDiffFile({ hunks: [stageableHunk()] });
       const reloaded = makeDiffFile({ hunks: [reloadedHunk()] });
       let applied = false;

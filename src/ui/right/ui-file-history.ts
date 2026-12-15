@@ -18,8 +18,8 @@ interface HistoryContextMenuState {
   entry: FileHistoryEntry | null;
 }
 
-@customElement('gn-file-history')
-export class GnFileHistory extends LitElement {
+@customElement('ui-file-history')
+export class UiFileHistory extends LitElement {
   static styles = [
     sharedStyles,
     css`
@@ -27,7 +27,7 @@ export class GnFileHistory extends LitElement {
         display: flex;
         flex-direction: column;
         height: 100%;
-        background: var(--color-bg-primary);
+        background: var(--bg);
       }
 
       .header {
@@ -35,8 +35,8 @@ export class GnFileHistory extends LitElement {
         align-items: center;
         justify-content: space-between;
         padding: var(--spacing-sm) var(--spacing-md);
-        background: var(--color-bg-tertiary);
-        border-bottom: 1px solid var(--color-border);
+        background: var(--bg-tertiary);
+        border-bottom: 1px solid var(--border);
         flex-shrink: 0;
       }
 
@@ -51,19 +51,19 @@ export class GnFileHistory extends LitElement {
       .header-icon {
         width: 18px;
         height: 18px;
-        color: var(--color-text-secondary);
+        color: var(--text-2);
         flex-shrink: 0;
       }
 
       .header-title {
         font-size: var(--font-size-sm);
         font-weight: var(--font-weight-semibold);
-        color: var(--color-text-primary);
+        color: var(--text);
       }
 
       .file-path {
         font-size: var(--font-size-xs);
-        color: var(--color-text-muted);
+        color: var(--text-3);
         font-family: var(--font-mono);
         overflow: hidden;
         text-overflow: ellipsis;
@@ -79,15 +79,15 @@ export class GnFileHistory extends LitElement {
         border: none;
         border-radius: var(--radius-sm);
         background: transparent;
-        color: var(--color-text-secondary);
+        color: var(--text-2);
         cursor: pointer;
         transition: all var(--transition-fast);
         flex-shrink: 0;
       }
 
       .close-btn:hover {
-        background: var(--color-bg-hover);
-        color: var(--color-text-primary);
+        background: var(--bg-hover);
+        color: var(--text);
       }
 
       .close-btn svg {
@@ -105,7 +105,7 @@ export class GnFileHistory extends LitElement {
         align-items: center;
         justify-content: center;
         padding: var(--spacing-xl);
-        color: var(--color-text-muted);
+        color: var(--text-3);
         font-size: var(--font-size-sm);
       }
 
@@ -114,7 +114,7 @@ export class GnFileHistory extends LitElement {
         align-items: center;
         justify-content: center;
         padding: var(--spacing-xl);
-        color: var(--color-error);
+        color: var(--red);
         font-size: var(--font-size-sm);
       }
 
@@ -128,17 +128,17 @@ export class GnFileHistory extends LitElement {
         flex-direction: column;
         gap: var(--spacing-xs);
         padding: var(--spacing-sm) var(--spacing-md);
-        border-bottom: 1px solid var(--color-border);
+        border-bottom: 1px solid var(--border);
         cursor: pointer;
         transition: background var(--transition-fast);
       }
 
       .commit-item:hover {
-        background: var(--color-bg-hover);
+        background: var(--bg-hover);
       }
 
       .commit-item.selected {
-        background: var(--color-bg-selected);
+        background: var(--bg-selected);
       }
 
       .commit-row {
@@ -150,13 +150,13 @@ export class GnFileHistory extends LitElement {
       .commit-oid {
         font-family: var(--font-mono);
         font-size: var(--font-size-xs);
-        color: var(--color-primary);
+        color: var(--accent);
         flex-shrink: 0;
       }
 
       .commit-summary {
         font-size: var(--font-size-sm);
-        color: var(--color-text-primary);
+        color: var(--text);
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -168,7 +168,7 @@ export class GnFileHistory extends LitElement {
         align-items: center;
         gap: var(--spacing-md);
         font-size: var(--font-size-xs);
-        color: var(--color-text-muted);
+        color: var(--text-3);
       }
 
       .commit-author {
@@ -203,24 +203,24 @@ export class GnFileHistory extends LitElement {
       .view-diff-btn {
         padding: var(--spacing-xs) var(--spacing-sm);
         font-size: var(--font-size-xs);
-        background: var(--color-bg-tertiary);
-        border: 1px solid var(--color-border);
+        background: var(--bg-tertiary);
+        border: 1px solid var(--border);
         border-radius: var(--radius-sm);
-        color: var(--color-text-secondary);
+        color: var(--text-2);
         cursor: pointer;
         transition: all var(--transition-fast);
       }
 
       .view-diff-btn:hover {
-        background: var(--color-bg-hover);
-        color: var(--color-text-primary);
+        background: var(--bg-hover);
+        color: var(--text);
       }
 
       .commit-count {
         font-size: var(--font-size-xs);
-        color: var(--color-text-muted);
+        color: var(--text-3);
         padding: 2px 6px;
-        background: var(--color-bg-tertiary);
+        background: var(--bg-tertiary);
         border-radius: var(--radius-sm);
       }
 
@@ -229,8 +229,8 @@ export class GnFileHistory extends LitElement {
         position: fixed;
         z-index: var(--z-dropdown, 100);
         min-width: 180px;
-        background: var(--color-bg-secondary);
-        border: 1px solid var(--color-border);
+        background: var(--bg-sidebar);
+        border: 1px solid var(--border);
         border-radius: var(--radius-md);
         box-shadow: var(--shadow-lg);
         padding: var(--spacing-xs) 0;
@@ -244,25 +244,25 @@ export class GnFileHistory extends LitElement {
         padding: var(--spacing-xs) var(--spacing-md);
         border: none;
         background: none;
-        color: var(--color-text-primary);
+        color: var(--text);
         font-size: var(--font-size-sm);
         text-align: left;
         cursor: pointer;
       }
 
       .context-menu-item:hover {
-        background: var(--color-bg-hover);
+        background: var(--bg-hover);
       }
 
       .context-menu-item svg {
         width: 14px;
         height: 14px;
-        color: var(--color-text-muted);
+        color: var(--text-3);
       }
 
       .context-menu-divider {
         height: 1px;
-        background: var(--color-border);
+        background: var(--border);
         margin: var(--spacing-xs) 0;
       }
     `,
@@ -600,6 +600,6 @@ export class GnFileHistory extends LitElement {
 
 declare global {
   interface HTMLElementTagNameMap {
-    'gn-file-history': GnFileHistory;
+    'ui-file-history': UiFileHistory;
   }
 }

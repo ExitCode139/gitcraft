@@ -1,5 +1,5 @@
 /**
- * Unit tests for gn-file-history component.
+ * Unit tests for ui-file-history component.
  *
  * Verifies:
  *   - diff and blame actions use the path the file had AT THAT COMMIT, which
@@ -35,8 +35,8 @@ let confirmAnswer = 'Ok';
 import { expect, fixture, html, waitUntil } from '@open-wc/testing';
 import { uiStore } from '../../../stores/ui.store.ts';
 import type { Commit, FileHistoryEntry } from '../../../types/git.types.ts';
-import type { GnFileHistory } from '../gn-file-history.ts';
-import '../gn-file-history.ts';
+import type { UiFileHistory } from '../ui-file-history.ts';
+import '../ui-file-history.ts';
 import { resetRefOpLocks } from '../../../utils/ref-lock.ts';
 
 const REPO_PATH = '/test/repo';
@@ -71,12 +71,12 @@ const preRename: FileHistoryEntry = {
   pathAtCommit: OLD_PATH,
 };
 
-async function renderHistory(): Promise<GnFileHistory> {
-  const el = await fixture<GnFileHistory>(
-    html`<gn-file-history
+async function renderHistory(): Promise<UiFileHistory> {
+  const el = await fixture<UiFileHistory>(
+    html`<ui-file-history
       .repositoryPath=${REPO_PATH}
       .filePath=${CURRENT_PATH}
-    ></gn-file-history>`
+    ></ui-file-history>`
   );
   await waitUntil(
     () => el.shadowRoot!.querySelectorAll('.commit-item').length === 2,
@@ -85,7 +85,7 @@ async function renderHistory(): Promise<GnFileHistory> {
   return el;
 }
 
-describe('gn-file-history', () => {
+describe('ui-file-history', () => {
   beforeEach(() => {
     uiStore.setState({ toasts: [] });
     invokeHistory.length = 0;
@@ -192,11 +192,11 @@ describe('gn-file-history', () => {
         return null;
       };
 
-      const el = await fixture<GnFileHistory>(
-        html`<gn-file-history
+      const el = await fixture<UiFileHistory>(
+        html`<ui-file-history
           .repositoryPath=${REPO_PATH}
           .filePath=${CURRENT_PATH}
-        ></gn-file-history>`
+        ></ui-file-history>`
       );
       await waitUntil(
         () => el.shadowRoot!.querySelector('.error') !== null,
@@ -262,7 +262,7 @@ describe('gn-file-history', () => {
   describe('restore this version', () => {
     const RESTORE_LABEL = /restore this version/i;
 
-    async function openMenu(el: GnFileHistory, rowIndex = 0): Promise<HTMLButtonElement[]> {
+    async function openMenu(el: UiFileHistory, rowIndex = 0): Promise<HTMLButtonElement[]> {
       const rows = el.shadowRoot!.querySelectorAll('.commit-item');
       expect(rows.length, 'no commit row rendered').to.be.greaterThan(rowIndex);
       rows[rowIndex].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));

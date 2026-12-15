@@ -109,7 +109,7 @@ describe('P1-1 dock working-tree events take the narrow refresh path', () => {
     (el as any).activeRepository = { repository: mockRepo(REPO_PATH, 'a') };
     document.body.appendChild(el);
     await el.updateComplete;
-    dock = el.shadowRoot!.querySelector('gn-detail-dock')!;
+    dock = el.shadowRoot!.querySelector('ui-right-pane')!;
     // Let the mount-time IPC chains (branch/remote/tag lists, graph, search
     // index — several get_remotes alone) go QUIET before clearing, so the
     // "no increase" assertions below only ever see event-driven IPC. Verified

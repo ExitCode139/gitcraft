@@ -316,7 +316,7 @@ describe('app-shell destructive guards', () => {
     function shellWithDirtyEditor(path: string): AppShell {
       const el = shellOnRepo();
       // `diffView` is a @query getter, so it has to be shadowed on the
-      // instance. This stands in for a mounted gn-diff-view whose inline
+      // instance. This stands in for a mounted ui-diff-view whose inline
       // editor holds typed text.
       Object.defineProperty(el, 'diffView', {
         configurable: true,
@@ -359,8 +359,8 @@ describe('app-shell destructive guards', () => {
 
     it('opening Blame from the commit panel warns the same way', async () => {
       // A fourth app-shell-owned gesture that unmounts the same pane. The ×
-      // and the tab switch were guarded; this one swaps gn-diff-view for
-      // gn-blame-view through the same `showDiff = false`.
+      // and the tab switch were guarded; this one swaps ui-diff-view for
+      // ui-blame-view through the same `showDiff = false`.
       const el = shellWithDirtyEditor('src/main.ts');
       uiStore.setState({ toasts: [] });
 
@@ -376,7 +376,7 @@ describe('app-shell destructive guards', () => {
 
     it('opening file history from the commit panel warns the same way', async () => {
       // Same swap as Blame: the History button in the commit panel replaces
-      // gn-diff-view in the center pane, so it drops the typed text with it.
+      // ui-diff-view in the center pane, so it drops the typed text with it.
       const el = shellWithDirtyEditor('src/main.ts');
       uiStore.setState({ toasts: [] });
 

@@ -37,8 +37,8 @@ function getAuthorColor(name: string): string {
   return `hsl(${hue}, 50%, 55%)`;
 }
 
-@customElement('gn-blame-view')
-export class GnBlameView extends CodeRenderMixin(LitElement) {
+@customElement('ui-blame-view')
+export class UiBlameView extends CodeRenderMixin(LitElement) {
   static styles = [
     sharedStyles,
     codeStyles,
@@ -48,7 +48,7 @@ export class GnBlameView extends CodeRenderMixin(LitElement) {
         flex-direction: column;
         height: 100%;
         overflow: hidden;
-        font-family: var(--font-family-mono);
+        font-family: var(--font-mono, monospace);
         font-size: var(--font-size-xs);
       }
 
@@ -57,8 +57,8 @@ export class GnBlameView extends CodeRenderMixin(LitElement) {
         align-items: center;
         justify-content: space-between;
         padding: var(--spacing-sm) var(--spacing-md);
-        background: var(--color-bg-tertiary);
-        border-bottom: 1px solid var(--color-border);
+        background: var(--bg-tertiary);
+        border-bottom: 1px solid var(--border);
         flex-shrink: 0;
         gap: var(--spacing-md);
       }
@@ -74,13 +74,13 @@ export class GnBlameView extends CodeRenderMixin(LitElement) {
       .file-icon {
         width: 16px;
         height: 16px;
-        color: var(--color-text-muted);
+        color: var(--text-3);
         flex-shrink: 0;
       }
 
       .file-path {
         font-weight: var(--font-weight-medium);
-        color: var(--color-text-primary);
+        color: var(--text);
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -91,16 +91,16 @@ export class GnBlameView extends CodeRenderMixin(LitElement) {
         align-items: center;
         gap: var(--spacing-xs);
         padding: 2px 8px;
-        background: var(--color-bg-secondary);
-        border: 1px solid var(--color-border);
+        background: var(--bg-sidebar);
+        border: 1px solid var(--border);
         border-radius: var(--radius-sm);
         font-size: 11px;
-        color: var(--color-text-secondary);
+        color: var(--text-2);
         flex-shrink: 0;
       }
 
       .commit-badge code {
-        color: var(--color-primary);
+        color: var(--accent);
         font-weight: var(--font-weight-medium);
       }
 
@@ -112,7 +112,7 @@ export class GnBlameView extends CodeRenderMixin(LitElement) {
         height: 28px;
         border: none;
         background: transparent;
-        color: var(--color-text-secondary);
+        color: var(--text-2);
         cursor: pointer;
         border-radius: var(--radius-sm);
         transition: all var(--transition-fast);
@@ -120,8 +120,8 @@ export class GnBlameView extends CodeRenderMixin(LitElement) {
       }
 
       .close-btn:hover {
-        background: var(--color-bg-hover);
-        color: var(--color-text-primary);
+        background: var(--bg-hover);
+        color: var(--text);
       }
 
       .close-btn svg {
@@ -142,7 +142,7 @@ export class GnBlameView extends CodeRenderMixin(LitElement) {
       /* Group container - holds commit info and lines together */
       .blame-group {
         display: flex;
-        border-bottom: 1px solid var(--color-border);
+        border-bottom: 1px solid var(--border);
       }
 
       .blame-group:last-child {
@@ -156,13 +156,13 @@ export class GnBlameView extends CodeRenderMixin(LitElement) {
         min-width: 240px;
         flex-shrink: 0;
         cursor: pointer;
-        background: var(--color-bg-secondary);
-        border-right: 1px solid var(--color-border);
+        background: var(--bg-sidebar);
+        border-right: 1px solid var(--border);
         transition: background-color 0.1s ease;
       }
 
       .group-info:hover {
-        background: var(--color-bg-hover);
+        background: var(--bg-hover);
       }
 
       .author-indicator {
@@ -186,14 +186,14 @@ export class GnBlameView extends CodeRenderMixin(LitElement) {
 
       .commit-hash {
         font-size: 11px;
-        color: var(--color-primary);
+        color: var(--accent);
         font-weight: var(--font-weight-medium);
         flex-shrink: 0;
       }
 
       .commit-message {
         font-size: 11px;
-        color: var(--color-text-primary);
+        color: var(--text);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -204,7 +204,7 @@ export class GnBlameView extends CodeRenderMixin(LitElement) {
         align-items: center;
         gap: var(--spacing-xs);
         font-size: 10px;
-        color: var(--color-text-muted);
+        color: var(--text-3);
       }
 
       .author-name {
@@ -234,7 +234,7 @@ export class GnBlameView extends CodeRenderMixin(LitElement) {
       }
 
       .blame-line:hover {
-        background: var(--color-bg-hover);
+        background: var(--bg-hover);
       }
 
       .line-number {
@@ -249,7 +249,7 @@ export class GnBlameView extends CodeRenderMixin(LitElement) {
         padding: 0 var(--spacing-sm);
         white-space: pre;
         overflow-x: visible;
-        color: var(--color-text-primary);
+        color: var(--text);
       }
 
       .loading {
@@ -257,15 +257,15 @@ export class GnBlameView extends CodeRenderMixin(LitElement) {
         align-items: center;
         justify-content: center;
         height: 100%;
-        color: var(--color-text-muted);
+        color: var(--text-3);
         gap: var(--spacing-sm);
       }
 
       .loading-spinner {
         width: 20px;
         height: 20px;
-        border: 2px solid var(--color-border);
-        border-top-color: var(--color-primary);
+        border: 2px solid var(--border);
+        border-top-color: var(--accent);
         border-radius: 50%;
         animation: spin 1s linear infinite;
       }
@@ -280,7 +280,7 @@ export class GnBlameView extends CodeRenderMixin(LitElement) {
         align-items: center;
         justify-content: center;
         height: 100%;
-        color: var(--color-error);
+        color: var(--red);
         padding: var(--spacing-lg);
         text-align: center;
         gap: var(--spacing-sm);
@@ -298,7 +298,7 @@ export class GnBlameView extends CodeRenderMixin(LitElement) {
         align-items: center;
         justify-content: center;
         height: 100%;
-        color: var(--color-text-muted);
+        color: var(--text-3);
         padding: var(--spacing-lg);
         text-align: center;
       }
@@ -308,10 +308,10 @@ export class GnBlameView extends CodeRenderMixin(LitElement) {
         align-items: center;
         gap: var(--spacing-md);
         padding: var(--spacing-xs) var(--spacing-md);
-        background: var(--color-bg-secondary);
-        border-bottom: 1px solid var(--color-border);
+        background: var(--bg-sidebar);
+        border-bottom: 1px solid var(--border);
         font-size: 11px;
-        color: var(--color-text-muted);
+        color: var(--text-3);
       }
 
       .stat {
@@ -321,7 +321,7 @@ export class GnBlameView extends CodeRenderMixin(LitElement) {
       }
 
       .stat-value {
-        color: var(--color-text-primary);
+        color: var(--text);
         font-weight: var(--font-weight-medium);
       }
 
@@ -330,8 +330,8 @@ export class GnBlameView extends CodeRenderMixin(LitElement) {
         position: fixed;
         z-index: var(--z-dropdown, 100);
         min-width: 180px;
-        background: var(--color-bg-secondary);
-        border: 1px solid var(--color-border);
+        background: var(--bg-sidebar);
+        border: 1px solid var(--border);
         border-radius: var(--radius-md);
         box-shadow: var(--shadow-lg);
         padding: var(--spacing-xs) 0;
@@ -345,26 +345,26 @@ export class GnBlameView extends CodeRenderMixin(LitElement) {
         padding: var(--spacing-xs) var(--spacing-md);
         border: none;
         background: none;
-        color: var(--color-text-primary);
+        color: var(--text);
         font-size: var(--font-size-sm);
-        font-family: var(--font-family-base);
+        font-family: inherit;
         text-align: left;
         cursor: pointer;
       }
 
       .context-menu-item:hover {
-        background: var(--color-bg-hover);
+        background: var(--bg-hover);
       }
 
       .context-menu-item svg {
         width: 14px;
         height: 14px;
-        color: var(--color-text-muted);
+        color: var(--text-3);
       }
 
       .context-menu-divider {
         height: 1px;
-        background: var(--color-border);
+        background: var(--border);
         margin: var(--spacing-xs) 0;
       }
     `,
@@ -740,6 +740,6 @@ export class GnBlameView extends CodeRenderMixin(LitElement) {
 
 declare global {
   interface HTMLElementTagNameMap {
-    'gn-blame-view': GnBlameView;
+    'ui-blame-view': UiBlameView;
   }
 }

@@ -90,14 +90,14 @@ test.describe('Search dialog', () => {
     await page.locator('gn-search-dialog[open] .result-item').first().click();
 
     await expect(page.locator('gn-search-dialog[open]')).toHaveCount(0);
-    await expect(page.locator('gn-blame-view')).toBeVisible();
+    await expect(page.locator('ui-blame-view')).toBeVisible();
     // The blame header shows only the file name (compact header), with the
     // full path as a hover tooltip rather than in the visible text — this is
     // the component's long-standing, deliberate rendering (getFileName()),
     // not a regression, so verify each half of the intended display in the
     // place it actually appears.
-    await expect(page.locator('gn-blame-view .file-path')).toHaveText('main.ts');
-    await expect(page.locator('gn-blame-view .file-path')).toHaveAttribute('title', 'src/main.ts');
+    await expect(page.locator('ui-blame-view .file-path')).toHaveText('main.ts');
+    await expect(page.locator('ui-blame-view .file-path')).toHaveAttribute('title', 'src/main.ts');
   });
 
   test('a backend failure is shown inside the dialog', async ({ page }) => {

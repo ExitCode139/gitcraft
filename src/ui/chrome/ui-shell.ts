@@ -91,10 +91,10 @@ import '../../components/welcome/gn-welcome.ts';
 // there and the repo-close path keeps calling it).
 import '../center/ui-commit-list.ts';
 import '../center/ui-commit-detail.ts';
-import '../../components/panels/gn-diff-view.ts';
-import type { GnDiffView } from '../../components/panels/gn-diff-view.ts';
-import '../../components/panels/gn-detail-dock.ts';
-import '../../components/panels/gn-blame-view.ts';
+import '../right/ui-diff-view.ts';
+import type { UiDiffView } from '../right/ui-diff-view.ts';
+import '../right/ui-right-pane.ts';
+import '../right/ui-blame-view.ts';
 import '../../components/panels/gn-output-panel.ts';
 import '../../components/panels/gn-output-bar.ts';
 import '../../components/panels/gn-terminal-panel.ts';
@@ -159,7 +159,7 @@ import '../../components/dialogs/gn-create-branch-dialog.ts';
 import '../../components/dialogs/gn-cherry-pick-dialog.ts';
 import '../../components/dialogs/gn-interactive-rebase-dialog.ts';
 import '../../components/dialogs/gn-repository-health-dialog.ts';
-import '../../components/panels/gn-file-history.ts';
+import '../right/ui-file-history.ts';
 import '../../components/common/gn-toast-container.ts';
 import '../../components/common/gn-progress-indicator.ts';
 import { progressService } from '../../services/progress.service.ts';
@@ -445,11 +445,11 @@ export class AppShell extends LitElement {
       }
 
       /* S4b-1/S5a: non-graph modes hide the graph pane — display:none, never
-         unmounted (same guardrail as the dock's own visibility: listeners and
-         state survive). The detail dock left this rule with the Tower Focus
-         layout: it is now a sibling of .center-panel and gates its own
-         visibility inline (graph mode only). working-copy additionally
-         carries its legacy .center-wc class (S4b-1 compatibility). */
+         unmounted (same guardrail as the right pane's own visibility:
+         listeners and state survive). The right pane left this rule with the
+         Tower Focus layout: it is a sibling of .center-panel, visible in
+         every mode, and gates its own visibility inline. working-copy
+         additionally carries its legacy .center-wc class (S4b-1 compat). */
       .center-panel.center-hidden-graph .graph-area {
         display: none;
       }
@@ -462,7 +462,7 @@ export class AppShell extends LitElement {
          panel's behavior. border-top: 0 kills the under-graph era's :host
          border (the outer rule outranks the component's :host specificity);
          the toolbar's border-bottom already draws the seam. */
-      .main-content > gn-detail-dock {
+      .main-content > ui-right-pane {
         flex-shrink: 1;
         min-width: 240px;
         border-top: 0;
@@ -1107,13 +1107,13 @@ export class AppShell extends LitElement {
   @query('ui-commit-list') commitList?: UiCommitList;
   /**
    * The diff view lives INSIDE the detail dock's shadow root now (it used to
-   * be a direct child found by `@query('gn-diff-view')`). A shell-level query
+   * be a direct child found by `@query('ui-diff-view')`). A shell-level query
    * would silently find nothing and kill the unsaved-edits warning — this
    * getter pierces the dock instead.
    */
-  private get diffView(): GnDiffView | undefined {
-    const dock = this.shadowRoot?.querySelector('gn-detail-dock');
-    return dock?.shadowRoot?.querySelector('gn-diff-view') ?? undefined;
+  private get diffView(): UiDiffView | undefined {
+    const dock = this.shadowRoot?.querySelector('ui-right-pane');
+    return dock?.shadowRoot?.querySelector('ui-diff-view') ?? undefined;
   }
   @query('gn-create-tag-dialog') createTagDialog?: GnCreateTagDialog;
   @query('gn-create-branch-dialog') createBranchDialog?: GnCreateBranchDialog;
@@ -5085,7 +5085,7 @@ export class AppShell extends LitElement {
   /**
    * Single close entry point for the detail dock. Three surfaces emit
    * composed 'close' events that bubble out of the dock's shadow root — the
-   * diff header's ✕ button, gn-blame-view's own header, and gn-file-history's
+   * diff header's ✕ button, ui-blame-view's own header, and ui-file-history's
    * own header — so the dock's `view` decides which handler runs. Same
    * priority as the old template ternary (diff > blame > fileHistory).
    */
@@ -5104,9 +5104,9 @@ export class AppShell extends LitElement {
    * S4b-1: the left panel's mode announcement (S5a: four values). The panel
    * only announces the request; the shell owns the mode, persists it, and the
    * template maps it onto `.center-panel` (graph hidden via CSS in non-graph
-   * modes, never unmounted; stashes/PR modes mount their host). The detail
-   * dock lives outside `.center-panel` and gates its own visibility inline
-   * (Tower Focus: graph mode only).
+   * modes, never unmounted; stashes/PR modes mount their host). The right
+   * pane lives outside `.center-panel`, visible in every mode, and gates its
+   * own visibility inline (Tower Focus).
    */
   private handleModeChange(e: Event): void {
     const mode = (e as CustomEvent).detail;
@@ -7075,7 +7075,7 @@ export class AppShell extends LitElement {
                     ></div>
                   `
                 : ''}
-              <gn-detail-dock
+              <ui-right-pane
                 style="width: ${this.detailDockWidth}px;${this.detailDockVisible ? '' : ' display: none;'}"
                 .repositoryPath=${this.activeRepository.repository.path}
                 .mode=${this.diffCommitFile || this.selectedCommit
@@ -7112,7 +7112,7 @@ export class AppShell extends LitElement {
                 @select-commit=${this.handleSelectCommit}
                 @show-file-history=${this.handleShowFileHistory}
                 @copy-sha=${this.handleCopySha}
-              ></gn-detail-dock>
+              ></ui-right-pane>
             </div>
 
             <!--

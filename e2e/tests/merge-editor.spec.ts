@@ -498,8 +498,8 @@ test.describe('Merge Editor - Live diff transitions', () => {
     const fileItem = page.locator('gn-file-status .file-item', { hasText: 'live.ts' }).first();
     await expect(fileItem).toBeVisible();
     await fileItem.click();
-    await expect(page.locator('gn-diff-view')).toBeVisible();
-    await expect(page.locator('gn-diff-view .conflict-redirect')).toHaveCount(0);
+    await expect(page.locator('ui-diff-view')).toBeVisible();
+    await expect(page.locator('ui-diff-view .conflict-redirect')).toHaveCount(0);
 
     // An external merge conflicts the file — the status refresh must flip the
     // open diff to the merge-editor redirect instead of rendering marker text.
@@ -512,8 +512,8 @@ test.describe('Merge Editor - Live diff transitions', () => {
       ]);
     });
 
-    await expect(page.locator('gn-diff-view .conflict-redirect')).toBeVisible();
-    const text = await page.locator('gn-diff-view').innerText();
+    await expect(page.locator('ui-diff-view .conflict-redirect')).toBeVisible();
+    const text = await page.locator('ui-diff-view').innerText();
     expect(text).not.toContain('<<<<<<<');
 
     // The conflict is resolved and committed externally — the file leaves the
@@ -526,8 +526,8 @@ test.describe('Merge Editor - Live diff transitions', () => {
       stores.repositoryStore.getState().setStatus([]);
     });
 
-    await expect(page.locator('gn-diff-view .conflict-redirect')).toHaveCount(0);
-    await expect(page.locator('gn-diff-view')).toHaveCount(0);
+    await expect(page.locator('ui-diff-view .conflict-redirect')).toHaveCount(0);
+    await expect(page.locator('ui-diff-view')).toHaveCount(0);
   });
 });
 

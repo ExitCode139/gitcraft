@@ -9,9 +9,9 @@
  * `#wc-composer` (summary input, description textarea, "on <branch>" hint,
  * Commit with the prototype's disabled gating: nothing staged OR no summary).
  *
- * The detail dock is graph-mode-only (it gates its own visibility inline), so
- * this view keeps its own diff surface: a row click targets the embedded
- * gn-diff-view column and announces `wc-file-selected`.
+ * The right pane keeps its own diff surface for commit mode, so this view
+ * still owns an embedded diff column: a row click targets the embedded
+ * ui-diff-view column and announces `wc-file-selected`.
  *
  * Shell contract (pinned by app-shell-right-panel-retirement.test.ts):
  * public async stageAll()/unstageAll() — the `s`/`u` shortcuts and the
@@ -45,7 +45,7 @@ import { loggers } from '../../utils/logger.ts';
 import { confirmDiscard } from '../../utils/discard-confirm.ts';
 import { releaseRefOp, tryAcquireRefOp } from '../../utils/ref-lock.ts';
 import type { FileHunks, FileStatus, StatusEntry } from '../../types/git.types.ts';
-import '../../components/panels/gn-diff-view.ts';
+import '../right/ui-diff-view.ts';
 
 const log = loggers.ui;
 
@@ -274,7 +274,7 @@ export class UiWorkingCopy extends LitElement {
       border-bottom: 1px solid var(--border);
     }
 
-    gn-diff-view {
+    ui-diff-view {
       flex: 1;
       min-height: 0;
     }
@@ -749,11 +749,11 @@ export class UiWorkingCopy extends LitElement {
       <div class="wc-diff-column">
         <div class="wc-diff-header" title=${file.path}>${file.path}</div>
         <div class="wc-diff-meta">${this.metaLine()}</div>
-        <gn-diff-view
+        <ui-diff-view
           .repositoryPath=${this.repositoryPath ?? ''}
           .file=${file}
           .hasPartialStaging=${false}
-        ></gn-diff-view>
+        ></ui-diff-view>
       </div>
     `;
   }

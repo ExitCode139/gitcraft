@@ -9,7 +9,7 @@ const mockInvoke = (_command: string): Promise<unknown> => {
   invoke: mockInvoke,
 };
 
-import { DiffVirtualScrollManager, DIFF_LINE_HEIGHT } from '../panels/diff-virtual-scroll.ts';
+import { DiffVirtualScrollManager, DIFF_LINE_HEIGHT } from '../diff-virtual-scroll.ts';
 
 describe('DiffVirtualScrollManager', () => {
   let manager: DiffVirtualScrollManager;

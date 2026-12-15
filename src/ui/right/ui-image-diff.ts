@@ -34,8 +34,8 @@ const HIGHLIGHT_ALPHA = 180;
  */
 const UNCHANGED_OPACITY_FACTOR = 0.3;
 
-@customElement('gn-image-diff')
-export class GnImageDiff extends LitElement {
+@customElement('ui-image-diff')
+export class UiImageDiff extends LitElement {
   static styles = [
     sharedStyles,
     css`
@@ -51,8 +51,8 @@ export class GnImageDiff extends LitElement {
         align-items: center;
         justify-content: space-between;
         padding: var(--spacing-sm);
-        background: var(--color-bg-tertiary);
-        border-bottom: 1px solid var(--color-border);
+        background: var(--bg-tertiary);
+        border-bottom: 1px solid var(--border);
         flex-shrink: 0;
       }
 
@@ -64,7 +64,7 @@ export class GnImageDiff extends LitElement {
 
       .file-path {
         font-weight: var(--font-weight-medium);
-        color: var(--color-text-primary);
+        color: var(--text);
       }
 
       .file-status {
@@ -76,18 +76,18 @@ export class GnImageDiff extends LitElement {
       }
 
       .file-status.new {
-        background: var(--color-success-bg);
-        color: var(--color-success);
+        background: var(--green-bg);
+        color: var(--green);
       }
 
       .file-status.modified {
-        background: var(--color-warning-bg);
-        color: var(--color-warning);
+        background: color-mix(in srgb, var(--amber) 12%, transparent);
+        color: var(--amber);
       }
 
       .file-status.deleted {
-        background: var(--color-error-bg);
-        color: var(--color-error);
+        background: var(--red-bg);
+        color: var(--red);
       }
 
       .controls {
@@ -104,22 +104,22 @@ export class GnImageDiff extends LitElement {
       .mode-btn {
         padding: var(--spacing-xs) var(--spacing-sm);
         background: transparent;
-        border: 1px solid var(--color-border);
+        border: 1px solid var(--border);
         border-radius: var(--radius-sm);
-        color: var(--color-text-secondary);
+        color: var(--text-2);
         cursor: pointer;
         font-size: var(--font-size-xs);
         transition: all 0.15s ease;
       }
 
       .mode-btn:hover {
-        background: var(--color-bg-hover);
+        background: var(--bg-hover);
       }
 
       .mode-btn.active {
-        background: var(--color-accent-bg);
-        border-color: var(--color-accent);
-        color: var(--color-accent);
+        background: var(--accent-soft);
+        border-color: var(--accent);
+        color: var(--accent);
       }
 
       .zoom-controls {
@@ -135,22 +135,22 @@ export class GnImageDiff extends LitElement {
         align-items: center;
         justify-content: center;
         background: transparent;
-        border: 1px solid var(--color-border);
+        border: 1px solid var(--border);
         border-radius: var(--radius-sm);
-        color: var(--color-text-secondary);
+        color: var(--text-2);
         cursor: pointer;
         transition: all 0.15s ease;
       }
 
       .zoom-btn:hover {
-        background: var(--color-bg-hover);
+        background: var(--bg-hover);
       }
 
       .zoom-level {
         min-width: 45px;
         text-align: center;
         font-size: var(--font-size-xs);
-        color: var(--color-text-secondary);
+        color: var(--text-2);
       }
 
       .container {
@@ -160,7 +160,7 @@ export class GnImageDiff extends LitElement {
         align-items: center;
         justify-content: center;
         padding: var(--spacing-md);
-        background: var(--color-bg-secondary);
+        background: var(--bg-sidebar);
       }
 
       /* Side by side mode */
@@ -180,22 +180,22 @@ export class GnImageDiff extends LitElement {
       .image-label {
         font-size: var(--font-size-xs);
         font-weight: var(--font-weight-medium);
-        color: var(--color-text-secondary);
+        color: var(--text-2);
         padding: var(--spacing-xs) var(--spacing-sm);
-        background: var(--color-bg-tertiary);
+        background: var(--bg-tertiary);
         border-radius: var(--radius-sm);
       }
 
       .image-label.old {
-        color: var(--color-error);
+        color: var(--red);
       }
 
       .image-label.new {
-        color: var(--color-success);
+        color: var(--green);
       }
 
       .image-wrapper {
-        border: 1px solid var(--color-border);
+        border: 1px solid var(--border);
         border-radius: var(--radius-md);
         overflow: hidden;
         background: repeating-conic-gradient(#808080 0% 25%, transparent 0% 50%)
@@ -214,9 +214,9 @@ export class GnImageDiff extends LitElement {
         display: flex;
         align-items: center;
         justify-content: center;
-        color: var(--color-text-muted);
+        color: var(--text-3);
         font-size: var(--font-size-sm);
-        background: var(--color-bg-tertiary);
+        background: var(--bg-tertiary);
       }
 
       /* Onion skin mode */
@@ -230,7 +230,7 @@ export class GnImageDiff extends LitElement {
 
       .onion-container {
         position: relative;
-        border: 1px solid var(--color-border);
+        border: 1px solid var(--border);
         border-radius: var(--radius-md);
         overflow: hidden;
         background: repeating-conic-gradient(#808080 0% 25%, transparent 0% 50%)
@@ -253,7 +253,7 @@ export class GnImageDiff extends LitElement {
         align-items: center;
         gap: var(--spacing-sm);
         padding: var(--spacing-sm);
-        background: var(--color-bg-tertiary);
+        background: var(--bg-tertiary);
         border-radius: var(--radius-md);
       }
 
@@ -266,13 +266,13 @@ export class GnImageDiff extends LitElement {
         min-width: 40px;
         text-align: center;
         font-size: var(--font-size-xs);
-        color: var(--color-text-secondary);
+        color: var(--text-2);
       }
 
       /* Swipe mode */
       .swipe-container {
         position: relative;
-        border: 1px solid var(--color-border);
+        border: 1px solid var(--border);
         border-radius: var(--radius-md);
         overflow: hidden;
         background: repeating-conic-gradient(#808080 0% 25%, transparent 0% 50%)
@@ -296,7 +296,7 @@ export class GnImageDiff extends LitElement {
         top: 0;
         bottom: 0;
         width: 4px;
-        background: var(--color-accent);
+        background: var(--accent);
         cursor: ew-resize;
         z-index: 10;
       }
@@ -308,7 +308,7 @@ export class GnImageDiff extends LitElement {
         top: 50%;
         width: 12px;
         height: 12px;
-        background: var(--color-accent);
+        background: var(--accent);
         border-radius: 50%;
         transform: translateY(-50%);
       }
@@ -337,7 +337,7 @@ export class GnImageDiff extends LitElement {
         align-items: center;
         justify-content: center;
         height: 200px;
-        color: var(--color-text-muted);
+        color: var(--text-3);
       }
 
       .error {
@@ -345,7 +345,7 @@ export class GnImageDiff extends LitElement {
         align-items: center;
         justify-content: center;
         height: 200px;
-        color: var(--color-error);
+        color: var(--red);
       }
 
       /* Difference mode */
@@ -363,7 +363,7 @@ export class GnImageDiff extends LitElement {
       }
 
       .difference-canvas-wrapper {
-        border: 1px solid var(--color-border);
+        border: 1px solid var(--border);
         border-radius: var(--radius-md);
         overflow: hidden;
         background: repeating-conic-gradient(#808080 0% 25%, transparent 0% 50%)
@@ -379,7 +379,7 @@ export class GnImageDiff extends LitElement {
         align-items: center;
         gap: var(--spacing-md);
         padding: var(--spacing-sm) var(--spacing-md);
-        background: var(--color-bg-tertiary);
+        background: var(--bg-tertiary);
         border-radius: var(--radius-md);
       }
 
@@ -387,7 +387,7 @@ export class GnImageDiff extends LitElement {
         display: flex;
         gap: var(--spacing-md);
         font-size: var(--font-size-xs);
-        color: var(--color-text-secondary);
+        color: var(--text-2);
       }
 
       .legend-item {
@@ -400,7 +400,7 @@ export class GnImageDiff extends LitElement {
         width: 16px;
         height: 16px;
         border-radius: var(--radius-sm);
-        border: 1px solid var(--color-border);
+        border: 1px solid var(--border);
       }
 
       .legend-swatch.added {
@@ -427,7 +427,7 @@ export class GnImageDiff extends LitElement {
 
       .threshold-slider label {
         font-size: var(--font-size-xs);
-        color: var(--color-text-secondary);
+        color: var(--text-2);
         white-space: nowrap;
       }
 
@@ -440,7 +440,7 @@ export class GnImageDiff extends LitElement {
         min-width: 30px;
         text-align: center;
         font-size: var(--font-size-xs);
-        color: var(--color-text-secondary);
+        color: var(--text-2);
       }
     `,
   ];
@@ -1126,6 +1126,6 @@ export class GnImageDiff extends LitElement {
 
 declare global {
   interface HTMLElementTagNameMap {
-    'gn-image-diff': GnImageDiff;
+    'ui-image-diff': UiImageDiff;
   }
 }

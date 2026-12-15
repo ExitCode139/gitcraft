@@ -87,7 +87,7 @@ export const focusRingStyles = css`
     --gn-focus-ring-offset: 0px;
   }
 
-  /* Hosts that put themselves in the tab order (gn-file-status, gn-diff-view)
+  /* Hosts that put themselves in the tab order (gn-file-status, ui-diff-view)
      cannot be reached by the [tabindex] rule above from inside their own
      shadow root, so they get a matching inset ring here. */
   :host([tabindex]:not([tabindex='-1']):focus-visible) {

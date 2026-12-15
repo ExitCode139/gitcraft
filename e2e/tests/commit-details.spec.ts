@@ -401,7 +401,7 @@ test.describe('Commit Details - UI Outcome Verification', () => {
     await expect(rightPanel.commitFilesChanged.first()).toHaveClass(/selected/);
 
     // Verify the diff view becomes visible with the mocked content
-    const diffView = page.locator('gn-diff-view');
+    const diffView = page.locator('ui-diff-view');
     await expect(diffView).toBeVisible({ timeout: 5000 });
     await expect(diffView.locator('.line.code-addition')).toHaveCount(1);
     await expect(diffView.locator('.line.code-deletion')).toHaveCount(1);
@@ -634,7 +634,7 @@ test.describe('Commit Details - Renamed Files', () => {
 
     await rightPanel.commitFilesChanged.first().click();
 
-    const diffView = page.locator('gn-diff-view');
+    const diffView = page.locator('ui-diff-view');
     await expect(diffView).toBeVisible({ timeout: 5000 });
 
     // Only the edited pair renders — a whole-file add would show every line as
@@ -674,7 +674,7 @@ test.describe('Commit Details - Renamed Files', () => {
     await rightPanel.switchToDetails();
     await rightPanel.commitFilesChanged.first().click();
 
-    const diffView = page.locator('gn-diff-view');
+    const diffView = page.locator('ui-diff-view');
     await expect(diffView.locator('.empty')).toHaveText('No changes in this file');
     await expect(diffView.locator('.line.code-addition')).toHaveCount(0);
   });
@@ -690,7 +690,7 @@ test.describe('Commit Details - Renamed Files', () => {
     await rightPanel.switchToDetails();
     await rightPanel.commitFilesChanged.first().click();
 
-    const diffView = page.locator('gn-diff-view');
+    const diffView = page.locator('ui-diff-view');
     await expect(diffView.locator('.error')).toContainText('File not found in commit');
   });
 });

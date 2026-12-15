@@ -1168,7 +1168,7 @@ export class GnFileStatus extends LitElement {
     // reflex Ctrl+S ran "stage selected" and Ctrl+U ran "unstage selected",
     // both silently. Modifier-carrying presses belong to the app-level
     // shortcuts, so let them through untouched. The multi-character arms
-    // (Arrow*, Enter, Home, End) are unaffected — same guard gn-diff-view
+    // (Arrow*, Enter, Home, End) are unaffected — same guard ui-diff-view
     // already applies to its own `[` / `]` bindings.
     if (e.key.length === 1 && (e.ctrlKey || e.metaKey || e.altKey)) return;
 

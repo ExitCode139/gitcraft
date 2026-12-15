@@ -1,7 +1,7 @@
 /**
- * Unit tests for gn-image-diff component.
+ * Unit tests for ui-image-diff component.
  *
- * These render the REAL gn-image-diff component, mock only the Tauri invoke
+ * These render the REAL ui-image-diff component, mock only the Tauri invoke
  * layer, and verify the actual component rendering for all diff modes,
  * zoom controls, opacity, swipe, difference stats, empty states, and errors.
  */
@@ -24,10 +24,10 @@ let mockInvoke: MockInvoke = () => Promise.resolve(null);
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
 import { expect, fixture, html } from '@open-wc/testing';
 import type { ImageVersions } from '../../../types/git.types.ts';
-import type { GnImageDiff } from '../gn-image-diff.ts';
+import type { UiImageDiff } from '../ui-image-diff.ts';
 
-// Import the actual component — registers <gn-image-diff> custom element
-import '../gn-image-diff.ts';
+// Import the actual component — registers <ui-image-diff> custom element
+import '../ui-image-diff.ts';
 
 // ── Test data ──────────────────────────────────────────────────────────────
 const REPO_PATH = '/test/repo';
@@ -82,15 +82,15 @@ async function renderImageDiff(
     staged: boolean;
     commitOid: string;
   }> = {},
-): Promise<GnImageDiff> {
-  const el = await fixture<GnImageDiff>(
-    html`<gn-image-diff
+): Promise<UiImageDiff> {
+  const el = await fixture<UiImageDiff>(
+    html`<ui-image-diff
       .repoPath=${props.repoPath ?? REPO_PATH}
       .filePath=${props.filePath ?? FILE_PATH}
       .status=${props.status ?? 'modified'}
       .staged=${props.staged ?? false}
       .commitOid=${props.commitOid}
-    ></gn-image-diff>`,
+    ></ui-image-diff>`,
   );
   // Wait for initial loadImageVersions to complete
   await el.updateComplete;
@@ -99,7 +99,7 @@ async function renderImageDiff(
   return el;
 }
 
-async function clickModeButton(el: GnImageDiff, label: string): Promise<void> {
+async function clickModeButton(el: UiImageDiff, label: string): Promise<void> {
   const buttons = el.shadowRoot!.querySelectorAll('.mode-btn');
   const btn = Array.from(buttons).find((b) => b.textContent?.trim() === label);
   expect(btn, `Mode button "${label}" should exist`).to.not.be.undefined;
@@ -110,7 +110,7 @@ async function clickModeButton(el: GnImageDiff, label: string): Promise<void> {
 }
 
 // ── Tests ──────────────────────────────────────────────────────────────────
-describe('gn-image-diff', () => {
+describe('ui-image-diff', () => {
   beforeEach(() => {
     clearHistory();
     setupDefaultMocks();
@@ -529,13 +529,13 @@ describe('gn-image-diff', () => {
       };
 
       // Use fixture directly to bypass the success check in setupDefaultMocks
-      const el = await fixture<GnImageDiff>(
-        html`<gn-image-diff
+      const el = await fixture<UiImageDiff>(
+        html`<ui-image-diff
           .repoPath=${REPO_PATH}
           .filePath=${FILE_PATH}
           .status=${'modified'}
           .staged=${false}
-        ></gn-image-diff>`,
+        ></ui-image-diff>`,
       );
       await el.updateComplete;
       await new Promise((r) => setTimeout(r, 50));
@@ -561,12 +561,12 @@ describe('gn-image-diff', () => {
 
     it('does not load images when repoPath is empty', async () => {
       clearHistory();
-      const el = await fixture<GnImageDiff>(
-        html`<gn-image-diff
+      const el = await fixture<UiImageDiff>(
+        html`<ui-image-diff
           .repoPath=${''}
           .filePath=${FILE_PATH}
           .status=${'modified'}
-        ></gn-image-diff>`,
+        ></ui-image-diff>`,
       );
       await el.updateComplete;
       await new Promise((r) => setTimeout(r, 50));
@@ -578,12 +578,12 @@ describe('gn-image-diff', () => {
 
     it('does not load images when filePath is empty', async () => {
       clearHistory();
-      const el = await fixture<GnImageDiff>(
-        html`<gn-image-diff
+      const el = await fixture<UiImageDiff>(
+        html`<ui-image-diff
           .repoPath=${REPO_PATH}
           .filePath=${''}
           .status=${'modified'}
-        ></gn-image-diff>`,
+        ></ui-image-diff>`,
       );
       await el.updateComplete;
       await new Promise((r) => setTimeout(r, 50));
