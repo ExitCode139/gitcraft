@@ -232,6 +232,44 @@ describe('registerDefaultShortcuts', () => {
     expect(categories).to.include('View');
   });
 
+  it('binds Alt+ArrowLeft/Right to history back/forward when handlers are provided', async () => {
+    const { keyboardService, registerDefaultShortcuts } = await import('../keyboard.service.ts');
+
+    let backCalled = 0;
+
+    registerDefaultShortcuts({
+      navigateUp: () => {},
+      navigateDown: () => {},
+      selectCommit: () => {},
+      stageAll: () => {},
+      unstageAll: () => {},
+      commit: () => {},
+      refresh: () => {},
+      search: () => {},
+      openSettings: () => {},
+      toggleLeftPanel: () => {},
+      navBack: () => { backCalled++; },
+      navForward: () => {},
+    });
+
+    // The toolbar's Back/Forward titles promise Alt+←/→; the bindings exist
+    // with the Alt modifier and the arrow keys.
+    const back = keyboardService.getBinding('nav-back');
+    expect(back?.key).to.equal('ArrowLeft');
+    expect(back?.alt).to.be.true;
+    const forward = keyboardService.getBinding('nav-forward');
+    expect(forward?.key).to.equal('ArrowRight');
+    expect(forward?.alt).to.be.true;
+
+    // The registered action is the handler that was passed in.
+    const navBack = keyboardService
+      .getAllShortcuts()
+      .find((s) => s.key === 'ArrowLeft' && s.alt === true);
+    expect(navBack, 'nav-back shortcut registered').to.exist;
+    navBack!.action();
+    expect(backCalled).to.equal(1);
+  });
+
   it('sets vim navigation actions', async () => {
     const { keyboardService, registerDefaultShortcuts } = await import('../keyboard.service.ts');
 

@@ -711,6 +711,9 @@ export function registerDefaultShortcuts(actions: {
   navigateLast?: () => void;
   pageUp?: () => void;
   pageDown?: () => void;
+  /** History back/forward (the toolbar's Back/Forward; Alt+←/→). */
+  navBack?: () => void;
+  navForward?: () => void;
   selectCommit: () => void;
   stageAll: () => void;
   unstageAll: () => void;
@@ -781,6 +784,33 @@ export function registerDefaultShortcuts(actions: {
       key: 'End',
       action: actions.navigateLast,
       description: 'Last commit',
+      category: 'Navigation',
+    });
+  }
+
+  // History back/forward — the toolbar's Back/Forward buttons have always
+  // promised Alt+←/→ in their titles; this is where that promise is kept.
+  // Bare ArrowLeft/Right are deferred to local list handlers (see the
+  // isNavigationKey carve-out above), but that branch requires !e.altKey, so
+  // the Alt-combos below are never swallowed by it. Like every non-Ctrl/Meta
+  // combo they stay inert while a text input has focus, which is the intended
+  // trade (nav is driven from the graph/list, not mid-typing).
+  if (actions.navBack) {
+    keyboardService.register('nav-back', {
+      key: 'ArrowLeft',
+      alt: true,
+      action: actions.navBack,
+      description: 'Go back',
+      category: 'Navigation',
+    });
+  }
+
+  if (actions.navForward) {
+    keyboardService.register('nav-forward', {
+      key: 'ArrowRight',
+      alt: true,
+      action: actions.navForward,
+      description: 'Go forward',
       category: 'Navigation',
     });
   }

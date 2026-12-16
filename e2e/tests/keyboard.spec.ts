@@ -97,7 +97,8 @@ test.describe('Keyboard Shortcuts', () => {
     await expect(dialogs.keyboardShortcuts.dialog).toBeVisible();
     await expect(row().locator('.shortcut-keys .key').last()).toHaveText('B');
 
-    // Ctrl+Alt+Y: no default binding uses Alt, so this cannot collide.
+    // Ctrl+Alt+Y: the only default bindings carrying Alt are Alt+←/→ (nav
+    // back/forward), so this cannot collide with them.
     await row().locator('.shortcut-keys.editable').click();
     await expect(row().locator('.shortcut-keys.recording')).toBeVisible();
     await page.keyboard.press('Control+Alt+KeyY');
@@ -112,6 +113,32 @@ test.describe('Keyboard Shortcuts', () => {
     await expect(dialogs.keyboardShortcuts.dialog).toBeVisible();
     await expect(row()).toHaveClass(/customized/);
     await expect(row().locator('.shortcut-keys .key').last()).toHaveText('Y');
+  });
+
+  // The toolbar's Back/Forward titles promise Alt+←/→. A mode switch records a
+  // nav state, so entering graph mode then pressing Alt+Left must run the same
+  // handleNavBack the toolbar button emits for — observable both as the
+  // center mode flipping back and as the Back button going disabled.
+  test('Alt+Left/Right navigate history back and forward', async ({ page }) => {
+    // Startup pins working-copy: the graph area is hidden, nothing to go back to.
+    await expect(page.locator('.center-panel')).toHaveClass(/center-hidden-graph/);
+    await expect(page.locator('ui-toolbar [data-nav="back"]')).toBeDisabled();
+
+    // A mode switch records a nav state and shows the graph; Back becomes live.
+    await enterGraphMode(page);
+    await expect(page.locator('.center-panel')).not.toHaveClass(/center-hidden-graph/);
+    await expect(page.locator('ui-toolbar [data-nav="back"]')).toBeEnabled();
+
+    // Alt+Left walks back to working-copy.
+    await page.keyboard.press('Alt+ArrowLeft');
+    await expect(page.locator('.center-panel')).toHaveClass(/center-hidden-graph/);
+    await expect(page.locator('ui-toolbar [data-nav="back"]')).toBeDisabled();
+    await expect(page.locator('ui-toolbar [data-nav="forward"]')).toBeEnabled();
+
+    // Alt+Right walks forward to graph again.
+    await page.keyboard.press('Alt+ArrowRight');
+    await expect(page.locator('.center-panel')).not.toHaveClass(/center-hidden-graph/);
+    await expect(page.locator('ui-toolbar [data-nav="back"]')).toBeEnabled();
   });
 });
 

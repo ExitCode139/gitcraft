@@ -2464,6 +2464,10 @@ export class AppShell extends LitElement {
       navigateLast: () => this.commitList?.navigateLast?.(),
       pageUp: () => this.commitList?.navigatePageUp?.(),
       pageDown: () => this.commitList?.navigatePageDown?.(),
+      // The toolbar's Back/Forward titles promise Alt+←/→; bind them to the
+      // same handlers the buttons emit nav-back/nav-forward for.
+      navBack: () => this.handleNavBack(),
+      navForward: () => this.handleNavForward(),
       selectCommit: () => {/* handled by graph canvas */},
       stageAll: this.requiresRepository(() => this.handleStageAll()),
       unstageAll: this.requiresRepository(() => this.handleUnstageAll()),
