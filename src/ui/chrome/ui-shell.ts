@@ -447,6 +447,8 @@ export class AppShell extends LitElement {
         position: relative;
       }
 
+
+
       /* S4b-1/S5a: non-graph modes hide the graph pane — display:none, never
          unmounted (same guardrail as the right pane's own visibility:
          listeners and state survive). The right pane left this rule with the
@@ -4889,6 +4891,15 @@ export class AppShell extends LitElement {
   }
 
   private handleCommitSelected(e: CustomEvent<CommitSelectedEvent>): void {
+    // Selecting a DIFFERENT commit must release a commit-file diff still pinned
+    // to the previous one. The right pane's commitOid binding prefers
+    // `diffCommitFile.commitOid` over `selectedCommit.oid`, so a stale
+    // diffCommitFile would freeze the changed-file list on the old commit no
+    // matter which row the user clicks next (the "file list never changes" bug).
+    const nextOid = e.detail.commit?.oid;
+    if (this.diffCommitFile && nextOid && this.diffCommitFile.commitOid !== nextOid) {
+      this.diffCommitFile = null;
+    }
     this.selectedCommit = e.detail.commit;
     this.selectedCommitRefs = e.detail.refs;
     // A plain click sends a one-commit list, which IS the "selection cleared

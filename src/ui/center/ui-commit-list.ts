@@ -309,6 +309,8 @@ export class UiCommitList extends LitElement {
   private commitTotal: number | null = null;
   private changedQueued = false;
   private resizeObserver?: ResizeObserver;
+  private rawScrollTop = 0;
+  private scrollRaf: number | null = null;
 
   connectedCallback(): void {
     super.connectedCallback();
@@ -319,6 +321,8 @@ export class UiCommitList extends LitElement {
     super.disconnectedCallback();
     this.resizeObserver?.disconnect();
     this.resizeObserver = undefined;
+    if (this.scrollRaf !== null) cancelAnimationFrame(this.scrollRaf);
+    this.scrollRaf = null;
   }
 
   protected willUpdate(changed: Map<PropertyKey, unknown>): void {
@@ -343,6 +347,10 @@ export class UiCommitList extends LitElement {
       // for the same reason (pin: selection cleared on filter apply).
       this.selectedOid = null;
       this.listScrollTop = 0;
+      // Re-root the walk at the new ref (or back to all-branches when cleared).
+      // Without this the list kept the previous window and an older ref showed
+      // an empty, filtered-to-nothing set.
+      if (this.repositoryPath) void this.load();
     }
   }
 
@@ -381,7 +389,16 @@ export class UiCommitList extends LitElement {
 
     try {
       const [history, refs] = await Promise.all([
-        getCommitHistory({ path, limit: INITIAL_LIMIT, allBranches: true }),
+        getCommitHistory({
+          path,
+          limit: INITIAL_LIMIT,
+          // A ref filter roots the walk at the ref's tip so an older or
+          // diverged branch shows ITS history. Client-side narrowing alone
+          // left such refs with an empty list (their tip was never in the
+          // all-branches window), which read as "branch has no commits".
+          allBranches: !this.refFilter,
+          ...(this.refFilter ? { startOid: this.refFilter.oid } : {}),
+        }),
         getRefsByCommit(path),
       ]);
       if (version !== this.loadVersion) return;
@@ -565,9 +582,22 @@ export class UiCommitList extends LitElement {
 
   private handleScroll(e: Event): void {
     const body = e.target as HTMLElement;
-    this.listScrollTop = body.scrollTop;
+    this.rawScrollTop = body.scrollTop;
     if (body.scrollHeight - body.scrollTop - body.clientHeight < LOAD_MORE_PX) {
       void this.loadMore();
+    }
+    // Coalesce scroll-driven re-renders to at most one per frame, and only
+    // commit the new scrollTop when the visible row-window actually moves.
+    // Re-rendering on every scroll tick made the windowed spacers fight the
+    // browser's live scroll position and amplified wheel input — the
+    // "one notch flips the list to the top/bottom" bug.
+    if (this.scrollRaf === null) {
+      this.scrollRaf = requestAnimationFrame(() => {
+        this.scrollRaf = null;
+        const nextWindow = Math.floor(this.rawScrollTop / this.rowHeight);
+        const curWindow = Math.floor(this.listScrollTop / this.rowHeight);
+        if (nextWindow !== curWindow) this.listScrollTop = this.rawScrollTop;
+      });
     }
   }
 
