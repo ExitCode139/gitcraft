@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { setupOpenRepository } from '../fixtures/tauri-mock';
-import { enterGraphMode, injectCommandError } from '../fixtures/test-helpers';
+import { enterGraphMode, injectCommandError, startCommandCapture, findCommand } from '../fixtures/test-helpers';
 
 /**
  * E2E tests for the Tower toolbar's commit search.
@@ -224,6 +224,11 @@ test.describe('Search Bar - Error Scenarios', () => {
     await enterGraphMode(page);
     await expect(page.locator('ui-commit-list .commit-row')).toHaveCount(1);
 
+    // Record invocations so the Retry click below can prove it re-triggers the
+    // history load. The capture wrapper is transparent: it pushes each command
+    // onto __INVOKED_COMMANDS__ and delegates to the original invoke.
+    await startCommandCapture(page);
+
     // Make the next history read fail, then refresh the list the same way
     // app-shell's handleRefresh does (commitList.refresh()).
     await injectCommandError(page, 'get_commit_history', 'Search failed');
@@ -238,6 +243,19 @@ test.describe('Search Bar - Error Scenarios', () => {
       page.locator('ui-commit-list .error-panel[role="alert"]')
     ).toBeVisible({ timeout: 5000 });
     await expect(page.locator('ui-toolbar')).toBeVisible();
+
+    // The error panel's Retry is a real control, not decoration: a real click
+    // must re-trigger the history load. The injected error is still in place,
+    // so the observable is the new get_commit_history invocation, not the UI —
+    // this is the click-through that a page.evaluate(refresh()) never exercised.
+    const retry = page.locator('ui-commit-list .error-panel button', { hasText: 'Retry' });
+    await expect(retry).toBeVisible();
+    const callsBefore = (await findCommand(page, 'get_commit_history')).length;
+    expect(callsBefore, 'the failed refresh invoked get_commit_history').toBeGreaterThan(0);
+    await retry.click();
+    await expect
+      .poll(async () => (await findCommand(page, 'get_commit_history')).length, { timeout: 5000 })
+      .toBeGreaterThan(callsBefore);
 
     // The search input is still interactable — the user can retry a new query.
     const searchInput = page.locator('ui-toolbar .search-box input');
