@@ -7,6 +7,7 @@ import {
   waitForCommand,
   injectCommandError,
   injectCommandMock,
+  openAppDialog,
 } from '../fixtures/test-helpers';
 
 type CommitPanelElement = HTMLElement & {
@@ -24,12 +25,47 @@ type WindowWithCommitPanelGlobals = Window & {
   };
 };
 
+/**
+ * The tower mounts ui-commit-panel ONLY while the 'commitPanel' dialog is
+ * open (S5b — the composer left the right panel), so every test here opens
+ * it first, via the dialog store — the same route the menu's "Commit Panel…"
+ * action takes (showCommitPanel → dialogs.open('commitPanel')).
+ */
+async function openCommitPanel(page: import('@playwright/test').Page): Promise<void> {
+  await openAppDialog(page, 'commitPanel');
+  await expect(page.locator('ui-commit-panel')).toBeVisible();
+}
+
+/**
+ * setupOpenRepository + the panel dialog, so every test in this spec starts
+ * from the surface it is actually about.
+ */
+async function setupWithPanel(
+  page: import('@playwright/test').Page,
+  customMocks?: Parameters<typeof setupOpenRepository>[1]
+): Promise<void> {
+  await setupOpenRepository(page, customMocks);
+  await openCommitPanel(page);
+}
+
+/**
+ * The working-copy view carries its OWN quick composer (a "Commit summary"
+ * input + a "Commit" button), so the unscoped getByRole locators the old
+ * right panel used would match BOTH surfaces once the dialog is up. Everything
+ * in this spec is scoped to the panel's own controls.
+ */
+const panelMessage = (page: import('@playwright/test').Page) =>
+  page.locator('ui-commit-panel textarea.summary-input');
+
+const panelCommitButton = (page: import('@playwright/test').Page) =>
+  page.locator('ui-commit-panel button.commit-btn');
+
 test.describe('Commit Panel - Basic', () => {
   let rightPanel: RightPanelPage;
 
   test.beforeEach(async ({ page }) => {
     rightPanel = new RightPanelPage(page);
-    await setupOpenRepository(page, {
+    await setupWithPanel(page, {
       status: {
         staged: [
           { path: 'src/main.ts', status: 'modified', isStaged: true, isConflicted: false },
@@ -44,31 +80,28 @@ test.describe('Commit Panel - Basic', () => {
     await expect(rightPanel.commitPanel).toBeVisible();
   });
 
-  test('should have message input field', async () => {
-    await expect(rightPanel.commitMessage).toBeVisible();
+  test('should have message input field', async ({ page }) => {
+    await expect(panelMessage(page)).toBeVisible();
   });
 
-  test('should have Commit button', async () => {
-    await expect(rightPanel.commitButton).toBeVisible();
+  test('should have Commit button', async ({ page }) => {
+    await expect(panelCommitButton(page)).toBeVisible();
   });
 
-  test('Commit button should be disabled without message', async () => {
-    await expect(rightPanel.commitButton).toBeDisabled();
+  test('Commit button should be disabled without message', async ({ page }) => {
+    await expect(panelCommitButton(page)).toBeDisabled();
   });
 
-  test('should enable Commit button when message is entered', async () => {
-    await rightPanel.commitMessage.fill('Test commit message');
+  test('should enable Commit button when message is entered', async ({ page }) => {
+    await panelMessage(page).fill('Test commit message');
 
-    await expect(rightPanel.commitButton).toBeEnabled();
+    await expect(panelCommitButton(page)).toBeEnabled();
   });
 });
 
 test.describe('Commit Panel - Amend Mode', () => {
-  let rightPanel: RightPanelPage;
-
   test.beforeEach(async ({ page }) => {
-    rightPanel = new RightPanelPage(page);
-    await setupOpenRepository(page, {
+    await setupWithPanel(page, {
       commits: [
         {
           oid: 'abc123def456',
@@ -86,50 +119,50 @@ test.describe('Commit Panel - Amend Mode', () => {
   });
 
   test('should have Amend checkbox or toggle', async ({ page }) => {
-    const amendToggle = page.locator('gn-commit-panel').locator('label', { hasText: /amend/i });
+    const amendToggle = page.locator('ui-commit-panel').locator('label', { hasText: /amend/i });
     const toggleCount = await amendToggle.count();
     expect(toggleCount).toBeGreaterThan(0);
   });
 
   test('amend mode should populate message from last commit', async ({ page }) => {
-    const amendToggle = page.locator('gn-commit-panel label', { hasText: /amend/i }).first();
+    const amendToggle = page.locator('ui-commit-panel label', { hasText: /amend/i }).first();
 
     await expect(amendToggle).toBeVisible();
     await amendToggle.click();
 
-    await expect(rightPanel.commitMessage).toHaveValue(/Previous commit message/);
+    await expect(panelMessage(page)).toHaveValue(/Previous commit message/);
   });
 });
 
 test.describe('Commit Panel - Conventional Commits', () => {
   test.beforeEach(async ({ page }) => {
-    await setupOpenRepository(page);
+    await setupWithPanel(page);
   });
 
   test('should have conventional commits toggle', async ({ page }) => {
-    const conventionalToggle = page.locator('gn-commit-panel').locator('button, input, label', { hasText: /conventional/i });
+    const conventionalToggle = page.locator('ui-commit-panel').locator('button, input, label', { hasText: /conventional/i });
     const toggleCount = await conventionalToggle.count();
     expect(toggleCount).toBeGreaterThan(0);
   });
 
   test('conventional mode should show type selector', async ({ page }) => {
-    const conventionalToggle = page.locator('gn-commit-panel label', { hasText: /conventional/i }).first();
+    const conventionalToggle = page.locator('ui-commit-panel label', { hasText: /conventional/i }).first();
 
     await expect(conventionalToggle).toBeVisible();
     await conventionalToggle.click();
 
-    const typeSelector = page.locator('gn-commit-panel').locator('select.type-select');
+    const typeSelector = page.locator('ui-commit-panel').locator('select.type-select');
     await expect(typeSelector.first()).toBeVisible();
   });
 
   test('should have common commit types available', async ({ page }) => {
-    const conventionalToggle = page.locator('gn-commit-panel label', { hasText: /conventional/i }).first();
+    const conventionalToggle = page.locator('ui-commit-panel label', { hasText: /conventional/i }).first();
 
     await expect(conventionalToggle).toBeVisible();
     await conventionalToggle.click();
 
     // Verify the type select is visible and has options
-    const typeSelect = page.locator('gn-commit-panel select.type-select');
+    const typeSelect = page.locator('ui-commit-panel select.type-select');
     await expect(typeSelect).toBeVisible();
 
     // Verify common types are present by checking the select's options
@@ -140,22 +173,19 @@ test.describe('Commit Panel - Conventional Commits', () => {
   });
 
   test('should have scope input field', async ({ page }) => {
-    const conventionalToggle = page.locator('gn-commit-panel label', { hasText: /conventional/i }).first();
+    const conventionalToggle = page.locator('ui-commit-panel label', { hasText: /conventional/i }).first();
 
     await expect(conventionalToggle).toBeVisible();
     await conventionalToggle.click();
 
-    const scopeInput = page.locator('gn-commit-panel input.scope-input');
+    const scopeInput = page.locator('ui-commit-panel input.scope-input');
     await expect(scopeInput.first()).toBeVisible();
   });
 });
 
 test.describe('Commit Panel - Templates', () => {
-  let rightPanel: RightPanelPage;
-
   test.beforeEach(async ({ page }) => {
-    rightPanel = new RightPanelPage(page);
-    await setupOpenRepository(page);
+    await setupWithPanel(page);
 
     // Override list_templates to return templates so the template selector appears
     await injectCommandMock(page, {
@@ -167,36 +197,36 @@ test.describe('Commit Panel - Templates', () => {
     });
 
     // Force the commit panel to reload templates using Playwright locator (auto-pierces shadow DOM)
-    await page.locator('gn-commit-panel').evaluate(async (el: CommitPanelElement) => {
+    await page.locator('ui-commit-panel').evaluate(async (el: CommitPanelElement) => {
       if (typeof el.loadTemplates === 'function') {
         await el.loadTemplates();
         await el.updateComplete;
       }
     });
     // Wait for templates to load and render
-    await page.locator('gn-commit-panel select.template-select').waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('ui-commit-panel select.template-select').waitFor({ state: 'visible', timeout: 5000 });
   });
 
   test('should have template selector or button', async ({ page }) => {
-    const templateSelector = page.locator('gn-commit-panel select.template-select');
+    const templateSelector = page.locator('ui-commit-panel select.template-select');
     await expect(templateSelector).toBeVisible();
   });
 
   test('should have save template option', async ({ page }) => {
     // Save template button is the icon-btn next to the template selector
-    const saveTemplateButton = page.locator('gn-commit-panel .icon-btn[title="Save as template"]');
+    const saveTemplateButton = page.locator('ui-commit-panel .icon-btn[title="Save as template"]');
     await expect(saveTemplateButton).toBeVisible();
   });
 
   test('selecting template should populate message', async ({ page }) => {
-    const templateSelector = page.locator('gn-commit-panel select.template-select');
+    const templateSelector = page.locator('ui-commit-panel select.template-select');
     await expect(templateSelector).toBeVisible();
 
     // Select the "Bug Fix" template
     await templateSelector.selectOption({ value: 'tpl-1' });
 
     // Verify the commit message is populated
-    await expect(rightPanel.commitMessage).toHaveValue(/fix:/);
+    await expect(panelMessage(page)).toHaveValue(/fix:/);
   });
 });
 
@@ -205,7 +235,7 @@ test.describe('Commit Panel - AI Generation', () => {
 
   test.beforeEach(async ({ page }) => {
     rightPanel = new RightPanelPage(page);
-    await setupOpenRepository(page);
+    await setupWithPanel(page);
   });
 
   test('should have AI generate button', async () => {
@@ -213,7 +243,7 @@ test.describe('Commit Panel - AI Generation', () => {
   });
 
   test('AI button should have tooltip', async ({ page }) => {
-    const generateBtn = page.locator('gn-commit-panel .generate-btn');
+    const generateBtn = page.locator('ui-commit-panel .generate-btn');
     await expect(generateBtn).toBeVisible();
     const title = await generateBtn.getAttribute('title');
     expect(title).not.toBeNull();
@@ -222,46 +252,40 @@ test.describe('Commit Panel - AI Generation', () => {
 });
 
 test.describe('Commit Panel - Character Limit', () => {
-  let rightPanel: RightPanelPage;
-
   test.beforeEach(async ({ page }) => {
-    rightPanel = new RightPanelPage(page);
-    await setupOpenRepository(page);
+    await setupWithPanel(page);
   });
 
   test('should show character count', async ({ page }) => {
-    await rightPanel.commitMessage.fill('Test message');
+    await panelMessage(page).fill('Test message');
 
-    const charCount = page.locator('gn-commit-panel .char-count');
+    const charCount = page.locator('ui-commit-panel .char-count');
     await expect(charCount).toBeVisible();
     await expect(charCount).toContainText('12/72');
   });
 
   test('should warn when approaching character limit', async ({ page }) => {
     const longMessage = 'A'.repeat(70);
-    await rightPanel.commitMessage.fill(longMessage);
+    await panelMessage(page).fill(longMessage);
 
-    const charCount = page.locator('gn-commit-panel .char-count');
+    const charCount = page.locator('ui-commit-panel .char-count');
     await expect(charCount).toBeVisible();
     await expect(charCount).toContainText('70/72');
   });
 
   test('should show error when over character limit', async ({ page }) => {
     const veryLongMessage = 'A'.repeat(80);
-    await rightPanel.commitMessage.fill(veryLongMessage);
+    await panelMessage(page).fill(veryLongMessage);
 
-    const charCount = page.locator('gn-commit-panel .char-count');
+    const charCount = page.locator('ui-commit-panel .char-count');
     await expect(charCount).toBeVisible();
     await expect(charCount).toContainText('80/72');
   });
 });
 
 test.describe('Commit Panel - Keyboard Shortcuts', () => {
-  let rightPanel: RightPanelPage;
-
   test.beforeEach(async ({ page }) => {
-    rightPanel = new RightPanelPage(page);
-    await setupOpenRepository(
+    await setupWithPanel(
       page,
       withStagedFiles([{ path: 'src/main.ts', status: 'modified', isStaged: true, isConflicted: false }])
     );
@@ -272,8 +296,8 @@ test.describe('Commit Panel - Keyboard Shortcuts', () => {
       create_commit: { oid: 'new123', shortId: 'new123', summary: 'test' },
     });
 
-    await rightPanel.commitMessage.fill('Test commit message');
-    await rightPanel.commitMessage.press('Meta+Enter');
+    await panelMessage(page).fill('Test commit message');
+    await panelMessage(page).press('Meta+Enter');
 
     await waitForCommand(page, 'create_commit');
 
@@ -284,30 +308,27 @@ test.describe('Commit Panel - Keyboard Shortcuts', () => {
     expect(args.message).toBe('Test commit message');
 
     // Verify the commit message input is cleared after successful commit
-    await expect(rightPanel.commitMessage).toHaveValue('');
+    await expect(panelMessage(page)).toHaveValue('');
   });
 
   test('Escape should blur message input', async ({ page }) => {
-    await rightPanel.commitMessage.focus();
-    await rightPanel.commitMessage.fill('Test message');
+    await panelMessage(page).focus();
+    await panelMessage(page).fill('Test message');
 
     // Click elsewhere to blur the textarea (the Commit panel header)
-    await page.locator('gn-commit-panel .header').click();
+    await page.locator('ui-commit-panel .header').click();
 
     // Verify the textarea lost focus
-    await expect(rightPanel.commitMessage).not.toBeFocused();
+    await expect(panelMessage(page)).not.toBeFocused();
 
     // Verify the message is still preserved
-    await expect(rightPanel.commitMessage).toHaveValue('Test message');
+    await expect(panelMessage(page)).toHaveValue('Test message');
   });
 });
 
 test.describe('Commit Panel - Empty State', () => {
-  let rightPanel: RightPanelPage;
-
   test.beforeEach(async ({ page }) => {
-    rightPanel = new RightPanelPage(page);
-    await setupOpenRepository(page, {
+    await setupWithPanel(page, {
       status: {
         staged: [],
         unstaged: [],
@@ -316,13 +337,16 @@ test.describe('Commit Panel - Empty State', () => {
   });
 
   test('should show clean working tree message when no files staged', async ({ page }) => {
-    const cleanState = page.locator('gn-file-status .clean-state');
-    await expect(cleanState).toBeVisible();
-    await expect(cleanState.locator('.title')).toHaveText('Working tree clean');
+    // The tower working copy has no dedicated "clean" banner — an empty
+    // staged group renders its label at (0) plus the "Nothing staged" hint,
+    // and the panel's Commit button stays disabled (pinned by the next test).
+    const stagedLabel = page.locator('ui-working-copy .wc-group-label[data-group="staged"]');
+    await expect(stagedLabel).toContainText('(0)');
+    await expect(page.locator('ui-working-copy .side-empty')).toHaveText('Nothing staged');
   });
 
-  test('Commit button should be disabled with no staged files', async () => {
-    await expect(rightPanel.commitButton).toBeDisabled();
+  test('Commit button should be disabled with no staged files', async ({ page }) => {
+    await expect(panelCommitButton(page)).toBeDisabled();
   });
 });
 
@@ -331,7 +355,7 @@ test.describe('Commit Panel - Staged Files Display', () => {
 
   test.beforeEach(async ({ page }) => {
     rightPanel = new RightPanelPage(page);
-    await setupOpenRepository(page, {
+    await setupWithPanel(page, {
       status: {
         staged: [
           { path: 'src/main.ts', status: 'modified', isStaged: true, isConflicted: false },
@@ -355,9 +379,10 @@ test.describe('Commit Panel - Staged Files Display', () => {
   });
 
   test('staged files should show status indicators', async ({ page }) => {
-    const statusIndicators = page.locator('gn-file-status .status, gn-file-status .status-icon, gn-file-status [class*="status"]');
-    const indicatorCount = await statusIndicators.count();
-    expect(indicatorCount).toBeGreaterThan(0);
+    // The old .status/.status-icon classes died with gn-file-status; the
+    // tower rows carry colored .st-badge chips (M/A/D/…).
+    const badges = page.locator('ui-working-copy .wc-file .st-badge');
+    expect(await badges.count()).toBeGreaterThan(0);
   });
 });
 
@@ -366,7 +391,7 @@ test.describe('Commit Panel - Commit E2E', () => {
 
   test('commit success should clear message and show success feedback', async ({ page }) => {
     rightPanel = new RightPanelPage(page);
-    await setupOpenRepository(
+    await setupWithPanel(
       page,
       withStagedFiles([{ path: 'src/main.ts', status: 'modified', isStaged: true, isConflicted: false }])
     );
@@ -375,19 +400,19 @@ test.describe('Commit Panel - Commit E2E', () => {
       create_commit: { oid: 'commit-success-123', shortId: 'commit-s', summary: 'test success' },
     });
 
-    await rightPanel.commitMessage.fill('feat: successful commit');
-    await rightPanel.commitButton.click();
+    await panelMessage(page).fill('feat: successful commit');
+    await panelCommitButton(page).click();
 
-    await expect(rightPanel.commitMessage).toHaveValue('');
+    await expect(panelMessage(page)).toHaveValue('');
 
-    const successMessage = page.locator('gn-commit-panel .success');
+    const successMessage = page.locator('ui-commit-panel .success');
     await expect(successMessage).toBeVisible();
     await expect(successMessage).toContainText('commit-s');
   });
 
   test('commit success should fire repository-refresh event', async ({ page }) => {
     rightPanel = new RightPanelPage(page);
-    await setupOpenRepository(
+    await setupWithPanel(
       page,
       withStagedFiles([{ path: 'src/main.ts', status: 'modified', isStaged: true, isConflicted: false }])
     );
@@ -405,8 +430,8 @@ test.describe('Commit Panel - Commit E2E', () => {
       }, { once: true });
     });
 
-    await rightPanel.commitMessage.fill('feat: trigger refresh');
-    await rightPanel.commitButton.click();
+    await panelMessage(page).fill('feat: trigger refresh');
+    await panelCommitButton(page).click();
 
     // Wait for the event to be received
     await page.waitForFunction(() => (window as unknown as WindowWithCommitPanelGlobals).__REFRESH_RECEIVED__ === true);
@@ -416,26 +441,26 @@ test.describe('Commit Panel - Commit E2E', () => {
 
   test('commit failure should show error and NOT clear message', async ({ page }) => {
     rightPanel = new RightPanelPage(page);
-    await setupOpenRepository(
+    await setupWithPanel(
       page,
       withStagedFiles([{ path: 'src/main.ts', status: 'modified', isStaged: true, isConflicted: false }])
     );
 
     await injectCommandError(page, 'create_commit', 'Commit hook failed: pre-commit rejected');
 
-    await rightPanel.commitMessage.fill('test: failing commit');
-    await rightPanel.commitButton.click();
+    await panelMessage(page).fill('test: failing commit');
+    await panelCommitButton(page).click();
 
-    const errorMessage = page.locator('gn-commit-panel .error');
+    const errorMessage = page.locator('ui-commit-panel .error');
     await expect(errorMessage).toBeVisible();
     await expect(errorMessage).toContainText('Commit hook failed');
 
-    await expect(rightPanel.commitMessage).toHaveValue('test: failing commit');
+    await expect(panelMessage(page)).toHaveValue('test: failing commit');
   });
 
   test('amend toggle should populate summary from last commit message', async ({ page }) => {
     rightPanel = new RightPanelPage(page);
-    await setupOpenRepository(page, {
+    await setupWithPanel(page, {
       commits: [
         {
           oid: 'abc123',
@@ -451,16 +476,16 @@ test.describe('Commit Panel - Commit E2E', () => {
       ],
     });
 
-    const amendToggle = page.locator('gn-commit-panel label', { hasText: /amend/i }).first();
+    const amendToggle = page.locator('ui-commit-panel label', { hasText: /amend/i }).first();
     await expect(amendToggle).toBeVisible();
     await amendToggle.click();
 
-    await expect(rightPanel.commitMessage).toHaveValue(/previous commit to amend/);
+    await expect(panelMessage(page)).toHaveValue(/previous commit to amend/);
   });
 
   test('AI generate button should invoke generate_commit_message command', async ({ page }) => {
     rightPanel = new RightPanelPage(page);
-    await setupOpenRepository(
+    await setupWithPanel(
       page,
       withStagedFiles([{ path: 'src/main.ts', status: 'modified', isStaged: true, isConflicted: false }])
     );
@@ -471,7 +496,7 @@ test.describe('Commit Panel - Commit E2E', () => {
     });
 
     // Force the commit panel to re-check AI availability using Playwright locator (auto-pierces shadow DOM)
-    await page.locator('gn-commit-panel').evaluate(async (el: CommitPanelElement) => {
+    await page.locator('ui-commit-panel').evaluate(async (el: CommitPanelElement) => {
       if (typeof el.checkAiAvailability === 'function') {
         await el.checkAiAvailability();
         await el.updateComplete;
@@ -479,7 +504,7 @@ test.describe('Commit Panel - Commit E2E', () => {
     });
 
     // Wait for the button text to change to "Generate with AI"
-    await expect(page.locator('gn-commit-panel .generate-btn')).toHaveAttribute('title', 'Generate commit message using AI');
+    await expect(page.locator('ui-commit-panel .generate-btn')).toHaveAttribute('title', 'Generate commit message using AI');
 
     await startCommandCaptureWithMocks(page, {
       generate_commit_message: { summary: 'feat: auto-generated message', body: null },
@@ -494,12 +519,12 @@ test.describe('Commit Panel - Commit E2E', () => {
     expect(genCommands.length).toBeGreaterThan(0);
 
     // Verify the commit message is populated with the generated message
-    await expect(rightPanel.commitMessage).toHaveValue(/auto-generated message/);
+    await expect(panelMessage(page)).toHaveValue(/auto-generated message/);
   });
 
   test('commit with amend flag should send amend=true in command args', async ({ page }) => {
     rightPanel = new RightPanelPage(page);
-    await setupOpenRepository(page, {
+    await setupWithPanel(page, {
       status: {
         staged: [{ path: 'src/main.ts', status: 'modified', isStaged: true, isConflicted: false }],
         unstaged: [],
@@ -519,17 +544,17 @@ test.describe('Commit Panel - Commit E2E', () => {
       ],
     });
 
-    const amendToggle = page.locator('gn-commit-panel label', { hasText: /amend/i }).first();
+    const amendToggle = page.locator('ui-commit-panel label', { hasText: /amend/i }).first();
     await amendToggle.click();
 
-    await expect(rightPanel.commitMessage).toHaveValue(/old message/);
+    await expect(panelMessage(page)).toHaveValue(/old message/);
 
     await startCommandCaptureWithMocks(page, {
       create_commit: { oid: 'amended123', shortId: 'amended', summary: 'amended message' },
     });
 
-    await rightPanel.commitMessage.fill('chore: amended message');
-    await rightPanel.commitButton.click();
+    await panelMessage(page).fill('chore: amended message');
+    await panelCommitButton(page).click();
 
     await waitForCommand(page, 'create_commit');
 
@@ -541,7 +566,7 @@ test.describe('Commit Panel - Commit E2E', () => {
     expect(args.amend).toBe(true);
 
     // Verify the commit message input is cleared after successful amend commit
-    await expect(rightPanel.commitMessage).toHaveValue('');
+    await expect(panelMessage(page)).toHaveValue('');
   });
 });
 
@@ -550,7 +575,7 @@ test.describe('Commit Panel - UI Outcome Verification', () => {
 
   test('template selection should insert template text into message textarea', async ({ page }) => {
     rightPanel = new RightPanelPage(page);
-    await setupOpenRepository(page);
+    await setupWithPanel(page);
 
     // Inject templates so the template selector appears
     await injectCommandMock(page, {
@@ -561,25 +586,25 @@ test.describe('Commit Panel - UI Outcome Verification', () => {
     });
 
     // Force the commit panel to reload templates
-    await page.locator('gn-commit-panel').evaluate(async (el: CommitPanelElement) => {
+    await page.locator('ui-commit-panel').evaluate(async (el: CommitPanelElement) => {
       if (typeof el.loadTemplates === 'function') {
         await el.loadTemplates();
         await el.updateComplete;
       }
     });
-    await page.locator('gn-commit-panel select.template-select').waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('ui-commit-panel select.template-select').waitFor({ state: 'visible', timeout: 5000 });
 
     // Select the Feature Template
-    const templateSelector = page.locator('gn-commit-panel select.template-select');
+    const templateSelector = page.locator('ui-commit-panel select.template-select');
     await templateSelector.selectOption({ value: 'tpl-feat' });
 
     // Verify the message textarea is populated with the exact template content
-    await expect(rightPanel.commitMessage).toHaveValue('feat: implement new functionality for');
+    await expect(panelMessage(page)).toHaveValue('feat: implement new functionality for');
   });
 
   test('AI generation should populate message textarea with generated text', async ({ page }) => {
     rightPanel = new RightPanelPage(page);
-    await setupOpenRepository(
+    await setupWithPanel(
       page,
       withStagedFiles([{ path: 'src/main.ts', status: 'modified', isStaged: true, isConflicted: false }])
     );
@@ -590,7 +615,7 @@ test.describe('Commit Panel - UI Outcome Verification', () => {
     });
 
     // Force the commit panel to re-check AI availability
-    await page.locator('gn-commit-panel').evaluate(async (el: CommitPanelElement) => {
+    await page.locator('ui-commit-panel').evaluate(async (el: CommitPanelElement) => {
       if (typeof el.checkAiAvailability === 'function') {
         await el.checkAiAvailability();
         await el.updateComplete;
@@ -598,7 +623,7 @@ test.describe('Commit Panel - UI Outcome Verification', () => {
     });
 
     // Wait for the button text to indicate AI is available
-    await expect(page.locator('gn-commit-panel .generate-btn')).toHaveAttribute('title', 'Generate commit message using AI');
+    await expect(page.locator('ui-commit-panel .generate-btn')).toHaveAttribute('title', 'Generate commit message using AI');
 
     // Mock the AI response with a specific message
     await injectCommandMock(page, {
@@ -609,12 +634,12 @@ test.describe('Commit Panel - UI Outcome Verification', () => {
     await rightPanel.aiGenerateButton.click();
 
     // Verify the textarea contains the AI-generated message text
-    await expect(rightPanel.commitMessage).toHaveValue('refactor: extract helper utilities into shared module');
+    await expect(panelMessage(page)).toHaveValue('refactor: extract helper utilities into shared module');
   });
 
   test('generate_commit_message failure should show error feedback', async ({ page }) => {
     rightPanel = new RightPanelPage(page);
-    await setupOpenRepository(
+    await setupWithPanel(
       page,
       withStagedFiles([{ path: 'src/main.ts', status: 'modified', isStaged: true, isConflicted: false }])
     );
@@ -625,25 +650,25 @@ test.describe('Commit Panel - UI Outcome Verification', () => {
     });
 
     // Force the commit panel to re-check AI availability
-    await page.locator('gn-commit-panel').evaluate(async (el: CommitPanelElement) => {
+    await page.locator('ui-commit-panel').evaluate(async (el: CommitPanelElement) => {
       if (typeof el.checkAiAvailability === 'function') {
         await el.checkAiAvailability();
         await el.updateComplete;
       }
     });
 
-    await expect(page.locator('gn-commit-panel .generate-btn')).toHaveAttribute('title', 'Generate commit message using AI');
+    await expect(page.locator('ui-commit-panel .generate-btn')).toHaveAttribute('title', 'Generate commit message using AI');
 
     // Inject error for generate_commit_message
     await injectCommandError(page, 'generate_commit_message', 'AI service unavailable: rate limit exceeded');
 
     // Enter a pre-existing message to verify it is preserved after the error
-    await rightPanel.commitMessage.fill('existing draft message');
+    await panelMessage(page).fill('existing draft message');
 
     await rightPanel.aiGenerateButton.click();
 
     // Verify error feedback is shown - either inline error in commit panel or a toast notification
-    const inlineError = page.locator('gn-commit-panel .error');
+    const inlineError = page.locator('ui-commit-panel .error');
     const toast = page.locator('.toast.error, .toast-error, .toast');
 
     await expect(inlineError.or(toast).first()).toBeVisible({ timeout: 5000 });
@@ -653,7 +678,7 @@ test.describe('Commit Panel - UI Outcome Verification', () => {
     await expect(errorElement).toContainText(/AI service unavailable|rate limit|error/i);
 
     // Verify the commit message textarea remains unchanged (pre-existing text preserved)
-    await expect(rightPanel.commitMessage).toHaveValue('existing draft message');
+    await expect(panelMessage(page)).toHaveValue('existing draft message');
   });
 
   test('offline mode refuses AI generation for a cloud provider', async ({ page }) => {
@@ -661,7 +686,7 @@ test.describe('Commit Panel - UI Outcome Verification', () => {
     // message posts the staged diff to the configured provider, so with a
     // cloud provider selected that promise was broken silently.
     rightPanel = new RightPanelPage(page);
-    await setupOpenRepository(
+    await setupWithPanel(
       page,
       withStagedFiles([{ path: 'src/main.ts', status: 'modified', isStaged: true, isConflicted: false }])
     );
@@ -673,13 +698,13 @@ test.describe('Commit Panel - UI Outcome Verification', () => {
 
     // The panel checks availability while still online — the state a user is
     // in when they turn offline mode on with the panel already open.
-    await page.locator('gn-commit-panel').evaluate(async (el: CommitPanelElement) => {
+    await page.locator('ui-commit-panel').evaluate(async (el: CommitPanelElement) => {
       if (typeof el.checkAiAvailability === 'function') {
         await el.checkAiAvailability();
         await el.updateComplete;
       }
     });
-    await expect(page.locator('gn-commit-panel .generate-btn')).toHaveAttribute('title', 'Generate commit message using AI');
+    await expect(page.locator('ui-commit-panel .generate-btn')).toHaveAttribute('title', 'Generate commit message using AI');
 
     await page.evaluate(() => {
       (window as unknown as WindowWithCommitPanelGlobals).__GITCRAFT_STORES__?.settingsStore.getState().setOfflineMode(true);
@@ -694,7 +719,7 @@ test.describe('Commit Panel - UI Outcome Verification', () => {
     await rightPanel.aiGenerateButton.click();
 
     // The refusal names the setting and the provider, so the user can act on it.
-    const inlineError = page.locator('gn-commit-panel .error');
+    const inlineError = page.locator('ui-commit-panel .error');
     await expect(inlineError).toBeVisible();
     await expect(inlineError).toContainText(/Offline mode/i);
     await expect(inlineError).toContainText(/OpenAI/i);
@@ -710,7 +735,7 @@ test.describe('Commit Panel - UI Outcome Verification', () => {
     // Ollama listens on localhost, so nothing leaves the machine and offline
     // mode has no business refusing it.
     rightPanel = new RightPanelPage(page);
-    await setupOpenRepository(
+    await setupWithPanel(
       page,
       withStagedFiles([{ path: 'src/main.ts', status: 'modified', isStaged: true, isConflicted: false }])
     );
@@ -724,13 +749,13 @@ test.describe('Commit Panel - UI Outcome Verification', () => {
       (window as unknown as WindowWithCommitPanelGlobals).__GITCRAFT_STORES__?.settingsStore.getState().setOfflineMode(true);
     });
 
-    await page.locator('gn-commit-panel').evaluate(async (el: CommitPanelElement) => {
+    await page.locator('ui-commit-panel').evaluate(async (el: CommitPanelElement) => {
       if (typeof el.checkAiAvailability === 'function') {
         await el.checkAiAvailability();
         await el.updateComplete;
       }
     });
-    await expect(page.locator('gn-commit-panel .generate-btn')).toHaveAttribute('title', 'Generate commit message using AI');
+    await expect(page.locator('ui-commit-panel .generate-btn')).toHaveAttribute('title', 'Generate commit message using AI');
 
     await startCommandCaptureWithMocks(page, {
       generate_commit_message: { summary: 'feat: local model message', body: null },
@@ -741,8 +766,8 @@ test.describe('Commit Panel - UI Outcome Verification', () => {
     await rightPanel.aiGenerateButton.click();
 
     await waitForCommand(page, 'generate_commit_message');
-    await expect(rightPanel.commitMessage).toHaveValue(/local model message/);
-    await expect(page.locator('gn-commit-panel .error')).toHaveCount(0);
+    await expect(panelMessage(page)).toHaveValue(/local model message/);
+    await expect(page.locator('ui-commit-panel .error')).toHaveCount(0);
   });
 
   test('offline mode leaves the local fallback working with no provider selected', async ({ page }) => {
@@ -753,7 +778,7 @@ test.describe('Commit Panel - UI Outcome Verification', () => {
     // refusing it here hid every AI affordance and named a cloud risk that
     // cannot arise.
     rightPanel = new RightPanelPage(page);
-    await setupOpenRepository(
+    await setupWithPanel(
       page,
       withStagedFiles([{ path: 'src/main.ts', status: 'modified', isStaged: true, isConflicted: false }])
     );
@@ -773,7 +798,7 @@ test.describe('Commit Panel - UI Outcome Verification', () => {
       ).__GITCRAFT_STORES__.settingsStore.getState().setOfflineMode(true);
     });
 
-    await page.locator('gn-commit-panel').evaluate(
+    await page.locator('ui-commit-panel').evaluate(
       async (el: Element & {
         checkAiAvailability?: () => Promise<void>;
         updateComplete?: Promise<unknown>;
@@ -785,7 +810,7 @@ test.describe('Commit Panel - UI Outcome Verification', () => {
       }
     );
     // The affordance stays available rather than being hidden as "no AI".
-    await expect(page.locator('gn-commit-panel .generate-btn')).toHaveAttribute('title', 'Generate commit message using AI');
+    await expect(page.locator('ui-commit-panel .generate-btn')).toHaveAttribute('title', 'Generate commit message using AI');
 
     await startCommandCaptureWithMocks(page, {
       generate_commit_message: { summary: 'feat: fallback model message', body: null },
@@ -796,14 +821,12 @@ test.describe('Commit Panel - UI Outcome Verification', () => {
     await rightPanel.aiGenerateButton.click();
 
     await waitForCommand(page, 'generate_commit_message');
-    await expect(rightPanel.commitMessage).toHaveValue(/fallback model message/);
-    await expect(page.locator('gn-commit-panel .error')).toHaveCount(0);
+    await expect(panelMessage(page)).toHaveValue(/fallback model message/);
+    await expect(page.locator('ui-commit-panel .error')).toHaveCount(0);
   });
 });
 
 test.describe('Commit Panel - Trailers', () => {
-  let rightPanel: RightPanelPage;
-
   const stagedFile = [
     { path: 'src/main.ts', status: 'modified', isStaged: true, isConflicted: false },
   ];
@@ -826,22 +849,21 @@ test.describe('Commit Panel - Trailers', () => {
   });
 
   test('sign off adds a Signed-off-by trailer to the committed message', async ({ page }) => {
-    rightPanel = new RightPanelPage(page);
-    await setupOpenRepository(page, withStagedFiles(stagedFile));
+    await setupWithPanel(page, withStagedFiles(stagedFile));
 
     await startCommandCaptureWithMocks(page, {
       create_commit: { oid: 'signed-1', shortId: 'signed1', summary: 'feat: signed' },
     });
 
-    await rightPanel.commitMessage.fill('feat: signed work');
-    await page.locator('gn-commit-panel .signoff-toggle input').check();
+    await panelMessage(page).fill('feat: signed work');
+    await page.locator('ui-commit-panel .signoff-toggle input').check();
 
     // The panel says exactly what will be added before the commit is made.
-    const preview = page.locator('gn-commit-panel .trailers-preview');
+    const preview = page.locator('ui-commit-panel .trailers-preview');
     await expect(preview).toBeVisible();
     await expect(preview).toContainText('Signed-off-by: Test User <test@example.com>');
 
-    await rightPanel.commitButton.click();
+    await panelCommitButton(page).click();
     await waitForCommand(page, 'create_commit');
 
     const commits = await findCommand(page, 'create_commit');
@@ -852,24 +874,23 @@ test.describe('Commit Panel - Trailers', () => {
   });
 
   test('turning sign off back off removes only its own trailer', async ({ page }) => {
-    rightPanel = new RightPanelPage(page);
-    await setupOpenRepository(page, withStagedFiles(stagedFile));
+    await setupWithPanel(page, withStagedFiles(stagedFile));
 
     await startCommandCaptureWithMocks(page, {
       create_commit: { oid: 'unsigned-1', shortId: 'unsign1', summary: 'feat: unsigned' },
     });
 
-    const body = page.locator('gn-commit-panel .description-input');
-    await rightPanel.commitMessage.fill('feat: hand written');
+    const body = page.locator('ui-commit-panel .description-input');
+    await panelMessage(page).fill('feat: hand written');
     await body.fill('A body the user wrote.\n\nRefs: #42');
 
-    const signOff = page.locator('gn-commit-panel .signoff-toggle input');
+    const signOff = page.locator('ui-commit-panel .signoff-toggle input');
     await signOff.check();
-    await expect(page.locator('gn-commit-panel .trailers-preview')).toBeVisible();
+    await expect(page.locator('ui-commit-panel .trailers-preview')).toBeVisible();
     await signOff.uncheck();
-    await expect(page.locator('gn-commit-panel .trailers-preview')).toHaveCount(0);
+    await expect(page.locator('ui-commit-panel .trailers-preview')).toHaveCount(0);
 
-    await rightPanel.commitButton.click();
+    await panelCommitButton(page).click();
     await waitForCommand(page, 'create_commit');
 
     const commits = await findCommand(page, 'create_commit');
@@ -879,8 +900,7 @@ test.describe('Commit Panel - Trailers', () => {
   });
 
   test('a recent author can be added as a co-author and reaches the commit', async ({ page }) => {
-    rightPanel = new RightPanelPage(page);
-    await setupOpenRepository(page, {
+    await setupWithPanel(page, {
       ...withStagedFiles(stagedFile),
       commits: [
         commitBy('aaa1111', 'earlier work', { name: 'Grace Hopper', email: 'grace@example.com' }),
@@ -892,24 +912,30 @@ test.describe('Commit Panel - Trailers', () => {
       create_commit: { oid: 'coauth-1', shortId: 'coauth1', summary: 'feat: paired' },
     });
 
-    await rightPanel.commitMessage.fill('feat: paired work');
-    await page.locator('gn-commit-panel .coauthor-btn').click();
+    await panelMessage(page).fill('feat: paired work');
+    await page.locator('ui-commit-panel .coauthor-btn').click();
 
-    const suggestion = page.locator('gn-commit-panel .coauthor-suggestion', {
+    const suggestion = page.locator('ui-commit-panel .coauthor-suggestion', {
       hasText: 'grace@example.com',
     });
     await expect(suggestion).toBeVisible();
     // The committer themselves is never offered as their own co-author.
     await expect(
-      page.locator('gn-commit-panel .coauthor-suggestion', { hasText: 'test@example.com' })
+      page.locator('ui-commit-panel .coauthor-suggestion', { hasText: 'test@example.com' })
     ).toHaveCount(0);
 
     await suggestion.click();
 
-    const preview = page.locator('gn-commit-panel .trailers-preview');
+    const preview = page.locator('ui-commit-panel .trailers-preview');
     await expect(preview).toContainText('Co-authored-by: Grace Hopper <grace@example.com>');
 
-    await rightPanel.commitButton.click();
+    // The dropdown floats over everything beneath it (the typed-co-author
+    // sibling test pins the same convention): close it before committing, or
+    // the click lands on the dropdown instead of the button.
+    await page.locator('ui-commit-panel .coauthor-btn').click();
+    await expect(page.locator('ui-commit-panel .coauthor-dropdown')).toHaveCount(0);
+
+    await panelCommitButton(page).click();
     await waitForCommand(page, 'create_commit');
 
     const commits = await findCommand(page, 'create_commit');
@@ -919,45 +945,43 @@ test.describe('Commit Panel - Trailers', () => {
   });
 
   test('a co-author can be typed in, removed, and refused when duplicated', async ({ page }) => {
-    rightPanel = new RightPanelPage(page);
-    await setupOpenRepository(page, withStagedFiles(stagedFile));
+    await setupWithPanel(page, withStagedFiles(stagedFile));
 
-    await rightPanel.commitMessage.fill('feat: manual co-author');
-    await page.locator('gn-commit-panel .coauthor-btn').click();
+    await panelMessage(page).fill('feat: manual co-author');
+    await page.locator('ui-commit-panel .coauthor-btn').click();
 
-    const input = page.locator('gn-commit-panel .coauthor-input');
-    const add = page.locator('gn-commit-panel .coauthor-add-btn');
+    const input = page.locator('ui-commit-panel .coauthor-input');
+    const add = page.locator('ui-commit-panel .coauthor-add-btn');
 
     // A malformed entry is refused with an explanation, not silently dropped.
     await input.fill('grace@example.com');
     await add.click();
-    await expect(page.locator('gn-commit-panel .coauthor-error')).toContainText(
+    await expect(page.locator('ui-commit-panel .coauthor-error')).toContainText(
       'not a valid co-author'
     );
 
     await input.fill('Grace Hopper <grace@example.com>');
     await add.click();
-    await expect(page.locator('gn-commit-panel .trailer-line')).toHaveCount(1);
+    await expect(page.locator('ui-commit-panel .trailer-line')).toHaveCount(1);
 
     // Adding the same person again is a no-op that says so.
     await input.fill('G. Hopper <GRACE@example.com>');
     await add.click();
-    await expect(page.locator('gn-commit-panel .coauthor-error')).toContainText(
+    await expect(page.locator('ui-commit-panel .coauthor-error')).toContainText(
       'already a co-author'
     );
-    await expect(page.locator('gn-commit-panel .trailer-line')).toHaveCount(1);
+    await expect(page.locator('ui-commit-panel .trailer-line')).toHaveCount(1);
 
     // Close the dropdown, which floats over the preview beneath it.
-    await page.locator('gn-commit-panel .coauthor-btn').click();
-    await expect(page.locator('gn-commit-panel .coauthor-dropdown')).toHaveCount(0);
+    await page.locator('ui-commit-panel .coauthor-btn').click();
+    await expect(page.locator('ui-commit-panel .coauthor-dropdown')).toHaveCount(0);
 
-    await page.locator('gn-commit-panel .trailer-remove').click();
-    await expect(page.locator('gn-commit-panel .trailers-preview')).toHaveCount(0);
+    await page.locator('ui-commit-panel .trailer-remove').click();
+    await expect(page.locator('ui-commit-panel .trailers-preview')).toHaveCount(0);
   });
 
   test('amending a commit that already has trailers does not duplicate them', async ({ page }) => {
-    rightPanel = new RightPanelPage(page);
-    await setupOpenRepository(page, {
+    await setupWithPanel(page, {
       commits: [
         commitBy(
           'ccc3333',
@@ -972,16 +996,16 @@ test.describe('Commit Panel - Trailers', () => {
       create_commit: { oid: 'amend-1', shortId: 'amend1', summary: 'fix: already signed' },
     });
 
-    await page.locator('gn-commit-panel label', { hasText: /amend/i }).first().click();
+    await page.locator('ui-commit-panel label', { hasText: /amend/i }).first().click();
 
     // The existing footer is shown as panel state instead of being re-appended.
-    await expect(page.locator('gn-commit-panel .signoff-toggle input')).toBeChecked();
-    const preview = page.locator('gn-commit-panel .trailers-preview');
+    await expect(page.locator('ui-commit-panel .signoff-toggle input')).toBeChecked();
+    const preview = page.locator('ui-commit-panel .trailers-preview');
     await expect(preview).toContainText('Signed-off-by: Test User <test@example.com>');
     await expect(preview).toContainText('Co-authored-by: Grace Hopper <grace@example.com>');
-    await expect(page.locator('gn-commit-panel .description-input')).toHaveValue('Body.');
+    await expect(page.locator('ui-commit-panel .description-input')).toHaveValue('Body.');
 
-    await rightPanel.commitButton.click();
+    await panelCommitButton(page).click();
     await waitForCommand(page, 'create_commit');
 
     const commits = await findCommand(page, 'create_commit');
@@ -995,15 +1019,14 @@ test.describe('Commit Panel - Trailers', () => {
   });
 
   test('without a git identity the sign-off control explains itself', async ({ page }) => {
-    rightPanel = new RightPanelPage(page);
-    await setupOpenRepository(page, withStagedFiles(stagedFile));
+    await setupWithPanel(page, withStagedFiles(stagedFile));
 
     await injectCommandMock(page, {
       get_user_identity: { name: null, email: null, nameIsGlobal: false, emailIsGlobal: false },
     });
 
     // Reload the identity the way applying a profile would.
-    await page.locator('gn-commit-panel').evaluate(async (el) => {
+    await page.locator('ui-commit-panel').evaluate(async (el) => {
       const panel = el as HTMLElement & {
         loadAuthorName: () => Promise<void>;
         updateComplete: Promise<unknown>;
@@ -1012,19 +1035,18 @@ test.describe('Commit Panel - Trailers', () => {
       await panel.updateComplete;
     });
 
-    await expect(page.locator('gn-commit-panel .signoff-toggle input')).toBeDisabled();
-    const hint = page.locator('gn-commit-panel .trailer-hint');
+    await expect(page.locator('ui-commit-panel .signoff-toggle input')).toBeDisabled();
+    const hint = page.locator('ui-commit-panel .trailer-hint');
     await expect(hint).toBeVisible();
     await expect(hint).toContainText('No git identity configured');
 
     // The warning leads somewhere: it opens the Git Configuration dialog.
     await hint.locator('button').click();
-    await expect(page.locator('gn-config-dialog gn-modal[open]')).toBeVisible();
+    await expect(page.locator('ui-config-dialog ui-modal[open]')).toBeVisible();
   });
 
   test('configuring an identity from the hint re-enables Sign off', async ({ page }) => {
-    rightPanel = new RightPanelPage(page);
-    await setupOpenRepository(page, withStagedFiles(stagedFile));
+    await setupWithPanel(page, withStagedFiles(stagedFile));
 
     // The backend starts with no identity and remembers what the dialog saves,
     // so the round trip is the real one: hint → dialog → save → recovery.
@@ -1050,7 +1072,7 @@ test.describe('Commit Panel - Trailers', () => {
     });
 
     // Reload the identity the way applying a profile would.
-    await page.locator('gn-commit-panel').evaluate(async (el) => {
+    await page.locator('ui-commit-panel').evaluate(async (el) => {
       const panel = el as HTMLElement & {
         loadAuthorName: () => Promise<void>;
         updateComplete: Promise<unknown>;
@@ -1059,31 +1081,31 @@ test.describe('Commit Panel - Trailers', () => {
       await panel.updateComplete;
     });
 
-    const hint = page.locator('gn-commit-panel .trailer-hint');
+    const hint = page.locator('ui-commit-panel .trailer-hint');
     await expect(hint).toBeVisible();
-    await expect(page.locator('gn-commit-panel .signoff-toggle input')).toBeDisabled();
+    await expect(page.locator('ui-commit-panel .signoff-toggle input')).toBeDisabled();
 
     await hint.locator('button').click();
-    await expect(page.locator('gn-config-dialog gn-modal[open]')).toBeVisible();
+    await expect(page.locator('ui-config-dialog ui-modal[open]')).toBeVisible();
 
-    const fields = page.locator('gn-config-dialog .form-group input');
+    const fields = page.locator('ui-config-dialog .form-group input');
     await fields.nth(0).fill('Ada Lovelace');
     await fields.nth(1).fill('ada@example.com');
-    await page.locator('gn-config-dialog .btn-primary').click();
+    await page.locator('ui-config-dialog .btn-primary').click();
 
     // The panel the user came from recovers straight away — no commit, fetch
     // or tab switch needed to clear the dead end.
-    await expect(page.locator('gn-commit-panel .trailer-hint')).toHaveCount(0);
-    await expect(page.locator('gn-commit-panel .signoff-toggle input')).toBeEnabled();
+    await expect(page.locator('ui-commit-panel .trailer-hint')).toHaveCount(0);
+    await expect(page.locator('ui-commit-panel .signoff-toggle input')).toBeEnabled();
 
     // ...and it is still gone once the dialog is closed.
-    await page.locator('gn-config-dialog gn-modal').getByRole('button', { name: 'Close' }).click();
-    await expect(page.locator('gn-config-dialog gn-modal[open]')).toHaveCount(0);
-    await expect(page.locator('gn-commit-panel .trailer-hint')).toHaveCount(0);
+    await page.locator('ui-config-dialog ui-modal').getByRole('button', { name: 'Close' }).click();
+    await expect(page.locator('ui-config-dialog ui-modal[open]')).toHaveCount(0);
+    await expect(page.locator('ui-commit-panel .trailer-hint')).toHaveCount(0);
 
     // Sign off now works: it writes the identity that was just configured.
-    await page.locator('gn-commit-panel .signoff-toggle input').check();
-    await expect(page.locator('gn-commit-panel .trailers-preview')).toContainText(
+    await page.locator('ui-commit-panel .signoff-toggle input').check();
+    await expect(page.locator('ui-commit-panel .trailers-preview')).toContainText(
       'Signed-off-by: Ada Lovelace <ada@example.com>',
     );
   });

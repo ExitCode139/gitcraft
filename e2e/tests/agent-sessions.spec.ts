@@ -27,7 +27,7 @@ const session = (pid: number, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-const dialog = (page: import('@playwright/test').Page) => page.locator('gn-agent-sessions-dialog');
+const dialog = (page: import('@playwright/test').Page) => page.locator('ui-agent-sessions-dialog');
 
 test.describe('Agent Sessions', () => {
   test.beforeEach(async ({ page }) => {

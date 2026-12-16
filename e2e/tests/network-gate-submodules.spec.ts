@@ -79,12 +79,12 @@ function submoduleRows(submodules: MockSubmodule[]) {
 async function openSubmoduleDialog(page: Page): Promise<void> {
   await openViaCommandPalette(page, 'submodule');
   await page
-    .locator('gn-submodule-dialog .dialog-overlay')
+    .locator('ui-submodule-dialog .dialog-overlay')
     .waitFor({ state: 'visible', timeout: 3000 });
 }
 
 function dialog(page: Page) {
-  return page.locator('gn-submodule-dialog .dialog');
+  return page.locator('ui-submodule-dialog .dialog');
 }
 
 function updateAllButton(page: Page) {

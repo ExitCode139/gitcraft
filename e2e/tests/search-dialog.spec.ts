@@ -52,7 +52,7 @@ const BLAME_RESULT = {
 };
 
 async function runSearch(page: import('@playwright/test').Page, query: string): Promise<void> {
-  const dialog = page.locator('gn-search-dialog[open]');
+  const dialog = page.locator('ui-search-dialog[open]');
   await dialog.waitFor({ state: 'attached' });
   await dialog.locator('.query-input').fill(query);
   await dialog.locator('.query-input').press('Enter');
@@ -68,11 +68,11 @@ test.describe('Search dialog', () => {
     await openViaCommandPalette(page, 'Search in files');
     await runSearch(page, 'token');
 
-    const row = page.locator('gn-search-dialog[open] .result-item').first();
+    const row = page.locator('ui-search-dialog[open] .result-item').first();
     await expect(row).toBeVisible();
     await expect(row).toContainText(':42');
     await expect(row).toContainText('const token = getToken();');
-    await expect(page.locator('gn-search-dialog[open] .result-file')).toContainText('src/main.ts');
+    await expect(page.locator('ui-search-dialog[open] .result-file')).toContainText('src/main.ts');
 
     const calls = await findCommand(page, 'search_in_files');
     expect(calls.length).toBeGreaterThan(0);
@@ -87,9 +87,9 @@ test.describe('Search dialog', () => {
     await openViaCommandPalette(page, 'Search in files');
     await runSearch(page, 'token');
 
-    await page.locator('gn-search-dialog[open] .result-item').first().click();
+    await page.locator('ui-search-dialog[open] .result-item').first().click();
 
-    await expect(page.locator('gn-search-dialog[open]')).toHaveCount(0);
+    await expect(page.locator('ui-search-dialog[open]')).toHaveCount(0);
     await expect(page.locator('ui-blame-view')).toBeVisible();
     // The blame header shows only the file name (compact header), with the
     // full path as a hover tooltip rather than in the visible text — this is
@@ -106,7 +106,7 @@ test.describe('Search dialog', () => {
     await openViaCommandPalette(page, 'Search in files');
     await runSearch(page, 'to(ken');
 
-    const dialog = page.locator('gn-search-dialog[open]');
+    const dialog = page.locator('ui-search-dialog[open]');
     await expect(dialog.locator('.error')).toBeVisible();
     await expect(dialog.locator('.error')).toContainText('fatal: invalid regex');
     await expect(dialog).toHaveCount(1);
@@ -117,7 +117,7 @@ test.describe('Search dialog', () => {
     await openViaCommandPalette(page, 'Search in current diff');
     await runSearch(page, 'token');
 
-    await expect(page.locator('gn-search-dialog[open] .empty')).toContainText('No matches found');
+    await expect(page.locator('ui-search-dialog[open] .empty')).toContainText('No matches found');
   });
 
   test('finding commits that changed text reveals the commit', async ({ page }) => {
@@ -136,11 +136,11 @@ test.describe('Search dialog', () => {
     await openViaCommandPalette(page, 'Find commits that changed text');
     await runSearch(page, 'token');
 
-    const row = page.locator('gn-search-dialog[open] .result-item').first();
+    const row = page.locator('ui-search-dialog[open] .result-item').first();
     await expect(row).toContainText('abc123d');
     await row.click();
 
-    await expect(page.locator('gn-search-dialog[open]')).toHaveCount(0);
-    await expect(page.locator('gn-commit-details .commit-message')).toContainText('Initial commit');
+    await expect(page.locator('ui-search-dialog[open]')).toHaveCount(0);
+    await expect(page.locator('ui-commit-details .commit-message')).toContainText('Initial commit');
   });
 });

@@ -50,7 +50,7 @@ test.describe('file watcher failure feedback', () => {
 
     await addRepo(page, '/tmp/huge-monorepo', 'huge-monorepo');
 
-    const toast = page.locator('gn-toast-container .toast.warning');
+    const toast = page.locator('ui-toast .toast.warning');
     await expect(toast).toBeVisible();
     await expect(toast.locator('.toast-message')).toContainText(
       'Auto-refresh is unavailable for "huge-monorepo"'
@@ -67,7 +67,7 @@ test.describe('file watcher failure feedback', () => {
 
     await addRepo(page, '/tmp/huge-monorepo', 'huge-monorepo');
 
-    const toast = page.locator('gn-toast-container .toast.warning');
+    const toast = page.locator('ui-toast .toast.warning');
     await expect(toast).toBeVisible();
 
     const retry = toast.locator('.toast-action-btn');
@@ -95,7 +95,7 @@ test.describe('file watcher failure feedback', () => {
       () => (window as unknown as { __WATCH_RETRIES__: number }).__WATCH_RETRIES__ > 0
     );
     await expect(
-      page.locator('gn-toast-container .toast.warning:not(.exiting)')
+      page.locator('ui-toast .toast.warning:not(.exiting)')
     ).toBeVisible();
   });
 
@@ -104,8 +104,11 @@ test.describe('file watcher failure feedback', () => {
 
     await addRepo(page, '/tmp/second-repo', 'second-repo');
 
-    // The tab for the new repo is up, so its watcher has been started
-    await expect(page.locator('gn-toolbar .tab')).toHaveCount(2);
-    await expect(page.locator('gn-toast-container .toast.warning')).toHaveCount(0);
+    // The new repo is open (so its watcher has been started). Tower: the tab
+    // strip collapsed into the repo-chip dropdown (user ruling 5) — the
+    // dropdown's rows are the open-repositories surface.
+    await page.locator('ui-toolbar .repo-chip').click();
+    await expect(page.locator('ui-toolbar .repo-drop .repo-row')).toHaveCount(2);
+    await expect(page.locator('ui-toast .toast.warning')).toHaveCount(0);
   });
 });

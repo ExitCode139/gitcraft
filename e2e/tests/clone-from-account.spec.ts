@@ -71,7 +71,7 @@ async function openAccountSource(page: Page, dialogs: DialogsPage): Promise<void
   await page.getByRole('button', { name: 'From account' }).click();
 }
 
-const repoItems = (page: Page) => page.locator('gn-account-repo-picker .repo-item');
+const repoItems = (page: Page) => page.locator('ui-account-repo-picker .repo-item');
 
 /**
  * Serve `list_github_repositories` one page at a time, optionally failing one
@@ -208,7 +208,7 @@ test.describe('Clone Dialog - from a connected account', () => {
 
       await fromUrl.press(' ');
       await expect(fromUrl).toHaveAttribute('aria-pressed', 'true');
-      await expect(page.locator('gn-account-repo-picker')).toHaveCount(0);
+      await expect(page.locator('ui-account-repo-picker')).toHaveCount(0);
     });
 
     test('filters the listed repositories', async ({ page }) => {
@@ -295,15 +295,15 @@ test.describe('Clone Dialog - from a connected account', () => {
       await expect(page.getByRole('button', { name: 'Cancel Clone' })).toBeVisible();
 
       // The picker's account dropdown is locked along with everything else.
-      const selectorButton = page.locator('gn-clone-dialog gn-account-selector .selector-btn');
+      const selectorButton = page.locator('ui-clone-dialog ui-account-selector .selector-btn');
       await expect(selectorButton).toBeDisabled();
-      await expect(page.locator('gn-clone-dialog gn-account-selector .dropdown')).toHaveCount(0);
+      await expect(page.locator('ui-clone-dialog ui-account-selector .dropdown')).toHaveCount(0);
 
       // And even a request that somehow gets out of the picker is refused at
       // the clone dialog rather than reaching the host with a provider: the
       // manager must not open stacked on the cloning dialog, and closing it
       // later must not land on a GitHub Integration dialog.
-      await page.locator('gn-clone-dialog gn-account-repo-picker').evaluate((el) => {
+      await page.locator('ui-clone-dialog ui-account-repo-picker').evaluate((el) => {
         el.dispatchEvent(
           new CustomEvent('manage-accounts', {
             detail: { integrationType: 'github' },
@@ -313,7 +313,7 @@ test.describe('Clone Dialog - from a connected account', () => {
         );
       });
       await expect(dialogs.clone.dialog).toBeVisible();
-      await expect(page.locator('gn-profile-manager-dialog[open]')).toHaveCount(0);
+      await expect(page.locator('ui-profile-manager-dialog[open]')).toHaveCount(0);
       await expect(dialogs.github.dialog).toBeHidden();
     });
 
@@ -364,10 +364,10 @@ test.describe('Clone Dialog - from a connected account', () => {
       // The cancel took effect: the clone was never sent, the user is told, and
       // the dialog is theirs again rather than stuck on "Cancelling…".
       await expect(
-        page.locator('gn-toast-container .toast', { hasText: 'Clone cancelled' }),
+        page.locator('ui-toast .toast', { hasText: 'Clone cancelled' }),
       ).toBeVisible();
       await expect(cancelClone).toHaveCount(0);
-      await expect(page.locator('gn-clone-dialog').getByRole('button', { name: 'Cancel', exact: true })).toBeEnabled();
+      await expect(page.locator('ui-clone-dialog').getByRole('button', { name: 'Cancel', exact: true })).toBeEnabled();
       await expect(dialogs.clone.urlInput).toBeEnabled();
       await expect(dialogs.clone.cloneButton).toBeEnabled();
       expect(await findCommand(page, 'clone_repository')).toHaveLength(0);
@@ -391,51 +391,51 @@ test.describe('Clone Dialog - from a connected account', () => {
       await expect(repoItems(page)).toHaveCount(2);
 
       // Clone → Manage Accounts… (from the picker's account dropdown).
-      await page.locator('gn-clone-dialog gn-account-selector .selector-btn').click();
+      await page.locator('ui-clone-dialog ui-account-selector .selector-btn').click();
       await page
-        .locator('gn-clone-dialog gn-account-selector .dropdown-action', {
+        .locator('ui-clone-dialog ui-account-selector .dropdown-action', {
           hasText: 'Manage Accounts',
         })
         .click();
       await expect(dialogs.clone.dialog).toBeHidden();
-      await expect(page.locator('gn-profile-manager-dialog[open] .dialog-overlay')).toBeVisible();
-      await expect(page.locator('gn-profile-manager-dialog .dialog-title')).toContainText(
+      await expect(page.locator('ui-profile-manager-dialog[open] .dialog-overlay')).toBeVisible();
+      await expect(page.locator('ui-profile-manager-dialog .dialog-title')).toContainText(
         'Accounts',
       );
 
       // Manager → "Connect a new account" → GitHub, stacked on the manager.
       await page
-        .locator('gn-profile-manager-dialog')
+        .locator('ui-profile-manager-dialog')
         .getByRole('button', { name: 'GitHub', exact: true })
         .click();
       await expect(dialogs.github.dialog).toBeVisible();
-      await expect(page.locator('gn-profile-manager-dialog[open][demoted]')).toHaveCount(1);
+      await expect(page.locator('ui-profile-manager-dialog[open][demoted]')).toHaveCount(1);
 
       // GitHub dialog → Manage Accounts… → the manager again, on Accounts.
-      await page.locator('gn-github-dialog gn-account-selector .selector-btn').click();
+      await page.locator('ui-github-dialog ui-account-selector .selector-btn').click();
       await page
-        .locator('gn-github-dialog gn-account-selector .dropdown-action', {
+        .locator('ui-github-dialog ui-account-selector .dropdown-action', {
           hasText: 'Manage Accounts',
         })
         .click();
       await expect(dialogs.github.dialog).toBeHidden();
-      await expect(page.locator('gn-profile-manager-dialog[open] .dialog-overlay')).toBeVisible();
-      await expect(page.locator('gn-profile-manager-dialog .dialog-title')).toContainText(
+      await expect(page.locator('ui-profile-manager-dialog[open] .dialog-overlay')).toBeVisible();
+      await expect(page.locator('ui-profile-manager-dialog .dialog-title')).toContainText(
         'Accounts',
       );
 
       // × on the manager: back to the GitHub dialog the user came from — and
       // ONLY that. The clone dialog must not be reopened underneath it.
       await dialogs.profileManager.closeButton.click();
-      await expect(page.locator('gn-profile-manager-dialog[open]')).toHaveCount(0);
+      await expect(page.locator('ui-profile-manager-dialog[open]')).toHaveCount(0);
       await expect(dialogs.github.dialog).toBeVisible();
       await expect(dialogs.clone.dialog).toBeHidden();
 
       // Closing the GitHub dialog ends the trip: the clone the user started is
       // returned to them, still on the account source.
-      await page.locator('gn-github-dialog gn-modal [aria-label="Close"]').click();
+      await page.locator('ui-github-dialog ui-modal [aria-label="Close"]').click();
       await expect(dialogs.github.dialog).toBeHidden();
-      await expect(page.locator('gn-profile-manager-dialog[open]')).toHaveCount(0);
+      await expect(page.locator('ui-profile-manager-dialog[open]')).toHaveCount(0);
       await expect(dialogs.clone.dialog).toBeVisible();
       await expect(page.getByRole('button', { name: 'From account' })).toHaveAttribute(
         'aria-pressed',
@@ -480,11 +480,11 @@ test.describe('Clone Dialog - from a connected account', () => {
       await openAccountSource(page, dialogs);
       await expect(repoItems(page)).toHaveCount(2);
 
-      await page.locator('gn-clone-dialog #repo-provider').selectOption('gitlab');
+      await page.locator('ui-clone-dialog #repo-provider').selectOption('gitlab');
       await expect(repoItems(page)).toHaveCount(1);
       await expect(repoItems(page).first()).toContainText('gl-project');
 
-      const selector = page.locator('gn-clone-dialog gn-account-selector');
+      const selector = page.locator('ui-clone-dialog ui-account-selector');
       await expect(selector.locator('.account-name')).toHaveText('Work GitLab');
       await expect(selector.locator('.no-account')).toHaveCount(0);
 
@@ -584,7 +584,7 @@ test.describe('Clone Dialog - from a connected account', () => {
       await expect(repoItems(page)).toHaveCount(1);
       await expect(repoItems(page).first()).toContainText('work-service');
 
-      const selector = page.locator('gn-clone-dialog gn-account-selector');
+      const selector = page.locator('ui-clone-dialog ui-account-selector');
       await selector.locator('.selector-btn').click();
       await selector.locator('.dropdown-item', { hasText: 'Personal GitHub' }).click();
       await expect(selector.locator('.account-name')).toHaveText('Personal GitHub');
@@ -612,7 +612,7 @@ test.describe('Clone Dialog - from a connected account', () => {
       page,
     }) => {
       await openAccountSource(page, dialogs);
-      const selector = page.locator('gn-clone-dialog gn-account-selector');
+      const selector = page.locator('ui-clone-dialog ui-account-selector');
       await selector.locator('.selector-btn').click();
       await selector.locator('.dropdown-item', { hasText: 'Personal GitHub' }).click();
       await expect(repoItems(page).first()).toContainText('side-project');
@@ -727,7 +727,7 @@ test.describe('Clone Dialog - from a connected account', () => {
 
     // Pick the second repository so the highlight is observable.
     await repoItems(page).nth(1).click();
-    await expect(page.locator('gn-account-repo-picker .repo-item.selected')).toContainText(
+    await expect(page.locator('ui-account-repo-picker .repo-item.selected')).toContainText(
       'beta',
     );
 
@@ -739,11 +739,11 @@ test.describe('Clone Dialog - from a connected account', () => {
     await expect(failure).toContainText('GitHub API error 502');
     // The two pages already paid for are still on screen, under the error
     // rather than replaced by it — and so is the selection.
-    await expect(page.locator('gn-account-repo-picker .repo-list')).toBeVisible();
+    await expect(page.locator('ui-account-repo-picker .repo-list')).toBeVisible();
     await expect(repoItems(page)).toHaveCount(2);
     await expect(repoItems(page).nth(0)).toContainText('alpha');
     await expect(repoItems(page).nth(1)).toContainText('beta');
-    await expect(page.locator('gn-account-repo-picker .repo-item.selected')).toContainText(
+    await expect(page.locator('ui-account-repo-picker .repo-item.selected')).toContainText(
       'beta',
     );
     // The clone dialog still holds what was selected before the failure.
@@ -757,7 +757,7 @@ test.describe('Clone Dialog - from a connected account', () => {
     await expect(repoItems(page)).toHaveCount(3);
     await expect(repoItems(page).nth(2)).toContainText('gamma');
     await expect(page.locator('[data-state="load-more-error"]')).toHaveCount(0);
-    await expect(page.locator('gn-account-repo-picker .repo-item.selected')).toContainText(
+    await expect(page.locator('ui-account-repo-picker .repo-item.selected')).toContainText(
       'beta',
     );
     expect(await requestedPages(page)).toEqual([1, 2, 3, 3]);
@@ -826,9 +826,9 @@ test.describe('Clone Dialog - from a connected account', () => {
     // The clone dialog steps aside rather than trapping the user under the
     // accounts manager.
     await expect(dialogs.clone.dialog).toBeHidden();
-    await expect(page.locator('gn-profile-manager-dialog[open]')).toHaveCount(1);
+    await expect(page.locator('ui-profile-manager-dialog[open]')).toHaveCount(1);
     await expect(
-      page.locator('gn-profile-manager-dialog[open] .dialog-overlay'),
+      page.locator('ui-profile-manager-dialog[open] .dialog-overlay'),
     ).toBeVisible();
 
     // The account gets connected while the manager is up. The listing mocks go
@@ -851,9 +851,9 @@ test.describe('Clone Dialog - from a connected account', () => {
     // Closing the manager returns the user to the clone they were in the
     // middle of — NOT to a GitHub Integration dialog they never opened.
     await page
-      .locator('gn-profile-manager-dialog .dialog-footer button', { hasText: 'Back' })
+      .locator('ui-profile-manager-dialog .dialog-footer button', { hasText: 'Back' })
       .click();
-    await expect(page.locator('gn-profile-manager-dialog[open]')).toHaveCount(0);
+    await expect(page.locator('ui-profile-manager-dialog[open]')).toHaveCount(0);
     await expect(dialogs.github.dialog).toBeHidden();
     await expect(dialogs.clone.dialog).toBeVisible();
 

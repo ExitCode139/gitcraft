@@ -14,6 +14,7 @@ export class LeftPanelPage {
 
   // Branch list
   readonly branchList: Locator;
+  readonly remoteBranchList: Locator;
   readonly localBranches: Locator;
   readonly remoteBranches: Locator;
   readonly currentBranch: Locator;
@@ -37,13 +38,19 @@ export class LeftPanelPage {
 
     // Branch list - use role-based selectors that work with shadow DOM
     // Tower rewrite Task 8: the sidebar hosts TWO ui-branch-list instances
-    // (Local + Remote scopes); specs scoping to one need .first()/.nth() —
-    // full adaptation lands with the Task 12 e2e pass.
-    this.branchList = page.locator('ui-branch-list');
+    // (the Local and Remote toggle rows, ui-sidebar.ts:439/453). The local one
+    // is the default surface; remote-scope rows live in the second instance.
+    this.branchList = page.locator(
+      'ui-sidebar .side-row[data-node="local"] + .side-body ui-branch-list'
+    );
+    this.remoteBranchList = page.locator(
+      'ui-sidebar .side-row[data-node="remote"] + .side-body ui-branch-list'
+    );
     // Local branches are branch-item elements inside .local-section
     this.localBranches = this.branchList.locator('.local-section li.branch-item');
-    // Remote branches are branch-item elements inside .group (remote groups)
-    this.remoteBranches = this.branchList.locator('.group li.branch-item');
+    // Remote branches: the remote-scope list renders them FLAT (no per-remote
+    // group headers any more — Tower Task 8 ruling), so scope to that instance.
+    this.remoteBranches = this.remoteBranchList.locator('li.branch-item');
     this.currentBranch = this.branchList.locator('li.branch-item.active').first();
 
     // Stash list - the component itself
@@ -82,37 +89,31 @@ export class LeftPanelPage {
   }
 
   /**
-   * Expand a remote group (e.g., 'origin')
+   * Reveal the remote branches of `remoteName` (e.g., 'origin').
+   * The tower's Remote toggle row renders every remote branch FLAT — no
+   * per-remote group headers to expand (Tower Task 8 ruling) — so this opens
+   * the (collapsed-by-default) Remote section and waits for the rows.
    */
   async expandRemote(remoteName: string): Promise<void> {
-    // Wait for branch list to be visible
-    await this.branchList.waitFor({ state: 'visible' });
+    const row = this.page.locator('ui-sidebar .side-row[data-node="remote"]');
+    const body = this.page.locator('ui-sidebar .side-row[data-node="remote"] + .side-body');
+    if (((await body.getAttribute('class')) ?? '').includes('collapsed')) {
+      await row.click();
+    }
+    await this.remoteBranchList.waitFor({ state: 'visible' });
 
-    // Wait for branches to be loaded by checking that the "Loading branches..." text is gone.
-    // Use Playwright locators which auto-pierce shadow DOM.
-    const loadingIndicator = this.branchList.locator('.loading');
+    // Wait for branches to be loaded by checking that the "Loading branches..."
+    // text is gone. Use Playwright locators which auto-pierce shadow DOM.
+    const loadingIndicator = this.remoteBranchList.locator('.loading');
     await loadingIndicator.waitFor({ state: 'hidden', timeout: 10000 }).catch(() => {
       // If loading indicator was never present (already loaded), that's fine
     });
 
-    // The component auto-expands remote groups in loadBranches().
-    // Check if remote branch items are already visible using Playwright locators.
-    // With shorthand names, remote branches have titles like "origin/feature-x"
-    const remoteBranchItems = this.branchList.locator(`li.branch-item[title^="${remoteName}/"]`);
-    const itemCount = await remoteBranchItems.count().catch(() => 0);
-
-    if (itemCount === 0) {
-      // Try clicking the group header that contains the remote name
-      // Group headers have class .group-name containing the remote name text
-      const groupHeader = this.branchList.locator('.group-header', { has: this.page.locator(`.group-name:text("${remoteName}")`) });
-      const headerCount = await groupHeader.count();
-      if (headerCount > 0) {
-        await groupHeader.first().click();
-      }
-
-      // Wait for remote branch items to appear
-      await remoteBranchItems.first().waitFor({ state: 'visible', timeout: 10000 });
-    }
+    // Remote branches have titles like "origin/feature-x" in the flat list.
+    await this.remoteBranchList
+      .locator(`li.branch-item[title^="${remoteName}/"]`)
+      .first()
+      .waitFor({ state: 'visible', timeout: 10000 });
   }
 
   /**
@@ -121,9 +122,9 @@ export class LeftPanelPage {
    * @param shorthand The branch shorthand without remote prefix (e.g., 'feature/my-branch')
    */
   getRemoteBranch(remoteName: string, shorthand: string): Locator {
-    // Remote branches are <li> elements with title="${remoteName}/${shorthand}"
-    // The title attribute contains the shorthand branch name
-    return this.branchList.locator(`li.branch-item[title="${remoteName}/${shorthand}"]`);
+    // Remote branches are <li> elements in the remote-scope list with
+    // title="${remoteName}/${shorthand}" (the full ref name).
+    return this.remoteBranchList.locator(`li.branch-item[title="${remoteName}/${shorthand}"]`);
   }
 
   /**
@@ -191,15 +192,7 @@ export class RightPanelPage {
   readonly page: Page;
   readonly panel: Locator;
 
-  // Tabs
-  readonly changesTab: Locator;
-  readonly detailsTab: Locator;
-  readonly analyticsTab: Locator;
-
-  // Analytics panel
-  readonly analyticsPanel: Locator;
-
-  // File status (Changes tab)
+  // File status (working copy)
   readonly fileStatus: Locator;
   readonly stagedSection: Locator;
   readonly unstagedSection: Locator;
@@ -225,39 +218,43 @@ export class RightPanelPage {
 
   constructor(page: Page) {
     this.page = page;
-    this.panel = page.locator('gn-right-panel');
+    this.panel = page.locator('ui-right-pane');
 
-    // Tabs - use getByRole for buttons with tab-like behavior
-    this.changesTab = page.getByRole('button', { name: /^Changes/ });
-    this.detailsTab = page.getByRole('button', { name: 'Details' });
-    this.analyticsTab = page.getByRole('button', { name: 'Analytics' });
+    // (The old Changes/Details/Analytics tabs died with the right-panel tab
+    // strip — the tower pane is MODE-DRIVEN; the dead locators and
+    // switchTo* methods were removed in the Task 12 e2e migration.)
 
-    // Analytics panel
-    this.analyticsPanel = page.locator('gn-analytics-panel');
+    // File status — the working copy (Task 6 anatomy): sticky group labels
+    // (.wc-group-label[data-group]) with counts (.wc-group-count), then
+    // .wc-file row buttons carrying title="<path>" and hover actions.
+    this.fileStatus = page.locator('ui-working-copy');
+    // Staged section - look for the component containing the "Staged Changes" label
+    this.stagedSection = page.locator('ui-working-copy').filter({ hasText: 'Staged' });
+    // Unstaged files live in the same component ("Changes" group)
+    this.unstagedSection = page.locator('ui-working-copy');
+    // Rows are .wc-file buttons: staged rows carry an Unstage action, unstaged
+    // rows a Stage action (conflicted rows carry neither).
+    this.stagedFiles = page.locator(
+      'ui-working-copy .wc-file:has(button[data-action="unstage"])'
+    );
+    this.unstagedFiles = page.locator(
+      'ui-working-copy .wc-file:has(button[data-action="stage"])'
+    );
 
-    // File status - use accessible selectors
-    this.fileStatus = page.locator('gn-file-status');
-    // Staged section - look for the section containing "Staged" text
-    this.stagedSection = page.locator('gn-file-status').filter({ hasText: 'Staged' });
-    // Unstaged section contains "Changes" header (not to be confused with tab)
-    this.unstagedSection = page.locator('gn-file-status');
-    // Files are listitem elements within gn-file-status (to avoid matching left panel branches)
-    this.stagedFiles = page.locator('gn-file-status').getByRole('listitem');
-    this.unstagedFiles = page.locator('gn-file-status').getByRole('listitem');
-
-    // Stage/unstage buttons - use accessible roles with exact match to avoid ambiguity
-    this.stageAllButton = page.getByRole('button', { name: 'Stage all files', exact: true });
-    this.unstageAllButton = page.getByRole('button', { name: 'Unstage all files', exact: true });
+    // Stage/unstage buttons — the group-level all buttons (only rendered while
+    // the group has entries)
+    this.stageAllButton = page.locator('ui-working-copy .wc-stage-all-btn');
+    this.unstageAllButton = page.locator('ui-working-copy .wc-unstage-all-btn');
 
     // Commit panel - use getByRole for accessible elements
-    this.commitPanel = page.locator('gn-commit-panel');
+    this.commitPanel = page.locator('ui-commit-panel');
     this.commitMessage = page.getByRole('textbox', { name: /Summary/i });
     this.commitButton = page.getByRole('button', { name: 'Commit', exact: true });
     // AI generate button - use class selector for reliability (text varies: "Generate with AI" or "Configure AI")
-    this.aiGenerateButton = page.locator('gn-commit-panel .generate-btn');
+    this.aiGenerateButton = page.locator('ui-commit-panel .generate-btn');
 
-    // Commit details - gn-commit-details component
-    this.commitDetails = page.locator('gn-commit-details');
+    // Commit details - ui-commit-details component
+    this.commitDetails = page.locator('ui-commit-details');
     this.commitSha = this.commitDetails.locator('.commit-sha');
     this.commitAuthor = this.commitDetails.locator('.commit-author');
     this.commitDate = this.commitDetails.locator('.commit-date');
@@ -265,40 +262,19 @@ export class RightPanelPage {
   }
 
   /**
-   * Switch to Changes tab
-   */
-  async switchToChanges(): Promise<void> {
-    await this.changesTab.click();
-  }
-
-  /**
-   * Switch to Details tab
-   */
-  async switchToDetails(): Promise<void> {
-    await this.detailsTab.click();
-  }
-
-  /**
-   * Switch to Analytics tab
-   */
-  async switchToAnalytics(): Promise<void> {
-    await this.analyticsTab.click();
-  }
-
-  /**
    * Get an unstaged file by path
    */
   getUnstagedFile(path: string): Locator {
-    // File items are <li> elements with title="<path>" within gn-file-status
-    return this.page.locator(`gn-file-status li.file-item[title="${path}"]`);
+    // Rows are .wc-file buttons carrying title="<path>" within ui-working-copy
+    return this.page.locator(`ui-working-copy .wc-file[title="${path}"]`);
   }
 
   /**
    * Get a staged file by path
    */
   getStagedFile(path: string): Locator {
-    // File items are <li> elements with title="<path>" within gn-file-status
-    return this.page.locator(`gn-file-status li.file-item[title="${path}"]`);
+    // Rows are .wc-file buttons carrying title="<path>" within ui-working-copy
+    return this.page.locator(`ui-working-copy .wc-file[title="${path}"]`);
   }
 
   /**
@@ -308,7 +284,7 @@ export class RightPanelPage {
     const file = this.getUnstagedFile(path);
     // Hover first to reveal the file action buttons (hidden until hover)
     await file.hover();
-    await file.locator('.stage-btn, button[title="Stage"]').click();
+    await file.locator('button[data-action="stage"]').click();
   }
 
   /**
@@ -318,7 +294,7 @@ export class RightPanelPage {
     const file = this.getStagedFile(path);
     // Hover first to reveal the file action buttons (hidden until hover)
     await file.hover();
-    await file.locator('.unstage-btn, button[title="Unstage"]').click();
+    await file.locator('button[data-action="unstage"]').click();
   }
 
   /**
@@ -351,39 +327,40 @@ export class RightPanelPage {
   }
 
   /**
-   * Wait for gn-file-status to finish loading before reading its counts.
+   * Wait for ui-working-copy to finish loading before reading its counts.
    *
    * The count readers below cannot distinguish "genuinely zero" from "the
-   * section has not rendered yet" — both look like an absent section — so they
-   * return 0 for either. That turned a slow load into a hard assertion failure
-   * rather than a retry: `expect(await getStagedCount()).toBe(2)` reads once,
-   * gets 0 because the panel is still on its "Loading changes..." branch, and
-   * fails permanently. Under a full-suite parallel run that is exactly what
-   * happened, on a different spec each time. Settling here fixes every call
-   * site at once instead of adding a wait to each of the ~57 of them.
+   * component has not rendered its groups yet" — so they would return 0 for
+   * either. That turned a slow load into a hard assertion failure rather than
+   * a retry: `expect(await getStagedCount()).toBe(2)` reads once, gets 0
+   * because the rows are not there yet, and fails permanently. Under a
+   * full-suite parallel run that is exactly what happened, on a different spec
+   * each time. Settling here fixes every call site at once instead of adding
+   * a wait to each of the ~57 of them. (The working copy has no loading
+   * placeholder, so this settles on the component being attached.)
    */
   private async waitForFileStatusSettled(): Promise<void> {
-    const panel = this.page.locator('gn-file-status');
+    const panel = this.page.locator('ui-working-copy');
     if ((await panel.count()) === 0) return;
-    await panel.locator('.loading').waitFor({ state: 'detached', timeout: 10000 }).catch(() => {
-      // Never rendered a loading state at all — nothing to wait for.
-    });
+    await panel
+      .locator('.wc-file, .wc-group-label')
+      .first()
+      .waitFor({ state: 'attached', timeout: 10000 })
+      .catch(() => {
+        // Never rendered a single row or group — nothing to wait for.
+      });
   }
 
   /**
    * Get count of staged files
    */
   async getStagedCount(): Promise<number> {
-    // The staged section has a .section-count showing the number of staged files
-    // The section structure is: .section-header > .section-title "Staged" + .section-count "N"
+    // The Staged group label carries .wc-group-count with the staged file count
     await this.waitForFileStatusSettled();
     try {
-      const stagedSection = this.page.locator('gn-file-status .section-header:has-text("Staged")');
-      const isVisible = await stagedSection.isVisible({ timeout: 1000 });
-      if (!isVisible) return 0;
-
-      // Get the count from the .section-count element
-      const countText = await stagedSection.locator('.section-count').textContent();
+      const countText = await this.page
+        .locator('ui-working-copy .wc-group-label[data-group="staged"] .wc-group-count')
+        .textContent();
       return parseInt(countText || '0', 10);
     } catch {
       return 0;
@@ -394,15 +371,13 @@ export class RightPanelPage {
    * Get count of unstaged files
    */
   async getUnstagedCount(): Promise<number> {
-    // The unstaged section shows "Changes" with a .section-count
-    // When there are no files, the section might not exist
+    // The "Changes" group label carries .wc-group-count (untracked files live
+    // in their own group and are not counted here)
     await this.waitForFileStatusSettled();
     try {
-      const changesSection = this.page.locator('gn-file-status .section-header:has-text("Changes")');
-      const isVisible = await changesSection.isVisible({ timeout: 1000 });
-      if (!isVisible) return 0;
-
-      const countText = await changesSection.locator('.section-count').textContent();
+      const countText = await this.page
+        .locator('ui-working-copy .wc-group-label[data-group="changes"] .wc-group-count')
+        .textContent();
       return parseInt(countText || '0', 10);
     } catch {
       return 0;
@@ -439,12 +414,16 @@ export class RightPanelPage {
 export class GraphPanelPage {
   readonly page: Page;
   readonly canvas: Locator;
+  readonly listBody: Locator;
   readonly diffOverlay: Locator;
   readonly blameOverlay: Locator;
 
   constructor(page: Page) {
     this.page = page;
-    this.canvas = page.locator('gn-graph-canvas');
+    this.canvas = page.locator('ui-commit-list');
+    // The keyboard target: the list's scroll container (role=listbox,
+    // tabindex=0). The canvas's internal <canvas role="img"> became this.
+    this.listBody = page.locator('ui-commit-list .view-body');
     this.diffOverlay = page.locator('ui-diff-view');
     this.blameOverlay = page.locator('ui-blame-view');
   }
@@ -490,7 +469,7 @@ export class GraphPanelPage {
    * Navigate commits with keyboard
    */
   async navigateDown(): Promise<void> {
-    await this.canvas.focus();
+    await this.listBody.focus();
     await this.page.keyboard.press('ArrowDown');
   }
 
@@ -498,7 +477,7 @@ export class GraphPanelPage {
    * Navigate commits with keyboard
    */
   async navigateUp(): Promise<void> {
-    await this.canvas.focus();
+    await this.listBody.focus();
     await this.page.keyboard.press('ArrowUp');
   }
 
@@ -506,7 +485,7 @@ export class GraphPanelPage {
    * Navigate to first commit
    */
   async navigateToFirst(): Promise<void> {
-    await this.canvas.focus();
+    await this.listBody.focus();
     await this.page.keyboard.press('Home');
   }
 
@@ -514,7 +493,7 @@ export class GraphPanelPage {
    * Navigate to last commit
    */
   async navigateToLast(): Promise<void> {
-    await this.canvas.focus();
+    await this.listBody.focus();
     await this.page.keyboard.press('End');
   }
 }

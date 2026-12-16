@@ -1,7 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { setupOpenRepository } from '../fixtures/tauri-mock';
-import { RightPanelPage } from '../pages/panels.page';
 import {
   startCommandCapture,
   findCommand,
@@ -31,9 +30,10 @@ function makeCommit(index: number, parentIds: string[] = []) {
 
 const commits = [makeCommit(0), makeCommit(1, ['commit0'])];
 
-/** Select a commit in the graph and open the details tab it feeds. */
+/** Select a commit in the graph; the mode-driven right pane mounts the details
+ * panel on its own (the old Details TAB is retired). */
 async function selectCommit(page: Page, oid: string): Promise<void> {
-  const graphCanvas = page.locator('gn-graph-canvas');
+  const graphCanvas = page.locator('ui-commit-list');
   await expect(graphCanvas).toBeAttached();
   const handle = await graphCanvas.elementHandle();
   await page.evaluate(
@@ -42,11 +42,10 @@ async function selectCommit(page: Page, oid: string): Promise<void> {
     },
     { el: handle, target: oid }
   );
-  await new RightPanelPage(page).switchToDetails();
-  await expect(page.locator('gn-commit-details')).toBeVisible();
+  await expect(page.locator('ui-commit-details')).toBeVisible();
 }
 
-const details = (page: Page) => page.locator('gn-commit-details');
+const details = (page: Page) => page.locator('ui-commit-details');
 
 test.describe('Commit notes', () => {
   test('a commit with no note offers to add one', async ({ page }) => {

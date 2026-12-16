@@ -8,12 +8,14 @@ import { startCommandCapture, startCommandCaptureWithMocks, findCommand, waitFor
  */
 
 /**
- * Fetch/Pull/Push exist on two surfaces — the toolbar and the context
- * dashboard — so every locator for them must say which one it means. The
- * dashboard's copies are covered in remote-operations.spec.ts.
+ * Fetch/Pull/Push used to exist on two surfaces — the toolbar and the context
+ * dashboard — so every locator had to say which one it meant. The dashboard
+ * was retired with the tower rewrite (Task 2/11); the toolbar's buttons are
+ * the only mouse route, and remote-operations.spec.ts (the dashboard's copy)
+ * was deleted with it.
  */
 function toolbarButton(page: import('@playwright/test').Page, name: RegExp) {
-  return page.locator('gn-toolbar').getByRole('button', { name });
+  return page.locator('ui-toolbar').getByRole('button', { name });
 }
 
 /**
@@ -25,7 +27,28 @@ function toolbarButton(page: import('@playwright/test').Page, name: RegExp) {
  * lookup above stays right for the idle states the other tests assert.
  */
 function remoteButton(page: import('@playwright/test').Page, op: 'fetch' | 'pull' | 'push') {
-  return page.locator(`gn-toolbar .remote-btn.${op}`);
+  // Tower toolbar: the trio are plain buttons tagged with data-remote (the
+  // .remote-btn.<op> classes died with gn-toolbar; the port kept the labels,
+  // tooltips and badges, not the class names).
+  return page.locator(`ui-toolbar button[data-remote="${op}"]`);
+}
+
+/**
+ * The tower toolbar folds the repo tab strip AND the old Open/Clone/Init icon
+ * buttons into the repo-chip dropdown (user ruling 5). These helpers drive
+ * that surface: open the chip, then click an action by its visible label.
+ */
+async function openRepoDrop(page: import('@playwright/test').Page): Promise<void> {
+  await page.locator('ui-toolbar .repo-chip').click();
+  await expect(page.locator('ui-toolbar .repo-drop')).toBeVisible();
+}
+
+async function clickRepoDropAction(
+  page: import('@playwright/test').Page,
+  label: string
+): Promise<void> {
+  await openRepoDrop(page);
+  await page.locator('ui-toolbar .drop-action', { hasText: label }).click();
 }
 
 /**
@@ -89,37 +112,49 @@ test.describe('Toolbar Buttons', () => {
   });
 
   test('should display Open Repository button', async ({ page }) => {
-    const openButton = page.locator('button[title="Open Repository"]');
-    await expect(openButton).toBeVisible();
+    // Tower toolbar: no Open/Clone/Init icon buttons — the chip names the
+    // active repo and the three actions live in its dropdown.
+    await expect(page.locator('ui-toolbar .repo-chip')).toContainText('test-repo');
+    await openRepoDrop(page);
+    await expect(
+      page.locator('ui-toolbar .drop-action', { hasText: 'Open Repository' })
+    ).toBeVisible();
   });
 
   test('should display Clone Repository button', async ({ page }) => {
-    const cloneButton = page.locator('button[title="Clone Repository"]');
-    await expect(cloneButton).toBeVisible();
+    await openRepoDrop(page);
+    await expect(
+      page.locator('ui-toolbar .drop-action', { hasText: 'Clone Repository' })
+    ).toBeVisible();
   });
 
   test('should display Init Repository button', async ({ page }) => {
-    const initButton = page.locator('button[title="Init Repository"]');
-    await expect(initButton).toBeVisible();
+    await openRepoDrop(page);
+    await expect(
+      page.locator('ui-toolbar .drop-action', { hasText: 'New Repository' })
+    ).toBeVisible();
   });
 
   test('should display Search button when repo is open', async ({ page }) => {
-    const searchButton = page.locator('button[title*="Search commits"]');
-    await expect(searchButton).toBeVisible();
+    // Tower search = the always-visible debounced input (search-bar.spec.ts
+    // pins the full contract); the old toggle button is gone.
+    const searchInput = page.locator('ui-toolbar .search-box input');
+    await expect(searchInput).toBeVisible();
+    await expect(searchInput).toHaveAttribute('aria-label', 'Search commits');
   });
 
   test('should display Command Palette button', async ({ page }) => {
-    const commandPaletteButton = page.locator('button[title*="Command Palette"]');
+    const commandPaletteButton = page.locator('ui-toolbar button[data-icon="palette"]');
     await expect(commandPaletteButton).toBeVisible();
   });
 
-  test('should display Keyboard Shortcuts button', async ({ page }) => {
-    const shortcutsButton = page.locator('button[title*="Keyboard Shortcuts"]');
-    await expect(shortcutsButton).toBeVisible();
-  });
+  // "should display Keyboard Shortcuts button" — RETIRED with the tower
+  // rewrite. The tower toolbar has no shortcuts button; the dialog's live
+  // entries are the '?' key and the Help menu (the '?' path is pinned by the
+  // "Toolbar Keyboard Shortcuts Dialog" suite below).
 
   test('should display Settings button', async ({ page }) => {
-    const settingsButton = page.locator('button[title="Settings"]');
+    const settingsButton = page.locator('ui-toolbar button[data-icon="settings"]');
     await expect(settingsButton).toBeVisible();
   });
 });
@@ -130,8 +165,7 @@ test.describe('Toolbar Clone Dialog', () => {
   });
 
   test('should open clone dialog when clicking Clone button', async ({ page }) => {
-    const cloneButton = page.locator('button[title="Clone Repository"]');
-    await cloneButton.click();
+    await clickRepoDropAction(page, 'Clone Repository');
 
     // Clone dialog uses role="dialog"
     const cloneDialog = page.getByRole('dialog', { name: /clone/i });
@@ -139,8 +173,7 @@ test.describe('Toolbar Clone Dialog', () => {
   });
 
   test('clone dialog should have URL input', async ({ page }) => {
-    const cloneButton = page.locator('button[title="Clone Repository"]');
-    await cloneButton.click();
+    await clickRepoDropAction(page, 'Clone Repository');
 
     const cloneDialog = page.getByRole('dialog', { name: /clone/i });
     await expect(cloneDialog).toBeVisible({ timeout: 3000 });
@@ -151,8 +184,7 @@ test.describe('Toolbar Clone Dialog', () => {
   });
 
   test('clone dialog should have Clone button', async ({ page }) => {
-    const cloneButton = page.locator('button[title="Clone Repository"]');
-    await cloneButton.click();
+    await clickRepoDropAction(page, 'Clone Repository');
 
     const cloneDialog = page.getByRole('dialog', { name: /clone/i });
     await expect(cloneDialog).toBeVisible({ timeout: 3000 });
@@ -163,8 +195,7 @@ test.describe('Toolbar Clone Dialog', () => {
   });
 
   test('clone dialog should close on Cancel', async ({ page }) => {
-    const cloneButton = page.locator('button[title="Clone Repository"]');
-    await cloneButton.click();
+    await clickRepoDropAction(page, 'Clone Repository');
 
     const cloneDialog = page.getByRole('dialog', { name: /clone/i });
     await expect(cloneDialog).toBeVisible({ timeout: 3000 });
@@ -183,8 +214,7 @@ test.describe('Toolbar Init Dialog', () => {
   });
 
   test('should open init dialog when clicking Init button', async ({ page }) => {
-    const initButton = page.locator('button[title="Init Repository"]');
-    await initButton.click();
+    await clickRepoDropAction(page, 'New Repository');
 
     // Init dialog uses role="dialog"
     const initDialog = page.getByRole('dialog', { name: /init/i });
@@ -192,8 +222,7 @@ test.describe('Toolbar Init Dialog', () => {
   });
 
   test('init dialog should have path input or browse button', async ({ page }) => {
-    const initButton = page.locator('button[title="Init Repository"]');
-    await initButton.click();
+    await clickRepoDropAction(page, 'New Repository');
 
     const initDialog = page.getByRole('dialog', { name: /init/i });
     await expect(initDialog).toBeVisible({ timeout: 3000 });
@@ -222,7 +251,7 @@ test.describe('Toolbar Repository Tabs', () => {
 
   test('opening repo should highlight current branch in branch list', async ({ page }) => {
     // The current branch should be marked active in the branch list
-    const activeBranch = page.locator('gn-branch-list .branch-item.active');
+    const activeBranch = page.locator('ui-branch-list .branch-item.active');
     await expect(activeBranch).toBeVisible();
     await expect(activeBranch).toContainText('main');
   });
@@ -244,7 +273,7 @@ test.describe('Toolbar Settings Dialog', () => {
     const settingsButton = page.locator('button[title="Settings"]');
     await settingsButton.click();
 
-    const settingsDialog = page.locator('gn-settings-dialog');
+    const settingsDialog = page.locator('ui-settings-dialog');
     await expect(settingsDialog).toBeVisible();
   });
 
@@ -253,7 +282,7 @@ test.describe('Toolbar Settings Dialog', () => {
     await settingsButton.click();
 
     // Should have some theme-related UI
-    const themeSection = page.locator('gn-settings-dialog', { hasText: /theme|appearance/i });
+    const themeSection = page.locator('ui-settings-dialog', { hasText: /theme|appearance/i });
     await expect(themeSection).toBeVisible();
   });
 });
@@ -264,33 +293,33 @@ test.describe('Toolbar Command Palette', () => {
   });
 
   test('should open command palette when clicking button', async ({ page }) => {
-    const commandPaletteButton = page.locator('button[title*="Command Palette"]');
+    const commandPaletteButton = page.locator('ui-toolbar button[data-icon="palette"]');
     await commandPaletteButton.click();
 
-    const commandPalette = page.locator('gn-command-palette');
+    const commandPalette = page.locator('ui-command-palette');
     await expect(commandPalette).toBeVisible();
   });
 
   test('should open command palette with Cmd+P', async ({ page }) => {
     await page.keyboard.press('Meta+p');
 
-    const commandPalette = page.locator('gn-command-palette');
+    const commandPalette = page.locator('ui-command-palette');
     await expect(commandPalette).toBeVisible();
   });
 
   test('command palette should have search input', async ({ page }) => {
-    const commandPaletteButton = page.locator('button[title*="Command Palette"]');
+    const commandPaletteButton = page.locator('ui-toolbar button[data-icon="palette"]');
     await commandPaletteButton.click();
 
-    const searchInput = page.locator('gn-command-palette input');
+    const searchInput = page.locator('ui-command-palette input');
     await expect(searchInput).toBeVisible();
   });
 
   test('command palette should close with Escape', async ({ page }) => {
-    const commandPaletteButton = page.locator('button[title*="Command Palette"]');
+    const commandPaletteButton = page.locator('ui-toolbar button[data-icon="palette"]');
     await commandPaletteButton.click();
 
-    const commandPalette = page.locator('gn-command-palette');
+    const commandPalette = page.locator('ui-command-palette');
     await expect(commandPalette).toBeVisible();
 
     await page.keyboard.press('Escape');
@@ -303,33 +332,31 @@ test.describe('Toolbar Keyboard Shortcuts Dialog', () => {
     await setupOpenRepository(page);
   });
 
-  test('should open keyboard shortcuts dialog when clicking button', async ({ page }) => {
-    const shortcutsButton = page.locator('button[title*="Keyboard Shortcuts"]');
-    await shortcutsButton.click();
-
-    const shortcutsDialog = page.locator('gn-keyboard-shortcuts-dialog');
-    await expect(shortcutsDialog).toBeVisible();
-  });
+  // "should open keyboard shortcuts dialog when clicking button" — RETIRED
+  // with the tower rewrite. The tower toolbar has no shortcuts button; the
+  // '?' key entry (pinned by the next test) and the Help menu are the live
+  // routes to the dialog.
 
   test('should open keyboard shortcuts with ? key', async ({ page }) => {
     // Focus the page first, then press ?
     await page.click('body');
     await page.keyboard.press('?');
 
-    const shortcutsDialog = page.locator('gn-keyboard-shortcuts-dialog[open]');
+    const shortcutsDialog = page.locator('ui-keyboard-shortcuts-dialog[open]');
     await expect(shortcutsDialog).toBeVisible();
   });
 
   test('keyboard shortcuts dialog should list shortcuts', async ({ page }) => {
-    const shortcutsButton = page.locator('button[title*="Keyboard Shortcuts"]');
-    await shortcutsButton.click();
+    // No toolbar button opens this dialog in the tower UI — '?' is the entry.
+    await page.click('body');
+    await page.keyboard.press('?');
 
     // Wait for dialog to open
-    const shortcutsDialog = page.locator('gn-keyboard-shortcuts-dialog[open]');
+    const shortcutsDialog = page.locator('ui-keyboard-shortcuts-dialog[open]');
     await expect(shortcutsDialog).toBeVisible();
 
     // The dialog should show shortcuts content with shortcut rows
-    const shortcutRows = page.locator('gn-keyboard-shortcuts-dialog[open] .shortcut-row');
+    const shortcutRows = page.locator('ui-keyboard-shortcuts-dialog[open] .shortcut-row');
     const rowCount = await shortcutRows.count();
     expect(rowCount).toBeGreaterThanOrEqual(5);
   });
@@ -353,19 +380,31 @@ test.describe('Toolbar without Repository', () => {
   });
 
   test('should show Open/Clone/Init buttons without repo', async ({ page }) => {
-    const openButton = page.locator('button[title="Open Repository"]');
-    const cloneButton = page.locator('button[title="Clone Repository"]');
-    const initButton = page.locator('button[title="Init Repository"]');
+    // Tower: the chip itself reads 'Open Repository' when no repo is open,
+    // and the dropdown carries the three actions.
+    const chip = page.locator('ui-toolbar .repo-chip');
+    await expect(chip).toBeVisible();
+    await expect(chip).toContainText('Open Repository');
 
-    await expect(openButton).toBeVisible();
-    await expect(cloneButton).toBeVisible();
-    await expect(initButton).toBeVisible();
+    await openRepoDrop(page);
+    await expect(
+      page.locator('ui-toolbar .drop-action', { hasText: 'Open Repository' })
+    ).toBeVisible();
+    await expect(
+      page.locator('ui-toolbar .drop-action', { hasText: 'Clone Repository' })
+    ).toBeVisible();
+    await expect(
+      page.locator('ui-toolbar .drop-action', { hasText: 'New Repository' })
+    ).toBeVisible();
   });
 
-  test('should not show search button without repo', async ({ page }) => {
-    // Search button should not be visible when no repo is open
-    const searchButton = page.locator('button[title*="Search commits"]');
-    await expect(searchButton).not.toBeVisible();
+  test('search input stays visible without a repo', async ({ page }) => {
+    // Contract change: the old gn-toolbar hid its search BUTTON until a repo
+    // was open. The tower toolbar is static chrome — the search input is
+    // always rendered (the remote buttons disable themselves; search does
+    // not), so the old "not visible" pin inverts.
+    const searchInput = page.locator('ui-toolbar .search-box input');
+    await expect(searchInput).toBeVisible();
   });
 });
 
@@ -375,8 +414,7 @@ test.describe('Toolbar Clone Dialog - Full Flow', () => {
   });
 
   test('fill URL and click Clone should call clone_repository command', async ({ page }) => {
-    const cloneButton = page.locator('button[title="Clone Repository"]');
-    await cloneButton.click();
+    await clickRepoDropAction(page, 'Clone Repository');
 
     const cloneDialog = page.getByRole('dialog', { name: /clone/i });
     await expect(cloneDialog).toBeVisible({ timeout: 3000 });
@@ -392,7 +430,7 @@ test.describe('Toolbar Clone Dialog - Full Flow', () => {
     await startCommandCapture(page);
 
     // Click Clone button
-    const dialogCloneButton = page.locator('gn-clone-dialog').getByRole('button', { name: 'Clone', exact: true });
+    const dialogCloneButton = page.locator('ui-clone-dialog').getByRole('button', { name: 'Clone', exact: true });
     await dialogCloneButton.click();
 
     await waitForCommand(page, 'clone_repository');
@@ -402,8 +440,7 @@ test.describe('Toolbar Clone Dialog - Full Flow', () => {
   });
 
   test('clone failure should show error in dialog', async ({ page }) => {
-    const cloneButton = page.locator('button[title="Clone Repository"]');
-    await cloneButton.click();
+    await clickRepoDropAction(page, 'Clone Repository');
 
     const cloneDialog = page.getByRole('dialog', { name: /clone/i });
     await expect(cloneDialog).toBeVisible({ timeout: 3000 });
@@ -420,11 +457,11 @@ test.describe('Toolbar Clone Dialog - Full Flow', () => {
     await pathInput.fill('/tmp/clone-dest');
 
     // Click Clone
-    const dialogCloneButton = page.locator('gn-clone-dialog').getByRole('button', { name: 'Clone', exact: true });
+    const dialogCloneButton = page.locator('ui-clone-dialog').getByRole('button', { name: 'Clone', exact: true });
     await dialogCloneButton.click();
 
     // Error inline message should appear in the clone dialog
-    const errorMessage = page.locator('gn-clone-dialog .error-message');
+    const errorMessage = page.locator('ui-clone-dialog .error-message');
     await expect(errorMessage).toBeVisible({ timeout: 5000 });
     await expect(errorMessage).toContainText(/error|fail|not found/i);
   });
@@ -436,27 +473,28 @@ test.describe('Toolbar Close Repository Tab', () => {
   });
 
   test('closing repository tab should remove it from the toolbar', async ({ page }) => {
-    const repoTab = page.locator('gn-toolbar .tab', { hasText: 'test-repo' });
-    await expect(repoTab).toBeVisible();
+    // The tab strip collapsed into the chip dropdown (user ruling 5): the
+    // row for the open repo carries the close button.
+    await openRepoDrop(page);
+    const repoRow = page.locator('ui-toolbar .repo-row', { hasText: 'test-repo' });
+    await expect(repoRow).toBeVisible();
 
-    // Click the close icon on the tab (the .tab-close span inside the tab)
-    const closeIcon = repoTab.locator('.tab-close');
-    await closeIcon.click();
+    await repoRow.locator('button[data-action="close"]').click();
 
-    // The tab should be removed
-    await expect(repoTab).not.toBeVisible();
+    // The row should be removed — whether the dropdown stayed open or
+    // closed with it, no row for the repo may remain.
+    await expect(page.locator('ui-toolbar .repo-row', { hasText: 'test-repo' })).toHaveCount(0);
   });
 
   test('closing last tab should show welcome screen', async ({ page }) => {
-    const repoTab = page.locator('gn-toolbar .tab', { hasText: 'test-repo' });
-    await expect(repoTab).toBeVisible();
+    await openRepoDrop(page);
+    const repoRow = page.locator('ui-toolbar .repo-row', { hasText: 'test-repo' });
+    await expect(repoRow).toBeVisible();
 
-    // Click the close icon (the .tab-close span inside the tab)
-    const closeIcon = repoTab.locator('.tab-close');
-    await closeIcon.click();
+    await repoRow.locator('button[data-action="close"]').click();
 
     // Welcome screen should appear
-    const welcomeScreen = page.locator('gn-welcome');
+    const welcomeScreen = page.locator('ui-welcome');
     await expect(welcomeScreen).toBeVisible({ timeout: 5000 });
   });
 });
@@ -467,8 +505,7 @@ test.describe('Toolbar Init Dialog - Full Flow', () => {
   });
 
   test('init dialog should close on Escape', async ({ page }) => {
-    const initButton = page.locator('button[title="Init Repository"]');
-    await initButton.click();
+    await clickRepoDropAction(page, 'New Repository');
 
     const initDialog = page.getByRole('dialog', { name: /init/i });
     await expect(initDialog).toBeVisible({ timeout: 3000 });
@@ -557,8 +594,7 @@ test.describe('Toolbar - Extended Tests', () => {
     });
 
     // Open clone dialog
-    const cloneButton = page.locator('button[title="Clone Repository"]');
-    await cloneButton.click();
+    await clickRepoDropAction(page, 'Clone Repository');
 
     const cloneDialog = page.getByRole('dialog', { name: /clone/i });
     await expect(cloneDialog).toBeVisible({ timeout: 3000 });
@@ -572,7 +608,7 @@ test.describe('Toolbar - Extended Tests', () => {
     await pathInput.fill('/tmp');
 
     // Click Clone button
-    const dialogCloneButton = page.locator('gn-clone-dialog').getByRole('button', { name: 'Clone', exact: true });
+    const dialogCloneButton = page.locator('ui-clone-dialog').getByRole('button', { name: 'Clone', exact: true });
     await dialogCloneButton.click();
 
     // Wait for the clone command to be invoked
@@ -582,10 +618,10 @@ test.describe('Toolbar - Extended Tests', () => {
     const cloneCommands = await findCommand(page, 'clone_repository');
     expect(cloneCommands.length).toBeGreaterThan(0);
 
-    // After a successful clone, the toolbar tab should eventually show the new repo name
-    // The app opens the repository after cloning, so look for the new tab
-    const newRepoTab = page.locator('gn-toolbar .tab', { hasText: 'new-cloned-repo' });
-    await expect(newRepoTab).toBeVisible({ timeout: 5000 });
+    // After a successful clone, the app opens the repository — the chip
+    // (the tab strip's successor) names it.
+    const chipLabel = page.locator('ui-toolbar .repo-chip .chip-label');
+    await expect(chipLabel).toHaveText('new-cloned-repo', { timeout: 5000 });
   });
 
   test('toolbar shows new repository name after successful init', async ({ page }) => {
@@ -613,8 +649,7 @@ test.describe('Toolbar - Extended Tests', () => {
     });
 
     // Open init dialog
-    const initButton = page.locator('button[title="Init Repository"]');
-    await initButton.click();
+    await clickRepoDropAction(page, 'New Repository');
 
     const initDialog = page.getByRole('dialog', { name: /init/i });
     await expect(initDialog).toBeVisible({ timeout: 3000 });
@@ -628,9 +663,10 @@ test.describe('Toolbar - Extended Tests', () => {
     await expect(initializeButton).toBeEnabled();
     await initializeButton.click();
 
-    // After successful init, the toolbar should show the new repo name
-    const newRepoTab = page.locator('gn-toolbar .tab', { hasText: 'new-init-repo' });
-    await expect(newRepoTab).toBeVisible({ timeout: 5000 });
+    // After successful init, the chip (the tab strip's successor) names the
+    // new repo.
+    const chipLabel = page.locator('ui-toolbar .repo-chip .chip-label');
+    await expect(chipLabel).toHaveText('new-init-repo', { timeout: 5000 });
   });
 });
 
@@ -757,7 +793,7 @@ test.describe('Toolbar Remote Operations', () => {
     await expect(remoteButton(page, 'pull').locator('.remote-count')).toHaveCount(0);
     await expect(remoteButton(page, 'pull')).toHaveClass(/idle/);
     // The row the runner opened is torn down again, and the buttons come back.
-    await expect(page.locator('gn-progress-indicator .progress-item')).toHaveCount(0);
+    await expect(page.locator('ui-progress-indicator .progress-item')).toHaveCount(0);
     await expect(remoteButton(page, 'pull')).toBeEnabled();
   });
 
@@ -786,7 +822,7 @@ test.describe('Toolbar Remote Operations', () => {
 
     await expect(remoteButton(page, 'push').locator('.remote-count')).toHaveCount(0);
     await expect(remoteButton(page, 'push')).toHaveClass(/idle/);
-    await expect(page.locator('gn-progress-indicator .progress-item')).toHaveCount(0);
+    await expect(page.locator('ui-progress-indicator .progress-item')).toHaveCount(0);
     await expect(remoteButton(page, 'push')).toBeEnabled();
   });
 
@@ -813,7 +849,7 @@ test.describe('Toolbar Remote Operations', () => {
     await expect(toast).toBeVisible();
     await expect(toast, 'the backend reason reaches the user').toContainText('lfs.evil.test');
     // And the button comes back rather than being left mid-operation.
-    await expect(page.locator('gn-progress-indicator .progress-item')).toHaveCount(0);
+    await expect(page.locator('ui-progress-indicator .progress-item')).toHaveCount(0);
     await expect(remoteButton(page, 'push')).toBeEnabled();
   });
 
@@ -867,7 +903,7 @@ test.describe('Toolbar Remote Operations', () => {
     expect((await findCommand(page, 'fetch')).length, 'one fetch, not two').toBe(1);
     expect((await findCommand(page, 'push')).length, 'and no push behind it').toBe(0);
     // One row, not a second "Fetching from remote..." stacked on the first.
-    await expect(page.locator('gn-progress-indicator .progress-item')).toHaveCount(1);
+    await expect(page.locator('ui-progress-indicator .progress-item')).toHaveCount(1);
   });
 
   test('a failed toolbar fetch is reported and the button comes back', async ({ page }) => {
@@ -888,6 +924,6 @@ test.describe('Toolbar Remote Operations', () => {
 
     await expect(fetchButton).toBeEnabled();
     await expect(fetchButton).toHaveAttribute('title', /Fetch from remote/);
-    await expect(page.locator('gn-progress-indicator .progress-item')).toHaveCount(0);
+    await expect(page.locator('ui-progress-indicator .progress-item')).toHaveCount(0);
   });
 });

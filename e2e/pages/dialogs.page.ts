@@ -52,7 +52,7 @@ export class CloneDialogPage extends BaseDialog {
   readonly submodulesCheckbox: Locator;
 
   constructor(page: Page) {
-    super(page, 'gn-clone-dialog');
+    super(page, 'ui-clone-dialog');
     // Use direct role selectors (Playwright pierces shadow DOM automatically)
     this.dialog = page.getByRole('dialog', { name: 'Clone Repository' });
     this.closeButton = page.getByRole('button', { name: 'Close' });
@@ -61,9 +61,9 @@ export class CloneDialogPage extends BaseDialog {
     this.pathInput = page.getByRole('textbox', { name: 'Clone to' });
     this.browseButton = page.getByRole('button', { name: /Browse/i });
     // Clone button inside the dialog - use locator within the dialog to avoid matching welcome screen button
-    this.cloneButton = page.locator('gn-clone-dialog').getByRole('button', { name: 'Clone', exact: true });
+    this.cloneButton = page.locator('ui-clone-dialog').getByRole('button', { name: 'Clone', exact: true });
     this.progressBar = this.dialog.locator('.progress-bar, progress');
-    // Role selectors, not CSS: two gn-clone-dialog instances are mounted (the
+    // Role selectors, not CSS: two ui-clone-dialog instances are mounted (the
     // toolbar's and the shell's) and only the open one is in the
     // accessibility tree, so a CSS id match is ambiguous while a role match is
     // not.
@@ -107,7 +107,7 @@ export class InitDialogPage extends BaseDialog {
   readonly bareCheckbox: Locator;
 
   constructor(page: Page) {
-    super(page, 'gn-init-dialog');
+    super(page, 'ui-init-dialog');
     // Use direct role selectors (Playwright flattens the accessibility tree)
     this.dialog = page.getByRole('dialog', { name: 'Initialize Repository' });
     this.closeButton = page.getByRole('button', { name: 'Close' });
@@ -194,7 +194,7 @@ export class SettingsDialogPage extends BaseDialog {
     this.themeSelect = page.locator('ui-settings-dialog #theme-select');
     // Toggle switches for boolean settings (showAvatars, showCommitSize, wordWrap, confirmBeforeDiscard)
     // Note: vim mode toggle is in keyboard shortcuts dialog, not settings
-    this.vimModeToggle = page.locator('ui-settings-dialog gn-toggle').first();
+    this.vimModeToggle = page.locator('ui-settings-dialog ui-toggle').first();
     this.doneButton = page.locator('ui-settings-dialog button:has-text("Done")');
     this.resetButton = page.locator('ui-settings-dialog button:has-text("Reset to Defaults")');
   }
@@ -726,19 +726,19 @@ export class KeyboardShortcutsDialogPage extends BaseDialog {
 
   constructor(page: Page) {
     // Keyboard shortcuts dialog has [open] attribute when visible
-    super(page, 'gn-keyboard-shortcuts-dialog[open]');
+    super(page, 'ui-keyboard-shortcuts-dialog[open]');
     // The dialog is the component with [open] attribute
-    this.dialog = page.locator('gn-keyboard-shortcuts-dialog[open]');
+    this.dialog = page.locator('ui-keyboard-shortcuts-dialog[open]');
     // Shortcuts are in .content > .category > .shortcuts-list with .shortcut-row items
-    this.shortcutList = page.locator('gn-keyboard-shortcuts-dialog[open] .content');
-    // Vim toggle is the gn-toggle switch in the footer
+    this.shortcutList = page.locator('ui-keyboard-shortcuts-dialog[open] .content');
+    // Vim toggle is the ui-toggle switch in the footer
     this.vimModeToggle = page
-      .locator('gn-keyboard-shortcuts-dialog[open]')
+      .locator('ui-keyboard-shortcuts-dialog[open]')
       .getByRole('switch', { name: 'Vim-style navigation' });
   }
 
   async getShortcutCount(): Promise<number> {
-    return this.page.locator('gn-keyboard-shortcuts-dialog[open] .shortcut-row').count();
+    return this.page.locator('ui-keyboard-shortcuts-dialog[open] .shortcut-row').count();
   }
 
   async toggleVimMode(): Promise<void> {
@@ -759,7 +759,7 @@ export class CommandPalettePage {
   constructor(page: Page) {
     this.page = page;
     // Command palette uses [open] attribute when visible
-    this.palette = page.locator('gn-command-palette[open]');
+    this.palette = page.locator('ui-command-palette[open]');
     // Input has class .search-input
     this.input = this.palette.locator('.search-input');
     // Results are in .results div with .command items
@@ -769,12 +769,12 @@ export class CommandPalettePage {
 
   async open(): Promise<void> {
     await this.page.keyboard.press('Meta+p');
-    await this.page.locator('gn-command-palette[open]').waitFor({ state: 'visible' });
+    await this.page.locator('ui-command-palette[open]').waitFor({ state: 'visible' });
   }
 
   async close(): Promise<void> {
     await this.page.keyboard.press('Escape');
-    await this.page.locator('gn-command-palette[open]').waitFor({ state: 'hidden' });
+    await this.page.locator('ui-command-palette[open]').waitFor({ state: 'hidden' });
   }
 
   async isVisible(): Promise<boolean> {
@@ -820,19 +820,19 @@ export class ConfigDialogPage extends BaseDialog {
   readonly errorBanner: Locator;
 
   constructor(page: Page) {
-    super(page, 'gn-config-dialog');
-    this.identityTab = page.locator('gn-config-dialog .tab', { hasText: 'Identity' });
-    this.settingsTab = page.locator('gn-config-dialog .tab', { hasText: 'Settings' });
-    this.aliasesTab = page.locator('gn-config-dialog .tab', { hasText: 'Aliases' });
-    this.nameInput = page.locator('gn-config-dialog .form-group input').first();
-    this.emailInput = page.locator('gn-config-dialog .form-group input').nth(1);
-    this.scopeRepositoryBtn = page.locator('gn-config-dialog .scope-btn', { hasText: 'Repository' });
-    this.scopeGlobalBtn = page.locator('gn-config-dialog .scope-btn', { hasText: 'Global' });
-    this.saveButton = page.locator('gn-config-dialog .btn-primary');
-    this.settingsList = page.locator('gn-config-dialog .settings-list');
-    this.aliasList = page.locator('gn-config-dialog .alias-list');
-    this.addAliasForm = page.locator('gn-config-dialog .add-alias-form');
-    this.errorBanner = page.locator('gn-config-dialog .error-banner');
+    super(page, 'ui-config-dialog');
+    this.identityTab = page.locator('ui-config-dialog .tab', { hasText: 'Identity' });
+    this.settingsTab = page.locator('ui-config-dialog .tab', { hasText: 'Settings' });
+    this.aliasesTab = page.locator('ui-config-dialog .tab', { hasText: 'Aliases' });
+    this.nameInput = page.locator('ui-config-dialog .form-group input').first();
+    this.emailInput = page.locator('ui-config-dialog .form-group input').nth(1);
+    this.scopeRepositoryBtn = page.locator('ui-config-dialog .scope-btn', { hasText: 'Repository' });
+    this.scopeGlobalBtn = page.locator('ui-config-dialog .scope-btn', { hasText: 'Global' });
+    this.saveButton = page.locator('ui-config-dialog .btn-primary');
+    this.settingsList = page.locator('ui-config-dialog .settings-list');
+    this.aliasList = page.locator('ui-config-dialog .alias-list');
+    this.addAliasForm = page.locator('ui-config-dialog .add-alias-form');
+    this.errorBanner = page.locator('ui-config-dialog .error-banner');
   }
 
   async switchToIdentity(): Promise<void> {
@@ -879,9 +879,9 @@ export class ReflogDialogPage extends BaseDialog {
   readonly currentBadge: Locator;
 
   constructor(page: Page) {
-    super(page, 'gn-reflog-dialog');
-    this.entries = page.locator('gn-reflog-dialog .entry');
-    this.currentBadge = page.locator('gn-reflog-dialog .current-badge');
+    super(page, 'ui-reflog-dialog');
+    this.entries = page.locator('ui-reflog-dialog .entry');
+    this.currentBadge = page.locator('ui-reflog-dialog .current-badge');
   }
 
   getEntry(index: number): Locator {
@@ -921,13 +921,13 @@ export class RemoteDialogPage extends BaseDialog {
   readonly deleteButton: Locator;
 
   constructor(page: Page) {
-    super(page, 'gn-remote-dialog');
-    this.remoteList = page.locator('gn-remote-dialog .remote-list, gn-remote-dialog .remote-item');
-    this.nameInput = page.locator('gn-remote-dialog input').first();
-    this.urlInput = page.locator('gn-remote-dialog input').nth(1);
-    this.addButton = page.locator('gn-remote-dialog .btn-primary, gn-remote-dialog button', { hasText: 'Add' });
-    this.editButton = page.locator('gn-remote-dialog button', { hasText: 'Edit' });
-    this.deleteButton = page.locator('gn-remote-dialog button', { hasText: 'Delete' });
+    super(page, 'ui-remote-dialog');
+    this.remoteList = page.locator('ui-remote-dialog .remote-list, ui-remote-dialog .remote-item');
+    this.nameInput = page.locator('ui-remote-dialog input').first();
+    this.urlInput = page.locator('ui-remote-dialog input').nth(1);
+    this.addButton = page.locator('ui-remote-dialog .btn-primary, ui-remote-dialog button', { hasText: 'Add' });
+    this.editButton = page.locator('ui-remote-dialog button', { hasText: 'Edit' });
+    this.deleteButton = page.locator('ui-remote-dialog button', { hasText: 'Delete' });
   }
 
   async addRemote(name: string, url: string): Promise<void> {
@@ -949,7 +949,7 @@ export class RemoteDialogPage extends BaseDialog {
   }
 
   async getRemoteCount(): Promise<number> {
-    return this.page.locator('gn-remote-dialog .remote-item').count();
+    return this.page.locator('ui-remote-dialog .remote-item').count();
   }
 }
 
@@ -965,13 +965,13 @@ export class SubmoduleDialogPage extends BaseDialog {
   readonly removeButton: Locator;
 
   constructor(page: Page) {
-    super(page, 'gn-submodule-dialog');
-    this.submoduleList = page.locator('gn-submodule-dialog .submodule-list, gn-submodule-dialog .submodule-item');
-    this.urlInput = page.locator('gn-submodule-dialog input').first();
-    this.pathInput = page.locator('gn-submodule-dialog input').nth(1);
-    this.addButton = page.locator('gn-submodule-dialog .btn-primary, gn-submodule-dialog button', { hasText: 'Add' });
-    this.updateButton = page.locator('gn-submodule-dialog button', { hasText: 'Update' });
-    this.removeButton = page.locator('gn-submodule-dialog button', { hasText: 'Remove' });
+    super(page, 'ui-submodule-dialog');
+    this.submoduleList = page.locator('ui-submodule-dialog .submodule-list, ui-submodule-dialog .submodule-item');
+    this.urlInput = page.locator('ui-submodule-dialog input').first();
+    this.pathInput = page.locator('ui-submodule-dialog input').nth(1);
+    this.addButton = page.locator('ui-submodule-dialog .btn-primary, ui-submodule-dialog button', { hasText: 'Add' });
+    this.updateButton = page.locator('ui-submodule-dialog button', { hasText: 'Update' });
+    this.removeButton = page.locator('ui-submodule-dialog button', { hasText: 'Remove' });
   }
 
   async addSubmodule(url: string, path: string): Promise<void> {
@@ -991,7 +991,7 @@ export class SubmoduleDialogPage extends BaseDialog {
   }
 
   async getSubmoduleCount(): Promise<number> {
-    return this.page.locator('gn-submodule-dialog .submodule-item').count();
+    return this.page.locator('ui-submodule-dialog .submodule-item').count();
   }
 }
 
@@ -1008,14 +1008,14 @@ export class RepositoryHealthDialogPage extends BaseDialog {
   readonly recommendations: Locator;
 
   constructor(page: Page) {
-    super(page, 'gn-repository-health-dialog');
-    this.statCards = page.locator('gn-repository-health-dialog .stat-card');
-    this.gcButton = page.locator('gn-repository-health-dialog button', { hasText: 'Run GC' });
-    this.aggressiveGcButton = page.locator('gn-repository-health-dialog button', { hasText: 'Aggressive' });
-    this.fsckButton = page.locator('gn-repository-health-dialog button', { hasText: 'Check' });
-    this.pruneButton = page.locator('gn-repository-health-dialog button', { hasText: 'Prune' });
-    this.doneButton = page.locator('gn-repository-health-dialog button', { hasText: 'Done' });
-    this.recommendations = page.locator('gn-repository-health-dialog .recommendation');
+    super(page, 'ui-repository-health-dialog');
+    this.statCards = page.locator('ui-repository-health-dialog .stat-card');
+    this.gcButton = page.locator('ui-repository-health-dialog button', { hasText: 'Run GC' });
+    this.aggressiveGcButton = page.locator('ui-repository-health-dialog button', { hasText: 'Aggressive' });
+    this.fsckButton = page.locator('ui-repository-health-dialog button', { hasText: 'Check' });
+    this.pruneButton = page.locator('ui-repository-health-dialog button', { hasText: 'Prune' });
+    this.doneButton = page.locator('ui-repository-health-dialog button', { hasText: 'Done' });
+    this.recommendations = page.locator('ui-repository-health-dialog .recommendation');
   }
 
   async runGc(): Promise<void> {

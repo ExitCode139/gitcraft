@@ -29,10 +29,10 @@ const base = {
 
 async function openSettings(page: Page) {
   await page.keyboard.press('Meta+,');
-  await expect(page.locator('gn-settings-dialog')).toBeVisible();
+  await expect(page.locator('ui-settings-dialog')).toBeVisible();
 }
 
-const section = (page: Page) => page.locator('gn-mcp-external-servers');
+const section = (page: Page) => page.locator('ui-mcp-external-servers');
 
 test.describe('External MCP servers', () => {
   test.beforeEach(async ({ page }) => {

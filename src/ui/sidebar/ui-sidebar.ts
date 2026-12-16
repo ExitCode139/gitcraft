@@ -35,6 +35,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { sharedStyles } from '../../styles/shared-styles.ts';
 import { repositoryStore } from '../../stores/index.ts';
 import { loadJson, saveJson } from '../../utils/panel-persistence.ts';
 import { getStashes } from '../../services/git/branches-tags.ts';
@@ -49,7 +50,7 @@ const DEFAULT_SECTIONS = ['local', 'tags'];
 
 @customElement('ui-sidebar')
 export class UiSidebar extends LitElement {
-  static styles = css`
+  static styles = [sharedStyles, css`
     :host {
       display: flex;
       flex-direction: column;
@@ -219,7 +220,7 @@ export class UiSidebar extends LitElement {
       font-size: 12.5px;
       text-align: center;
     }
-  `;
+  `];
 
   /** Which pane the center shows; the shell owns persistence. */
   @property({ type: String })

@@ -2,8 +2,8 @@ import { test, expect } from '@playwright/test';
 import { setupOpenRepository, initializeRepositoryStore, withVimMode } from '../fixtures/tauri-mock';
 import { AppPage } from '../pages/app.page';
 import { DialogsPage } from '../pages/dialogs.page';
-import { GraphPanelPage, RightPanelPage } from '../pages/panels.page';
-import { startCommandCapture, findCommand, waitForCommand, injectCommandError } from '../fixtures/test-helpers';
+import { GraphPanelPage } from '../pages/panels.page';
+import { startCommandCapture, findCommand, waitForCommand, injectCommandError, enterGraphMode } from '../fixtures/test-helpers';
 
 test.describe('Keyboard Shortcuts', () => {
   let dialogs: DialogsPage;
@@ -42,15 +42,15 @@ test.describe('Keyboard Shortcuts', () => {
   // the user clicked something.
   // The palette restores focus to wherever it was when it opened. When the
   // command it ran opens a dialog, that restore must NOT yank focus back out
-  // of the new dialog — gn-modal focuses in a rAF, which lands after the
+  // of the new dialog — ui-modal focuses in a rAF, which lands after the
   // palette's restore, but the ordering is worth pinning down.
   test('a dialog opened from the palette keeps focus', async ({ page }) => {
     await page.keyboard.press('Meta+p');
-    await expect(page.locator('gn-command-palette[open]')).toBeVisible();
+    await expect(page.locator('ui-command-palette[open]')).toBeVisible();
 
-    await page.locator('gn-command-palette input').fill('Create tag');
+    await page.locator('ui-command-palette input').fill('Create tag');
     await page.keyboard.press('Enter');
-    await expect(page.locator('gn-create-tag-dialog gn-modal[open]')).toBeVisible();
+    await expect(page.locator('ui-create-tag-dialog ui-modal[open]')).toBeVisible();
 
     // POLLED, not read once. The dialog moves focus asynchronously after it
     // renders, so a single `evaluate` right after the modal becomes visible can
@@ -70,7 +70,7 @@ test.describe('Keyboard Shortcuts', () => {
           }),
         { message: 'focus must stay inside the dialog the command opened', timeout: 5000 }
       )
-      .toContain('GN-CREATE-TAG-DIALOG');
+      .toContain('UI-CREATE-TAG-DIALOG');
   });
 
   test('single-key shortcuts still work after closing the command palette', async ({ page }) => {
@@ -90,7 +90,7 @@ test.describe('Keyboard Shortcuts', () => {
   test('a rebound shortcut survives a reload', async ({ page }) => {
     const row = () =>
       page
-        .locator('gn-keyboard-shortcuts-dialog[open] .shortcut-row')
+        .locator('ui-keyboard-shortcuts-dialog[open] .shortcut-row')
         .filter({ hasText: 'Toggle left panel' });
 
     await page.keyboard.press('?');
@@ -187,48 +187,52 @@ test.describe('Graph Navigation', () => {
         },
       ],
     });
+    await enterGraphMode(page);
   });
 
   test('should navigate down with Arrow Down and update selected commit', async ({ page }) => {
-    await graph.canvas.click();
+    await graph.listBody.focus();
     await page.keyboard.press('ArrowDown');
 
     // After pressing down, the commit details panel should update to show the selected commit
-    const rightPanel = new RightPanelPage(page);
-    await rightPanel.switchToDetails();
-    // The details panel should show commit information (either first or second commit)
-    await expect(rightPanel.commitDetails).toBeVisible();
+    // Selecting a commit flips the right pane to commit mode (the old
+    // 'Details' tab is gone — the pane is mode-driven), which hosts the
+    // details panel.
+    await expect(page.locator('ui-commit-details')).toBeVisible();
   });
 
   test('should navigate up with Arrow Up after navigating down', async ({ page }) => {
-    await graph.canvas.click();
+    await graph.listBody.focus();
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowUp');
 
-    const rightPanel = new RightPanelPage(page);
-    await rightPanel.switchToDetails();
-    await expect(rightPanel.commitDetails).toBeVisible();
+    // Selecting a commit flips the right pane to commit mode (the old
+    // 'Details' tab is gone — the pane is mode-driven), which hosts the
+    // details panel.
+    await expect(page.locator('ui-commit-details')).toBeVisible();
   });
 
   test('should go to first commit with Home', async ({ page }) => {
-    await graph.canvas.click();
+    await graph.listBody.focus();
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Home');
 
     // Commit details should show the first commit
-    const rightPanel = new RightPanelPage(page);
-    await rightPanel.switchToDetails();
-    await expect(rightPanel.commitDetails).toBeVisible();
+    // Selecting a commit flips the right pane to commit mode (the old
+    // 'Details' tab is gone — the pane is mode-driven), which hosts the
+    // details panel.
+    await expect(page.locator('ui-commit-details')).toBeVisible();
   });
 
   test('should go to last commit with End', async ({ page }) => {
-    await graph.canvas.click();
+    await graph.listBody.focus();
     await page.keyboard.press('End');
 
     // Commit details should show the last commit
-    const rightPanel = new RightPanelPage(page);
-    await rightPanel.switchToDetails();
-    await expect(rightPanel.commitDetails).toBeVisible();
+    // Selecting a commit flips the right pane to commit mode (the old
+    // 'Details' tab is gone — the pane is mode-driven), which hosts the
+    // details panel.
+    await expect(page.locator('ui-commit-details')).toBeVisible();
   });
 });
 
@@ -239,53 +243,85 @@ test.describe('Vim Mode Navigation', () => {
     graph = new GraphPanelPage(page);
     // Setup with vim mode enabled
     await setupOpenRepository(page, withVimMode());
+    await enterGraphMode(page);
+
+    // The mock's settings.vimMode is decorative: keyboard.service keeps the
+    // vim flag in its OWN localStorage ('gitcraft-keyboard-settings', read at
+    // module load) and the shortcuts dialog's toggle is the only live switch
+    // (vim-mode-change -> handleVimModeChange -> setVimMode). Enable it the
+    // way a user does, so the G / gg keys below route through vim navigation
+    // instead of falling through to nothing.
+    await page.keyboard.press('?');
+    const shortcuts = page.locator('ui-keyboard-shortcuts-dialog');
+    await expect(shortcuts).toBeVisible();
+    await shortcuts.locator('.vim-toggle label').click();
+    await page.keyboard.press('Escape');
+    await expect(shortcuts).not.toBeVisible();
   });
 
   test('should navigate down with j key and select a commit', async ({ page }) => {
     await expect(graph.canvas).toBeVisible();
-    await graph.canvas.click();
+    await graph.listBody.focus();
     await page.keyboard.press('j');
 
     // After pressing j, the commit details panel should show a commit
-    const rightPanel = new RightPanelPage(page);
-    await rightPanel.switchToDetails();
-    await expect(rightPanel.commitDetails).toBeVisible();
+    // Selecting a commit flips the right pane to commit mode (the old
+    // 'Details' tab is gone — the pane is mode-driven), which hosts the
+    // details panel.
+    await expect(page.locator('ui-commit-details')).toBeVisible();
   });
 
   test('should navigate up with k key after navigating down', async ({ page }) => {
     await expect(graph.canvas).toBeVisible();
-    await graph.canvas.click();
+    await graph.listBody.focus();
     await page.keyboard.press('j');
     await page.keyboard.press('k');
 
     // After navigating back, commit details should still be visible
-    const rightPanel = new RightPanelPage(page);
-    await rightPanel.switchToDetails();
-    await expect(rightPanel.commitDetails).toBeVisible();
+    // Selecting a commit flips the right pane to commit mode (the old
+    // 'Details' tab is gone — the pane is mode-driven), which hosts the
+    // details panel.
+    await expect(page.locator('ui-commit-details')).toBeVisible();
   });
 
   test('should go to first with gg and select first commit', async ({ page }) => {
     await expect(graph.canvas).toBeVisible();
-    await graph.canvas.click();
+    await graph.listBody.focus();
     await page.keyboard.press('j');
     await page.keyboard.press('g');
     await page.keyboard.press('g');
 
     // Should have navigated to first commit
-    const rightPanel = new RightPanelPage(page);
-    await rightPanel.switchToDetails();
-    await expect(rightPanel.commitDetails).toBeVisible();
+    // Selecting a commit flips the right pane to commit mode (the old
+    // 'Details' tab is gone — the pane is mode-driven), which hosts the
+    // details panel.
+    await expect(page.locator('ui-commit-details')).toBeVisible();
   });
 
   test('should go to last with G and select last commit', async ({ page }) => {
     await expect(graph.canvas).toBeVisible();
-    await graph.canvas.click();
-    await page.keyboard.press('Shift+g');
+    await graph.listBody.focus();
+
+    // Playwright cannot synthesize a faithful Shift+G: press('Shift+g')
+    // produces key='g' + shiftKey, and press('G') produces key='G' WITHOUT
+    // shiftKey — neither matches the vim handler's `e.key === 'G' &&
+    // e.shiftKey` (the shape real hardware/WebView2 send, and what the
+    // shortcuts dialog advertises as "Shift G"). Dispatch exactly that event
+    // from the focused list element (resolved through both shadow roots —
+    // ui-commit-list lives inside ui-shell's shadowRoot, so document-level
+    // querySelector cannot see it).
+    const bodyHandle = await page.locator('ui-commit-list .view-body').elementHandle();
+    await page.evaluate((el) => {
+      el.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'G', shiftKey: true, bubbles: true, composed: true })
+      );
+    }, bodyHandle);
 
     // Should have navigated to last commit
-    const rightPanel = new RightPanelPage(page);
-    await rightPanel.switchToDetails();
-    await expect(rightPanel.commitDetails).toBeVisible();
+    // Selecting a commit flips the right pane to commit mode (the old
+    // 'Details' tab is gone — the pane is mode-driven), which hosts the
+    // details panel.
+    await expect(page.locator('ui-commit-details')).toBeVisible();
   });
 });
 
@@ -432,29 +468,32 @@ test.describe('Graph Selection Keyboard', () => {
         },
       ],
     });
+    await enterGraphMode(page);
   });
 
   test('Arrow Down twice should navigate past the first commit', async ({ page }) => {
-    await graph.canvas.click();
+    await graph.listBody.focus();
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowDown');
 
-    const rightPanel = new RightPanelPage(page);
-    await rightPanel.switchToDetails();
-    await expect(rightPanel.commitDetails).toBeVisible();
+    // Selecting a commit flips the right pane to commit mode (the old
+    // 'Details' tab is gone — the pane is mode-driven), which hosts the
+    // details panel.
+    await expect(page.locator('ui-commit-details')).toBeVisible();
   });
 
   test('Home key should reliably select first commit after navigation', async ({ page }) => {
-    await graph.canvas.click();
+    await graph.listBody.focus();
     // Navigate down several times
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowDown');
 
     await page.keyboard.press('Home');
 
-    const rightPanel = new RightPanelPage(page);
-    await rightPanel.switchToDetails();
-    await expect(rightPanel.commitDetails).toBeVisible();
+    // Selecting a commit flips the right pane to commit mode (the old
+    // 'Details' tab is gone — the pane is mode-driven), which hosts the
+    // details panel.
+    await expect(page.locator('ui-commit-details')).toBeVisible();
   });
 });
 
@@ -483,7 +522,7 @@ test.describe('Keyboard - Error Scenarios', () => {
     await dialogs.commandPalette.executeFirst();
 
     // The error should be surfaced to the user via a toast or error indicator
-    const errorIndicator = page.locator('gn-toast-container .toast.error, .error-message, .error-banner').first();
+    const errorIndicator = page.locator('ui-toast .toast.error, .error-message, .error-banner').first();
     await expect(errorIndicator).toBeVisible({ timeout: 5000 });
   });
 
@@ -500,7 +539,7 @@ test.describe('Keyboard - Error Scenarios', () => {
     await expect(dialogs.commandPalette.palette).not.toBeVisible();
 
     // Error should be displayed to user
-    const errorIndicator = page.locator('gn-toast-container .toast.error, .error-message, .error-banner').first();
+    const errorIndicator = page.locator('ui-toast .toast.error, .error-message, .error-banner').first();
     await expect(errorIndicator).toBeVisible({ timeout: 5000 });
   });
 });

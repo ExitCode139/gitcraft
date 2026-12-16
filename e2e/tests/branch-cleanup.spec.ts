@@ -52,7 +52,7 @@ const candidates = [
 
 async function openCleanup(page: import('@playwright/test').Page) {
   await openViaCommandPalette(page, 'Clean up branches');
-  await expect(page.locator('gn-branch-cleanup-dialog .branch-item').first()).toBeVisible();
+  await expect(page.locator('ui-branch-cleanup-dialog .branch-item').first()).toBeVisible();
 }
 
 test.describe('Branch Cleanup - squash/rebase-merged detection', () => {
@@ -71,14 +71,14 @@ test.describe('Branch Cleanup - squash/rebase-merged detection', () => {
     await openCleanup(page);
 
     const squashed = page
-      .locator('gn-branch-cleanup-dialog .branch-item')
+      .locator('ui-branch-cleanup-dialog .branch-item')
       .filter({ hasText: 'feature/squashed' });
     await expect(squashed).toContainText('Squash-merged');
     await expect(squashed.locator('.risk-badge.safe')).toBeVisible();
     await expect(squashed.locator('input[type="checkbox"]')).toBeChecked();
 
     const rebased = page
-      .locator('gn-branch-cleanup-dialog .branch-item')
+      .locator('ui-branch-cleanup-dialog .branch-item')
       .filter({ hasText: 'feature/rebased' });
     await expect(rebased).toContainText('Rebase-merged');
     await expect(rebased.locator('.risk-badge.safe')).toBeVisible();
@@ -89,7 +89,7 @@ test.describe('Branch Cleanup - squash/rebase-merged detection', () => {
   }) => {
     await openCleanup(page);
 
-    await page.locator('gn-branch-cleanup-dialog .btn-danger').click();
+    await page.locator('ui-branch-cleanup-dialog .btn-danger').click();
     await waitForCommand(page, 'delete_branch');
     await expect(page.locator('.toast.success')).toContainText('Deleted 2 branches');
 
@@ -101,12 +101,15 @@ test.describe('Branch Cleanup - squash/rebase-merged detection', () => {
     }
 
     // Dialog stays open after deletion showing per-branch Deleted status and completion banner.
-    const dialog = page.locator('gn-branch-cleanup-dialog');
+    const dialog = page.locator('ui-branch-cleanup-dialog');
     await expect(dialog.locator('.progress-banner.completed')).toContainText('Cleanup complete');
     await expect(dialog.locator('.branch-status-badge.deleted')).toHaveCount(2);
 
-    // Clicking Close dismisses the dialog.
-    await dialog.locator('.btn-secondary').click();
+    // Clicking Close dismisses the dialog. The toolbar carries its own
+    // .btn-secondary buttons (Refresh, "Check rebase/squash merges"), so the
+    // dismiss button is addressed through its footer container — the label
+    // itself is dynamic (Close once cleanup completed, Cancel before).
+    await dialog.locator('.footer-actions .btn-secondary').click();
     await expect(dialog.locator('.branch-item').first()).toBeHidden();
   });
 
@@ -114,11 +117,11 @@ test.describe('Branch Cleanup - squash/rebase-merged detection', () => {
     await injectCommandError(page, 'delete_branch', 'Branch is locked by another worktree');
     await openCleanup(page);
 
-    await page.locator('gn-branch-cleanup-dialog .btn-danger').click();
+    await page.locator('ui-branch-cleanup-dialog .btn-danger').click();
 
     await expect(page.locator('.toast.error')).toContainText('failed');
     await expect(
-      page.locator('gn-branch-cleanup-dialog .branch-item').filter({ hasText: 'feature/squashed' }),
+      page.locator('ui-branch-cleanup-dialog .branch-item').filter({ hasText: 'feature/squashed' }),
     ).toBeVisible();
   });
 });

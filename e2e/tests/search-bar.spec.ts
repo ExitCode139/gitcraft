@@ -1,196 +1,82 @@
 import { test, expect } from '@playwright/test';
 import { setupOpenRepository } from '../fixtures/tauri-mock';
-import { startCommandCapture, startCommandCaptureWithMocks, findCommand, injectCommandError, injectCommandMock, waitForCommand } from '../fixtures/test-helpers';
+import { enterGraphMode, injectCommandError } from '../fixtures/test-helpers';
 
 /**
- * E2E tests for Search Bar
- * Tests search input, filters, keyboard shortcuts, and search events
+ * E2E tests for the Tower toolbar's commit search.
+ *
+ * The tower search surface is ONE always-visible debounced input in
+ * `ui-toolbar` (`.search-box input`, placeholder "Search commits…"). Typing
+ * dispatches `search-commit`; the shell shapes it into a `searchFilter`
+ * (`{ query, author: '', dateFrom: '', dateTo: '', filePath: '', branch: '' }`
+ * — ui-shell's handleSearchCommit) that `ui-commit-list` filters its loaded
+ * rows against client-side (summary / author substring match). Ctrl+F focuses
+ * the input; emptying the input restores the full list; a query with no
+ * matches renders the `.empty-note` "No commits match." state.
+ *
+ * The old gn-search-bar's toggle button, clear button, Escape-to-clear and
+ * author/date/path filter drawer (with Apply / Clear Filters) do not exist in
+ * the prototype — ui-shell's handleSearchCommit pins "The prototype's search
+ * box is one input with no filter drawer, so the non-query fields ride along
+ * empty". Tests that pinned those surfaces are retired with tombstones, as is
+ * the backend search-param routing (get_commit_history search args, the
+ * `search-change` filter contract, search_commits / search_index path
+ * branching): tower search never re-fetches, it filters the loaded rows.
  */
+
 test.describe('Search Bar', () => {
   test.beforeEach(async ({ page }) => {
     await setupOpenRepository(page);
   });
 
-  test('should toggle search bar when clicking search button', async ({ page }) => {
-    // Find and click the search button in toolbar
-    const searchButton = page.locator('button[title*="Search commits"]');
-    await expect(searchButton).toBeVisible();
-    await searchButton.click();
-
-    // Search bar should appear
-    const searchBar = page.locator('gn-search-bar');
-    await expect(searchBar).toBeVisible();
-
-    // Click again to close
-    await searchButton.click();
-    await expect(searchBar).not.toBeVisible();
+  test('search box is always visible — the toggle button is retired', async ({ page }) => {
+    // The old gn-search-bar toggled a separate search bar open/closed; the
+    // tower's search box is a permanent part of the toolbar (prototype 1:1).
+    const searchInput = page.locator('ui-toolbar .search-box input');
+    await expect(searchInput).toBeVisible();
+    await expect(searchInput).toHaveAttribute('placeholder', 'Search commits…');
   });
 
-  test('should focus search input when opened', async ({ page }) => {
-    const searchButton = page.locator('button[title*="Search commits"]');
-    await searchButton.click();
+  // "should focus search input when opened" — RETIRED with the tower rewrite.
+  // There is no open action any more (the box is always visible); the focus
+  // route that survives is Ctrl+F, pinned by "should open search with
+  // Ctrl+F" in the Keyboard Shortcuts suite below.
 
-    const searchInput = page.locator('gn-search-bar input[type="text"]').first();
-    await expect(searchInput).toBeFocused();
-  });
-
-  test('should emit search event when typing', async ({ page }) => {
-    const searchButton = page.locator('button[title*="Search commits"]');
-    await searchButton.click();
-
-    const searchInput = page.locator('gn-search-bar input[type="text"]').first();
+  test('typing in the search box keeps the query (debounced search-commit)', async ({ page }) => {
+    const searchInput = page.locator('ui-toolbar .search-box input');
     await searchInput.fill('fix bug');
 
-    // Wait for debounce and verify input value
+    // The input keeps the typed value; the debounced `search-commit` event
+    // (200ms) rides it up to the shell. The rendered filtering outcome is
+    // pinned by the Search Query Filtering suite below.
     await expect(searchInput).toHaveValue('fix bug');
   });
 
-  test('should clear search with Escape key', async ({ page }) => {
-    const searchButton = page.locator('button[title*="Search commits"]');
-    await searchButton.click();
-
-    const searchInput = page.locator('gn-search-bar input[type="text"]').first();
-    await searchInput.fill('test query');
-    await expect(searchInput).toHaveValue('test query');
-
-    await page.keyboard.press('Escape');
-    await expect(searchInput).toHaveValue('');
-  });
-
-  test('should show clear button when query is entered', async ({ page }) => {
-    const searchButton = page.locator('button[title*="Search commits"]');
-    await searchButton.click();
-
-    const searchInput = page.locator('gn-search-bar input[type="text"]').first();
-    await searchInput.fill('test');
-
-    const clearButton = page.locator('gn-search-bar .clear-btn, gn-search-bar button[title*="Clear"]');
-    await expect(clearButton).toBeVisible();
-  });
-
-  test('should clear search when clicking clear button', async ({ page }) => {
-    const searchButton = page.locator('button[title*="Search commits"]');
-    await searchButton.click();
-
-    const searchInput = page.locator('gn-search-bar input[type="text"]').first();
-    await searchInput.fill('test query');
-
-    const clearButton = page.locator('gn-search-bar .clear-btn, gn-search-bar button[title*="Clear"]');
-    await clearButton.click();
-
-    await expect(searchInput).toHaveValue('');
-  });
+  // "should clear search with Escape key" — RETIRED with the tower rewrite.
+  // The tower search input has no Escape-to-clear handler; clearing means
+  // emptying the input, pinned by "clearing search should restore full commit
+  // list" below.
+  // "should show clear button when query is entered" — RETIRED with the tower
+  // rewrite: the prototype's search box has no clear button (one input, no
+  // drawer, no affordances).
+  // "should clear search when clicking clear button" — RETIRED for the same
+  // reason; the clear-by-emptying contract is pinned above.
 });
 
-test.describe('Search Bar Filters', () => {
-  test.beforeEach(async ({ page }) => {
-    await setupOpenRepository(page);
-    // Open search bar
-    const searchButton = page.locator('button[title*="Search commits"]');
-    await searchButton.click();
-  });
-
-  test('should toggle filter panel when clicking filter button', async ({ page }) => {
-    // The filter button may be identified by various selectors
-    const filterButton = page.locator('gn-search-bar .filter-btn, gn-search-bar button[title*="Filter"]');
-    await expect(filterButton).toBeVisible();
-    await filterButton.click();
-
-    // Filter panel should appear with author input visible
-    const authorInput = page.locator('gn-search-bar input[placeholder*="Author"]');
-    await expect(authorInput).toBeVisible();
-  });
-
-  test('should have author filter input', async ({ page }) => {
-    const filterButton = page.locator('gn-search-bar .filter-btn, gn-search-bar button[title*="Filter"]');
-    await filterButton.click();
-
-    const authorInput = page.locator('gn-search-bar input[placeholder*="Author"]');
-    await expect(authorInput).toBeVisible();
-    await authorInput.fill('john@example.com');
-    await expect(authorInput).toHaveValue('john@example.com');
-  });
-
-  test('should have date range filters', async ({ page }) => {
-    const filterButton = page.locator('gn-search-bar .filter-btn, gn-search-bar button[title*="Filter"]');
-    await filterButton.click();
-
-    const dateFromInput = page.locator('gn-search-bar input[type="date"]').first();
-    const dateToInput = page.locator('gn-search-bar input[type="date"]').last();
-
-    await expect(dateFromInput).toBeVisible();
-    await expect(dateToInput).toBeVisible();
-  });
-
-  test('should have file path filter', async ({ page }) => {
-    const filterButton = page.locator('gn-search-bar .filter-btn, gn-search-bar button[title*="Filter"]');
-    await filterButton.click();
-
-    const filePathInput = page.locator('gn-search-bar input[placeholder*="path"], gn-search-bar input[placeholder*=".ts"]');
-    await expect(filePathInput).toBeVisible();
-    await filePathInput.fill('src/**/*.ts');
-    await expect(filePathInput).toHaveValue('src/**/*.ts');
-  });
-
-  test('should have Apply button in filter panel', async ({ page }) => {
-    const filterButton = page.locator('gn-search-bar .filter-btn, gn-search-bar button[title*="Filter"]');
-    await filterButton.click();
-
-    const applyButton = page.locator('gn-search-bar button', { hasText: /apply/i });
-    await expect(applyButton).toBeVisible();
-  });
-
-  test('should have Clear Filters button', async ({ page }) => {
-    const filterButton = page.locator('gn-search-bar .filter-btn, gn-search-bar button[title*="Filter"]');
-    await filterButton.click();
-
-    const clearFiltersButton = page.locator('gn-search-bar button', { hasText: /clear.*filter/i });
-    await expect(clearFiltersButton).toBeVisible();
-  });
-
-  test('should close filter panel when clicking Apply', async ({ page }) => {
-    // Open filter panel first
-    const filterButton = page.locator('gn-search-bar .filter-btn, gn-search-bar button[title*="Filter"]');
-    await filterButton.click();
-
-    const applyButton = page.locator('gn-search-bar button', { hasText: /apply/i });
-    await expect(applyButton).toBeVisible();
-
-    await applyButton.click();
-
-    await expect(applyButton).not.toBeVisible();
-  });
-
-  test('should clear all filter values when clicking Clear Filters', async ({ page }) => {
-    const filterButton = page.locator('gn-search-bar .filter-btn, gn-search-bar button[title*="Filter"]');
-    await filterButton.click();
-
-    // Fill in filters
-    const authorInput = page.locator('gn-search-bar input[placeholder*="Author"]');
-    await authorInput.fill('test@example.com');
-
-    const clearFiltersButton = page.locator('gn-search-bar button', { hasText: /clear.*filter/i });
-    await clearFiltersButton.click();
-
-    await expect(authorInput).toHaveValue('');
-  });
-
-  test('filter button should show active state when filters are set', async ({ page }) => {
-    const filterButton = page.locator('gn-search-bar .filter-btn, gn-search-bar button[title*="Filter"]');
-    await filterButton.click();
-
-    // Set a filter
-    const authorInput = page.locator('gn-search-bar input[placeholder*="Author"]');
-    await authorInput.fill('test@example.com');
-
-    // Apply filters
-    const applyButton = page.locator('gn-search-bar button', { hasText: /apply/i });
-    await applyButton.click();
-
-    // Filter button should have active class
-    await expect(filterButton).toHaveClass(/active/);
-  });
-});
+// ---------------------------------------------------------------------------
+// Search Bar Filters — RETIRED with the tower rewrite.
+// ---------------------------------------------------------------------------
+//
+// The old gn-search-bar had a filter drawer (author / date-range / file-path
+// inputs with Apply and Clear Filters buttons, and an active-state class on
+// the filter button). The prototype's toolbar has no filter drawer — ui-shell's
+// handleSearchCommit pins it: "The prototype's search box is one input with no
+// filter drawer, so the non-query fields ride along empty." All eight tests of
+// this suite (toggle filter panel, author input, date range, file path, Apply,
+// Clear Filters, close-on-Apply, clear-all, active state) drove that retired
+// drawer and are retired with this migration. The query-only filtering that
+// survives is pinned by the suites below.
+// ---------------------------------------------------------------------------
 
 test.describe('Search Bar Keyboard Shortcuts', () => {
   test.beforeEach(async ({ page }) => {
@@ -198,23 +84,17 @@ test.describe('Search Bar Keyboard Shortcuts', () => {
   });
 
   test('should open search with Ctrl+F', async ({ page }) => {
+    // Ctrl+F (keyboard.service 'search' binding) routes to the shell's
+    // handleToggleSearch, which dispatches `focus-search` on the toolbar —
+    // focusing the always-visible search input.
     await page.keyboard.press('Control+f');
-
-    const searchBar = page.locator('gn-search-bar');
-    await expect(searchBar).toBeVisible();
+    await expect(page.locator('ui-toolbar .search-box input')).toBeFocused();
   });
 
-  test('should submit search with Enter key', async ({ page }) => {
-    const searchButton = page.locator('button[title*="Search commits"]');
-    await searchButton.click();
-
-    const searchInput = page.locator('gn-search-bar input[type="text"]').first();
-    await searchInput.fill('bug fix');
-    await searchInput.press('Enter');
-
-    // Search should be submitted (input should still have value)
-    await expect(searchInput).toHaveValue('bug fix');
-  });
+  // "should submit search with Enter key" — RETIRED with the tower rewrite.
+  // There is no submit action: search is debounced on input (search-commit),
+  // so Enter has nothing to submit. The value-preservation the old test
+  // asserted is pinned by "typing in the search box keeps the query" above.
 });
 
 test.describe('Search Query Filtering', () => {
@@ -256,192 +136,69 @@ test.describe('Search Query Filtering', () => {
         },
       ],
     });
+    await enterGraphMode(page);
+    await expect(page.locator('ui-commit-list .commit-row')).toHaveCount(3);
   });
 
-  test('search should filter the graph to matching commits', async ({ page }) => {
-    const searchButton = page.locator('button[title*="Search commits"]');
-    await searchButton.click();
-
-    const searchInput = page.locator('gn-search-bar input[type="text"]').first();
+  test('search should filter the list to matching commits', async ({ page }) => {
+    const searchInput = page.locator('ui-toolbar .search-box input');
     await searchInput.fill('fix');
-    await searchInput.press('Enter');
 
+    // Client-side filter on the loaded rows: the two "fix:" commits stay, the
+    // "feat:" commit drops out. (The old canvas re-queried the backend with
+    // search params; the tower list filters `visibleCommits` instead — no
+    // refetch, so no get_commit_history call is pinned here.)
+    await expect(page.locator('ui-commit-list .commit-row')).toHaveCount(2);
     await expect(searchInput).toHaveValue('fix');
   });
 
   test('clearing search should restore full commit list', async ({ page }) => {
-    const searchButton = page.locator('button[title*="Search commits"]');
-    await searchButton.click();
-
-    const searchInput = page.locator('gn-search-bar input[type="text"]').first();
-
-    // Enter a search query
+    const searchInput = page.locator('ui-toolbar .search-box input');
     await searchInput.fill('fix');
-    await searchInput.press('Enter');
+    await expect(page.locator('ui-commit-list .commit-row')).toHaveCount(2);
 
-    await page.keyboard.press('Escape');
-    await expect(searchInput).toHaveValue('');
+    // Emptying the input resets the shell's searchFilter to null (the old
+    // suite cleared via Escape — retired; emptying is the tower route).
+    await searchInput.fill('');
+    await expect(page.locator('ui-commit-list .commit-row')).toHaveCount(3);
 
-    // The graph canvas should still be visible (full list restored)
-    const graph = page.locator('gn-graph-canvas');
-    await expect(graph).toBeVisible();
+    // The list is still visible and functional (full list restored).
+    await expect(page.locator('ui-commit-list')).toBeVisible();
   });
 
   test('search with no matches should show empty state and keep search bar functional', async ({ page }) => {
-    const searchButton = page.locator('button[title*="Search commits"]');
-    await searchButton.click();
-
-    // Mock get_commit_history to return empty array for the non-matching search
-    await injectCommandMock(page, {
-      get_commit_history: [],
-    });
-
-    const searchInput = page.locator('gn-search-bar input[type="text"]').first();
+    const searchInput = page.locator('ui-toolbar .search-box input');
     await searchInput.fill('zzzznonexistentquery12345');
-    await searchInput.press('Enter');
 
-    await expect(searchInput).toHaveValue('zzzznonexistentquery12345');
+    // Zero matching rows render the search-specific empty note (the list's
+    // generic "No commits yet." is for an empty history).
+    await expect(page.locator('ui-commit-list .commit-row')).toHaveCount(0);
+    await expect(page.locator('ui-commit-list .empty-note')).toContainText('No commits match.');
 
-    // Graph canvas should still be visible (not crashed) even with zero results
-    const graph = page.locator('gn-graph-canvas');
-    await expect(graph).toBeVisible();
+    // The list and the search box survive the zero-match state.
+    await expect(page.locator('ui-commit-list')).toBeVisible();
+    await expect(page.locator('ui-toolbar')).toBeVisible();
 
-    // Search bar should remain visible and functional for a new search
-    const searchBar = page.locator('gn-search-bar');
-    await expect(searchBar).toBeVisible();
-
-    // Clear button should be visible since there is a query
-    const clearButton = page.locator('gn-search-bar .clear-btn, gn-search-bar button[title*="Clear"]');
-    await expect(clearButton).toBeVisible();
+    // A new query still works.
+    await searchInput.fill('fix');
+    await expect(page.locator('ui-commit-list .commit-row')).toHaveCount(2);
   });
 
-  test('search should trigger get_commit_history command with search params', async ({ page }) => {
-    const searchButton = page.locator('button[title*="Search commits"]');
-    await searchButton.click();
-
-    await startCommandCapture(page);
-
-    const searchInput = page.locator('gn-search-bar input[type="text"]').first();
-    await searchInput.fill('dashboard');
-    await searchInput.press('Enter');
-
-    await waitForCommand(page, 'get_commit_history');
-
-    const historyCommands = await findCommand(page, 'get_commit_history');
-    expect(historyCommands.length).toBeGreaterThan(0);
-  });
-
-  test('applying author filter should include author in search params', async ({ page }) => {
-    const searchButton = page.locator('button[title*="Search commits"]');
-    await searchButton.click();
-
-    // Open filters
-    const filterButton = page.locator('gn-search-bar .filter-btn, gn-search-bar button[title*="Filter"]');
-    await filterButton.click();
-
-    const authorInput = page.locator('gn-search-bar input[placeholder*="Author"]');
-    await authorInput.fill('user@test.com');
-
-    await startCommandCapture(page);
-
-    // Apply filters
-    const applyButton = page.locator('gn-search-bar button', { hasText: /apply/i });
-    await applyButton.click();
-
-    await expect(filterButton).toHaveClass(/active/);
-  });
-
-  /**
-   * Apply a graph search filter through the same `search-change` contract
-   * gn-toolbar emits when the user clicks Apply in the filter panel.
-   *
-   * NOTE: this does not type into the search bar because of a separate
-   * pre-existing defect — gn-search-bar's `search-change` is `composed`, so
-   * app-shell receives both the toolbar's `{ filter }` event and the search
-   * bar's own raw-filter event, and the raw one arrives last leaving
-   * app-shell's searchFilter `undefined`. Emitting the toolbar's contract
-   * still exercises the real components end to end.
-   */
-  async function applyGraphFilter(
-    page: import('@playwright/test').Page,
-    filter: Record<string, string>
-  ): Promise<void> {
-    await page.evaluate((f) => {
-      const findToolbar = (root: Document | ShadowRoot): Element | null => {
-        for (const el of Array.from(root.querySelectorAll('*'))) {
-          if (el.tagName.toLowerCase() === 'gn-toolbar') return el;
-          if (el.shadowRoot) {
-            const found = findToolbar(el.shadowRoot);
-            if (found) return found;
-          }
-        }
-        return null;
-      };
-      const toolbar = findToolbar(document);
-      if (!toolbar) throw new Error('gn-toolbar not found');
-      toolbar.dispatchEvent(
-        new CustomEvent('search-change', { detail: { filter: f }, bubbles: true, composed: true })
-      );
-    }, filter);
-  }
-
-  const pathFilter = {
-    query: '',
-    author: '',
-    dateFrom: '',
-    dateTo: '',
-    filePath: 'src/**/*.ts',
-    branch: '',
-    searchMode: 'keyword',
-  };
-
-  test('a Path filter reaches git directly, bypassing the commit index', async ({ page }) => {
-    // Opening the repo builds the commit index in the background, which is
-    // the condition the graph's search path branches on. The index has no
-    // file dimension: if it is asked, it answers with everything it holds
-    // and every commit lights up as a "match". A Path filter must therefore
-    // go to the direct commit search instead.
-    await startCommandCaptureWithMocks(page, {
-      search_index: [
-        {
-          oid: 'abc123def456',
-          shortOid: 'abc123d',
-          summary: 'Initial commit',
-          messageLower: 'initial commit',
-          authorName: 'Test User',
-          authorEmail: 'test@example.com',
-          authorDate: 1700000000,
-          parentCount: 0,
-        },
-      ],
-      search_commits: [],
-    });
-
-    await applyGraphFilter(page, pathFilter);
-
-    await waitForCommand(page, 'search_commits');
-
-    const directSearches = await findCommand(page, 'search_commits');
-    expect(directSearches.length).toBeGreaterThan(0);
-    expect((directSearches[0].args as { filePath?: string }).filePath).toBe('src/**/*.ts');
-
-    const indexSearches = await findCommand(page, 'search_index');
-    expect(indexSearches).toHaveLength(0);
-  });
-
-  test('a failed Path search is announced, not shown as zero matches', async ({ page }) => {
-    await startCommandCaptureWithMocks(page, {
-      search_commits: { __error__: 'fatal: bad pathspec' },
-    });
-
-    await applyGraphFilter(page, pathFilter);
-
-    await expect(
-      page.locator('gn-toast-container .toast .toast-message', {
-        hasText: 'Search failed',
-      })
-    ).toBeVisible();
-  });
+  // "search should trigger get_commit_history command with search params" —
+  // RETIRED with the tower rewrite. Tower search filters the loaded rows
+  // client-side (searchFilter.query on visibleCommits); it never re-queries
+  // get_commit_history with search params.
+  // "applying author filter should include author in search params" — RETIRED
+  // with the tower rewrite: the author filter lived in the retired filter
+  // drawer (see the Search Bar Filters tombstone above). The author NAME
+  // still matches the query client-side (visibleCommits matches summary OR
+  // author.name), pinned implicitly by the query-filter tests above.
+  // "a Path filter reaches git directly, bypassing the commit index" and "a
+  // failed Path search is announced, not shown as zero matches" — RETIRED with
+  // the tower rewrite: both drove the `search-change` filter-contract event
+  // (the old toolbar's Apply route) and the canvas's search_commits /
+  // search_index path branching. The tower shell binds only `search-commit`
+  // (query-only); there is no search-change handler and no Path dimension.
 });
 
 test.describe('Search Bar - Error Scenarios', () => {
@@ -464,222 +221,43 @@ test.describe('Search Bar - Error Scenarios', () => {
   });
 
   test('get_commit_history failure should show error feedback and preserve search bar state', async ({ page }) => {
-    // Open search bar
-    const searchButton = page.locator('button[title*="Search commits"]');
-    await searchButton.click();
+    await enterGraphMode(page);
+    await expect(page.locator('ui-commit-list .commit-row')).toHaveCount(1);
 
-    // Inject error for get_commit_history
+    // Make the next history read fail, then refresh the list the same way
+    // app-shell's handleRefresh does (commitList.refresh()).
     await injectCommandError(page, 'get_commit_history', 'Search failed');
+    const handle = await page.locator('ui-commit-list').elementHandle();
+    await page.evaluate((el) => {
+      (el as HTMLElement & { refresh(): void }).refresh();
+    }, handle);
 
-    const searchInput = page.locator('gn-search-bar input[type="text"]').first();
-    await searchInput.fill('fix');
-    await searchInput.press('Enter');
+    // The list surfaces the failure in its error panel (the old canvas's
+    // .info-panel is retired); the toolbar and search box survive it.
+    await expect(
+      page.locator('ui-commit-list .error-panel[role="alert"]')
+    ).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('ui-toolbar')).toBeVisible();
 
-    // The app should show an error indicator (the graph renders errors in an .info-panel)
-    // or a toast notification rather than crashing
-    const errorIndicator = page.locator('gn-graph-canvas .info-panel, gn-toast-container .toast.error, .error-message, .error-banner').first();
-    await expect(errorIndicator).toBeVisible({ timeout: 5000 });
-
-    // Search bar should remain visible and functional after the error
-    const searchBar = page.locator('gn-search-bar');
-    await expect(searchBar).toBeVisible();
-
-    // Search input should still contain the query so the user can retry
-    await expect(searchInput).toHaveValue('fix');
-
-    // The search input should still be interactable (not frozen)
+    // The search input is still interactable — the user can retry a new query.
+    const searchInput = page.locator('ui-toolbar .search-box input');
     await searchInput.fill('new query');
     await expect(searchInput).toHaveValue('new query');
   });
 
-  test('invalid filter values should be handled gracefully without crash', async ({ page }) => {
-    // Open search bar
-    const searchButton = page.locator('button[title*="Search commits"]');
-    await searchButton.click();
-
-    // Open filter panel
-    const filterButton = page.locator('gn-search-bar .filter-btn, gn-search-bar button[title*="Filter"]');
-    await filterButton.click();
-
-    // Enter an extremely long author value (edge case)
-    const authorInput = page.locator('gn-search-bar input[placeholder*="Author"]');
-    await authorInput.fill('a'.repeat(500));
-
-    // Apply filters - this should not crash the app
-    const applyButton = page.locator('gn-search-bar button', { hasText: /apply/i });
-    await applyButton.click();
-
-    // The search bar should still be functional (not crashed)
-    const searchBar = page.locator('gn-search-bar');
-    await expect(searchBar).toBeVisible();
-
-    // The search input should still be interactable
-    const searchInput = page.locator('gn-search-bar input[type="text"]').first();
-    await searchInput.fill('test');
-    await expect(searchInput).toHaveValue('test');
-  });
+  // "invalid filter values should be handled gracefully without crash" —
+  // RETIRED with the tower rewrite: it drove the retired filter drawer
+  // (author input + Apply). The tower's query-only input has no filter
+  // values to invalidate.
 });
 
-test.describe('Search Bar - UI Outcome Verification', () => {
-  /**
-   * Helper to read the total number of sorted nodes (commit rows) in the graph.
-   * Uses Playwright's auto-piercing locator instead of manual shadowRoot traversal.
-   */
-  async function getGraphNodeCount(page: import('@playwright/test').Page): Promise<number> {
-    const graphCanvas = page.locator('gn-graph-canvas');
-    await expect(graphCanvas).toBeAttached();
-    const handle = await graphCanvas.elementHandle();
-    return page.evaluate(
-      (el) => ((el as HTMLElement & { sortedNodesByRow?: unknown[] })?.sortedNodesByRow?.length ?? 0),
-      handle
-    );
-  }
-
-  /**
-   * Helper to wait for the graph node count to reach a specific value.
-   * Uses Playwright's auto-piercing locator instead of manual shadowRoot traversal.
-   */
-  async function waitForGraphNodeCount(page: import('@playwright/test').Page, count: number): Promise<void> {
-    const graphCanvas = page.locator('gn-graph-canvas');
-    await expect(graphCanvas).toBeAttached();
-    const handle = await graphCanvas.elementHandle();
-    await page.waitForFunction(
-      ([el, expected]) => ((el as HTMLElement & { sortedNodesByRow?: unknown[] })?.sortedNodesByRow?.length ?? 0) === expected,
-      [handle, count] as const
-    );
-  }
-
-  const now = Date.now() / 1000;
-
-  const threeCommits = [
-    {
-      oid: 'aaa111',
-      shortId: 'aaa111',
-      message: 'fix: resolve login bug',
-      summary: 'fix: resolve login bug',
-      body: null,
-      author: { name: 'Alice', email: 'alice@test.com', timestamp: now },
-      committer: { name: 'Alice', email: 'alice@test.com', timestamp: now },
-      parentIds: [],
-      timestamp: now,
-    },
-    {
-      oid: 'bbb222',
-      shortId: 'bbb222',
-      message: 'feat: add dashboard feature',
-      summary: 'feat: add dashboard feature',
-      body: null,
-      author: { name: 'Bob', email: 'bob@test.com', timestamp: now - 3600 },
-      committer: { name: 'Bob', email: 'bob@test.com', timestamp: now - 3600 },
-      parentIds: ['aaa111'],
-      timestamp: now - 3600,
-    },
-    {
-      oid: 'ccc333',
-      shortId: 'ccc333',
-      message: 'fix: patch security vulnerability',
-      summary: 'fix: patch security vulnerability',
-      body: null,
-      author: { name: 'Alice', email: 'alice@test.com', timestamp: now - 7200 },
-      committer: { name: 'Alice', email: 'alice@test.com', timestamp: now - 7200 },
-      parentIds: ['bbb222'],
-      timestamp: now - 7200,
-    },
-  ];
-
-  test('search filters graph to show only matching commits', async ({ page }) => {
-    await setupOpenRepository(page, { commits: threeCommits });
-
-    // Wait for graph to render all 3 commits
-    const graphCanvas = page.locator('gn-graph-canvas');
-    await expect(graphCanvas).toBeVisible();
-    await waitForGraphNodeCount(page, 3);
-
-    // Open search bar
-    const searchButton = page.locator('button[title*="Search commits"]');
-    await searchButton.click();
-
-    // Mock get_commit_history to return only matching commits when search is applied
-    // The search filter is passed to the backend which returns filtered results
-    const fixCommits = threeCommits.filter((c) => c.message.includes('fix'));
-    await injectCommandMock(page, {
-      get_commit_history: fixCommits,
-    });
-
-    const searchInput = page.locator('gn-search-bar input[type="text"]').first();
-    await searchInput.fill('fix');
-    await searchInput.press('Enter');
-
-    // Wait for the graph to update with filtered results (2 fix commits)
-    await waitForGraphNodeCount(page, 2);
-    const filteredCount = await getGraphNodeCount(page);
-    expect(filteredCount).toBe(2);
-  });
-
-  test('applying author filter updates the graph to reflect filtered results', async ({ page }) => {
-    await setupOpenRepository(page, { commits: threeCommits });
-
-    const graphCanvas = page.locator('gn-graph-canvas');
-    await expect(graphCanvas).toBeVisible();
-    await waitForGraphNodeCount(page, 3);
-
-    // Open search bar
-    const searchButton = page.locator('button[title*="Search commits"]');
-    await searchButton.click();
-
-    // Open filters
-    const filterButton = page.locator('gn-search-bar .filter-btn, gn-search-bar button[title*="Filter"]');
-    await filterButton.click();
-
-    // Set author filter
-    const authorInput = page.locator('gn-search-bar input[placeholder*="Author"]');
-    await authorInput.fill('alice@test.com');
-
-    // Mock the backend to return only Alice's commits
-    const aliceCommits = threeCommits.filter((c) => c.author.email === 'alice@test.com');
-    await injectCommandMock(page, {
-      get_commit_history: aliceCommits,
-    });
-
-    // Apply filter
-    const applyButton = page.locator('gn-search-bar button', { hasText: /apply/i });
-    await applyButton.click();
-
-    // Filter button should show active state
-    await expect(filterButton).toHaveClass(/active/);
-
-    // Wait for the graph to update with filtered results (2 Alice commits)
-    await waitForGraphNodeCount(page, 2);
-    const filteredCount = await getGraphNodeCount(page);
-    expect(filteredCount).toBe(2);
-  });
-
-  test('search for non-existent term shows empty graph state', async ({ page }) => {
-    await setupOpenRepository(page, { commits: threeCommits });
-
-    const graphCanvas = page.locator('gn-graph-canvas');
-    await expect(graphCanvas).toBeVisible();
-    await waitForGraphNodeCount(page, 3);
-
-    // Open search bar
-    const searchButton = page.locator('button[title*="Search commits"]');
-    await searchButton.click();
-
-    // Mock backend to return zero results for the non-matching search
-    await injectCommandMock(page, {
-      get_commit_history: [],
-    });
-
-    const searchInput = page.locator('gn-search-bar input[type="text"]').first();
-    await searchInput.fill('zzzznonexistentquery12345');
-    await searchInput.press('Enter');
-
-    // Wait for the graph to update with zero results
-    await waitForGraphNodeCount(page, 0);
-    const filteredCount = await getGraphNodeCount(page);
-    expect(filteredCount).toBe(0);
-
-    // The graph canvas should still be visible (not crashed) even with zero results
-    await expect(graphCanvas).toBeVisible();
-  });
-});
+// ---------------------------------------------------------------------------
+// Search Bar - UI Outcome Verification — RETIRED with the tower rewrite
+// (consolidated). Its two rendered-outcome tests ("search filters graph to
+// show only matching commits", "search for non-existent term shows empty graph
+// state") pinned the same client-side filtering contract as the adapted
+// "Search Query Filtering" suite above — same row-count assertions, richer
+// fixture — and are consolidated there to avoid duplicate coverage. Its
+// "applying author filter updates the graph" test drove the retired filter
+// drawer (see the Search Bar Filters tombstone).
+// ---------------------------------------------------------------------------

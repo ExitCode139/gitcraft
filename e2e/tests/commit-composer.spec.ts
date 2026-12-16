@@ -25,7 +25,7 @@ const SOURCE = {
 };
 const RECORD = { branch: 'main', before: 'h'.repeat(40), after: 'n'.repeat(40), mode: 'range', createdAt: 1 };
 
-const composer = (page: Page) => page.locator('gn-commit-composer-dialog');
+const composer = (page: Page) => page.locator('ui-commit-composer-dialog');
 
 async function openComposer(page: Page, overrides: Record<string, unknown> = {}): Promise<void> {
   await setupOpenRepository(page);

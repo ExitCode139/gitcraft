@@ -57,9 +57,22 @@ async function expectVisibleFocusRing(page: Page): Promise<FocusInfo> {
   return (await deepActiveElement(page)) as FocusInfo;
 }
 
-/** Focus starts nowhere in particular; click a dead area of the chrome first. */
+/**
+ * Reset focus to the top of the document: blur whatever is focused, then park
+ * focus on the first tabbable control (the skip link) so the next Tab proceeds
+ * in document order. A dead-area click is NOT enough in the tower: (5,5) lands
+ * on the menubar strip, and the click moves the sequential focus navigation
+ * starting point into the middle of the chrome — the following Tab would skip
+ * the skip link. blur() alone does not reset the starting point either.
+ */
 async function resetFocus(page: Page): Promise<void> {
-  await page.locator('ui-shell').click({ position: { x: 5, y: 5 } });
+  await page.evaluate(() => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    const skip = document
+      .querySelector('ui-shell')
+      ?.shadowRoot?.querySelector<HTMLElement>('.skip-link');
+    skip?.focus({ preventScroll: true });
+  });
 }
 
 test.describe('Accessibility — keyboard focus ring', () => {
@@ -128,12 +141,16 @@ test.describe('Accessibility — reduced motion', () => {
 
   // The clamp lives in sharedStyles, adopted into every component's shadow
   // root — a rule in the light-DOM stylesheet could not reach these elements.
+  // Probe: the sidebar section chevron (.chev, `transition: transform 0.12s`
+  // — the prototype's own .chev transition), mounted with the repo. The old
+  // .menu-btn probe died with the tower menubar, whose buttons carry no
+  // transition at all (the prototype's #menubar has none either).
   test('component transitions are clamped inside shadow roots', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await setupOpenRepository(page);
 
-    const duration = await computedInShadowTree(page, '.menu-btn', 'transition-duration');
-    expect(duration, 'could not find a transitioned toolbar control').not.toBeNull();
+    const duration = await computedInShadowTree(page, '.chev', 'transition-duration');
+    expect(duration, 'could not find a transitioned control').not.toBeNull();
     // 0.01ms — near-zero rather than exactly 0, so transitionend still fires.
     for (const part of duration!.split(',')) {
       expect(parseFloat(part)).toBeLessThan(0.001);
@@ -144,7 +161,7 @@ test.describe('Accessibility — reduced motion', () => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await setupOpenRepository(page);
 
-    const duration = await computedInShadowTree(page, '.menu-btn', 'transition-duration');
+    const duration = await computedInShadowTree(page, '.chev', 'transition-duration');
     expect(duration).not.toBeNull();
     expect(parseFloat(duration!.split(',')[0])).toBeGreaterThan(0.001);
   });
@@ -153,13 +170,13 @@ test.describe('Accessibility — reduced motion', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await setupOpenRepository(page);
 
-    // gn-progress-indicator is always mounted by app-shell and owns one of the
+    // ui-progress-indicator is always mounted by app-shell and owns one of the
     // app's infinite spinners (.progress-icon.spinning). Probe its already
     // adopted styles so the assertion does not depend on an operation being in
     // flight.
     const result = await page.evaluate(() => {
       const shell = document.querySelector('ui-shell')?.shadowRoot;
-      const root = shell?.querySelector('gn-progress-indicator')?.shadowRoot;
+      const root = shell?.querySelector('ui-progress-indicator')?.shadowRoot;
       if (!root) return null;
       const probe = document.createElement('div');
       probe.className = 'progress-icon spinning';
@@ -173,7 +190,7 @@ test.describe('Accessibility — reduced motion', () => {
       return out;
     });
 
-    expect(result, 'gn-progress-indicator is not mounted').not.toBeNull();
+    expect(result, 'ui-progress-indicator is not mounted').not.toBeNull();
     expect(parseFloat(result!.duration)).toBeLessThan(0.001);
     expect(result!.iterations).toBe('1');
   });

@@ -54,9 +54,9 @@ test.describe('Restack a stack', () => {
   });
 
   test('restacks a stack whose base moved and the restack badge clears', async ({ page }) => {
-    const restackBtn = page.locator('gn-branch-list .restack-btn');
+    const restackBtn = page.locator('ui-branch-list .restack-btn');
     await expect(restackBtn).toBeVisible();
-    await expect(page.locator('gn-branch-list .stack-badge', { hasText: 'needs restack' })).toHaveCount(1);
+    await expect(page.locator('ui-branch-list .stack-badge', { hasText: 'needs restack' })).toHaveCount(1);
 
     // After the restack the backend reports everything on its parent's tip.
     await startCommandCaptureWithMocks(page, {
@@ -72,7 +72,7 @@ test.describe('Restack a stack', () => {
     const confirm = await findCommand(page, 'plugin:dialog|message');
     expect(JSON.stringify(confirm[0].args)).toContain('feat-b → onto feat-a');
     await expect(page.locator('.toast', { hasText: 'Restacked 2 branches on main' })).toBeVisible();
-    await expect(page.locator('gn-branch-list .stack-badge')).toHaveCount(0);
+    await expect(page.locator('ui-branch-list .stack-badge')).toHaveCount(0);
     await expect(restackBtn).toHaveCount(0);
   });
 
@@ -88,11 +88,11 @@ test.describe('Restack a stack', () => {
         ],
       },
     });
-    await page.locator('gn-branch-list .restack-btn').click();
+    await page.locator('ui-branch-list .restack-btn').click();
 
     await expect(page.locator('.toast', { hasText: 'Restacking would conflict: feat-a at "rework app" in src/app.ts' })).toBeVisible();
     expect(await findCommand(page, 'restack')).toHaveLength(0);
-    await expect(page.locator('gn-branch-list .stack-badge', { hasText: 'needs restack' })).toHaveCount(1);
+    await expect(page.locator('ui-branch-list .stack-badge', { hasText: 'needs restack' })).toHaveCount(1);
   });
 
   test('a merged lower branch is called out in the confirmation', async ({ page }) => {
@@ -101,7 +101,7 @@ test.describe('Restack a stack', () => {
       steps: [step('feat-a', 'main', 'merged'), step('feat-b', 'main', 'restacked')],
     };
     await startCommandCaptureWithMocks(page, { get_stacks: BEHIND, preview_restack: plan, restack: plan });
-    await page.locator('gn-branch-list .restack-btn').click();
+    await page.locator('ui-branch-list .restack-btn').click();
     await waitForCommand(page, 'restack');
     const confirm = await findCommand(page, 'plugin:dialog|message');
     expect(JSON.stringify(confirm[0].args)).toContain('feat-a is already merged into main');
@@ -110,7 +110,7 @@ test.describe('Restack a stack', () => {
 
   test('a failed restack is reported', async ({ page }) => {
     await injectCommandError(page, 'restack', 'feat-b is checked out in another worktree');
-    await page.locator('gn-branch-list .restack-btn').click();
+    await page.locator('ui-branch-list .restack-btn').click();
     await expect(page.locator('.toast', { hasText: 'Restack failed: feat-b is checked out in another worktree' })).toBeVisible();
   });
 });

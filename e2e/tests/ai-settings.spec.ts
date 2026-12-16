@@ -11,6 +11,7 @@ import {
   injectCommandError,
   findCommand,
   waitForCommand,
+  openAppDialog,
 } from '../fixtures/test-helpers';
 import { RightPanelPage } from '../pages/panels.page';
 
@@ -76,27 +77,37 @@ async function setSecurity(
 
 /**
  * The Offline Mode switch, in the Security section of the same scrolling page
- * as the AI provider picker. `gn-toggle` renders a `button[role="switch"]` in
+ * as the AI provider picker. `ui-toggle` renders a `button[role="switch"]` in
  * its shadow root; Playwright pierces it.
  */
 const offlineToggle =
-  'gn-settings-dialog .setting-row:has(.setting-name:text-is("Offline Mode")) gn-toggle button[role="switch"]';
+  'ui-settings-dialog .setting-row:has(.setting-name:text-is("Offline Mode")) ui-toggle button[role="switch"]';
 
 /** Open the settings dialog via keyboard shortcut */
 async function openSettings(page: Page) {
   await page.keyboard.press('Meta+,');
-  await expect(page.locator('gn-settings-dialog')).toBeVisible();
+  await expect(page.locator('ui-settings-dialog')).toBeVisible();
 }
 
 /** Force the commit panel to re-check AI availability */
 async function refreshCommitPanelAi(page: Page) {
-  await page.locator('gn-commit-panel').evaluate(async (el: unknown) => {
+  await page.locator('ui-commit-panel').evaluate(async (el: unknown) => {
     const panel = el as { checkAiAvailability?: () => Promise<void>; updateComplete?: Promise<boolean> };
     if (typeof panel.checkAiAvailability === 'function') {
       await panel.checkAiAvailability();
       await panel.updateComplete;
     }
   });
+}
+
+/**
+ * Open the commit panel dialog (the tower mounts ui-commit-panel ONLY while
+ * the 'commitPanel' dialog is open — menu 'Show Commit Details & Amend'), so
+ * every AI-flow test starts from the surface it is actually about.
+ */
+async function openCommitPanel(page: Page): Promise<void> {
+  await openAppDialog(page, 'commitPanel');
+  await expect(page.locator('ui-commit-panel')).toBeVisible();
 }
 
 // =========================================================================
@@ -132,10 +143,10 @@ test.describe('Settings Dialog — Cloud provider test', () => {
     }));
     await openSettings(page);
 
-    const row = page.locator('gn-settings-dialog .setting-row', { hasText: 'OpenAI API Key' });
+    const row = page.locator('ui-settings-dialog .setting-row', { hasText: 'OpenAI API Key' });
     await row.getByRole('button', { name: 'Test' }).click();
 
-    await expect(page.locator('gn-settings-dialog .error-text')).toHaveText(
+    await expect(page.locator('ui-settings-dialog .error-text')).toHaveText(
       'OpenAI is not available. Check your API key and try again.'
     );
     await expect(row.locator('.status-indicator').last()).toContainText('Failed');
@@ -158,12 +169,12 @@ test.describe('Settings Dialog — Cloud provider test', () => {
     await setSecurity(page, { offlineMode: true });
     await openSettings(page);
 
-    const option = page.locator('gn-settings-dialog option', { hasText: 'OpenAI' });
+    const option = page.locator('ui-settings-dialog option', { hasText: 'OpenAI' });
     await expect(option).toHaveCount(1);
     await expect(option).toContainText('(Not checked - offline)');
     // The other providers were probed, so they keep their real verdict.
     await expect(
-      page.locator('gn-settings-dialog option', { hasText: 'Anthropic Claude' })
+      page.locator('ui-settings-dialog option', { hasText: 'Anthropic Claude' })
     ).toContainText('(API key required)');
   });
 
@@ -183,7 +194,7 @@ test.describe('Settings Dialog — Cloud provider test', () => {
     await setSecurity(page, { offlineMode: false, remoteAllowlist: ['github.com'] });
     await openSettings(page);
 
-    const option = page.locator('gn-settings-dialog option', { hasText: 'OpenAI' });
+    const option = page.locator('ui-settings-dialog option', { hasText: 'OpenAI' });
     await expect(option).toHaveCount(1);
     await expect(option).toContainText('(Not checked - not in your remote allowlist)');
     await expect(option).not.toContainText('offline');
@@ -208,7 +219,7 @@ test.describe('Settings Dialog — Cloud provider test', () => {
     await setSecurity(page, { offlineMode: true, remoteAllowlist: [] });
     await openSettings(page);
 
-    const option = page.locator('gn-settings-dialog option', { hasText: 'OpenAI' });
+    const option = page.locator('ui-settings-dialog option', { hasText: 'OpenAI' });
     await expect(option).toContainText('(Not checked - offline)');
 
     await page.locator(offlineToggle).click();
@@ -234,7 +245,7 @@ test.describe('Settings Dialog — Cloud provider test', () => {
     await setSecurity(page, { offlineMode: true, remoteAllowlist: [] });
     await openSettings(page);
 
-    const option = page.locator('gn-settings-dialog option', { hasText: 'OpenAI' });
+    const option = page.locator('ui-settings-dialog option', { hasText: 'OpenAI' });
     await expect(option).toContainText('(Not checked - offline)');
 
     // With the policy lifted the backend probes the provider for real.
@@ -259,7 +270,7 @@ test.describe('Settings Dialog — Cloud provider test', () => {
     await openSettings(page);
 
     await expect(
-      page.locator('gn-settings-dialog option', { hasText: 'OpenAI' })
+      page.locator('ui-settings-dialog option', { hasText: 'OpenAI' })
     ).toContainText('(Unavailable)');
   });
 
@@ -270,11 +281,11 @@ test.describe('Settings Dialog — Cloud provider test', () => {
     }));
     await openSettings(page);
 
-    const row = page.locator('gn-settings-dialog .setting-row', { hasText: 'OpenAI API Key' });
+    const row = page.locator('ui-settings-dialog .setting-row', { hasText: 'OpenAI API Key' });
     await row.getByRole('button', { name: 'Test' }).click();
 
     await expect(row.locator('.status-indicator').last()).toContainText('Working');
-    await expect(page.locator('gn-settings-dialog .error-text')).toHaveCount(0);
+    await expect(page.locator('ui-settings-dialog .error-text')).toHaveCount(0);
   });
 });
 
@@ -291,9 +302,10 @@ test.describe('Commit Panel — AI Generate Flow', () => {
 
   test('shows Configure AI when no provider is available', async ({ page }) => {
     await setupOpenRepository(page);
+    await openCommitPanel(page);
 
     // Default mocks have is_ai_available: false
-    const btn = page.locator('gn-commit-panel .generate-btn');
+    const btn = page.locator('ui-commit-panel .generate-btn');
     await expect(btn).toBeVisible();
     await expect(btn).toHaveAttribute('title', /[Cc]onfigure/);
   });
@@ -303,11 +315,12 @@ test.describe('Commit Panel — AI Generate Flow', () => {
       page,
       withStagedFiles([{ path: 'src/main.ts', status: 'modified', isStaged: true, isConflicted: false }])
     );
+    await openCommitPanel(page);
 
     await injectCommandMock(page, { is_ai_available: true });
     await refreshCommitPanelAi(page);
 
-    const btn = page.locator('gn-commit-panel .generate-btn');
+    const btn = page.locator('ui-commit-panel .generate-btn');
     await expect(btn).toHaveAttribute('title', 'Generate commit message using AI');
   });
 
@@ -316,8 +329,9 @@ test.describe('Commit Panel — AI Generate Flow', () => {
       page,
       withStagedFiles([{ path: 'src/main.ts', status: 'modified', isStaged: true, isConflicted: false }])
     );
+    await openCommitPanel(page);
 
-    const btn = page.locator('gn-commit-panel .generate-btn');
+    const btn = page.locator('ui-commit-panel .generate-btn');
     // Initially AI is unavailable
     await expect(btn).toHaveAttribute('title', /[Cc]onfigure/);
 
@@ -331,21 +345,23 @@ test.describe('Commit Panel — AI Generate Flow', () => {
 
   test('Configure AI button opens settings dialog', async ({ page }) => {
     await setupOpenRepository(page);
+    await openCommitPanel(page);
 
-    const btn = page.locator('gn-commit-panel .generate-btn');
+    const btn = page.locator('ui-commit-panel .generate-btn');
     await expect(btn).toHaveAttribute('title', /[Cc]onfigure/);
     await btn.click();
 
-    await expect(page.locator('gn-settings-dialog')).toBeVisible();
+    await expect(page.locator('ui-settings-dialog')).toBeVisible();
   });
 
   test('Generate button is disabled with no staged files', async ({ page }) => {
     await setupOpenRepository(page); // Default has no staged files
+    await openCommitPanel(page);
 
     await injectCommandMock(page, { is_ai_available: true });
     await refreshCommitPanelAi(page);
 
-    const btn = page.locator('gn-commit-panel .generate-btn');
+    const btn = page.locator('ui-commit-panel .generate-btn');
     await expect(btn).toHaveAttribute('title', 'Stage changes to generate a commit message');
     await expect(btn).toBeDisabled();
   });
@@ -355,11 +371,12 @@ test.describe('Commit Panel — AI Generate Flow', () => {
       page,
       withStagedFiles([{ path: 'src/main.ts', status: 'modified', isStaged: true, isConflicted: false }])
     );
+    await openCommitPanel(page);
 
     await injectCommandMock(page, { is_ai_available: true });
     await refreshCommitPanelAi(page);
 
-    const btn = page.locator('gn-commit-panel .generate-btn');
+    const btn = page.locator('ui-commit-panel .generate-btn');
     await expect(btn).toHaveAttribute('title', 'Generate commit message using AI');
     await expect(btn).toBeEnabled();
   });
@@ -369,6 +386,7 @@ test.describe('Commit Panel — AI Generate Flow', () => {
       page,
       withStagedFiles([{ path: 'src/main.ts', status: 'modified', isStaged: true, isConflicted: false }])
     );
+    await openCommitPanel(page);
 
     await injectCommandMock(page, { is_ai_available: true });
     await refreshCommitPanelAi(page);
@@ -384,8 +402,12 @@ test.describe('Commit Panel — AI Generate Flow', () => {
     const genCmds = await findCommand(page, 'generate_commit_message');
     expect(genCmds.length).toBeGreaterThan(0);
 
-    // Verify the commit message fields are populated
-    await expect(rightPanel.commitMessage).toHaveValue(/add user authentication/);
+    // Verify the commit message fields are populated (scoped to the panel:
+    // the working-copy quick composer also matches /Summary/i once the dialog
+    // is up).
+    await expect(page.locator('ui-commit-panel textarea.summary-input')).toHaveValue(
+      /add user authentication/
+    );
   });
 
   test('shows Generating... spinner during generation', async ({ page }) => {
@@ -393,6 +415,7 @@ test.describe('Commit Panel — AI Generate Flow', () => {
       page,
       withStagedFiles([{ path: 'src/main.ts', status: 'modified', isStaged: true, isConflicted: false }])
     );
+    await openCommitPanel(page);
 
     // Make generate_commit_message hang to observe spinner
     await page.evaluate(() => {
@@ -411,7 +434,7 @@ test.describe('Commit Panel — AI Generate Flow', () => {
 
     await refreshCommitPanelAi(page);
 
-    const btn = page.locator('gn-commit-panel .generate-btn');
+    const btn = page.locator('ui-commit-panel .generate-btn');
     await btn.click();
 
     await expect(btn.locator('.spinner')).toBeVisible();
@@ -423,6 +446,7 @@ test.describe('Commit Panel — AI Generate Flow', () => {
       page,
       withStagedFiles([{ path: 'src/main.ts', status: 'modified', isStaged: true, isConflicted: false }])
     );
+    await openCommitPanel(page);
 
     await injectCommandMock(page, { is_ai_available: true });
     await refreshCommitPanelAi(page);
@@ -432,7 +456,7 @@ test.describe('Commit Panel — AI Generate Flow', () => {
     await rightPanel.aiGenerateButton.click();
 
     // Error should appear
-    const errorEl = page.locator('gn-commit-panel .error, gn-commit-panel .generation-error');
+    const errorEl = page.locator('ui-commit-panel .error, ui-commit-panel .generation-error');
     await expect(errorEl).toBeVisible({ timeout: 5000 });
   });
 
@@ -441,20 +465,23 @@ test.describe('Commit Panel — AI Generate Flow', () => {
       page,
       withStagedFiles([{ path: 'src/main.ts', status: 'modified', isStaged: true, isConflicted: false }])
     );
+    await openCommitPanel(page);
 
     await injectCommandMock(page, { is_ai_available: true });
     await refreshCommitPanelAi(page);
 
-    await rightPanel.commitMessage.fill('my manual commit message');
+    await page.locator('ui-commit-panel textarea.summary-input').fill('my manual commit message');
 
     await injectCommandError(page, 'generate_commit_message', 'Provider offline');
 
     await rightPanel.aiGenerateButton.click();
 
     // Wait for error to appear, then verify message wasn't overwritten
-    const errorEl = page.locator('gn-commit-panel .error, gn-commit-panel .generation-error');
+    const errorEl = page.locator('ui-commit-panel .error, ui-commit-panel .generation-error');
     await expect(errorEl).toBeVisible({ timeout: 5000 });
-    await expect(rightPanel.commitMessage).toHaveValue('my manual commit message');
+    await expect(page.locator('ui-commit-panel textarea.summary-input')).toHaveValue(
+      'my manual commit message'
+    );
   });
 
   test('ai-settings-changed event re-enables Generate button', async ({ page }) => {
@@ -462,8 +489,9 @@ test.describe('Commit Panel — AI Generate Flow', () => {
       page,
       withStagedFiles([{ path: 'src/main.ts', status: 'modified', isStaged: true, isConflicted: false }])
     );
+    await openCommitPanel(page);
 
-    const btn = page.locator('gn-commit-panel .generate-btn');
+    const btn = page.locator('ui-commit-panel .generate-btn');
     await expect(btn).toHaveAttribute('title', /[Cc]onfigure/);
 
     // Simulate: settings change makes AI available

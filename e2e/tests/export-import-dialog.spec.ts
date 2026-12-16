@@ -12,8 +12,9 @@ import {
 /**
  * The archive / patch / bundle backend was fully built and fully wrapped in
  * git.service.ts, but nothing in the UI ever reached it. These specs drive the
- * new gn-export-import-dialog end-to-end from the surfaces a user actually
- * has: the command palette, the commit context menu and the ref context menu.
+ * new ui-export-import-dialog end-to-end from the command palette — the only
+ * live entry after the tower rewrite retired the commit/ref context menus
+ * (see the tombstone in context-menus.spec.ts).
  */
 
 const ARCHIVE_FILES = ['README.md', 'src/main.ts', 'src/app.ts'];
@@ -39,57 +40,19 @@ async function setupMocks(page: Page, extra: Record<string, unknown> = {}): Prom
   });
 }
 
-const dialog = 'gn-export-import-dialog';
+const dialog = 'ui-export-import-dialog';
 
-async function rightClickOnCommitRow(page: Page, rowIndex = 0): Promise<void> {
-  const graphCanvas = page.locator('gn-graph-canvas');
-  await expect(graphCanvas).toBeVisible();
-  const innerCanvas = graphCanvas.locator('canvas[role="img"]');
-  await expect(innerCanvas).toBeAttached();
-
-  const graphHandle = await graphCanvas.elementHandle();
-  await page.waitForFunction(
-    (el) =>
-      ((el as HTMLElement & { sortedNodesByRow?: unknown[] })?.sortedNodesByRow?.length ?? 0) > 0,
-    graphHandle,
-  );
-
-  const box = await graphCanvas.boundingBox();
-  if (!box) throw new Error('Canvas not found');
-  const rowHeight = 32;
-  const headerHeight = 32;
-  await page.mouse.click(box.x + 400, box.y + headerHeight + rowIndex * rowHeight + rowHeight / 2, {
-    button: 'right',
-  });
-}
-
-/**
- * The graph is a canvas, so a ref chip has no DOM node to right-click. Drive
- * the same `ref-context-menu` event the canvas hit-test dispatches.
- */
-async function openRefContextMenu(page: Page, refName: string): Promise<void> {
-  const graphCanvas = page.locator('gn-graph-canvas');
-  await expect(graphCanvas).toBeVisible();
-  const handle = await graphCanvas.elementHandle();
-  await page.evaluate(
-    ({ el, name }) => {
-      el?.dispatchEvent(
-        new CustomEvent('ref-context-menu', {
-          detail: {
-            refName: name,
-            fullName: `refs/heads/${name}`,
-            refType: 'localBranch',
-            isHead: false,
-            position: { x: 200, y: 200 },
-          },
-          bubbles: true,
-          composed: true,
-        }),
-      );
-    },
-    { el: handle, name: refName },
-  );
-}
+// ---------------------------------------------------------------------------
+// The commit/ref context-menu entries are RETIRED with the tower rewrite (the
+// old canvas dispatched `commit-context-menu` / `ref-context-menu`; the DOM
+// commit list has no context-menu gesture — see the tombstone in
+// context-menus.spec.ts). The two tests that drove them ("opens the Patch tab
+// with the right-clicked commit pre-checked" and "opens the Archive tab on
+// the ref the context menu was opened for") are retired with this migration;
+// the deep-link variants (a pre-checked commit / a pre-selected ref) have no
+// live entry point. The command-palette entries below cover the dialog's
+// archive / patch / bundle flows end-to-end.
+// ---------------------------------------------------------------------------
 
 test.describe('Export / Import dialog', () => {
   test.beforeEach(async ({ page }) => {
@@ -100,7 +63,7 @@ test.describe('Export / Import dialog', () => {
     await setupMocks(page);
     await openViaCommandPalette(page, 'Export archive');
 
-    await expect(page.locator(`${dialog} gn-modal[open]`)).toBeVisible();
+    await expect(page.locator(`${dialog} ui-modal[open]`)).toBeVisible();
     await expect(page.locator(`${dialog} [data-testid="archive-file-count"]`)).toHaveText(
       `${ARCHIVE_FILES.length} files`,
     );
@@ -112,27 +75,27 @@ test.describe('Export / Import dialog', () => {
       .toBeGreaterThan(0);
     const [call] = await findCommand(page, 'create_archive');
     expect((call.args as { treeRef?: string }).treeRef).toBe('HEAD');
-    await expect(page.locator('gn-toast-container').getByText(/Archive written to/)).toBeVisible();
+    await expect(page.locator('ui-toast').getByText(/Archive written to/)).toBeVisible();
   });
 
   test('shows an archive failure inside the dialog instead of dead-ending', async ({ page }) => {
     await setupMocks(page);
     await injectCommandError(page, 'create_archive', 'fatal: not a valid object name');
     await openViaCommandPalette(page, 'Export archive');
-    await expect(page.locator(`${dialog} gn-modal[open]`)).toBeVisible();
+    await expect(page.locator(`${dialog} ui-modal[open]`)).toBeVisible();
 
     await page.locator(`${dialog} [data-testid="archive-export"]`).click();
 
     await expect(page.locator(`${dialog} [data-testid="dialog-error"]`)).toContainText(
       'not a valid object name',
     );
-    await expect(page.locator(`${dialog} gn-modal[open]`)).toBeVisible();
+    await expect(page.locator(`${dialog} ui-modal[open]`)).toBeVisible();
   });
 
   test('checks a patch and then applies it, refreshing the repository', async ({ page }) => {
     await setupMocks(page);
     await openViaCommandPalette(page, 'Apply patch file');
-    await expect(page.locator(`${dialog} gn-modal[open]`)).toBeVisible();
+    await expect(page.locator(`${dialog} ui-modal[open]`)).toBeVisible();
 
     await page.locator(`${dialog} [data-testid="patch-choose-file"]`).click();
     await expect(page.locator(`${dialog} [data-testid="chosen-patch-file"]`)).toHaveText(
@@ -140,8 +103,8 @@ test.describe('Export / Import dialog', () => {
     );
 
     await page.locator(`${dialog} [data-testid="patch-check"]`).click();
-    await expect(page.locator('gn-toast-container').getByText(/applies cleanly/)).toBeVisible();
-    await expect(page.locator(`${dialog} gn-modal[open]`)).toBeVisible();
+    await expect(page.locator('ui-toast').getByText(/applies cleanly/)).toBeVisible();
+    await expect(page.locator(`${dialog} ui-modal[open]`)).toBeVisible();
 
     const refreshed = await waitForRepositoryChanged(page, async () => {
       await page.locator(`${dialog} [data-testid="patch-apply"]`).click();
@@ -150,13 +113,13 @@ test.describe('Export / Import dialog', () => {
 
     const applies = await findCommand(page, 'apply_patch');
     expect(applies.some((c) => !(c.args as { checkOnly?: boolean }).checkOnly)).toBe(true);
-    await expect(page.locator(`${dialog} gn-modal[open]`)).toBeHidden();
+    await expect(page.locator(`${dialog} ui-modal[open]`)).toBeHidden();
   });
 
   test('imports a bundle and refreshes the repository', async ({ page }) => {
     await setupMocks(page, { 'plugin:dialog|open': '/tmp/x.bundle' });
     await openViaCommandPalette(page, 'Import bundle');
-    await expect(page.locator(`${dialog} gn-modal[open]`)).toBeVisible();
+    await expect(page.locator(`${dialog} ui-modal[open]`)).toBeVisible();
 
     await page.locator(`${dialog} [data-testid="bundle-choose-file"]`).click();
     await expect(page.locator(dialog).getByText('refs/heads/imported-branch')).toBeVisible();
@@ -173,43 +136,9 @@ test.describe('Export / Import dialog', () => {
       (c, i) => i > unbundleAt && c.command === 'open_repository',
     );
     expect(refreshAt, 'the repository is re-read after the import').toBeGreaterThan(unbundleAt);
-    await expect(page.locator('gn-toast-container').getByText(/Imported 2 refs/)).toBeVisible();
+    await expect(page.locator('ui-toast').getByText(/Imported 2 refs/)).toBeVisible();
   });
 
-  test('opens the Patch tab with the right-clicked commit pre-checked', async ({ page }) => {
-    await setupMocks(page);
-    await rightClickOnCommitRow(page, 0);
-
-    const menu = page.locator('.context-menu');
-    await expect(menu).toBeVisible();
-    const oid = await menu.locator('.context-menu-oid').textContent();
-    await menu.getByText('Create patch…').click();
-
-    await expect(page.locator(`${dialog} gn-modal[open]`)).toBeVisible();
-    const checked = page.locator(`${dialog} input[type="checkbox"]:checked`);
-    await expect(checked).toHaveCount(1);
-    await expect(await checked.getAttribute('data-oid')).toContain((oid ?? '').trim());
-  });
-
-  test('opens the Archive tab on the ref the context menu was opened for', async ({ page }) => {
-    await setupMocks(page);
-    await openRefContextMenu(page, 'feature/test');
-
-    const menu = page.locator('.context-menu');
-    await expect(menu).toBeVisible();
-    await menu.getByText('Export archive…').click();
-
-    await expect(page.locator(`${dialog} gn-modal[open]`)).toBeVisible();
-    // The deep link, not the HEAD default the palette entry would have shown.
-    await expect(page.locator(`${dialog} #archive-ref`)).toHaveValue('feature/test');
-    await expect
-      .poll(async () =>
-        (await findCommand(page, 'get_archive_files')).map(
-          (c) => (c.args as { treeRef?: string }).treeRef,
-        ),
-      )
-      .toContain('feature/test');
-  });
 });
 
 /**
@@ -282,18 +211,20 @@ test.describe('Export / Import dialog - repository pinning', () => {
     await setupMocks(page);
     await mockBranchesPerRepo(page, { [OTHER_REPO]: OTHER_BRANCHES });
     await openViaCommandPalette(page, 'Export archive');
-    await expect(page.locator(`${dialog} gn-modal[open]`)).toBeVisible();
+    await expect(page.locator(`${dialog} ui-modal[open]`)).toBeVisible();
     await expect(page.locator(`${dialog} #archive-ref option[value="feature/test"]`)).toHaveCount(1);
 
     await addRepo(page, OTHER_REPO, 'other-repo');
 
     // The other repo is active AND its branches have replaced the sidebar's —
     // so the dialog's bound `branches` really did change underneath it.
-    await expect(page.locator('gn-toolbar .tab.active')).toHaveAttribute('title', OTHER_REPO);
-    await expect(page.locator('gn-branch-list .branch-item.active')).toContainText('other-main');
+    // (The tab strip collapsed into the repo-chip dropdown; the chip's title
+    // is the active repository's path.)
+    await expect(page.locator('ui-toolbar .repo-chip')).toHaveAttribute('title', OTHER_REPO);
+    await expect(page.locator('ui-branch-list .branch-item.active').first()).toContainText('other-main');
 
     // …and the dialog still offers the repository it was opened for.
-    await expect(page.locator(`${dialog} gn-modal[open]`)).toBeVisible();
+    await expect(page.locator(`${dialog} ui-modal[open]`)).toBeVisible();
     await expect(page.locator(`${dialog} #archive-ref option[value="feature/test"]`)).toHaveCount(1);
     await expect(page.locator(`${dialog} #archive-ref option[value="other-main"]`)).toHaveCount(0);
   });

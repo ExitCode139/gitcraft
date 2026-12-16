@@ -23,6 +23,7 @@
  */
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { sharedStyles } from '../../styles/shared-styles.ts';
 import { getCommitHistory, getCommitTotal } from '../../services/git/repository.ts';
 import { getRefsByCommit } from '../../services/git/diff-blame.ts';
 import type { Commit, RefInfo, RefsByCommit } from '../../types/git.types.ts';
@@ -60,7 +61,7 @@ const LOAD_MORE_PX = 500;
 
 @customElement('ui-commit-list')
 export class UiCommitList extends LitElement {
-  static styles = css`
+  static styles = [sharedStyles, css`
     :host {
       display: flex;
       flex-direction: column;
@@ -271,7 +272,7 @@ export class UiCommitList extends LitElement {
       font-size: 12.5px;
       text-align: center;
     }
-  `;
+  `];
 
   /** The repository whose history this list shows. */
   @property() repositoryPath = '';
@@ -366,6 +367,14 @@ export class UiCommitList extends LitElement {
   private async load(): Promise<void> {
     const version = ++this.loadVersion;
     const path = this.repositoryPath;
+    // A fresh load replaces the whole row set; a viewport scrolled deep into
+    // the old set would be left staring at a blank region — the top spacer
+    // keeps the scroll extent, so the browser never re-clamps. Go home: the
+    // reload contract is "page 1, from the top" (the old canvas's
+    // full-height scrollbar had the same failure and the same fix).
+    this.listScrollTop = 0;
+    const body = this.shadowRoot?.querySelector('.view-body') as HTMLElement | null;
+    if (body) body.scrollTop = 0;
     this.loading = true;
     this.error = null;
     this.requestUpdate();
@@ -398,6 +407,10 @@ export class UiCommitList extends LitElement {
       if (version === this.loadVersion) {
         this.loading = false;
         this.hasCompletedLoad = true;
+        // A reload can rewrite history away from under the selection (amend /
+        // rebase / squash): reconcile it so the details panel never keeps
+        // showing a commit that is gone (the canvas's validateSelection).
+        if (!this.error) this.revalidateSelection();
         this.notifyChanged();
       }
     }
@@ -518,6 +531,26 @@ export class UiCommitList extends LitElement {
         composed: true,
       }),
     );
+  }
+
+  /**
+   * Reconcile the selection with the freshly loaded row set. A reload after an
+   * amend, rebase or squash rebuilds the history around different OIDs: without
+   * this the details panel would keep showing a commit that is gone from the
+   * repository and its actions would run against a dead OID (the canvas's
+   * validateSelection, adapted to the tower list's single selection).
+   */
+  private revalidateSelection(): void {
+    if (!this.selectedOid) return;
+    // A survivor keeps its selection (pin: an ordinary refresh that keeps the
+    // selected commit must not churn the details panel).
+    if (this.commits.some((c) => c.oid === this.selectedOid)) return;
+    // A reload restarts from the newest page, so a deeper row may simply not be
+    // fetched yet — its absence is no proof the commit is gone. Wait for the
+    // catch-up pages (each re-runs this) before pruning (the canvas's depth
+    // guard). Only clear once the whole history is loaded.
+    if (this.hasMore) return;
+    this.select(null);
   }
 
   private handleRowClick(e: MouseEvent, oid: string): void {
@@ -662,7 +695,11 @@ export class UiCommitList extends LitElement {
     const tips: Array<{ name: string; oid: string }> = [];
     for (const [oid, refs] of Object.entries(this.refsByCommit)) {
       for (const r of refs) {
-        if (r.refType === 'tag') tips.push({ name: r.name, oid });
+        // Display name — the same convention the row badges use (they render
+        // r.shorthand) and the old canvas's tips followed: the palette labels
+        // these "Reveal tag <name> in graph", and the full ref name
+        // (refs/tags/v1.0.0) is internal chrome the user never sees on a row.
+        if (r.refType === 'tag') tips.push({ name: r.shorthand ?? r.name, oid });
       }
     }
     return tips;

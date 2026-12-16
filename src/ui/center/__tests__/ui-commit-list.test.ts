@@ -325,7 +325,9 @@ describe('ui-commit-list', () => {
     expect(el.getLoadedCommits().length).to.equal(5);
     expect(el.hasLoadedCommit('oid0')).to.be.true;
     expect(el.hasLoadedCommit('oid9')).to.be.false;
-    expect(el.getTagTips().map((t) => t.name)).to.deep.equal(['refs/tags/v1']);
+    // Tag tips carry the DISPLAY name (shorthand), matching the row badges —
+    // the palette labels them "Reveal tag v1 in graph".
+    expect(el.getTagTips().map((t) => t.name)).to.deep.equal(['v1']);
     expect(el.getHeadOid()).to.equal('oid0');
   });
 

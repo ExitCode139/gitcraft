@@ -15,7 +15,7 @@ import {
  * surfaces — Ctrl/Cmd+P and the tab bar — rather than the internal flags.
  */
 
-const palette = 'gn-command-palette[open]';
+const palette = 'ui-command-palette[open]';
 
 async function addRepo(page: Page, path: string, name: string): Promise<void> {
   await page.evaluate(
@@ -48,7 +48,10 @@ test.describe('Command palette repository boundary', () => {
 
   test('an open palette closes when the active repository changes', async ({ page }) => {
     await addRepo(page, '/work/other-repo', 'other-repo');
-    await expect(page.locator('gn-toolbar .tab.active')).toHaveAttribute(
+    // Tower: the tab strip collapsed into the repo-chip dropdown (user ruling
+    // 5); the chip's title attribute carries the active repo's PATH — the
+    // tower equivalent of the old `.tab.active` title assertion.
+    await expect(page.locator('ui-toolbar .repo-chip')).toHaveAttribute(
       'title',
       '/work/other-repo'
     );
@@ -56,21 +59,39 @@ test.describe('Command palette repository boundary', () => {
     await page.keyboard.press('Meta+p');
     await expect(page.locator(palette)).toBeVisible();
 
-    // Ctrl+digit, not a click: the palette is a full-screen overlay, so a
-    // click on the tab would dismiss it through the backdrop and prove
-    // nothing about the repository switch.
-    await page.keyboard.press('Control+1');
+    // No Ctrl+digit repo switch survives the tab strip's death (user ruling
+    // 5), and the chip dropdown sits under the palette's full-screen overlay —
+    // so drive the store directly. The shell's repo-change subscription
+    // (ui-shell :2228-2234) closes the palette and clears its per-repo state,
+    // which is exactly the contract under test.
+    await page.evaluate(() => {
+      const stores = (window as unknown as Record<string, unknown>).__GITCRAFT_STORES__ as {
+        repositoryStore: { getState: () => { setActiveByPath: (p: string) => void } };
+      };
+      stores.repositoryStore.getState().setActiveByPath('/tmp/test-repo');
+    });
 
-    await expect(page.locator('gn-toolbar .tab.active')).toHaveAttribute('title', '/tmp/test-repo');
+    await expect(page.locator('ui-toolbar .repo-chip')).toHaveAttribute('title', '/tmp/test-repo');
     await expect(page.locator(palette)).toHaveCount(0);
   });
 
   test('a failed branch load is reported and the palette still opens', async ({ page }) => {
+    // The palette reads the store's branches first (S5b: the always-mounted
+    // branch list mirrors them into the store) and only falls back to the
+    // get_branches IPC when the store has none — the first-frame /
+    // branch-list-failure state. Empty the store so the injected error is
+    // actually hit.
+    await page.evaluate(() => {
+      const stores = (window as unknown as Record<string, unknown>).__GITCRAFT_STORES__ as {
+        repositoryStore: { getState: () => { setBranches: (b: unknown[]) => void } };
+      };
+      stores.repositoryStore.getState().setBranches([]);
+    });
     await injectCommandError(page, 'get_branches', 'branches unavailable');
 
     await page.keyboard.press('Meta+p');
 
-    await expect(page.locator('gn-toast-container .toast.error')).toContainText(
+    await expect(page.locator('ui-toast .toast.error')).toContainText(
       'Failed to load branches: branches unavailable'
     );
     await expect(page.locator(palette)).toBeVisible();
@@ -81,7 +102,7 @@ test.describe('Command palette repository boundary', () => {
 
     await page.keyboard.press('Meta+p');
 
-    await expect(page.locator('gn-toast-container .toast.error')).toContainText(
+    await expect(page.locator('ui-toast .toast.error')).toContainText(
       'Failed to load tracked files: index unreadable'
     );
     await expect(page.locator(palette)).toBeVisible();
@@ -91,7 +112,7 @@ test.describe('Command palette repository boundary', () => {
     await page.keyboard.press('Meta+p');
 
     await expect(page.locator(palette)).toBeVisible();
-    await expect(page.locator('gn-toast-container .toast.error')).toHaveCount(0);
+    await expect(page.locator('ui-toast .toast.error')).toHaveCount(0);
   });
 });
 
@@ -129,7 +150,7 @@ test.describe('Command palette: open the active repository elsewhere', () => {
     expect(calls[0].args).toMatchObject({ path: '/tmp/test-repo' });
 
     await expect(page.locator(palette)).toHaveCount(0);
-    await expect(page.locator('gn-toast-container .toast.error')).toHaveCount(0);
+    await expect(page.locator('ui-toast .toast.error')).toHaveCount(0);
   });
 
   test('Reveal in File Manager runs open_file_manager for the active repository', async ({
@@ -140,7 +161,7 @@ test.describe('Command palette: open the active repository elsewhere', () => {
     await waitForCommand(page, 'open_file_manager');
     const calls = await findCommand(page, 'open_file_manager');
     expect(calls[0].args).toMatchObject({ path: '/tmp/test-repo' });
-    await expect(page.locator('gn-toast-container .toast.error')).toHaveCount(0);
+    await expect(page.locator('ui-toast .toast.error')).toHaveCount(0);
   });
 
   test('Open in Editor opens the repository root in the configured editor', async ({ page }) => {
@@ -152,7 +173,7 @@ test.describe('Command palette: open the active repository elsewhere', () => {
       path: '/tmp/test-repo',
       filePath: '/tmp/test-repo',
     });
-    await expect(page.locator('gn-toast-container .toast.error')).toHaveCount(0);
+    await expect(page.locator('ui-toast .toast.error')).toHaveCount(0);
   });
 
   test('a backend failure surfaces its own message as an error toast', async ({ page }) => {
@@ -165,7 +186,7 @@ test.describe('Command palette: open the active repository elsewhere', () => {
 
     await runCommand(page, 'Open in Terminal');
 
-    await expect(page.locator('gn-toast-container .toast.error')).toContainText(
+    await expect(page.locator('ui-toast .toast.error')).toContainText(
       'No terminal emulator found'
     );
   });
@@ -202,7 +223,7 @@ test.describe('Command palette data freshness', () => {
   // The graph canvas exposes its loaded set as public methods, so the specs
   // drive it through a locator (which pierces the shadow DOM for us) rather
   // than reaching into shadowRoot by hand.
-  const graph = (page: Page) => page.locator('gn-graph-canvas');
+  const graph = (page: Page) => page.locator('ui-commit-list');
 
   /** Wait until the graph canvas holds exactly `count` loaded commits. */
   async function waitForGraphLoaded(page: Page, count: number): Promise<void> {

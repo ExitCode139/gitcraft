@@ -531,6 +531,10 @@ const SKIP_COMMANDS = new Set([
   // App plumbing, not git operations the user ran
   'open_repository',
   'close_repository',
+  // App-menu sync (the HTML menubar's startup / tab open-close / shortcut
+  // rebind plumbing — the native menu carried it on the Rust side, where it
+  // never touched this log).
+  'sync_app_menu',
   // Repository discovery: the "Add repository" browse/scan plumbing.
   'classify_repository_path',
   'scan_for_repositories',

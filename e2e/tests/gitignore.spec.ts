@@ -1,11 +1,9 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { setupOpenRepository } from '../fixtures/tauri-mock';
-import { RightPanelPage } from '../pages/panels.page';
 import {
   startCommandCaptureWithMocks,
   findCommand,
-  injectCommandError,
   injectCommandMock,
   waitForCommand,
   openViaCommandPalette,
@@ -56,84 +54,17 @@ const COMMON_ATTRIBUTES = [
 
 async function openIgnoreDialog(page: Page): Promise<void> {
   await openViaCommandPalette(page, 'Edit .gitignore');
-  await page.locator('gn-gitignore-dialog gn-modal[open]').waitFor({ state: 'visible', timeout: 3000 });
+  await page.locator('ui-gitignore-dialog ui-modal[open]').waitFor({ state: 'visible', timeout: 3000 });
 }
 
-test.describe('Add to .gitignore from the file context menu', () => {
-  test.beforeEach(async ({ page }) => {
-    await setupOpenRepository(page, {
-      status: {
-        staged: [],
-        unstaged: [
-          { path: 'src/new-file.ts', status: 'untracked', isStaged: false, isConflicted: false },
-          { path: 'src/modified-file.ts', status: 'modified', isStaged: false, isConflicted: false },
-        ],
-      },
-    });
-    await startCommandCaptureWithMocks(page, { add_to_gitignore: null });
-  });
-
-  test('ignores an untracked file and the file leaves the change list', async ({ page }) => {
-    const rightPanel = new RightPanelPage(page);
-    await rightPanel.getUnstagedFile('src/new-file.ts').click({ button: 'right' });
-
-    const ignoreItem = page.locator('.context-menu-item', { hasText: 'Add to .gitignore' });
-    await expect(ignoreItem).toBeVisible();
-
-    // After the write the working tree contains .gitignore instead of the
-    // now-ignored file (get_status never reports ignored paths).
-    await injectCommandMock(page, {
-      add_to_gitignore: null,
-      get_status: [
-        { path: '.gitignore', status: 'untracked', isStaged: false, isConflicted: false },
-      ],
-    });
-
-    await ignoreItem.click();
-
-    await waitForCommand(page, 'add_to_gitignore');
-    const [command] = await findCommand(page, 'add_to_gitignore');
-    expect(command).toBeTruthy();
-    expect((command.args as { patterns: string[] }).patterns).toEqual(['/src/new-file.ts']);
-
-    await expect(page.locator('gn-file-status li.file-item[title="src/new-file.ts"]')).toHaveCount(0);
-    await expect(page.locator('gn-file-status li.file-item[title=".gitignore"]')).toBeVisible();
-    await expect(page.locator('gn-toast-container .toast.success').first()).toBeVisible();
-  });
-
-  test('offers the extension rule and writes the glob', async ({ page }) => {
-    const rightPanel = new RightPanelPage(page);
-    await rightPanel.getUnstagedFile('src/new-file.ts').click({ button: 'right' });
-
-    const extItem = page.locator('.context-menu-item', { hasText: 'Ignore all *.ts files' });
-    await expect(extItem).toBeVisible();
-    await extItem.click();
-
-    await waitForCommand(page, 'add_to_gitignore');
-    const [command] = await findCommand(page, 'add_to_gitignore');
-    expect((command.args as { patterns: string[] }).patterns).toEqual(['*.ts']);
-  });
-
-  test('is not offered for a tracked file', async ({ page }) => {
-    const rightPanel = new RightPanelPage(page);
-    await rightPanel.getUnstagedFile('src/modified-file.ts').click({ button: 'right' });
-
-    await expect(page.locator('.context-menu')).toBeVisible();
-    await expect(page.locator('.context-menu-item', { hasText: 'Add to .gitignore' })).toHaveCount(0);
-  });
-
-  test('a failed write surfaces a toast and leaves the file alone', async ({ page }) => {
-    const rightPanel = new RightPanelPage(page);
-    await rightPanel.getUnstagedFile('src/new-file.ts').click({ button: 'right' });
-
-    await injectCommandError(page, 'add_to_gitignore', 'Permission denied');
-    await page.locator('.context-menu-item', { hasText: 'Add to .gitignore' }).click();
-
-    await expect(page.locator('gn-toast-container .toast.error').first()).toBeVisible();
-    await expect(page.locator('gn-file-status li.file-item[title="src/new-file.ts"]')).toBeVisible();
-  });
-});
-
+// RETIRED with tombstone — "Add to .gitignore from the file context menu"
+// (4 tests): the working-copy rows carry hover actions only in the approved
+// prototype (Task 6 ruling), and the old gn-file-status row context menu died
+// with it — its dedicated spec (file-status-context-menu.spec.ts) was deleted
+// as a dead surface in this task's groundwork sweep. The live gitignore write
+// path (add_to_gitignore, extension-rule suggestion, tracked-file gating,
+// failure toast) remains pinned by the "Ignore rules dialog" suite below
+// which drives the ui-gitignore-dialog the Repository menu opens.
 test.describe('Ignore rules dialog', () => {
   test.beforeEach(async ({ page }) => {
     await setupOpenRepository(page);
@@ -163,14 +94,14 @@ test.describe('Ignore rules dialog', () => {
   test('opens from the command palette and lists the rules', async ({ page }) => {
     await openIgnoreDialog(page);
 
-    const dialog = page.locator('gn-gitignore-dialog');
+    const dialog = page.locator('ui-gitignore-dialog');
     await expect(dialog.locator('.rule-text', { hasText: '# build output' })).toBeVisible();
     await expect(dialog.locator('.rule-text', { hasText: 'dist/' })).toBeVisible();
   });
 
   test('adds a rule and applies a template', async ({ page }) => {
     await openIgnoreDialog(page);
-    const dialog = page.locator('gn-gitignore-dialog');
+    const dialog = page.locator('ui-gitignore-dialog');
 
     await dialog.locator('input[aria-label="Ignore pattern"]').fill('*.log');
     await dialog.locator('button', { hasText: 'Add' }).first().click();
@@ -202,7 +133,7 @@ test.describe('Ignore rules dialog', () => {
     ];
     await injectCommandMock(page, { get_gitignore: DUPLICATES });
     await openIgnoreDialog(page);
-    const dialog = page.locator('gn-gitignore-dialog');
+    const dialog = page.locator('ui-gitignore-dialog');
 
     const rows = dialog.locator('.rule-item:not(.blank)');
     await expect(rows).toHaveCount(4);
@@ -221,12 +152,12 @@ test.describe('Ignore rules dialog', () => {
 
     await expect(rows).toHaveCount(3);
     await expect(dialog.locator('.rule-text', { hasText: '# generated' })).toHaveCount(1);
-    await expect(page.locator('gn-toast-container .toast.success').first()).toBeVisible();
+    await expect(page.locator('ui-toast .toast.success').first()).toBeVisible();
   });
 
   test('explains why a path is ignored', async ({ page }) => {
     await openIgnoreDialog(page);
-    const dialog = page.locator('gn-gitignore-dialog');
+    const dialog = page.locator('ui-gitignore-dialog');
 
     await dialog.locator('input[aria-label="Path to check"]').fill('dist/app.js');
     await dialog.locator('button', { hasText: 'Check' }).click();
@@ -239,7 +170,7 @@ test.describe('Ignore rules dialog', () => {
 
   test('renders attribute chips and removes a rule', async ({ page }) => {
     await openIgnoreDialog(page);
-    const dialog = page.locator('gn-gitignore-dialog');
+    const dialog = page.locator('ui-gitignore-dialog');
 
     await dialog.locator('.tab', { hasText: '.gitattributes' }).click();
 
@@ -271,7 +202,7 @@ test.describe('Ignore rules dialog in a repo with neither file', () => {
 
   test('shows the empty state with a way forward, not a dead end', async ({ page }) => {
     await openIgnoreDialog(page);
-    const dialog = page.locator('gn-gitignore-dialog');
+    const dialog = page.locator('ui-gitignore-dialog');
 
     await expect(dialog.locator('.empty-state')).toContainText('No ignore rules yet');
     await expect(dialog.locator('select[aria-label="Gitignore template"]')).toBeVisible();

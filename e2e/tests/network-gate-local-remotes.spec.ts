@@ -60,7 +60,9 @@ async function setAllowlist(page: Page, allowlist: string[]): Promise<void> {
 }
 
 function fetchButton(page: Page) {
-  return page.locator('gn-context-dashboard').getByRole('button', { name: /Fetch/i });
+  // The context dashboard is gone (Task 2/11); the toolbar's Fetch button is
+  // the only mouse route now — same locator pattern toolbar.spec.ts uses.
+  return page.locator('ui-toolbar').getByRole('button', { name: /Fetch/i });
 }
 
 async function mockLocalOrigin(page: Page, url = LOCAL_REMOTE): Promise<void> {

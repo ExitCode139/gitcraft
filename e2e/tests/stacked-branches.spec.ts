@@ -49,23 +49,23 @@ test.describe('Stacked branches', () => {
   });
 
   test('shows each stack bottom-to-top with restack state', async ({ page }) => {
-    const rows = page.locator('gn-branch-list .stack-branch');
+    const rows = page.locator('ui-branch-list .stack-branch');
     await expect(rows).toHaveCount(2);
     await expect(rows.nth(0)).toContainText('feat-a');
     await expect(rows.nth(0)).toContainText('+2');
     await expect(rows.nth(1)).toContainText('feat-b');
     await expect(rows.nth(1).locator('.stack-badge')).toHaveText('needs restack');
-    await expect(page.locator('gn-branch-list .stack-base')).toContainText('on main');
+    await expect(page.locator('ui-branch-list .stack-base')).toContainText('on main');
   });
 
   test('Stack on… declares a parent and reports success', async ({ page }) => {
-    await page.locator('gn-branch-list .branch-item:not(.stack-branch)', { hasText: 'loose' }).click({ button: 'right' });
+    await page.locator('ui-branch-list .branch-item:not(.stack-branch)', { hasText: 'loose' }).click({ button: 'right' });
     await page.locator('.context-menu-item[data-action="stack-on"]').click();
 
-    const input = page.locator('gn-prompt-dialog input');
+    const input = page.locator('ui-prompt-dialog input');
     await expect(input).toBeVisible();
     await input.fill('feat-b');
-    await page.locator('gn-prompt-dialog .btn-primary').click();
+    await page.locator('ui-prompt-dialog .btn-primary').click();
 
     await waitForCommand(page, 'set_branch_parent');
     const calls = await findCommand(page, 'set_branch_parent');
@@ -75,20 +75,20 @@ test.describe('Stacked branches', () => {
 
   test('Stack on… shows the backend refusal', async ({ page }) => {
     await injectCommandError(page, 'set_branch_parent', 'stacking feat-a on it would make a loop');
-    await page.locator('gn-branch-list .stack-branch', { hasText: 'feat-a' }).click({ button: 'right' });
+    await page.locator('ui-branch-list .stack-branch', { hasText: 'feat-a' }).click({ button: 'right' });
     await expect(page.locator('.context-menu-item[data-action="stack-on"]')).toContainText('Change Stack Parent');
     await page.locator('.context-menu-item[data-action="stack-on"]').click();
 
-    const input = page.locator('gn-prompt-dialog input');
+    const input = page.locator('ui-prompt-dialog input');
     await expect(input).toBeVisible();
     await input.fill('feat-b');
-    await page.locator('gn-prompt-dialog .btn-primary').click();
+    await page.locator('ui-prompt-dialog .btn-primary').click();
 
     await expect(page.locator('.toast', { hasText: 'would make a loop' })).toBeVisible();
   });
 
   test('Remove from Stack clears the parent and the section updates', async ({ page }) => {
-    await page.locator('gn-branch-list .stack-branch', { hasText: 'feat-b' }).click({ button: 'right' });
+    await page.locator('ui-branch-list .stack-branch', { hasText: 'feat-b' }).click({ button: 'right' });
     // After the clear, the backend reports only feat-a stacked.
     await startCommandCaptureWithMocks(page, {
       get_stacks: [{ base: 'main', branches: [STACKS[0].branches[0]] }],
@@ -99,7 +99,7 @@ test.describe('Stacked branches', () => {
     await waitForCommand(page, 'clear_branch_parent');
     expect((await findCommand(page, 'clear_branch_parent'))[0].args).toMatchObject({ branch: 'feat-b' });
     await expect(page.locator('.toast', { hasText: 'feat-b removed from its stack' })).toBeVisible();
-    await expect(page.locator('gn-branch-list .stack-branch')).toHaveCount(1);
+    await expect(page.locator('ui-branch-list .stack-branch')).toHaveCount(1);
   });
 
   test('palette explains it cannot move below the base', async ({ page }) => {
@@ -112,7 +112,7 @@ test.describe('Stacked branches', () => {
     await app.executeCommand('Stack: check out the branch above');
     await waitForCommand(page, 'checkout_with_autostash');
     expect(JSON.stringify((await findCommand(page, 'checkout_with_autostash'))[0].args)).toContain('feat-a');
-    await expect(page.locator('gn-branch-list .branch-item.active:not(.stack-branch)')).toContainText('feat-a');
+    await expect(page.locator('ui-branch-list .branch-item.active:not(.stack-branch)')).toContainText('feat-a');
 
     await app.executeCommand('Stack: check out the branch below');
     await expect.poll(async () => (await findCommand(page, 'checkout_with_autostash')).length).toBe(2);

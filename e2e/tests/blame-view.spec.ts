@@ -67,6 +67,39 @@ const BLAME_MOCK_DATA = {
 };
 
 /**
+ * Select a commit by dispatching commit-selected on the graph list. The
+ * detail dock early-returns on mode='empty' (ui-right-pane.ts:875) and the
+ * real blame entry (commit-details' "View blame") ALWAYS has a commit
+ * selected, so every store-driven open in this spec mirrors that selection
+ * first (ui-commit-list is mounted-but-hidden in working-copy mode, so the
+ * handle resolves there too).
+ */
+async function selectDockCommit(page: import('@playwright/test').Page): Promise<void> {
+  const listHandle = await page.locator('ui-commit-list').elementHandle();
+  await page.evaluate(([el]) => {
+    if (!el) throw new Error('ui-commit-list not found');
+    const commit = {
+      oid: 'abc123def456',
+      shortId: 'abc123d',
+      message: 'Initial commit',
+      summary: 'Initial commit',
+      body: null,
+      author: { name: 'Alice', email: 'alice@example.com', timestamp: 1609459200 },
+      committer: { name: 'Alice', email: 'alice@example.com', timestamp: 1609459200 },
+      parentIds: [],
+      timestamp: 1609459200,
+    };
+    el.dispatchEvent(
+      new CustomEvent('commit-selected', {
+        detail: { commit, commits: [commit], refs: [] },
+        bubbles: true,
+        composed: true,
+      })
+    );
+  }, [listHandle] as const);
+}
+
+/**
  * Open the blame view by setting app-shell state and providing mock blame data.
  * Also intercepts get_file_blame so the component receives data.
  */
@@ -89,6 +122,7 @@ async function openBlameView(page: import('@playwright/test').Page): Promise<voi
       appShell.blameCommitOid = null;
     }
   });
+  await selectDockCommit(page);
   await openAppDialog(page, 'blame');
 
   // Wait for the blame view to become visible
@@ -223,6 +257,7 @@ test.describe('Blame View - Error Scenarios', () => {
         appShell.blameCommitOid = null;
       }
     });
+    await selectDockCommit(page);
     await openAppDialog(page, 'blame');
 
     // Wait for the blame view to appear in the DOM
@@ -251,6 +286,7 @@ test.describe('Blame View - Error Scenarios', () => {
         appShell.blameCommitOid = null;
       }
     });
+    await selectDockCommit(page);
     await openAppDialog(page, 'blame');
 
     // Wait for the blame view to appear

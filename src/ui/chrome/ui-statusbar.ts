@@ -9,10 +9,11 @@
  */
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
+import { sharedStyles } from '../../styles/shared-styles.ts';
 
 @customElement('ui-statusbar')
 export class UiStatusbar extends LitElement {
-  static styles = css`
+  static styles = [sharedStyles, css`
     :host {
       display: block;
       flex-shrink: 0;
@@ -52,7 +53,7 @@ export class UiStatusbar extends LitElement {
       align-items: center;
       gap: 4px;
     }
-  `;
+  `];
 
   /** The active repository's folder; empty renders nothing but the bar. */
   @property() repositoryPath = '';

@@ -25,12 +25,13 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { sharedStyles } from '../../styles/shared-styles.ts';
 import { getCommitFiles } from '../../services/git.service.ts';
 import type { Commit, CommitFileEntry } from '../../types/git.types.ts';
 
 @customElement('ui-commit-detail')
 export class UiCommitDetail extends LitElement {
-  static styles = css`
+  static styles = [sharedStyles, css`
     :host {
       display: flex;
       flex: 1;
@@ -182,7 +183,7 @@ export class UiCommitDetail extends LitElement {
       font-size: 12.5px;
       text-align: center;
     }
-  `;
+  `];
 
   @property() repositoryPath = '';
   /** The drilled-into commit; null (or '') fetches nothing. */

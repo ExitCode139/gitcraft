@@ -52,7 +52,7 @@ async function openStackOnGitHub(page: Page, overrides: Record<string, unknown> 
   await initializeRepositoryStore(page, { branches: BRANCHES });
 }
 
-const syncButton = (page: Page) => page.locator('gn-branch-list .sync-prs-btn');
+const syncButton = (page: Page) => page.locator('ui-branch-list .sync-prs-btn');
 
 test.describe('Stacked pull requests', () => {
   test('opens the missing PR on its parent and writes the stack table into every PR', async ({ page }) => {

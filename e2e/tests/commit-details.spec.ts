@@ -10,9 +10,11 @@ import {
 } from '../fixtures/test-helpers';
 
 /**
- * Helper to select a commit by dispatching the commit-selected event on the graph canvas.
- * The graph canvas is inside app-shell's shadow DOM, so we traverse it manually.
- * The event handler on app-shell sets selectedCommit and auto-switches to the Details tab.
+ * Helper to select a commit by dispatching the commit-selected event on the
+ * commit list. The list lives in ui-shell's shadow DOM and stays mounted
+ * (CSS-hidden) in working-copy mode, so the elementHandle resolves either
+ * way. The shell's handler sets selectedCommit, which flips the right pane
+ * to commit mode and mounts ui-commit-details — there is no Details tab.
  */
 async function selectCommit(
   page: import('@playwright/test').Page,
@@ -28,10 +30,10 @@ async function selectCommit(
     timestamp: number;
   }
 ): Promise<void> {
-  const graphCanvas = page.locator('gn-graph-canvas');
+  const graphCanvas = page.locator('ui-commit-list');
   const handle = await graphCanvas.elementHandle();
   await page.evaluate(([el, commitData]) => {
-    if (!el) throw new Error('gn-graph-canvas not found');
+    if (!el) throw new Error('ui-commit-list not found');
     el.dispatchEvent(
       new CustomEvent('commit-selected', {
         detail: { commit: commitData, commits: [commitData], refs: [] },
@@ -42,7 +44,7 @@ async function selectCommit(
   }, [handle, commit] as const);
 
   // Wait for the commit details component to receive the commit and render
-  await page.locator('gn-commit-details .commit-message').waitFor({ state: 'visible', timeout: 5000 });
+  await page.locator('ui-commit-details .commit-message').waitFor({ state: 'visible', timeout: 5000 });
 }
 
 /** Default commit used for most tests */
@@ -75,15 +77,11 @@ test.describe('Commit Details Panel', () => {
     await selectCommit(page, defaultCommit);
   });
 
-  test('should show commit details panel when Details tab is clicked', async () => {
-    await rightPanel.switchToDetails();
-
+  test('should show commit details panel when a commit is selected', async () => {
     await expect(rightPanel.commitDetails).toBeVisible();
   });
 
   test('should show commit SHA', async () => {
-    await rightPanel.switchToDetails();
-
     // The component renders SHA in a <code class="commit-oid"> element
     const shaElement = rightPanel.commitDetails.locator('.commit-oid');
     await expect(shaElement).toBeVisible();
@@ -92,8 +90,6 @@ test.describe('Commit Details Panel', () => {
   });
 
   test('should show author name', async () => {
-    await rightPanel.switchToDetails();
-
     // Author section has section-title "Author" followed by meta-value with name
     const authorSection = rightPanel.commitDetails.locator('.section', { hasText: 'Author' });
     await expect(authorSection).toBeVisible();
@@ -103,8 +99,6 @@ test.describe('Commit Details Panel', () => {
   });
 
   test('should show timestamp', async () => {
-    await rightPanel.switchToDetails();
-
     // Timestamp is in a .timestamp element within the Author section
     const timestamp = rightPanel.commitDetails.locator('.timestamp');
     await expect(timestamp).toBeVisible();
@@ -114,8 +108,6 @@ test.describe('Commit Details Panel', () => {
   });
 
   test('should show commit message summary', async () => {
-    await rightPanel.switchToDetails();
-
     const summary = rightPanel.commitDetails.locator('.commit-message');
     await expect(summary).toBeVisible();
     await expect(summary).toContainText('Initial commit');
@@ -133,24 +125,18 @@ test.describe('Commit Details - Files Changed', () => {
   });
 
   test('should show files changed section', async () => {
-    await rightPanel.switchToDetails();
-
     // The section title is "Files Changed (N)" where N is the count
     const filesSection = rightPanel.commitDetails.locator('.section-title', { hasText: 'Files Changed' });
     await expect(filesSection).toBeVisible();
   });
 
   test('should list exactly 3 files', async () => {
-    await rightPanel.switchToDetails();
-
     // Wait for file items to appear
     const fileItems = rightPanel.commitFilesChanged;
     await expect(fileItems).toHaveCount(3);
   });
 
   test('should display file names', async () => {
-    await rightPanel.switchToDetails();
-
     await expect(rightPanel.commitFilesChanged).toHaveCount(3);
 
     // Check individual file names are present (filenames are just the basename)
@@ -161,8 +147,6 @@ test.describe('Commit Details - Files Changed', () => {
   });
 
   test('file items should be clickable', async () => {
-    await rightPanel.switchToDetails();
-
     await expect(rightPanel.commitFilesChanged).toHaveCount(3);
 
     // Click the first file item - it should get selected
@@ -174,8 +158,6 @@ test.describe('Commit Details - Files Changed', () => {
   });
 
   test('should show file status indicators', async () => {
-    await rightPanel.switchToDetails();
-
     await expect(rightPanel.commitFilesChanged).toHaveCount(3);
 
     // First file is 'modified' -> status label 'M'
@@ -201,8 +183,6 @@ test.describe('Commit Details - Context Menu', () => {
   });
 
   test('should open context menu on right-click on file', async () => {
-    await rightPanel.switchToDetails();
-
     await expect(rightPanel.commitFilesChanged).toHaveCount(3);
 
     // Right-click on the first file item
@@ -214,8 +194,6 @@ test.describe('Commit Details - Context Menu', () => {
   });
 
   test('context menu should have View diff option', async () => {
-    await rightPanel.switchToDetails();
-
     await expect(rightPanel.commitFilesChanged).toHaveCount(3);
     await rightPanel.commitFilesChanged.first().click({ button: 'right' });
 
@@ -227,8 +205,6 @@ test.describe('Commit Details - Context Menu', () => {
   });
 
   test('context menu should have Copy file path option', async () => {
-    await rightPanel.switchToDetails();
-
     await expect(rightPanel.commitFilesChanged).toHaveCount(3);
     await rightPanel.commitFilesChanged.first().click({ button: 'right' });
 
@@ -240,8 +216,6 @@ test.describe('Commit Details - Context Menu', () => {
   });
 
   test('context menu should have View history option', async () => {
-    await rightPanel.switchToDetails();
-
     await expect(rightPanel.commitFilesChanged).toHaveCount(3);
     await rightPanel.commitFilesChanged.first().click({ button: 'right' });
 
@@ -253,8 +227,6 @@ test.describe('Commit Details - Context Menu', () => {
   });
 
   test('context menu should have View blame option for non-deleted files', async () => {
-    await rightPanel.switchToDetails();
-
     await expect(rightPanel.commitFilesChanged).toHaveCount(3);
     // Right-click on the first file (modified, not deleted)
     await rightPanel.commitFilesChanged.first().click({ button: 'right' });
@@ -291,16 +263,12 @@ test.describe('Commit Details - Parent Commits', () => {
   });
 
   test('should show parent commit section', async () => {
-    await rightPanel.switchToDetails();
-
     // The parent section has section-title "Parent"
     const parentSection = rightPanel.commitDetails.locator('.section-title', { hasText: 'Parent' });
     await expect(parentSection).toBeVisible();
   });
 
   test('should show parent commit OID as clickable link', async () => {
-    await rightPanel.switchToDetails();
-
     const parentOid = rightPanel.commitDetails.locator('.parent-oid');
     await expect(parentOid).toBeVisible();
     // Parent OID should show first 7 chars of 'abc123def456'
@@ -308,8 +276,6 @@ test.describe('Commit Details - Parent Commits', () => {
   });
 
   test('parent OID should be clickable', async ({ page }) => {
-    await rightPanel.switchToDetails();
-
     await startCommandCapture(page);
 
     const parentOid = rightPanel.commitDetails.locator('.parent-oid');
@@ -336,7 +302,7 @@ test.describe('Commit Details - Error Handling', () => {
     // Select the commit AFTER injecting the error
     await selectCommit(page, defaultCommit);
 
-    await rightPanel.switchToDetails();
+
 
     // The component should still be visible and not crash
     await expect(rightPanel.commitDetails).toBeVisible();
@@ -389,7 +355,7 @@ test.describe('Commit Details - UI Outcome Verification', () => {
     });
 
     await selectCommit(page, defaultCommit);
-    await rightPanel.switchToDetails();
+
 
     // Wait for file items to appear
     await expect(rightPanel.commitFilesChanged).toHaveCount(3);
@@ -426,7 +392,7 @@ test.describe('Commit Details - UI Outcome Verification', () => {
 
     await injectCommandMock(page, { get_commit_files: [] });
     await selectCommit(page, mergeCommit);
-    await rightPanel.switchToDetails();
+
 
     // Verify the parent section is visible
     const parentSection = rightPanel.commitDetails.locator('.section-title', { hasText: 'Parent' });
@@ -459,7 +425,7 @@ test.describe('Commit Details - UI Outcome Verification', () => {
 
     await injectCommandMock(page, { get_commit_files: [] });
     await selectCommit(page, rootCommit);
-    await rightPanel.switchToDetails();
+
 
     // Verify the commit details panel is visible
     await expect(rightPanel.commitDetails).toBeVisible();
@@ -487,7 +453,7 @@ test.describe('Commit Details - Restore file from commit', () => {
   ];
 
   const restoreItem = (page: import('@playwright/test').Page) =>
-    page.locator('gn-commit-details .context-menu .context-menu-item', {
+    page.locator('ui-commit-details .context-menu .context-menu-item', {
       hasText: 'Restore this version',
     });
 
@@ -506,7 +472,7 @@ test.describe('Commit Details - Restore file from commit', () => {
       'plugin:dialog|message': 'Ok',
     });
     await selectCommit(page, defaultCommit);
-    await rightPanel.switchToDetails();
+
     await expect(rightPanel.commitFilesChanged).toHaveCount(2);
   });
 
@@ -532,7 +498,7 @@ test.describe('Commit Details - Restore file from commit', () => {
     expect(args.filePath).toBe('src/main.ts');
     expect(args.commit).toBe('abc123def456');
 
-    const toast = page.locator('gn-toast-container .toast.success .toast-message');
+    const toast = page.locator('ui-toast .toast.success .toast-message');
     await expect(toast).toBeVisible();
     await expect(toast).toContainText('src/main.ts');
   });
@@ -562,7 +528,7 @@ test.describe('Commit Details - Restore file from commit', () => {
       .poll(async () => (await findCommand(page, 'plugin:dialog|message')).length)
       .toBeGreaterThan(0);
     expect(await findCommand(page, 'checkout_file_from_commit')).toHaveLength(0);
-    await expect(page.locator('gn-toast-container .toast')).toHaveCount(0);
+    await expect(page.locator('ui-toast .toast')).toHaveCount(0);
   });
 
   test('shows an error toast when the restore fails', async ({ page }) => {
@@ -571,7 +537,7 @@ test.describe('Commit Details - Restore file from commit', () => {
     await rightPanel.commitFilesChanged.first().click({ button: 'right' });
     await restoreItem(page).click();
 
-    const toast = page.locator('gn-toast-container .toast.error .toast-message');
+    const toast = page.locator('ui-toast .toast.error .toast-message');
     await expect(toast).toBeVisible();
     await expect(toast).toContainText('File not found in commit');
   });
@@ -623,7 +589,7 @@ test.describe('Commit Details - Renamed Files', () => {
     });
 
     await selectCommit(page, defaultCommit);
-    await rightPanel.switchToDetails();
+
 
     // The file list must badge the entry as a rename and name where it came from.
     await expect(rightPanel.commitFilesChanged).toHaveCount(1);
@@ -671,7 +637,7 @@ test.describe('Commit Details - Renamed Files', () => {
     });
 
     await selectCommit(page, defaultCommit);
-    await rightPanel.switchToDetails();
+
     await rightPanel.commitFilesChanged.first().click();
 
     const diffView = page.locator('ui-diff-view');
@@ -687,7 +653,7 @@ test.describe('Commit Details - Renamed Files', () => {
     await injectCommandError(page, 'get_commit_file_diff', 'File not found in commit');
 
     await selectCommit(page, defaultCommit);
-    await rightPanel.switchToDetails();
+
     await rightPanel.commitFilesChanged.first().click();
 
     const diffView = page.locator('ui-diff-view');

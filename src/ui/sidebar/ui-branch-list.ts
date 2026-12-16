@@ -711,6 +711,21 @@ export class UiBranchList extends LitElement {
    *  renders every remote branch flat — the prototype's Remote toggle row. */
   @property({ type: String }) scope: 'local' | 'remote' = 'local';
 
+  /**
+   * True only for the instance that OWNS the branch-cleanup dialog: the
+   * classic/local list — never a per-remote VIEW instance (remoteName) and
+   * never the Tower Remote section (scope='remote'), which browses remote
+   * branches and has nothing to clean up. The sidebar mounts a local AND a
+   * remote-scope instance for the same repo; if the remote one passed the
+   * ownership guard it registered the `open-branch-cleanup` window listener
+   * and rendered its own dialog, so the palette's single open event fanned
+   * out into two stacked cleanup dialogs (duplicate rows / strict-mode
+   * violations). Pin: ui-branch-list-cleanup-ownership.test.ts.
+   */
+  private get ownsCleanup(): boolean {
+    return !this.remoteName && this.scope === 'local';
+  }
+
   @state() private localBranches: Branch[] = [];
   /** Remote branches (scope='remote' source), separated at load time. */
   @state() private remoteBranches: Branch[] = [];
@@ -851,11 +866,12 @@ export class UiBranchList extends LitElement {
     document.addEventListener('click', this.handleDocumentClick);
     document.addEventListener('keydown', this.handleKeydown);
     window.addEventListener('repository-refresh', this.handleRepositoryRefresh);
-    // View instances host no cleanup dialog (the OWNER's is the only one;
-    // N expanded remotes must not fan the palette's single open event into
-    // N+1 stacked modals), so they register neither the open listener nor
-    // the scan-result subscription that feeds its badge.
-    if (!this.remoteName) {
+    // Non-owner instances (see ownsCleanup: per-remote VIEW instances and
+    // the Tower Remote section) host no cleanup dialog — the OWNER's is the
+    // only one; they must not fan the palette's single open event into
+    // stacked modals — so they register neither the open listener nor the
+    // scan-result subscription that feeds its badge.
+    if (this.ownsCleanup) {
       window.addEventListener('open-branch-cleanup', this.handleExternalCleanupOpen);
       this.cleanupScanUnsubscribe = subscribeCleanupScanResults((repoPath) => {
         this.applyPublishedCleanupResult(repoPath);
@@ -910,7 +926,7 @@ export class UiBranchList extends LitElement {
     this.viewInteractive = false;
     document.removeEventListener('click', this.handleDocumentClick);
     document.removeEventListener('keydown', this.handleKeydown);
-    if (!this.remoteName) {
+    if (this.ownsCleanup) {
       window.removeEventListener('open-branch-cleanup', this.handleExternalCleanupOpen);
     }
     window.removeEventListener('repository-refresh', this.handleRepositoryRefresh);
@@ -3051,17 +3067,17 @@ export class UiBranchList extends LitElement {
     // discard an in-progress rebase plan the user built before switching
     // tabs. Keeping them at a stable template position preserves the element
     // instances across loading/error toggles.
-    // View instances host NO dialog: with remotes defaulting to expanded,
-    // rendering one per embedded list would stack N+1 cleanup modals when
-    // the palette fires its single open-branch-cleanup event.
-    const dialogs = this.remoteName
-      ? nothing
-      : html`
+    // Non-owner instances host NO dialog (see ownsCleanup): per-remote VIEW
+    // instances and the Tower Remote section would otherwise stack cleanup
+    // modals when the palette fires its single open-branch-cleanup event.
+    const dialogs = this.ownsCleanup
+      ? html`
           <ui-branch-cleanup-dialog
             .repositoryPath=${this.repositoryPath}
             @cleanup-complete=${this.handleCleanupComplete}
           ></ui-branch-cleanup-dialog>
-        `;
+        `
+      : nothing;
 
     // ONE stable outer template: the dialogs sit at a FIXED position and the
     // loading/error/content choice is a nested conditional slot. Returning

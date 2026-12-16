@@ -49,7 +49,7 @@ async function openFeed(page: Page, overrides: Record<string, unknown> = {}): Pr
   await expect(feed(page).locator('.file[data-file="src/net.ts"]')).toBeVisible();
 }
 
-const feed = (page: Page) => page.locator('gn-change-feed-dialog');
+const feed = (page: Page) => page.locator('ui-change-feed-dialog');
 const hunkAction = (page: Page, file: string, hunk: string, action: string) =>
   feed(page).locator(`.file[data-file="${file}"] .hunk[data-hunk="${hunk}"] [data-action="${action}"]`);
 

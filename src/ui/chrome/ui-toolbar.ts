@@ -21,6 +21,7 @@
  */
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { sharedStyles } from '../../styles/shared-styles.ts';
 import { repositoryStore, type OpenRepository } from '../../stores/index.ts';
 import { showToast } from '../../services/notification.service.ts';
 import {
@@ -51,7 +52,7 @@ const SEARCH_DEBOUNCE_MS = 200;
 
 @customElement('ui-toolbar')
 export class UiToolbar extends LitElement {
-  static styles = css`
+  static styles = [sharedStyles, css`
     :host {
       display: block;
       flex-shrink: 0;
@@ -331,7 +332,7 @@ export class UiToolbar extends LitElement {
     ui-init-dialog {
       display: block;
     }
-  `;
+  `];
 
   /** Mirrors the store so Lit sees tab changes (gn-toolbar's pattern). */
   @state() private openRepositories: OpenRepository[] = [];

@@ -1,6 +1,5 @@
 import { test, expect } from '@playwright/test';
 import { setupOpenRepository } from '../fixtures/tauri-mock';
-import { RightPanelPage } from '../pages/panels.page';
 import {
   startCommandCaptureWithMocks,
   findCommand,
@@ -79,11 +78,18 @@ const MOCK_ENTRIES = [
  * Trigger file history display through the dialog store.
  * This mirrors the pattern used by the blame-view tests and reliably
  * triggers Lit's reactive update cycle.
+ *
+ * Tower layout: the file-history pane lives in the detail dock
+ * (ui-right-pane), which renders detail views ONLY in 'working'/'commit'
+ * mode — 'empty' (nothing selected) is a pure prompt. The real entry
+ * (ui-commit-details' history button / context menu) always has a commit
+ * selected, so mirror that: select a commit first, then open the dialog.
  */
 async function showFileHistory(
   page: import('@playwright/test').Page,
   filePath = 'src/main.ts'
 ): Promise<void> {
+  await selectHistoryCommit(page);
   await openAppDialog(page, 'fileHistory', { filePath });
 
   await page.locator('ui-file-history').waitFor({ state: 'attached', timeout: 5000 });
@@ -289,8 +295,9 @@ test.describe('File History - Renamed Files', () => {
   test('View on a pre-rename entry diffs the old path, not the current one', async ({ page }) => {
     await page.locator('ui-file-history .view-diff-btn').nth(2).click();
 
-    // The diff pane header shows the historical path the diff was taken for.
-    await expect(page.locator('.dock-path')).toHaveText('src/old-main.ts');
+    // The diff pane header shows the historical path the diff was taken for
+    // (the old right pane's .dock-path → the tower dock's .rp-path).
+    await expect(page.locator('ui-right-pane .rp-path')).toHaveText('src/old-main.ts');
 
     await waitForCommand(page, 'get_commit_file_diff');
     const commands = await findCommand(page, 'get_commit_file_diff');
@@ -303,7 +310,7 @@ test.describe('File History - Renamed Files', () => {
   test('View on a post-rename entry still diffs the current path', async ({ page }) => {
     await page.locator('ui-file-history .view-diff-btn').first().click();
 
-    await expect(page.locator('.dock-path')).toHaveText('src/main.ts');
+    await expect(page.locator('ui-right-pane .rp-path')).toHaveText('src/main.ts');
     await waitForCommand(page, 'get_commit_file_diff');
     const commands = await findCommand(page, 'get_commit_file_diff');
     expect(commands.length).toBeGreaterThan(0);
@@ -496,9 +503,9 @@ const HISTORY_DIFF = {
 
 /** Select a commit by dispatching commit-selected on the graph canvas. */
 async function selectHistoryCommit(page: import('@playwright/test').Page): Promise<void> {
-  const handle = await page.locator('gn-graph-canvas').elementHandle();
+  const handle = await page.locator('ui-commit-list').elementHandle();
   await page.evaluate(([el, commitData]) => {
-    if (!el) throw new Error('gn-graph-canvas not found');
+    if (!el) throw new Error('ui-commit-list not found');
     el.dispatchEvent(
       new CustomEvent('commit-selected', {
         detail: { commit: commitData, commits: [commitData], refs: [] },
@@ -508,14 +515,11 @@ async function selectHistoryCommit(page: import('@playwright/test').Page): Promi
     );
   }, [handle, HISTORY_COMMIT] as const);
 
-  await page.locator('gn-commit-details .commit-message').waitFor({ state: 'visible', timeout: 5000 });
+  await page.locator('ui-commit-details .commit-message').waitFor({ state: 'visible', timeout: 5000 });
 }
 
 test.describe('File History - opening over another center-pane view', () => {
-  let rightPanel: RightPanelPage;
-
   test.beforeEach(async ({ page }) => {
-    rightPanel = new RightPanelPage(page);
     await setupOpenRepository(page);
     await startCommandCaptureWithMocks(page, {
       // These tests only assert which pane is mounted, so they use the fixture
@@ -529,12 +533,14 @@ test.describe('File History - opening over another center-pane view', () => {
       get_commit_file_diff: HISTORY_DIFF,
       get_file_blame: HISTORY_BLAME,
     });
+    // Selecting a commit flips the right pane into commit mode on its own —
+    // the old Changes/Details/Analytics tab strip is gone (the pane is
+    // mode-driven), so there is no switchToDetails() step any more.
     await selectHistoryCommit(page);
-    await rightPanel.switchToDetails();
   });
 
   test('the History button replaces an open diff instead of doing nothing', async ({ page }) => {
-    const fileRow = page.locator('gn-commit-details .file-item').first();
+    const fileRow = page.locator('ui-commit-details .file-item').first();
     await fileRow.click();
     await expect(page.locator('ui-diff-view')).toBeVisible();
 
@@ -546,7 +552,7 @@ test.describe('File History - opening over another center-pane view', () => {
   });
 
   test('the History button replaces an open blame view', async ({ page }) => {
-    const fileRow = page.locator('gn-commit-details .file-item').first();
+    const fileRow = page.locator('ui-commit-details .file-item').first();
     await fileRow.hover();
     await fileRow.locator('button[title="View file blame"]').click();
     await expect(page.locator('ui-blame-view')).toBeVisible();
@@ -559,7 +565,7 @@ test.describe('File History - opening over another center-pane view', () => {
   });
 
   test('Escape after opening history does not resurrect the diff', async ({ page }) => {
-    const fileRow = page.locator('gn-commit-details .file-item').first();
+    const fileRow = page.locator('ui-commit-details .file-item').first();
     await fileRow.click();
     await expect(page.locator('ui-diff-view')).toBeVisible();
 
@@ -582,7 +588,7 @@ test.describe('File History - opening over another center-pane view', () => {
     // moves on to a different file. The diff outranks history, so a stale
     // history pane stays invisible until the diff closes — and then it
     // ambushes the user with the file they left behind.
-    const rows = page.locator('gn-commit-details .file-item');
+    const rows = page.locator('ui-commit-details .file-item');
     const first = rows.first();
     await first.hover();
     await first.locator('button[title="View file history"]').click();
@@ -616,11 +622,11 @@ test.describe('File History - Error Scenarios', () => {
     // Inject an error so the next call to get_file_history will fail
     await injectCommandError(page, 'get_file_history', 'Failed to get history');
 
-    // Trigger the file history panel (which will call get_file_history and get the error)
-    await openAppDialog(page, 'fileHistory', { filePath: 'src/main.ts' });
-
-    // Wait for the file history panel to appear in the DOM
-    await page.locator('ui-file-history').waitFor({ state: 'attached', timeout: 5000 });
+    // Trigger the file history panel (which will call get_file_history and
+    // get the error). The helper selects a commit first — the tower dock
+    // only renders detail views in working/commit mode — and waits for the
+    // panel to attach; the failed invoke is still recorded for capture.
+    await showFileHistory(page);
 
     // The error should be displayed — either an error element in the panel or a toast
     await expect(
@@ -670,7 +676,7 @@ test.describe('File History - Restore this version', () => {
     expect(args.filePath).toBe('src/main.ts');
     expect(args.commit).toBe('def789ghi012345');
 
-    const toast = page.locator('gn-toast-container .toast.success .toast-message');
+    const toast = page.locator('ui-toast .toast.success .toast-message');
     await expect(toast).toBeVisible();
     await expect(toast).toContainText('src/main.ts');
   });
@@ -685,7 +691,7 @@ test.describe('File History - Restore this version', () => {
     await page.locator('ui-file-history .commit-item').nth(1).click({ button: 'right' });
     await restoreItem(page).click();
 
-    const toast = page.locator('gn-toast-container .toast.error .toast-message');
+    const toast = page.locator('ui-toast .toast.error .toast-message');
     await expect(toast).toBeVisible();
     await expect(toast).toContainText('not found in commit');
   });

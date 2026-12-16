@@ -25,7 +25,7 @@ const checkpoint = (id: string, label: string, extra: Record<string, unknown> = 
   ...extra,
 });
 
-const dialog = (page: import('@playwright/test').Page) => page.locator('gn-checkpoints-dialog');
+const dialog = (page: import('@playwright/test').Page) => page.locator('ui-checkpoints-dialog');
 
 test.describe('Checkpoints', () => {
   test.beforeEach(async ({ page }) => {

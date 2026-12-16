@@ -9,8 +9,16 @@ import {
 } from '../fixtures/test-helpers';
 
 /**
- * E2E for the sidebar's Pull Requests section and the branch context menu's
+ * E2E for the center pane's Pull Requests mode and the branch context menu's
  * "Create pull request..." entry.
+ *
+ * The old collapsible sidebar PR section (with its .count badge) is RETIRED:
+ * the tower hosts ui-pr-list as a full center pane behind the sidebar's
+ * "Pull Requests" mode row (.side-row[data-view="pull-requests"]). Entering
+ * the mode mounts the list expanded — it fetches on mount — and leaving plus
+ * re-entering unmounts and remounts it, which is the re-check gesture the
+ * old collapse/expand provided. The mode row carries no badge: there is no
+ * provider-agnostic count source (ui-sidebar.ts).
  *
  * Provider mocks have to be in place BEFORE the repository is opened: hosting
  * provider detection runs once per repository and is cached, exactly as it is
@@ -52,31 +60,44 @@ async function openWithGitHub(
   await initializeRepositoryStore(page);
 }
 
-function prSectionHeader(page: Page) {
-  return page.locator('gn-left-panel .section-header').filter({ hasText: 'Pull Requests' });
+/** Enter the center's Pull Requests mode (the tower's PR surface). */
+async function enterPullRequestsMode(page: Page): Promise<void> {
+  await page.locator('ui-sidebar .side-row[data-view="pull-requests"]').click();
+  await expect(page.locator('ui-pr-list')).toBeVisible();
+}
+
+/** Leave the mode; re-entering it is the re-check gesture (remount). */
+async function leavePullRequestsMode(page: Page): Promise<void> {
+  await page.locator('ui-sidebar .side-row[data-view="working-copy"]').click();
+  await expect(page.locator('ui-pr-list')).toHaveCount(0);
 }
 
 function prList(page: Page) {
-  return page.locator('gn-pull-request-list');
+  return page.locator('ui-pr-list');
 }
 
-test.describe('Pull Requests sidebar section', () => {
-  test('shows the section header for an open repository', async ({ page }) => {
+test.describe('Pull Requests center mode', () => {
+  test('shows the Pull Requests mode row for an open repository', async ({ page }) => {
     await openWithGitHub(page);
-    await expect(prSectionHeader(page)).toBeVisible();
+    await expect(
+      page.locator('ui-sidebar .side-row[data-view="pull-requests"]'),
+    ).toBeVisible();
   });
 
-  test('does not call the provider API until the section is expanded', async ({ page }) => {
+  test('does not call the provider API until the mode is opened', async ({ page }) => {
     await openWithGitHub(page, {
       get_keyring_token: 'gh-token',
       list_pull_requests: [PR_FIXTURE],
     });
 
-    // The section starts collapsed, so nothing has been fetched.
-    await expect(prSectionHeader(page)).toBeVisible();
+    // The default center mode is the working copy, so the PR list is not
+    // mounted and nothing has been fetched.
+    await expect(
+      page.locator('ui-sidebar .side-row[data-view="pull-requests"]'),
+    ).toBeVisible();
     expect(await findCommand(page, 'list_pull_requests')).toHaveLength(0);
 
-    await prSectionHeader(page).click();
+    await enterPullRequestsMode(page);
     await waitForCommand(page, 'list_pull_requests');
 
     await expect(prList(page).locator('.pr-item')).toHaveCount(1);
@@ -88,7 +109,7 @@ test.describe('Pull Requests sidebar section', () => {
       list_pull_requests: [PR_FIXTURE],
     });
 
-    await prSectionHeader(page).click();
+    await enterPullRequestsMode(page);
 
     const item = prList(page).locator('.pr-item').first();
     await expect(item).toBeVisible();
@@ -102,8 +123,9 @@ test.describe('Pull Requests sidebar section', () => {
         name: 'Add the pull request sidebar, #42, opens in browser',
       }),
     ).toBeVisible();
-    // And the header badge reports the count.
-    await expect(prSectionHeader(page).locator('.count')).toHaveText('1');
+    // RETIRED with tombstone: the old sidebar section header carried a .count
+    // badge; the tower's mode row has no badge — there is no provider-agnostic
+    // count source (ui-sidebar.ts).
   });
 
   test('shows an empty state rather than a blank section', async ({ page }) => {
@@ -112,7 +134,7 @@ test.describe('Pull Requests sidebar section', () => {
       list_pull_requests: [],
     });
 
-    await prSectionHeader(page).click();
+    await enterPullRequestsMode(page);
     await expect(prList(page).locator('.empty')).toHaveText(/No open pull requests/);
   });
 
@@ -122,7 +144,7 @@ test.describe('Pull Requests sidebar section', () => {
     // No keyring token: the default mock returns null for get_keyring_token.
     await openWithGitHub(page);
 
-    await prSectionHeader(page).click();
+    await enterPullRequestsMode(page);
 
     await expect(prList(page)).toContainText('Not connected to GitHub');
     const connect = prList(page).locator('button', { hasText: 'Connect to GitHub' });
@@ -135,14 +157,14 @@ test.describe('Pull Requests sidebar section', () => {
     await expect(new DialogsPage(page).github.dialog).toBeVisible();
   });
 
-  test('picks up a sign-in finished in the dialog, from the notice and on re-expand', async ({
+  test('picks up a sign-in finished in the dialog via the notice\'s own action', async ({
     page,
   }) => {
-    // The connect dialog never reports back to this section, so "Not
-    // connected" must not be a dead end once the user has actually connected.
+    // The connect dialog never reports back to the list, so "Not connected"
+    // must not be a dead end once the user has actually connected.
     await openWithGitHub(page);
 
-    await prSectionHeader(page).click();
+    await enterPullRequestsMode(page);
     await expect(prList(page)).toContainText('Not connected to GitHub');
 
     // The sign-in lands: the credential now exists for the same account.
@@ -156,12 +178,12 @@ test.describe('Pull Requests sidebar section', () => {
     await expect(prList(page).locator('.pr-item')).toHaveCount(1);
   });
 
-  test('re-checks the credential when a "not connected" section is re-expanded', async ({
+  test('re-checks the credential when the mode is re-opened', async ({
     page,
   }) => {
     await openWithGitHub(page);
 
-    await prSectionHeader(page).click();
+    await enterPullRequestsMode(page);
     await expect(prList(page)).toContainText('Not connected to GitHub');
 
     await injectCommandMock(page, {
@@ -169,10 +191,11 @@ test.describe('Pull Requests sidebar section', () => {
       list_pull_requests: [PR_FIXTURE],
     });
 
-    // Collapse and re-open: "Not connected" is not a cached result, so this
-    // re-checks rather than replaying the stale answer.
-    await prSectionHeader(page).click();
-    await prSectionHeader(page).click();
+    // Leave and re-enter: "Not connected" is not a cached result (and the
+    // remount clears the per-instance cache anyway), so this re-checks rather
+    // than replaying the stale answer.
+    await leavePullRequestsMode(page);
+    await enterPullRequestsMode(page);
 
     await waitForCommand(page, 'list_pull_requests');
     await expect(prList(page).locator('.pr-item')).toHaveCount(1);
@@ -200,7 +223,7 @@ test.describe('Pull Requests sidebar section', () => {
       };
     });
 
-    await prSectionHeader(page).click();
+    await enterPullRequestsMode(page);
     await expect(prList(page).locator('.error-notice')).toContainText('API rate limit exceeded');
 
     await prList(page).locator('button', { hasText: 'Retry' }).click();
@@ -220,12 +243,12 @@ test.describe('Pull Requests sidebar section', () => {
       stores.settingsStore.getState().setOfflineMode(true);
     });
 
-    await prSectionHeader(page).click();
+    await enterPullRequestsMode(page);
     await expect(prList(page)).toContainText('offline mode');
     expect(await findCommand(page, 'list_pull_requests')).toHaveLength(0);
   });
 
-  test('re-checks offline mode when the section is re-expanded', async ({ page }) => {
+  test('re-checks offline mode when the mode is re-opened', async ({ page }) => {
     await openWithGitHub(page, {
       get_keyring_token: 'gh-token',
       list_pull_requests: [PR_FIXTURE],
@@ -240,15 +263,15 @@ test.describe('Pull Requests sidebar section', () => {
       }, value);
 
     await setOffline(true);
-    await prSectionHeader(page).click();
+    await enterPullRequestsMode(page);
     await expect(prList(page)).toContainText('offline mode is enabled');
 
-    // Turning offline mode off and re-opening the section must re-check: the
+    // Turning offline mode off and re-opening the mode must re-check: the
     // offline state costs no provider call to recompute, so replaying it from
-    // the cache would make the section lie about the user's own settings.
+    // the cache would make the list lie about the user's own settings.
     await setOffline(false);
-    await prSectionHeader(page).click();
-    await prSectionHeader(page).click();
+    await leavePullRequestsMode(page);
+    await enterPullRequestsMode(page);
 
     await waitForCommand(page, 'list_pull_requests');
     await expect(prList(page)).not.toContainText('offline mode is enabled');
@@ -270,7 +293,7 @@ test.describe('Pull Requests sidebar section', () => {
       stores.settingsStore.getState().setRemoteAllowlist(['example.invalid']);
     });
 
-    await prSectionHeader(page).click();
+    await enterPullRequestsMode(page);
 
     await expect(prList(page)).toContainText('not in your remote allowlist');
     await expect(prList(page)).toContainText('Settings > Security');
@@ -300,7 +323,7 @@ test.describe('Pull Requests sidebar section', () => {
     await startCommandCaptureWithMocks(page, {});
     await initializeRepositoryStore(page);
 
-    await prSectionHeader(page).click();
+    await enterPullRequestsMode(page);
     await expect(prList(page)).toContainText(
       'No GitHub, GitLab, Bitbucket or Azure DevOps remote',
     );
@@ -312,12 +335,12 @@ test.describe('Branch context menu - Create pull request', () => {
     await openWithGitHub(page, { get_keyring_token: 'gh-token' });
 
     // "main" is the default mock's checked-out branch and has an upstream.
-    const branchRow = page.locator('gn-branch-list .branch-item').first();
+    const branchRow = page.locator('ui-branch-list .branch-item').first();
     await expect(branchRow).toBeVisible();
     await branchRow.click({ button: 'right' });
 
     const entry = page
-      .locator('gn-branch-list .context-menu-item')
+      .locator('ui-branch-list .context-menu-item')
       .filter({ hasText: 'Create pull request' });
     await expect(entry).toBeVisible();
     await expect(entry).toBeEnabled();
@@ -326,7 +349,7 @@ test.describe('Branch context menu - Create pull request', () => {
     const dialogs = new DialogsPage(page);
     await expect(dialogs.github.dialog).toBeVisible();
     // The create form is showing, with the branch as the head.
-    const head = page.locator('gn-github-dialog input[placeholder="feature-branch"]');
+    const head = page.locator('ui-github-dialog input[placeholder="feature-branch"]');
     await expect(head).toBeVisible();
     await expect(head).toHaveValue('main');
   });
@@ -335,17 +358,17 @@ test.describe('Branch context menu - Create pull request', () => {
     await openWithGitHub(page);
 
     // The second branch in the default mocks is "feature/test", which has no
-    // upstream. It renders inside its "feature" prefix group, so the row shows
-    // the stripped name.
+    // upstream. The tower renders the Local block as ONE flat list with full
+    // shorthand names (no prefix groups), so the row shows "feature/test".
     const branchRow = page
-      .locator('gn-branch-list .branch-item')
-      .filter({ has: page.locator('.branch-name', { hasText: /^test$/ }) })
+      .locator('ui-branch-list .branch-item')
+      .filter({ has: page.locator('.branch-name', { hasText: /^feature\/test$/ }) })
       .first();
     await expect(branchRow).toBeVisible();
     await branchRow.click({ button: 'right' });
 
     const entry = page
-      .locator('gn-branch-list .context-menu-item')
+      .locator('ui-branch-list .context-menu-item')
       .filter({ hasText: 'Create pull request' });
     await expect(entry).toBeVisible();
     await expect(entry).toBeDisabled();
@@ -359,12 +382,12 @@ test.describe('Branch context menu - Create pull request', () => {
     await startCommandCaptureWithMocks(page, {});
     await initializeRepositoryStore(page);
 
-    const branchRow = page.locator('gn-branch-list .branch-item').first();
+    const branchRow = page.locator('ui-branch-list .branch-item').first();
     await expect(branchRow).toBeVisible();
     await branchRow.click({ button: 'right' });
 
     const entry = page
-      .locator('gn-branch-list .context-menu-item')
+      .locator('ui-branch-list .context-menu-item')
       .filter({ hasText: 'Create pull request' });
     await expect(entry).toBeDisabled();
     await expect(entry).toHaveAttribute('title', /No GitHub, GitLab, Bitbucket or Azure DevOps/);

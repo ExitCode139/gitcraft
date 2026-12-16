@@ -21,10 +21,10 @@ const base = {
 
 async function openSettings(page: Page) {
   await page.keyboard.press('Meta+,');
-  await expect(page.locator('gn-settings-dialog')).toBeVisible();
+  await expect(page.locator('ui-settings-dialog')).toBeVisible();
 }
 
-const clients = (page: Page) => page.locator('gn-mcp-clients');
+const clients = (page: Page) => page.locator('ui-mcp-clients');
 
 test.describe('MCP client tokens', () => {
   test.beforeEach(async ({ page }) => {

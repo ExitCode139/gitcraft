@@ -6,6 +6,29 @@ import type { Page } from '@playwright/test';
  */
 
 /**
+ * Switch the center pane to the graph (History) view.
+ *
+ * The tower UI ALWAYS lands on the working-copy workspace at startup (the
+ * sanctioned layout ruling: the stored center mode is ignored at startup, so a
+ * user who once visited History is not stranded in the graph view). The commit
+ * list (`ui-commit-list`) is mounted but CSS-hidden (`.center-hidden-graph`)
+ * until the mode is 'graph'. Tests that exercise the commit list / graph must
+ * make that switch the same way the sidebar's History row does: dispatch
+ * `mode-change` with detail 'graph' on `ui-sidebar` — the shell binds
+ * `@mode-change` directly on that element (handleModeChange → centerMode).
+ *
+ * Call AFTER the repository is open (the sidebar must exist).
+ */
+export async function enterGraphMode(page: Page): Promise<void> {
+  const sidebar = page.locator('ui-sidebar');
+  await sidebar.evaluate((el) => {
+    el.dispatchEvent(
+      new CustomEvent('mode-change', { detail: 'graph', bubbles: true, composed: true })
+    );
+  });
+}
+
+/**
  * Start recording all Tauri invoke calls.
  * Must be called before the actions you want to capture.
  */
@@ -245,9 +268,9 @@ export async function autoConfirmDialogs(page: Page): Promise<void> {
  */
 export async function openViaCommandPalette(page: Page, commandName: string): Promise<void> {
   await page.keyboard.press('Meta+p');
-  await page.locator('gn-command-palette[open]').waitFor({ state: 'visible' });
-  await page.locator('gn-command-palette[open] .search-input').fill(commandName);
-  await page.locator('gn-command-palette[open] .command').first().waitFor({ state: 'visible' });
+  await page.locator('ui-command-palette[open]').waitFor({ state: 'visible' });
+  await page.locator('ui-command-palette[open] .search-input').fill(commandName);
+  await page.locator('ui-command-palette[open] .command').first().waitFor({ state: 'visible' });
   await page.keyboard.press('Enter');
 }
 

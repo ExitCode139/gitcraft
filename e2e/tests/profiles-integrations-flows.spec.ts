@@ -21,6 +21,7 @@ import {
   injectCommandError,
   injectCommandMock,
   autoConfirmDialogs,
+  openAppDialog,
 } from '../fixtures/test-helpers';
 
 // ---------------------------------------------------------------------------
@@ -144,16 +145,16 @@ test.describe('GitHub Dialog - account switching re-checks connection', () => {
     });
 
     // Open dropdown and pick the other account
-    await page.locator('gn-github-dialog gn-account-selector .selector-btn').click();
+    await page.locator('ui-github-dialog ui-account-selector .selector-btn').click();
     await page
-      .locator('gn-github-dialog gn-account-selector .dropdown-item', {
+      .locator('ui-github-dialog ui-account-selector .dropdown-item', {
         hasText: 'Personal GitHub',
       })
       .click();
 
     // Selector label flips to the new account…
     await expect(
-      page.locator('gn-github-dialog gn-account-selector .account-name'),
+      page.locator('ui-github-dialog ui-account-selector .account-name'),
     ).toHaveText('Personal GitHub');
 
     // …and a fresh connection check was kicked off for the new account.
@@ -199,15 +200,15 @@ test.describe('GitHub Dialog - Add Account from selector dropdown', () => {
     await expect(dialogs.github.pullRequestsTab).toHaveClass(/active/);
 
     // Open the account selector dropdown and click Add Account
-    await page.locator('gn-github-dialog gn-account-selector .selector-btn').click();
+    await page.locator('ui-github-dialog ui-account-selector .selector-btn').click();
     await page
-      .locator('gn-github-dialog gn-account-selector .dropdown-action.primary', {
+      .locator('ui-github-dialog ui-account-selector .dropdown-action.primary', {
         hasText: 'Add Account',
       })
       .click();
 
     // Dropdown should close
-    await expect(page.locator('gn-github-dialog gn-account-selector .dropdown')).toHaveCount(0);
+    await expect(page.locator('ui-github-dialog ui-account-selector .dropdown')).toHaveCount(0);
 
     // Connection tab should be active so the user can connect a new account
     await expect(dialogs.github.connectionTab).toHaveClass(/active/);
@@ -242,7 +243,7 @@ test.describe('Profile manager - error toasts include backend error message', ()
     await page.getByRole('button', { name: 'Save Profile' }).click();
 
     // The error toast must contain the actual backend message — not just be "an error element"
-    const errorToastMessage = page.locator('gn-toast-container .toast.error .toast-message');
+    const errorToastMessage = page.locator('ui-toast .toast.error .toast-message');
     await expect(errorToastMessage).toBeVisible({ timeout: 5000 });
     await expect(errorToastMessage).toContainText(backendMessage);
   });
@@ -272,7 +273,7 @@ test.describe('Profile manager - error toasts include backend error message', ()
 
     await page.locator('button[title="Apply to current repository"]').first().click();
 
-    const errorToastMessage = page.locator('gn-toast-container .toast.error .toast-message');
+    const errorToastMessage = page.locator('ui-toast .toast.error .toast-message');
     await expect(errorToastMessage).toBeVisible({ timeout: 5000 });
     await expect(errorToastMessage).toContainText(backendMessage);
   });
@@ -314,7 +315,7 @@ test.describe('Profile manager - error toasts include backend error message', ()
 
     await page.getByRole('button', { name: 'Save Profile' }).click();
 
-    const errorToastMessage = page.locator('gn-toast-container .toast.error .toast-message');
+    const errorToastMessage = page.locator('ui-toast .toast.error .toast-message');
     await expect(errorToastMessage).toBeVisible({ timeout: 5000 });
     await expect(errorToastMessage).toContainText(backendMessage);
 
@@ -337,7 +338,7 @@ test.describe('Profile manager - restore migration backup', () => {
 
   test.beforeEach(async ({ page }) => {
     // Seed at least one profile — the backup section is currently only rendered when
-    // `profiles.length > 0` (gn-profile-manager-dialog.ts:1306). With zero profiles,
+    // `profiles.length > 0` (ui-profile-manager-dialog.ts:1306). With zero profiles,
     // the empty state hides the backup section entirely, which is itself a bug, but
     // not the one this test is targeting.
     await setupProfilesAndAccounts(page, {
@@ -362,7 +363,7 @@ test.describe('Profile manager - restore migration backup', () => {
     await openProfileManager(page, dialogs);
 
     // Expand the collapsed backup section first.
-    const backupToggle = page.locator('gn-profile-manager-dialog .backup-toggle');
+    const backupToggle = page.locator('ui-profile-manager-dialog .backup-toggle');
     await expect(backupToggle).toBeVisible({ timeout: 5000 });
     await backupToggle.click();
 
@@ -381,7 +382,7 @@ test.describe('Profile manager - restore migration backup', () => {
 
     // Success toast appears
     await expect(
-      page.locator('gn-toast-container .toast.success .toast-message'),
+      page.locator('ui-toast .toast.success .toast-message'),
     ).toContainText(/Restored/i, { timeout: 5000 });
 
     // The event bubbled up to window — at minimum the dispatch site is alive.
@@ -394,29 +395,60 @@ test.describe('Profile manager - restore migration backup', () => {
     // host element has display:block with zero dimensions (the overlay is the
     // child, position:fixed), so we assert on the overlay instead of the host.
     await expect(
-      page.locator('gn-migration-dialog[open] .dialog-overlay'),
+      page.locator('ui-migration-dialog[open] .dialog-overlay'),
     ).toBeVisible({ timeout: 5000 });
   });
 });
 
 // ---------------------------------------------------------------------------
-// 5. Cross-component propagation — dialog actions must update the toolbar
+// 5. Cross-component propagation — dialog actions must reach the shared store
 //
-// The `gn-context-dashboard` (the toolbar strip under the tabs) subscribes to
-// `unifiedProfileStore` and renders the active profile chip plus the integration
-// status dot. These tests act on dialogs and assert the toolbar updates without
-// requiring a reload. They probe the real user expectation: "I changed it in the
+// These tests used to read the `gn-context-dashboard` (the toolbar strip under
+// the tabs) for the active profile chip, the compact identity and the account
+// status dot. That surface was retired with the tower rewrite — the tower
+// chrome has no profile identity display — so every test here now reads the
+// shared `unifiedProfileStore` through __GITCRAFT_STORES__, the app's single
+// source of truth. The user expectation is unchanged: "I changed it in the
 // dialog — the rest of the app reflects it."
 // ---------------------------------------------------------------------------
 
-const dashboardProfileName = (page: Page) =>
-  page.locator('gn-context-dashboard .profile-name').first();
-const dashboardCompactIdentity = (page: Page) =>
-  page.locator('gn-context-dashboard .compact-identity').first();
-const dashboardNoProfile = (page: Page) =>
-  page.locator('gn-context-dashboard .no-profile');
+interface ProfileSnapshot {
+  name: string;
+  gitEmail: string | null;
+}
 
-test.describe('Cross-component propagation - toolbar reflects dialog state', () => {
+interface StoreSnapshot {
+  activeProfile: ProfileSnapshot | null;
+  accountIds: string[];
+  connectionStatuses: Record<string, string>;
+}
+
+async function profileStoreSnapshot(page: Page): Promise<StoreSnapshot> {
+  return page.evaluate(() => {
+    const stores = (window as unknown as Record<string, unknown>).__GITCRAFT_STORES__ as {
+      unifiedProfileStore: {
+        getState: () => {
+          activeProfile: { name: string; gitEmail?: string | null } | null;
+          accounts: Array<{ id: string }>;
+          accountConnectionStatus: Record<string, { status: string }>;
+        };
+      };
+    };
+    const state = stores.unifiedProfileStore.getState();
+    const active = state.activeProfile;
+    const statuses: Record<string, string> = {};
+    for (const [id, entry] of Object.entries(state.accountConnectionStatus)) {
+      statuses[id] = entry.status;
+    }
+    return {
+      activeProfile: active ? { name: active.name, gitEmail: active.gitEmail ?? null } : null,
+      accountIds: state.accounts.map((account) => account.id),
+      connectionStatuses: statuses,
+    };
+  });
+}
+
+test.describe('Cross-component propagation - dialog actions reach the shared store', () => {
   test('applying a profile updates the toolbar chip immediately', async ({ page }) => {
     const dialogs = new DialogsPage(page);
 
@@ -438,8 +470,10 @@ test.describe('Cross-component propagation - toolbar reflects dialog state', () 
       load_unified_profile_for_repository: workProfile,
     });
 
-    // Toolbar starts on the default (Work) profile
-    await expect(dashboardProfileName(page)).toHaveText('Work');
+    // The store starts on the default (Work) profile
+    await expect
+      .poll(async () => (await profileStoreSnapshot(page)).activeProfile?.name, { timeout: 5000 })
+      .toBe('Work');
 
     await openProfileManager(page, dialogs);
     await startCommandCaptureWithMocks(page, {
@@ -451,16 +485,21 @@ test.describe('Cross-component propagation - toolbar reflects dialog state', () 
     // Apply Personal profile (second card's apply button)
     await page.locator('button[title="Apply to current repository"]').nth(1).click();
 
-    // Toolbar must flip to Personal without any reload, AND the backend was told.
-    await expect(dashboardProfileName(page)).toHaveText('Personal');
-    await expect(dashboardCompactIdentity(page)).toContainText('johnd@personal.com');
+    // The store must flip to Personal without any reload, AND the backend was
+    // told. (The dashboard chip used to be the readout here; it is gone.)
+    await expect
+      .poll(async () => (await profileStoreSnapshot(page)).activeProfile?.name, { timeout: 5000 })
+      .toBe('Personal');
+    await expect
+      .poll(async () => (await profileStoreSnapshot(page)).activeProfile?.gitEmail, { timeout: 5000 })
+      .toBe('johnd@personal.com');
     const applies = await findCommand(page, 'apply_unified_profile');
     expect(applies.length).toBeGreaterThan(0);
     const applyArgs = applies[applies.length - 1].args as { profileId: string };
     expect(applyArgs.profileId).toBe('profile-personal');
   });
 
-  test('deleting the active profile falls back to a safe toolbar state', async ({ page }) => {
+  test('deleting the active profile clears it from the shared store', async ({ page }) => {
     const dialogs = new DialogsPage(page);
 
     await setupProfilesAndAccounts(page, {
@@ -480,19 +519,23 @@ test.describe('Cross-component propagation - toolbar reflects dialog state', () 
     });
     await autoConfirmDialogs(page);
 
-    // Toolbar shows the active profile
-    await expect(dashboardProfileName(page)).toHaveText('Work');
+    // The store starts on the active profile
+    await expect
+      .poll(async () => (await profileStoreSnapshot(page)).activeProfile?.name, { timeout: 5000 })
+      .toBe('Work');
 
     await openProfileManager(page, dialogs);
     await page.getByRole('button', { name: 'Delete profile' }).first().click();
 
-    // After delete, the toolbar MUST fall back to the "No profile active" empty
-    // state — NOT keep rendering the deleted profile's name.
-    await expect(dashboardNoProfile(page)).toBeVisible({ timeout: 5000 });
-    await expect(dashboardProfileName(page)).toHaveCount(0);
+    // After delete, the store MUST drop the active profile — NOT keep the
+    // deleted profile pinned as active. (The dashboard's "No profile active"
+    // empty state used to be the readout; it is gone.)
+    await expect
+      .poll(async () => (await profileStoreSnapshot(page)).activeProfile, { timeout: 5000 })
+      .toBeNull();
   });
 
-  test('renaming the active profile updates the toolbar chip', async ({ page }) => {
+  test('renaming the active profile updates the shared store', async ({ page }) => {
     const dialogs = new DialogsPage(page);
 
     await setupProfilesAndAccounts(page, {
@@ -512,7 +555,9 @@ test.describe('Cross-component propagation - toolbar reflects dialog state', () 
       save_unified_profile: { profile: renamed, failedRepositories: [] },
     });
 
-    await expect(dashboardProfileName(page)).toHaveText('Work');
+    await expect
+      .poll(async () => (await profileStoreSnapshot(page)).activeProfile?.name, { timeout: 5000 })
+      .toBe('Work');
 
     await openProfileManager(page, dialogs);
     await page.locator('.profile-item').first().click();
@@ -523,8 +568,10 @@ test.describe('Cross-component propagation - toolbar reflects dialog state', () 
 
     await page.getByRole('button', { name: 'Save Profile' }).click();
 
-    // The toolbar chip should reflect the new name without a reload
-    await expect(dashboardProfileName(page)).toHaveText('Client A', { timeout: 5000 });
+    // The store should reflect the new name without a reload
+    await expect
+      .poll(async () => (await profileStoreSnapshot(page)).activeProfile?.name, { timeout: 5000 })
+      .toBe('Client A');
   });
 
   // Saving an edited profile re-writes the git identity of every repository
@@ -558,7 +605,7 @@ test.describe('Cross-component propagation - toolbar reflects dialog state', () 
     await page.getByPlaceholder(/john@example.com/i).fill('new@company.com');
     await page.getByRole('button', { name: 'Save Profile' }).click();
 
-    const warning = page.locator('gn-toast-container .toast.warning .toast-message');
+    const warning = page.locator('ui-toast .toast.warning .toast-message');
     await expect(warning).toBeVisible({ timeout: 5000 });
     await expect(warning).toContainText('personal');
   });
@@ -583,8 +630,10 @@ test.describe('Cross-component propagation - toolbar reflects dialog state', () 
       apply_unified_profile: null,
     });
 
-    // Toolbar starts in the "no profile active" state
-    await expect(dashboardNoProfile(page)).toBeVisible();
+    // The store starts with no active profile
+    await expect
+      .poll(async () => (await profileStoreSnapshot(page)).activeProfile, { timeout: 5000 })
+      .toBeNull();
 
     await openProfileManager(page, dialogs);
     await dialogs.profileManager.addProfileButton.click();
@@ -595,13 +644,15 @@ test.describe('Cross-component propagation - toolbar reflects dialog state', () 
     });
     await page.getByRole('button', { name: 'Save Profile' }).click();
 
-    // A newly-created default profile should become the active profile and the
-    // toolbar should reflect that without requiring an extra apply step.
-    await expect(dashboardProfileName(page)).toHaveText('My Profile', { timeout: 5000 });
-    await expect(dashboardNoProfile(page)).not.toBeVisible();
+    // A newly-created default profile should become the active profile without
+    // requiring an extra apply step. (The toolbar chip used to be the readout;
+    // it is gone with the dashboard.)
+    await expect
+      .poll(async () => (await profileStoreSnapshot(page)).activeProfile?.name, { timeout: 5000 })
+      .toBe('My Profile');
   });
 
-  test('switching profile from the dashboard dropdown updates the chip', async ({ page }) => {
+  test('applying a profile from the manager confirms it and refreshes the identity listeners', async ({ page }) => {
     await setupProfilesAndAccounts(page, {
       profiles: [workProfile, personalProfile],
       accounts: [githubWork],
@@ -617,45 +668,21 @@ test.describe('Cross-component propagation - toolbar reflects dialog state', () 
       get_unified_profile: personalProfile,
     });
 
-    await expect(dashboardProfileName(page)).toHaveText('Work');
+    await expect
+      .poll(async () => (await profileStoreSnapshot(page)).activeProfile?.name, { timeout: 5000 })
+      .toBe('Work');
 
-    await startCommandCaptureWithMocks(page, {
-      apply_unified_profile: null,
-      get_unified_profile: personalProfile,
-    });
+    // Tower: ui-commit-panel mounts ONLY while the 'commitPanel' dialog is
+    // open (the always-mounted right panel is gone), so the identity
+    // re-read on repository-refresh only happens with that surface up. Open
+    // it BEFORE the capture starts — the panel's own initial
+    // get_user_identity load must not count; the Apply-driven refresh below
+    // is the one under test.
+    await openAppDialog(page, 'commitPanel');
+    await expect(page.locator('ui-commit-panel')).toBeVisible();
 
-    // Open the dashboard's profile dropdown
-    await page.locator('gn-context-dashboard .profile-selector-btn').click();
-    // Click the other profile in the dropdown
-    await page.locator('gn-context-dashboard .profile-dropdown .dropdown-item', {
-      hasText: 'Personal',
-    }).click();
-
-    await expect(dashboardProfileName(page)).toHaveText('Personal', { timeout: 5000 });
-    // The backend was told — UI didn't just update local state.
-    const applies = await findCommand(page, 'apply_unified_profile');
-    expect(applies.length).toBeGreaterThan(0);
-    const applyArgs = applies[applies.length - 1].args as { profileId: string };
-    expect(applyArgs.profileId).toBe('profile-personal');
-  });
-
-  test('switching profile from the dashboard confirms it and refreshes the identity listeners', async ({ page }) => {
-    await setupProfilesAndAccounts(page, {
-      profiles: [workProfile, personalProfile],
-      accounts: [githubWork],
-    });
-    await injectCommandMock(page, {
-      get_unified_profiles_config: {
-        version: 3,
-        profiles: [workProfile, personalProfile],
-        accounts: [githubWork],
-        repositoryAssignments: {},
-      },
-      apply_unified_profile: null,
-      get_unified_profile: personalProfile,
-    });
-
-    await expect(dashboardProfileName(page)).toHaveText('Work');
+    const dialogs = new DialogsPage(page);
+    await openProfileManager(page, dialogs);
 
     // Clears the capture buffer, so any get_user_identity seen below is a
     // consequence of the switch, not of the initial repository load.
@@ -670,17 +697,18 @@ test.describe('Cross-component propagation - toolbar reflects dialog state', () 
       },
     });
 
-    await page.locator('gn-context-dashboard .profile-selector-btn').click();
-    await page.locator('gn-context-dashboard .profile-dropdown .dropdown-item', {
-      hasText: 'Personal',
-    }).click();
+    // Switch profile via the manager's Apply button (the dashboard dropdown
+    // used to be the second route; it is gone with the tower rewrite).
+    await page.locator('button[title="Apply to current repository"]').nth(1).click();
 
-    // The chip reflects the new profile...
-    await expect(dashboardProfileName(page)).toHaveText('Personal', { timeout: 5000 });
+    // The store reflects the new profile...
+    await expect
+      .poll(async () => (await profileStoreSnapshot(page)).activeProfile?.name, { timeout: 5000 })
+      .toBe('Personal');
 
     // ...the switch confirms itself instead of completing silently...
     await expect(
-      page.locator('gn-toast-container .toast.success .toast-message')
+      page.locator('ui-toast .toast.success .toast-message')
     ).toContainText('Personal', { timeout: 5000 });
 
     // ...and the repository-refresh reaches the commit panel, which re-reads
@@ -691,47 +719,11 @@ test.describe('Cross-component propagation - toolbar reflects dialog state', () 
       .toBeGreaterThan(0);
   });
 
-  test("switching profile from the dashboard dropdown flips the profile card to 'Manually assigned'", async ({ page }) => {
-    await setupProfilesAndAccounts(page, {
-      profiles: [workProfile, personalProfile],
-      accounts: [githubWork],
-    });
-    await injectCommandMock(page, {
-      get_unified_profiles_config: {
-        version: 3,
-        profiles: [workProfile, personalProfile],
-        accounts: [githubWork],
-        repositoryAssignments: {},
-      },
-      apply_unified_profile: null,
-      get_unified_profile: personalProfile,
-    });
-
-    // Expand the dashboard so the profile card (and its assignment badge) render.
-    const dashboard = page.locator('gn-context-dashboard');
-    await expect(dashboard).toBeVisible({ timeout: 5000 });
-    await dashboard.locator('.expand-btn').click();
-    await expect(dashboard.locator('.card-grid')).toBeVisible({ timeout: 5000 });
-
-    // workProfile is the default profile and has no repository assignment.
-    const badge = page.locator('gn-context-dashboard gn-profile-card .assignment-source');
-    await expect(badge).toHaveText('Default profile', { timeout: 5000 });
-
-    // Switch to a non-default profile with no URL patterns. The only thing that
-    // can justify a badge now is the repo assignment the backend just saved.
-    await dashboard.locator('.profile-selector-btn').click();
-    await dashboard.locator('.profile-dropdown .dropdown-item', { hasText: 'Personal' }).click();
-
-    await expect(badge).toHaveText('Manually assigned', { timeout: 5000 });
-    await expect(
-      page.locator('gn-context-dashboard gn-profile-card .assignment-source.fallback')
-    ).toHaveCount(0);
-  });
-
-  test('saving a PAT in the GitHub dialog flips the toolbar dot from Reconnect to connected', async ({ page }) => {
-    // Real production path: toolbar starts in Reconnect → user opens GitHub
-    // dialog (no stored token → shows PAT form) → enters PAT → handleSaveToken
-    // verifies via check_github_connection → syncSharedConnectionStatus(true).
+  test('saving a PAT in the GitHub dialog marks the account connected in the shared store', async ({ page }) => {
+    // Real production path: the account starts disconnected (no stored token →
+    // the dialog shows the PAT form) → the user enters the PAT → handleSaveToken
+    // verifies via check_github_connection → syncSharedConnectionStatus(true)
+    // writes 'connected' into the shared store.
     const dialogs = new DialogsPage(page);
     const disconnectedAccount = { ...githubWork, cachedUser: null };
     await setupProfilesAndAccounts(page, {
@@ -782,26 +774,26 @@ test.describe('Cross-component propagation - toolbar reflects dialog state', () 
       };
     });
 
-    const reconnectBtn = page.locator(
-      'gn-context-dashboard .configure-btn:has-text("Reconnect GitHub")',
-    );
-    await expect(reconnectBtn).toBeVisible();
-
     const app = new AppPage(page);
     await app.executeCommand('GitHub');
     // Dialog opens; with no token, the form (not the connected view) renders.
     await dialogs.github.selectPATMethod();
     await dialogs.github.tokenInput.waitFor({ state: 'visible', timeout: 5000 });
     await dialogs.github.tokenInput.fill('ghp_validtoken');
-    await page.locator('gn-github-dialog button:has-text("Connect to GitHub")').click();
+    await page.locator('ui-github-dialog button:has-text("Connect to GitHub")').click();
 
-    await expect(
-      page.locator('gn-context-dashboard .account-status-dot.connected'),
-    ).toBeVisible({ timeout: 5000 });
-    await expect(reconnectBtn).not.toBeVisible();
+    // The verified connection must land in the shared store (the dashboard's
+    // status dot / Reconnect button used to be the readout; they are gone).
+    await expect
+      .poll(
+        async () =>
+          (await profileStoreSnapshot(page)).connectionStatuses['account-github-work'],
+        { timeout: 5000 }
+      )
+      .toBe('connected');
   });
 
-  test('removing the only account leaves the toolbar in a coherent "Connect" state', async ({ page }) => {
+  test('removing the only account clears it from the shared store', async ({ page }) => {
     const dialogs = new DialogsPage(page);
 
     await setupProfilesAndAccounts(page, {
@@ -821,10 +813,10 @@ test.describe('Cross-component propagation - toolbar reflects dialog state', () 
     });
     await autoConfirmDialogs(page);
 
-    // Start: connected status dot in toolbar
-    await expect(
-      page.locator('gn-context-dashboard .account-status-dot.connected'),
-    ).toBeVisible();
+    // Start: the account is in the shared store
+    await expect
+      .poll(async () => (await profileStoreSnapshot(page)).accountIds, { timeout: 5000 })
+      .toContain('account-github-work');
 
     // Delete the only global account via the profile manager
     await openProfileManager(page, dialogs);
@@ -835,13 +827,13 @@ test.describe('Cross-component propagation - toolbar reflects dialog state', () 
       .click();
     await page.getByRole('button', { name: 'Delete Account' }).click();
 
-    // The connected dot must NOT remain after the account is gone. Either the
-    // dot disappears entirely, or a "Connect GitHub" affordance reappears in
-    // its place. The one thing the toolbar must NOT do is keep showing a green
-    // connected dot for an account that no longer exists.
-    await expect(
-      page.locator('gn-context-dashboard .account-status-dot.connected'),
-    ).not.toBeVisible({ timeout: 5000 });
+    // The account must be gone from the store (the delete path removes it
+    // optimistically). The app must not keep claiming a connection for an
+    // account that no longer exists. (The dashboard's connected dot used to be
+    // the readout; it is gone with the tower rewrite.)
+    await expect
+      .poll(async () => (await profileStoreSnapshot(page)).accountIds, { timeout: 5000 })
+      .not.toContain('account-github-work');
   });
 });
 
@@ -880,21 +872,21 @@ test.describe('Workflow - Profile Manager ↔ Integration dialogs', () => {
     await expect(dialogs.github.dialog).toBeVisible();
 
     // Open the account selector dropdown and click Manage Accounts
-    await page.locator('gn-github-dialog gn-account-selector .selector-btn').click();
+    await page.locator('ui-github-dialog ui-account-selector .selector-btn').click();
     await page
-      .locator('gn-github-dialog gn-account-selector .dropdown-action', {
+      .locator('ui-github-dialog ui-account-selector .dropdown-action', {
         hasText: 'Manage Accounts',
       })
       .click();
 
     // The Profile Manager must be visibly on top (not demoted behind the GitHub
     // dialog) so the user actually sees the navigation they asked for.
-    const profileManagerOverlay = page.locator('gn-profile-manager-dialog[open] .dialog-overlay');
+    const profileManagerOverlay = page.locator('ui-profile-manager-dialog[open] .dialog-overlay');
     await expect(profileManagerOverlay).toBeVisible({ timeout: 3000 });
     // And the integration dialog should be out of the way — either closed or
     // at least not demoted on top of where the user is looking.
     await expect(
-      page.locator('gn-profile-manager-dialog[open][demoted]'),
+      page.locator('ui-profile-manager-dialog[open][demoted]'),
     ).toHaveCount(0);
   });
 
@@ -929,20 +921,20 @@ test.describe('Workflow - Profile Manager ↔ Integration dialogs', () => {
       .first()
       .locator('.account-actions .action-btn:not(.delete)')
       .click();
-    await expect(page.locator('gn-profile-manager-dialog .dialog-title')).toContainText(
+    await expect(page.locator('ui-profile-manager-dialog .dialog-title')).toContainText(
       'Edit Account',
     );
 
     // Rename the account
     const accountNameInput = page
-      .locator('gn-profile-manager-dialog')
+      .locator('ui-profile-manager-dialog')
       .getByPlaceholder(/Account name|e\.g\./i)
       .first();
     await accountNameInput.fill('Acme GitHub');
     await page.getByRole('button', { name: 'Save Account' }).click();
 
     // Should return to profile edit view, attached list shows new name
-    await expect(page.locator('gn-profile-manager-dialog .dialog-title')).toContainText(
+    await expect(page.locator('ui-profile-manager-dialog .dialog-title')).toContainText(
       'Edit Profile',
     );
     await expect(dialogs.profileManager.attachedAccountItems.first()).toContainText(
@@ -1020,9 +1012,9 @@ test.describe('Workflow - Profile Manager ↔ Integration dialogs', () => {
     await expect(dialogs.github.dialog).toBeVisible();
 
     // Open selector → Add Account → clears selection, shows connect form
-    await page.locator('gn-github-dialog gn-account-selector .selector-btn').click();
+    await page.locator('ui-github-dialog ui-account-selector .selector-btn').click();
     await page
-      .locator('gn-github-dialog gn-account-selector .dropdown-action.primary', {
+      .locator('ui-github-dialog ui-account-selector .dropdown-action.primary', {
         hasText: 'Add Account',
       })
       .click();
@@ -1032,18 +1024,18 @@ test.describe('Workflow - Profile Manager ↔ Integration dialogs', () => {
     await dialogs.github.tokenInput.fill('ghp_realtoken_for_test');
 
     await startCommandCapture(page);
-    await page.locator('gn-github-dialog button:has-text("Connect to GitHub")').click();
+    await page.locator('ui-github-dialog button:has-text("Connect to GitHub")').click();
     await waitForCommand(page, 'save_global_account');
 
     // Close and reopen — the new account must appear in the selector via the
     // REAL store-reload path (loadUnifiedProfiles → get_unified_profiles_config).
-    await page.locator('gn-github-dialog .close-btn, gn-github-dialog button[aria-label="Close"]').first().click();
+    await page.locator('ui-github-dialog .close-btn, ui-github-dialog button[aria-label="Close"]').first().click();
     await expect(dialogs.github.dialog).not.toBeVisible();
 
     await app.executeCommand('GitHub');
-    await page.locator('gn-github-dialog gn-account-selector .selector-btn').click();
+    await page.locator('ui-github-dialog ui-account-selector .selector-btn').click();
     await expect(
-      page.locator('gn-github-dialog gn-account-selector .dropdown-item', {
+      page.locator('ui-github-dialog ui-account-selector .dropdown-item', {
         hasText: 'GitHub (extra-user)',
       }),
     ).toBeVisible();
@@ -1093,7 +1085,14 @@ test.describe('Workflow - Profile Manager ↔ Integration dialogs', () => {
     // Go back to the profile list, open the SECOND profile — it must also have
     // lost the reference to the deleted account. If it still shows the (now
     // dangling) account, that's a real bug.
-    await page.getByRole('button', { name: /Back|Cancel/i }).first().click();
+    // Scoped to the dialog: the app toolbar carries its own (disabled, no nav
+    // history) Back button that an unscoped role query matched first, hanging
+    // the click.
+    await page
+      .locator('ui-profile-manager-dialog[open]')
+      .getByRole('button', { name: /Back|Cancel/i })
+      .first()
+      .click();
     await page.locator('.profile-item').nth(1).click();
     await expect(dialogs.profileManager.attachedAccountItems).toHaveCount(0);
   });
@@ -1129,20 +1128,20 @@ test.describe('Workflow - Profile Manager ↔ Integration dialogs', () => {
     // Open GitHub dialog under profile A — selector should show A's default
     await app.executeCommand('GitHub');
     await expect(
-      page.locator('gn-github-dialog gn-account-selector .account-name'),
+      page.locator('ui-github-dialog ui-account-selector .account-name'),
     ).toHaveText('Work GitHub');
-    await page.locator('gn-github-dialog .close-btn, gn-github-dialog button[aria-label="Close"]').first().click();
+    await page.locator('ui-github-dialog .close-btn, ui-github-dialog button[aria-label="Close"]').first().click();
 
-    // Apply profile B (via the dashboard dropdown). In production, the backend
-    // would persist the assignment; mirror that by re-injecting the mock so
-    // subsequent reads return profileB.
-    await page.locator('gn-context-dashboard .profile-selector-btn').click();
-    await page.locator('gn-context-dashboard .profile-dropdown .dropdown-item', {
-      hasText: 'Personal',
-    }).click();
-    await expect(
-      page.locator('gn-context-dashboard .profile-name'),
-    ).toHaveText('Personal');
+    // Apply profile B via the Profile Manager (the dashboard dropdown that used
+    // to serve this route is gone with the tower rewrite). In production, the
+    // backend would persist the assignment; mirror that by re-injecting the mock
+    // so subsequent reads return profileB.
+    const dialogs = new DialogsPage(page);
+    await openProfileManager(page, dialogs);
+    await page.locator('button[title="Apply to current repository"]').nth(1).click();
+    await expect
+      .poll(async () => (await profileStoreSnapshot(page)).activeProfile?.name, { timeout: 5000 })
+      .toBe('Personal');
     await injectCommandMock(page, {
       get_assigned_unified_profile: profileB,
       get_unified_profile: profileB,
@@ -1151,7 +1150,7 @@ test.describe('Workflow - Profile Manager ↔ Integration dialogs', () => {
     // Reopen GitHub dialog — selector must reflect profile B's default
     await app.executeCommand('GitHub');
     await expect(
-      page.locator('gn-github-dialog gn-account-selector .account-name'),
+      page.locator('ui-github-dialog ui-account-selector .account-name'),
     ).toHaveText('Personal GitHub', { timeout: 5000 });
   });
 
@@ -1220,23 +1219,23 @@ test.describe('Workflow - Profile Manager ↔ Integration dialogs', () => {
     await page.locator('.profile-item').first().click();
     await dialogs.profileManager.attachAccountButton.click();
     await expect(
-      page.locator('gn-profile-manager-dialog .dialog-title'),
+      page.locator('ui-profile-manager-dialog .dialog-title'),
     ).toContainText('Attach Account');
 
     await page
-      .locator('gn-profile-manager-dialog')
+      .locator('ui-profile-manager-dialog')
       .getByRole('button', { name: 'GitHub', exact: true })
       .click();
     await expect(dialogs.github.dialog).toBeVisible();
-    await expect(page.locator('gn-profile-manager-dialog[open][demoted]')).toHaveCount(1);
+    await expect(page.locator('ui-profile-manager-dialog[open][demoted]')).toHaveCount(1);
 
     // EXPLICIT navigation: the GitHub dialog shows a Back arrow (opened with a
     // return target) AND an "Adding to <profile>" breadcrumb naming the target.
     await expect(
-      page.locator('gn-github-dialog').getByRole('button', { name: 'Back' }),
+      page.locator('ui-github-dialog').getByRole('button', { name: 'Back' }),
     ).toBeVisible();
     await expect(
-      page.locator('gn-github-dialog [data-testid="attach-breadcrumb"]'),
+      page.locator('ui-github-dialog [data-testid="attach-breadcrumb"]'),
     ).toContainText('Personal');
 
     // REAL save flow.
@@ -1244,17 +1243,17 @@ test.describe('Workflow - Profile Manager ↔ Integration dialogs', () => {
     await dialogs.github.tokenInput.waitFor({ state: 'visible', timeout: 5000 });
     await dialogs.github.tokenInput.fill('ghp_realtoken_for_test');
     await startCommandCapture(page);
-    await page.locator('gn-github-dialog button:has-text("Connect to GitHub")').click();
+    await page.locator('ui-github-dialog button:has-text("Connect to GitHub")').click();
     await waitForCommand(page, 'save_global_account');
     await waitForCommand(page, 'store_keyring_token');
 
     // Back → profile manager reveals → PR #199 fix auto-attaches
-    await page.locator('gn-github-dialog').getByRole('button', { name: 'Back' }).click();
+    await page.locator('ui-github-dialog').getByRole('button', { name: 'Back' }).click();
     await expect(
-      page.locator('gn-profile-manager-dialog[open][demoted]'),
+      page.locator('ui-profile-manager-dialog[open][demoted]'),
     ).toHaveCount(0);
     await expect(
-      page.locator('gn-profile-manager-dialog .dialog-title'),
+      page.locator('ui-profile-manager-dialog .dialog-title'),
     ).toContainText('Edit Profile');
     await expect(dialogs.profileManager.attachedAccountItems.first()).toContainText(
       'GitHub (fresh-user)',
@@ -1305,18 +1304,18 @@ test.describe('Workflow - Profile Manager ↔ Integration dialogs', () => {
 
     // Opened standalone: NO Back arrow, only a Close ×; and no attach breadcrumb.
     await expect(
-      page.locator('gn-github-dialog gn-modal').locator('[aria-label="Back"]'),
+      page.locator('ui-github-dialog ui-modal').locator('[aria-label="Back"]'),
     ).toHaveCount(0);
     await expect(
-      page.locator('gn-github-dialog gn-modal').locator('[aria-label="Close"]'),
+      page.locator('ui-github-dialog ui-modal').locator('[aria-label="Close"]'),
     ).toBeVisible();
     await expect(
-      page.locator('gn-github-dialog [data-testid="attach-breadcrumb"]'),
+      page.locator('ui-github-dialog [data-testid="attach-breadcrumb"]'),
     ).toHaveCount(0);
 
     // Close it, open the manager, edit the profile — the github account must NOT
     // have been auto-attached by the standalone open.
-    await page.locator('gn-github-dialog gn-modal [aria-label="Close"]').click();
+    await page.locator('ui-github-dialog ui-modal [aria-label="Close"]').click();
     await expect(dialogs.github.dialog).not.toBeVisible();
 
     await openProfileManager(page, dialogs);
@@ -1349,21 +1348,21 @@ test.describe('Workflow - Profile Manager ↔ Integration dialogs', () => {
     await expect(dialogs.github.dialog).toBeVisible();
 
     // Manage Accounts → lands on the Profiles & Accounts manager (on top).
-    await page.locator('gn-github-dialog gn-account-selector .selector-btn').click();
+    await page.locator('ui-github-dialog ui-account-selector .selector-btn').click();
     await page
-      .locator('gn-github-dialog gn-account-selector .dropdown-action', {
+      .locator('ui-github-dialog ui-account-selector .dropdown-action', {
         hasText: 'Manage Accounts',
       })
       .click();
     await expect(
-      page.locator('gn-profile-manager-dialog[open] .dialog-overlay'),
+      page.locator('ui-profile-manager-dialog[open] .dialog-overlay'),
     ).toBeVisible();
     await expect(dialogs.github.dialog).not.toBeVisible();
-    await expect(page.locator('gn-profile-manager-dialog .dialog-title')).toContainText('Accounts');
+    await expect(page.locator('ui-profile-manager-dialog .dialog-title')).toContainText('Accounts');
 
     // REVERSIBLE: Back from the Accounts view returns to the GitHub dialog.
-    await page.locator('gn-profile-manager-dialog .dialog-footer button', { hasText: 'Back' }).click();
-    await expect(page.locator('gn-profile-manager-dialog[open]')).toHaveCount(0);
+    await page.locator('ui-profile-manager-dialog .dialog-footer button', { hasText: 'Back' }).click();
+    await expect(page.locator('ui-profile-manager-dialog[open]')).toHaveCount(0);
     await expect(dialogs.github.dialog).toBeVisible();
   });
 });
@@ -1430,7 +1429,7 @@ test.describe('Remaining flows - Profile Manager', () => {
 
     await openProfileManager(page, dialogs);
     // Expand the backup section
-    await page.locator('gn-profile-manager-dialog .backup-toggle').click();
+    await page.locator('ui-profile-manager-dialog .backup-toggle').click();
     const deleteBtn = page.getByRole('button', { name: 'Delete Backup' });
     await expect(deleteBtn).toBeVisible();
 
@@ -1438,11 +1437,11 @@ test.describe('Remaining flows - Profile Manager', () => {
 
     // Backup section should disappear
     await expect(
-      page.locator('gn-profile-manager-dialog .backup-toggle'),
+      page.locator('ui-profile-manager-dialog .backup-toggle'),
     ).toHaveCount(0, { timeout: 5000 });
     // And a success toast should appear
     await expect(
-      page.locator('gn-toast-container .toast.success .toast-message'),
+      page.locator('ui-toast .toast.success .toast-message'),
     ).toContainText(/Migration backup deleted/i);
   });
 
@@ -1467,7 +1466,7 @@ test.describe('Remaining flows - Profile Manager', () => {
     await page.locator('.profile-item').first().click();
 
     // Toggle the "Set as default" checkbox/control inside the edit form
-    const defaultToggle = page.locator('gn-profile-manager-dialog input[type="checkbox"]').first();
+    const defaultToggle = page.locator('ui-profile-manager-dialog input[type="checkbox"]').first();
     await expect(defaultToggle).toBeVisible();
     if (!(await defaultToggle.isChecked())) {
       await defaultToggle.check();
@@ -1548,7 +1547,7 @@ test.describe('Remaining flows - Profile Manager', () => {
     await page.getByRole('button', { name: 'Save Profile' }).click();
 
     await expect(
-      page.locator('gn-toast-container .toast.error .toast-message'),
+      page.locator('ui-toast .toast.error .toast-message'),
     ).toContainText(/Profile name is required/i, { timeout: 3000 });
     const saves = await findCommand(page, 'save_unified_profile');
     expect(saves.length).toBe(0);
@@ -1568,7 +1567,7 @@ test.describe('Remaining flows - Profile Manager', () => {
     await page.getByRole('button', { name: 'Save Profile' }).click();
 
     await expect(
-      page.locator('gn-toast-container .toast.error .toast-message'),
+      page.locator('ui-toast .toast.error .toast-message'),
     ).toContainText(/Git name is required/i, { timeout: 3000 });
     const saves = await findCommand(page, 'save_unified_profile');
     expect(saves.length).toBe(0);
@@ -1586,7 +1585,7 @@ test.describe('Remaining flows - Profile Manager', () => {
     await page.getByRole('button', { name: 'Save Profile' }).click();
 
     await expect(
-      page.locator('gn-toast-container .toast.error .toast-message'),
+      page.locator('ui-toast .toast.error .toast-message'),
     ).toContainText(/Git email is required/i, { timeout: 3000 });
     const saves = await findCommand(page, 'save_unified_profile');
     expect(saves.length).toBe(0);
@@ -1671,7 +1670,7 @@ test.describe('Integration dialog - disconnect & token management', () => {
     });
 
     // Click the Disconnect button visible in the connected-user view
-    const disconnect = page.locator('gn-github-dialog button:has-text("Disconnect")').first();
+    const disconnect = page.locator('ui-github-dialog button:has-text("Disconnect")').first();
     await expect(disconnect).toBeVisible({ timeout: 5000 });
     await disconnect.click();
 
@@ -1681,7 +1680,7 @@ test.describe('Integration dialog - disconnect & token management', () => {
     expect(deletes.length).toBeGreaterThan(0);
   });
 
-  test('Disconnect of the active profile\'s default account flips the toolbar status to disconnected', async ({ page }) => {
+  test('Disconnect of the active profile\'s default account marks the account disconnected in the shared store', async ({ page }) => {
     const dialogs = new DialogsPage(page);
 
     await setupProfilesAndAccounts(page, {
@@ -1707,23 +1706,21 @@ test.describe('Integration dialog - disconnect & token management', () => {
       },
     });
 
-    // Toolbar starts with the connected status dot
-    await expect(
-      page.locator('gn-context-dashboard .account-status-dot.connected'),
-    ).toBeVisible();
-
     const app = new AppPage(page);
     await app.executeCommand('GitHub');
     await dialogs.github.connectionTab.click();
-    await page.locator('gn-github-dialog button:has-text("Disconnect")').first().click();
+    await page.locator('ui-github-dialog button:has-text("Disconnect")').first().click();
 
-    // After disconnect, the toolbar must reflect disconnected/Reconnect state
-    await expect(
-      page.locator('gn-context-dashboard .account-status-dot.connected'),
-    ).not.toBeVisible({ timeout: 5000 });
-    await expect(
-      page.locator('gn-context-dashboard .configure-btn:has-text("Reconnect GitHub")'),
-    ).toBeVisible();
+    // After disconnect, the shared store must reflect the disconnected status
+    // (the toolbar's connected dot / Reconnect button used to be the readout;
+    // they are gone with the tower rewrite).
+    await expect
+      .poll(
+        async () =>
+          (await profileStoreSnapshot(page)).connectionStatuses['account-github-work'],
+        { timeout: 5000 }
+      )
+      .toBe('disconnected');
   });
 
   test('Delete Integration removes the account from the store entirely', async ({ page }) => {
@@ -1773,13 +1770,13 @@ test.describe('Integration dialog - disconnect & token management', () => {
     });
 
     // Click Delete (the danger-outline button — sibling of Disconnect)
-    await page.locator('gn-github-dialog button.btn-danger-outline', { hasText: /^\s*Delete\s*$/ }).click();
+    await page.locator('ui-github-dialog button.btn-danger-outline', { hasText: /^\s*Delete\s*$/ }).click();
     await waitForCommand(page, 'delete_global_account');
 
     // The selector should now reflect that the deleted account is gone — only
     // Personal GitHub remains.
     await expect(
-      page.locator('gn-github-dialog gn-account-selector .account-name'),
+      page.locator('ui-github-dialog ui-account-selector .account-name'),
     ).toHaveText('Personal GitHub', { timeout: 5000 });
 
     // The store should no longer contain the deleted account.
@@ -1835,18 +1832,20 @@ test.describe('Integration dialog - disconnect & token management', () => {
       },
     });
 
-    await page.locator('gn-github-dialog button.btn-danger-outline', { hasText: /^\s*Delete\s*$/ }).click();
+    await page.locator('ui-github-dialog button.btn-danger-outline', { hasText: /^\s*Delete\s*$/ }).click();
 
     // No accounts remain — the dialog must NOT keep showing the connected user
     // view (Disconnect button) for an account that no longer exists.
     await expect(
-      page.locator('gn-github-dialog button:has-text("Disconnect")'),
+      page.locator('ui-github-dialog button:has-text("Disconnect")'),
     ).not.toBeVisible({ timeout: 5000 });
 
-    // Toolbar should reflect no account → "Connect GitHub" affordance
-    await expect(
-      page.locator('gn-context-dashboard .configure-btn:has-text("Connect GitHub")'),
-    ).toBeVisible({ timeout: 5000 });
+    // The shared store must have dropped the account too (the toolbar's
+    // "Connect GitHub" affordance used to be the readout; it is gone with the
+    // tower rewrite).
+    await expect
+      .poll(async () => (await profileStoreSnapshot(page)).accountIds, { timeout: 5000 })
+      .not.toContain('account-github-work');
   });
 
   test('Delete Integration: cancelling the confirm preserves the account', async ({ page }) => {
@@ -1888,11 +1887,11 @@ test.describe('Integration dialog - disconnect & token management', () => {
       'plugin:dialog|ask': false,
     });
 
-    await page.locator('gn-github-dialog button.btn-danger-outline', { hasText: /^\s*Delete\s*$/ }).click();
+    await page.locator('ui-github-dialog button.btn-danger-outline', { hasText: /^\s*Delete\s*$/ }).click();
 
     // Account must still be in the store — nothing was destroyed.
     await expect(
-      page.locator('gn-github-dialog gn-account-selector .account-name'),
+      page.locator('ui-github-dialog ui-account-selector .account-name'),
     ).toHaveText('Work GitHub');
     const deleteCalls = await findCommand(page, 'delete_global_account');
     expect(deleteCalls.length).toBe(0);
@@ -1961,10 +1960,16 @@ test.describe('Connection statuses', () => {
     const dialogs = new DialogsPage(page);
     await openProfileManager(page, dialogs);
 
-    // refreshConnectionStatuses → refreshAccountCachedUser → setAccountConnectionStatus(_, 'checking')
-    await expect(
-      page.locator('gn-context-dashboard .account-status-dot.checking'),
-    ).toBeVisible({ timeout: 5000 });
+    // refreshConnectionStatuses → refreshAccountCachedUser → setAccountConnectionStatus(_, 'checking').
+    // The dashboard's checking dot used to be the readout; the store is the
+    // source of truth now.
+    await expect
+      .poll(
+        async () =>
+          (await profileStoreSnapshot(page)).connectionStatuses['account-github-work'],
+        { timeout: 5000 }
+      )
+      .toBe('checking');
   });
 });
 
@@ -1985,11 +1990,11 @@ test.describe('Keyboard & a11y', () => {
     await setupOpenRepository(page);
     await openProfileManager(page, dialogs);
 
-    await expect(page.locator('gn-profile-manager-dialog[open]')).toBeVisible();
+    await expect(page.locator('ui-profile-manager-dialog[open]')).toBeVisible();
     await page.evaluate(() => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     });
-    await expect(page.locator('gn-profile-manager-dialog[open]')).not.toBeVisible({ timeout: 3000 });
+    await expect(page.locator('ui-profile-manager-dialog[open]')).not.toBeVisible({ timeout: 3000 });
   });
 
   test.fixme('Escape from create form backs out to the list (does not destroy the whole dialog)', async ({ page }) => {
@@ -2004,7 +2009,7 @@ test.describe('Keyboard & a11y', () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     });
     // Dialog should still be open, but back on the list view.
-    await expect(page.locator('gn-profile-manager-dialog[open]')).toBeVisible();
+    await expect(page.locator('ui-profile-manager-dialog[open]')).toBeVisible();
     await expect(dialogs.profileManager.addProfileButton).toBeVisible();
     await expect(page.getByRole('button', { name: 'Save Profile' })).not.toBeVisible();
 
@@ -2012,7 +2017,7 @@ test.describe('Keyboard & a11y', () => {
     await page.evaluate(() => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     });
-    await expect(page.locator('gn-profile-manager-dialog[open]')).not.toBeVisible({ timeout: 3000 });
+    await expect(page.locator('ui-profile-manager-dialog[open]')).not.toBeVisible({ timeout: 3000 });
   });
 
   test.fixme('GitHub dialog can be closed with Escape from any tab', async ({ page }) => {
@@ -2121,7 +2126,7 @@ test.describe('Keyboard & a11y', () => {
     }, { timeout: 5000 }).toBe(true);
   });
 
-  test('a failed connection check flips the status to disconnected and updates the toolbar', async ({ page }) => {
+  test('a failed connection check flips the status to disconnected in the shared store', async ({ page }) => {
     await setupProfilesAndAccounts(page, {
       profiles: [workProfile],
       accounts: [githubWork],
@@ -2144,10 +2149,14 @@ test.describe('Keyboard & a11y', () => {
       },
     });
 
-    // Initial state shows connected dot
-    await expect(
-      page.locator('gn-context-dashboard .account-status-dot.connected'),
-    ).toBeVisible();
+    // Initial state: the fixture seeds the account as connected in the store
+    await expect
+      .poll(
+        async () =>
+          (await profileStoreSnapshot(page)).connectionStatuses['account-github-work'],
+        { timeout: 5000 }
+      )
+      .toBe('connected');
 
     // Now simulate the next connection check failing — e.g. token expired
     await injectCommandError(page, 'check_github_connection', 'Bad credentials (401)');
@@ -2155,10 +2164,15 @@ test.describe('Keyboard & a11y', () => {
     const app = new AppPage(page);
     await app.executeCommand('GitHub');
 
-    // Toolbar status flips to disconnected → "Reconnect" affordance appears
-    await expect(
-      page.locator('gn-context-dashboard .configure-btn:has-text("Reconnect GitHub")'),
-    ).toBeVisible({ timeout: 5000 });
+    // The store status flips to disconnected (the toolbar's "Reconnect GitHub"
+    // affordance used to be the readout; it is gone with the tower rewrite).
+    await expect
+      .poll(
+        async () =>
+          (await profileStoreSnapshot(page)).connectionStatuses['account-github-work'],
+        { timeout: 5000 }
+      )
+      .toBe('disconnected');
   });
 
   test('opening the integration dialog refreshes the active account\'s connection status', async ({ page }) => {
@@ -2247,15 +2261,15 @@ test.describe('Parity - GitLab dialog', () => {
 
     const app = new AppPage(page);
     await app.executeCommand('GitLab');
-    await expect(page.locator('gn-gitlab-dialog gn-modal[open]')).toBeVisible();
+    await expect(page.locator('ui-gitlab-dialog ui-modal[open]')).toBeVisible();
 
     await startCommandCaptureWithMocks(page, {
       check_gitlab_connection: { connected: true, user: { username: 'gitlabB', name: 'B', avatarUrl: null }, instanceUrl: 'https://gitlab.com' },
     });
 
-    await page.locator('gn-gitlab-dialog gn-account-selector .selector-btn').click();
+    await page.locator('ui-gitlab-dialog ui-account-selector .selector-btn').click();
     await page
-      .locator('gn-gitlab-dialog gn-account-selector .dropdown-item', { hasText: 'GitLab B' })
+      .locator('ui-gitlab-dialog ui-account-selector .dropdown-item', { hasText: 'GitLab B' })
       .click();
 
     await waitForCommand(page, 'check_gitlab_connection');
@@ -2286,17 +2300,17 @@ test.describe('Parity - GitLab dialog', () => {
 
     const app = new AppPage(page);
     await app.executeCommand('GitLab');
-    await expect(page.locator('gn-gitlab-dialog gn-modal[open]')).toBeVisible();
+    await expect(page.locator('ui-gitlab-dialog ui-modal[open]')).toBeVisible();
 
     await startCommandCaptureWithMocks(page, {
       'plugin:dialog|confirm': false,
       'plugin:dialog|ask': false,
     });
-    await page.locator('gn-gitlab-dialog button.btn-danger-outline', { hasText: /^\s*Delete\s*$/ }).click();
+    await page.locator('ui-gitlab-dialog button.btn-danger-outline', { hasText: /^\s*Delete\s*$/ }).click();
 
     const deletes = await findCommand(page, 'delete_global_account');
     expect(deletes.length).toBe(0);
-    await expect(page.locator('gn-gitlab-dialog gn-account-selector .account-name')).toHaveText('GitLab A');
+    await expect(page.locator('ui-gitlab-dialog ui-account-selector .account-name')).toHaveText('GitLab A');
   });
 
   test('GitLab: PAT save creates a new account via the real handleSaveToken path', async ({ page }) => {
@@ -2341,30 +2355,30 @@ test.describe('Parity - GitLab dialog', () => {
 
     const app = new AppPage(page);
     await app.executeCommand('GitLab');
-    await expect(page.locator('gn-gitlab-dialog gn-modal[open]')).toBeVisible();
+    await expect(page.locator('ui-gitlab-dialog ui-modal[open]')).toBeVisible();
 
     // Use the selector's Add Account action to enter the "new account" PAT form.
-    await page.locator('gn-gitlab-dialog gn-account-selector .selector-btn').click();
+    await page.locator('ui-gitlab-dialog ui-account-selector .selector-btn').click();
     await page
-      .locator('gn-gitlab-dialog gn-account-selector .dropdown-action.primary', { hasText: 'Add Account' })
+      .locator('ui-gitlab-dialog ui-account-selector .dropdown-action.primary', { hasText: 'Add Account' })
       .click();
 
-    const tokenInput = page.locator('gn-gitlab-dialog input[type="password"]');
+    const tokenInput = page.locator('ui-gitlab-dialog input[type="password"]');
     await tokenInput.waitFor({ state: 'visible', timeout: 5000 });
     await tokenInput.fill('glpat_newtoken');
 
     await startCommandCapture(page);
-    await page.locator('gn-gitlab-dialog button:has-text("Connect with Token")').click();
+    await page.locator('ui-gitlab-dialog button:has-text("Connect with Token")').click();
     await waitForCommand(page, 'save_global_account');
     await waitForCommand(page, 'store_keyring_token');
 
     // Close + reopen; the new account must be present in the selector.
-    await page.locator('gn-gitlab-dialog button[aria-label="Close"]').first().click();
-    await expect(page.locator('gn-gitlab-dialog gn-modal[open]')).not.toBeVisible();
+    await page.locator('ui-gitlab-dialog button[aria-label="Close"]').first().click();
+    await expect(page.locator('ui-gitlab-dialog ui-modal[open]')).not.toBeVisible();
     await app.executeCommand('GitLab');
-    await page.locator('gn-gitlab-dialog gn-account-selector .selector-btn').click();
+    await page.locator('ui-gitlab-dialog ui-account-selector .selector-btn').click();
     await expect(
-      page.locator('gn-gitlab-dialog gn-account-selector .dropdown-item', { hasText: 'GitLab (newuser)' }),
+      page.locator('ui-gitlab-dialog ui-account-selector .dropdown-item', { hasText: 'GitLab (newuser)' }),
     ).toBeVisible();
   });
 
@@ -2390,10 +2404,10 @@ test.describe('Parity - GitLab dialog', () => {
 
     const app = new AppPage(page);
     await app.executeCommand('GitLab');
-    await expect(page.locator('gn-gitlab-dialog gn-modal[open]')).toBeVisible();
+    await expect(page.locator('ui-gitlab-dialog ui-modal[open]')).toBeVisible();
 
     await startCommandCaptureWithMocks(page, { delete_keyring_token: null });
-    await page.locator('gn-gitlab-dialog button:has-text("Disconnect")').first().click();
+    await page.locator('ui-gitlab-dialog button:has-text("Disconnect")').first().click();
     await waitForCommand(page, 'delete_keyring_token');
     expect((await findCommand(page, 'delete_keyring_token')).length).toBeGreaterThan(0);
   });
@@ -2443,16 +2457,16 @@ test.describe('Parity - Bitbucket dialog', () => {
 
     const app = new AppPage(page);
     await app.executeCommand('Bitbucket');
-    await expect(page.locator('gn-bitbucket-dialog gn-modal[open]')).toBeVisible();
+    await expect(page.locator('ui-bitbucket-dialog ui-modal[open]')).toBeVisible();
 
     await startCommandCaptureWithMocks(page, {
       get_keyring_token: 'bbp_stored',
       check_bitbucket_connection_with_token: { connected: true, user: { username: 'bbuser2', displayName: 'BB2' } },
     });
 
-    await page.locator('gn-bitbucket-dialog gn-account-selector .selector-btn').click();
+    await page.locator('ui-bitbucket-dialog ui-account-selector .selector-btn').click();
     await page
-      .locator('gn-bitbucket-dialog gn-account-selector .dropdown-item', { hasText: 'Bitbucket B' })
+      .locator('ui-bitbucket-dialog ui-account-selector .dropdown-item', { hasText: 'Bitbucket B' })
       .click();
 
     await waitForCommand(page, 'check_bitbucket_connection_with_token');
@@ -2483,17 +2497,17 @@ test.describe('Parity - Bitbucket dialog', () => {
 
     const app = new AppPage(page);
     await app.executeCommand('Bitbucket');
-    await expect(page.locator('gn-bitbucket-dialog gn-modal[open]')).toBeVisible();
+    await expect(page.locator('ui-bitbucket-dialog ui-modal[open]')).toBeVisible();
 
     await startCommandCaptureWithMocks(page, {
       'plugin:dialog|confirm': false,
       'plugin:dialog|ask': false,
     });
-    await page.locator('gn-bitbucket-dialog button.btn-danger-outline', { hasText: /^\s*Delete\s*$/ }).click();
+    await page.locator('ui-bitbucket-dialog button.btn-danger-outline', { hasText: /^\s*Delete\s*$/ }).click();
     const deletes = await findCommand(page, 'delete_global_account');
     expect(deletes.length).toBe(0);
     await expect(
-      page.locator('gn-bitbucket-dialog gn-account-selector .account-name'),
+      page.locator('ui-bitbucket-dialog ui-account-selector .account-name'),
     ).toHaveText('Bitbucket A');
   });
 
@@ -2545,21 +2559,21 @@ test.describe('Parity - Bitbucket dialog', () => {
 
     const app = new AppPage(page);
     await app.executeCommand('Bitbucket');
-    await expect(page.locator('gn-bitbucket-dialog gn-modal[open]')).toBeVisible();
+    await expect(page.locator('ui-bitbucket-dialog ui-modal[open]')).toBeVisible();
 
-    await page.locator('gn-bitbucket-dialog gn-account-selector .selector-btn').click();
+    await page.locator('ui-bitbucket-dialog ui-account-selector .selector-btn').click();
     await page
-      .locator('gn-bitbucket-dialog gn-account-selector .dropdown-action.primary', { hasText: 'Add Account' })
+      .locator('ui-bitbucket-dialog ui-account-selector .dropdown-action.primary', { hasText: 'Add Account' })
       .click();
 
-    const userInput = page.locator('gn-bitbucket-dialog input[type="text"]').first();
-    const pwInput = page.locator('gn-bitbucket-dialog input[type="password"]');
+    const userInput = page.locator('ui-bitbucket-dialog input[type="text"]').first();
+    const pwInput = page.locator('ui-bitbucket-dialog input[type="password"]');
     await userInput.waitFor({ state: 'visible', timeout: 5000 });
     await userInput.fill('newbb');
     await pwInput.fill('bbp_newpassword');
 
     await startCommandCapture(page);
-    await page.locator('gn-bitbucket-dialog button:has-text("Connect with App Password")').click();
+    await page.locator('ui-bitbucket-dialog button:has-text("Connect with App Password")').click();
     await waitForCommand(page, 'save_global_account');
     await waitForCommand(page, 'store_keyring_token');
   });
@@ -2586,10 +2600,10 @@ test.describe('Parity - Bitbucket dialog', () => {
 
     const app = new AppPage(page);
     await app.executeCommand('Bitbucket');
-    await expect(page.locator('gn-bitbucket-dialog gn-modal[open]')).toBeVisible();
+    await expect(page.locator('ui-bitbucket-dialog ui-modal[open]')).toBeVisible();
 
     await startCommandCaptureWithMocks(page, { delete_keyring_token: null });
-    await page.locator('gn-bitbucket-dialog button:has-text("Disconnect")').first().click();
+    await page.locator('ui-bitbucket-dialog button:has-text("Disconnect")').first().click();
     await waitForCommand(page, 'delete_keyring_token');
     expect((await findCommand(page, 'delete_keyring_token')).length).toBeGreaterThan(0);
   });
@@ -2638,15 +2652,15 @@ test.describe('Parity - Azure DevOps dialog', () => {
 
     const app = new AppPage(page);
     await app.executeCommand('Azure DevOps');
-    await expect(page.locator('gn-azure-devops-dialog gn-modal[open]')).toBeVisible();
+    await expect(page.locator('ui-azure-devops-dialog ui-modal[open]')).toBeVisible();
 
     await startCommandCaptureWithMocks(page, {
       check_ado_connection: { connected: true, user: { displayName: 'ADO2', imageUrl: null }, organization: 'acme' },
     });
 
-    await page.locator('gn-azure-devops-dialog gn-account-selector .selector-btn').click();
+    await page.locator('ui-azure-devops-dialog ui-account-selector .selector-btn').click();
     await page
-      .locator('gn-azure-devops-dialog gn-account-selector .dropdown-item', { hasText: 'Azure B' })
+      .locator('ui-azure-devops-dialog ui-account-selector .dropdown-item', { hasText: 'Azure B' })
       .click();
 
     await waitForCommand(page, 'check_ado_connection');
@@ -2677,17 +2691,17 @@ test.describe('Parity - Azure DevOps dialog', () => {
 
     const app = new AppPage(page);
     await app.executeCommand('Azure DevOps');
-    await expect(page.locator('gn-azure-devops-dialog gn-modal[open]')).toBeVisible();
+    await expect(page.locator('ui-azure-devops-dialog ui-modal[open]')).toBeVisible();
 
     await startCommandCaptureWithMocks(page, {
       'plugin:dialog|confirm': false,
       'plugin:dialog|ask': false,
     });
-    await page.locator('gn-azure-devops-dialog button.btn-danger-outline', { hasText: /^\s*Delete\s*$/ }).click();
+    await page.locator('ui-azure-devops-dialog button.btn-danger-outline', { hasText: /^\s*Delete\s*$/ }).click();
     const deletes = await findCommand(page, 'delete_global_account');
     expect(deletes.length).toBe(0);
     await expect(
-      page.locator('gn-azure-devops-dialog gn-account-selector .account-name'),
+      page.locator('ui-azure-devops-dialog ui-account-selector .account-name'),
     ).toHaveText('Azure A');
   });
 
@@ -2732,21 +2746,21 @@ test.describe('Parity - Azure DevOps dialog', () => {
 
     const app = new AppPage(page);
     await app.executeCommand('Azure DevOps');
-    await expect(page.locator('gn-azure-devops-dialog gn-modal[open]')).toBeVisible();
+    await expect(page.locator('ui-azure-devops-dialog ui-modal[open]')).toBeVisible();
 
-    await page.locator('gn-azure-devops-dialog gn-account-selector .selector-btn').click();
+    await page.locator('ui-azure-devops-dialog ui-account-selector .selector-btn').click();
     await page
-      .locator('gn-azure-devops-dialog gn-account-selector .dropdown-action.primary', { hasText: 'Add Account' })
+      .locator('ui-azure-devops-dialog ui-account-selector .dropdown-action.primary', { hasText: 'Add Account' })
       .click();
 
-    const orgInput = page.locator('gn-azure-devops-dialog input[type="text"]').first();
-    const tokenInput = page.locator('gn-azure-devops-dialog input[type="password"]');
+    const orgInput = page.locator('ui-azure-devops-dialog input[type="text"]').first();
+    const tokenInput = page.locator('ui-azure-devops-dialog input[type="password"]');
     await orgInput.waitFor({ state: 'visible', timeout: 5000 });
     await orgInput.fill('acme');
     await tokenInput.fill('adopat_newtoken');
 
     await startCommandCapture(page);
-    await page.locator('gn-azure-devops-dialog .btn-primary:has-text("Connect")').click();
+    await page.locator('ui-azure-devops-dialog .btn-primary:has-text("Connect")').click();
     await waitForCommand(page, 'save_global_account');
     await waitForCommand(page, 'store_keyring_token');
   });
@@ -2773,10 +2787,10 @@ test.describe('Parity - Azure DevOps dialog', () => {
 
     const app = new AppPage(page);
     await app.executeCommand('Azure DevOps');
-    await expect(page.locator('gn-azure-devops-dialog gn-modal[open]')).toBeVisible();
+    await expect(page.locator('ui-azure-devops-dialog ui-modal[open]')).toBeVisible();
 
     await startCommandCaptureWithMocks(page, { delete_keyring_token: null });
-    await page.locator('gn-azure-devops-dialog button:has-text("Disconnect")').first().click();
+    await page.locator('ui-azure-devops-dialog button:has-text("Disconnect")').first().click();
     await waitForCommand(page, 'delete_keyring_token');
     expect((await findCommand(page, 'delete_keyring_token')).length).toBeGreaterThan(0);
   });
@@ -2804,7 +2818,7 @@ test.describe('No repository open - connect flow', () => {
       get_migration_backup_info: { hasBackup: false },
     });
     // No repo open → the welcome screen is visible (proves the precondition).
-    await expect(page.locator('gn-welcome')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('ui-welcome')).toBeVisible({ timeout: 10000 });
   }
 
   test('Connect GitHub from the picker opens the integration dialog with no repo open', async ({ page }) => {
@@ -2817,11 +2831,11 @@ test.describe('No repository open - connect flow', () => {
     await dialogs.profileManager.addProfileButton.click();
     await dialogs.profileManager.attachAccountButton.click();
     await expect(
-      page.locator('gn-profile-manager-dialog .dialog-title'),
+      page.locator('ui-profile-manager-dialog .dialog-title'),
     ).toContainText('Attach Account');
 
     await page
-      .locator('gn-profile-manager-dialog')
+      .locator('ui-profile-manager-dialog')
       .getByRole('button', { name: 'GitHub', exact: true })
       .click();
 
@@ -2829,7 +2843,7 @@ test.describe('No repository open - connect flow', () => {
     // repo), and the Profile Manager must be demoted behind it — not left
     // transparent with nothing on top.
     await expect(dialogs.github.dialog).toBeVisible({ timeout: 5000 });
-    await expect(page.locator('gn-profile-manager-dialog[open][demoted]')).toHaveCount(1);
+    await expect(page.locator('ui-profile-manager-dialog[open][demoted]')).toHaveCount(1);
   });
 });
 
@@ -2861,19 +2875,19 @@ test.describe('Accounts management view', () => {
 
     await openProfileManager(page, dialogs);
     await page
-      .locator('gn-profile-manager-dialog .dialog-footer')
+      .locator('ui-profile-manager-dialog .dialog-footer')
       .getByRole('button', { name: 'Accounts' })
       .click();
 
     await expect(
-      page.locator('gn-profile-manager-dialog .dialog-title'),
+      page.locator('ui-profile-manager-dialog .dialog-title'),
     ).toContainText('Accounts');
     // Both global accounts are listed with edit + delete affordances.
     await expect(
-      page.locator('gn-profile-manager-dialog .accounts-list .account-item'),
+      page.locator('ui-profile-manager-dialog .accounts-list .account-item'),
     ).toHaveCount(2);
     await expect(
-      page.locator('gn-profile-manager-dialog .account-actions .action-btn.delete'),
+      page.locator('ui-profile-manager-dialog .account-actions .action-btn.delete'),
     ).toHaveCount(2);
   });
 
@@ -2897,11 +2911,11 @@ test.describe('Accounts management view', () => {
 
     await openProfileManager(page, dialogs);
     await page
-      .locator('gn-profile-manager-dialog .dialog-footer')
+      .locator('ui-profile-manager-dialog .dialog-footer')
       .getByRole('button', { name: 'Accounts' })
       .click();
     await expect(
-      page.locator('gn-profile-manager-dialog .accounts-list .account-item'),
+      page.locator('ui-profile-manager-dialog .accounts-list .account-item'),
     ).toHaveCount(2);
 
     // Backend: after delete the config no longer contains the first account.
@@ -2916,17 +2930,17 @@ test.describe('Accounts management view', () => {
     });
 
     await page
-      .locator('gn-profile-manager-dialog .account-actions .action-btn.delete')
+      .locator('ui-profile-manager-dialog .account-actions .action-btn.delete')
       .first()
       .click();
     await waitForCommand(page, 'delete_global_account');
 
     // Still on the accounts view, now showing only the remaining account.
     await expect(
-      page.locator('gn-profile-manager-dialog .dialog-title'),
+      page.locator('ui-profile-manager-dialog .dialog-title'),
     ).toContainText('Accounts');
     await expect(
-      page.locator('gn-profile-manager-dialog .accounts-list .account-item'),
+      page.locator('ui-profile-manager-dialog .accounts-list .account-item'),
     ).toHaveCount(1);
   });
 
@@ -2952,17 +2966,17 @@ test.describe('Accounts management view', () => {
     await app.executeCommand('GitHub');
     await expect(dialogs.github.dialog).toBeVisible();
 
-    await page.locator('gn-github-dialog gn-account-selector .selector-btn').click();
+    await page.locator('ui-github-dialog ui-account-selector .selector-btn').click();
     await page
-      .locator('gn-github-dialog gn-account-selector .dropdown-action', { hasText: 'Manage Accounts' })
+      .locator('ui-github-dialog ui-account-selector .dropdown-action', { hasText: 'Manage Accounts' })
       .click();
 
     // The Profile Manager opens directly on the account-management view (not the
     // profile list) and is on top (not demoted behind the integration dialog).
-    await expect(page.locator('gn-profile-manager-dialog[open] .dialog-overlay')).toBeVisible();
-    await expect(page.locator('gn-profile-manager-dialog[open][demoted]')).toHaveCount(0);
+    await expect(page.locator('ui-profile-manager-dialog[open] .dialog-overlay')).toBeVisible();
+    await expect(page.locator('ui-profile-manager-dialog[open][demoted]')).toHaveCount(0);
     await expect(
-      page.locator('gn-profile-manager-dialog .dialog-title'),
+      page.locator('ui-profile-manager-dialog .dialog-title'),
     ).toContainText('Accounts');
   });
 });
@@ -2997,12 +3011,12 @@ test.describe('Unsaved-changes guard', () => {
     // Auto-confirm the discard prompt, then dismiss via the X button.
     await autoConfirmDialogs(page);
     await startCommandCapture(page);
-    await page.locator('gn-profile-manager-dialog .close-btn').click();
+    await page.locator('ui-profile-manager-dialog .close-btn').click();
 
     // A confirm dialog was shown (the guard fired) and the dialog then closed.
     await waitForCommand(page, 'plugin:dialog|message');
     const confirms = await findCommand(page, 'plugin:dialog|message');
     expect(confirms.length).toBeGreaterThan(0);
-    await expect(page.locator('gn-profile-manager-dialog[open]')).toHaveCount(0, { timeout: 5000 });
+    await expect(page.locator('ui-profile-manager-dialog[open]')).toHaveCount(0, { timeout: 5000 });
   });
 });

@@ -22,6 +22,7 @@ import {
 } from '../../services/app-menu.service.ts';
 import { keyboardService } from '../../services/keyboard.service.ts';
 import { repositoryStore } from '../../stores/index.ts';
+import { sharedStyles } from '../../styles/shared-styles.ts';
 
 /** A clickable menu entry. */
 export interface UiMenuItemDef {
@@ -213,7 +214,7 @@ const menubarStyles = css`
 
 @customElement('ui-menubar')
 export class UiMenubar extends LitElement {
-  static styles = [menubarStyles];
+  static styles = [sharedStyles, menubarStyles];
 
   @state() private openSection: string | null = null;
   @state() private openLeft = 0;

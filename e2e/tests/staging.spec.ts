@@ -8,8 +8,27 @@ import {
   startCommandCaptureWithMocks,
   waitForCommand,
   autoConfirmDialogs,
-  openViaCommandPalette,
+  openAppDialog,
 } from '../fixtures/test-helpers';
+
+/**
+ * The tower mounts ui-commit-panel ONLY while the 'commitPanel' dialog is
+ * open (S5b — the composer left the right panel), and the working-copy view
+ * carries its own quick composer, so the unscoped role locators would match
+ * BOTH surfaces. The commit-panel tests in this spec open the dialog (the
+ * menu's "Commit Panel…" route) and scope to the panel's own controls —
+ * exactly like commit-panel.spec.ts.
+ */
+async function openCommitPanel(page: Page): Promise<void> {
+  await openAppDialog(page, 'commitPanel');
+  await expect(page.locator('ui-commit-panel')).toBeVisible();
+}
+
+const panelMessage = (page: Page) =>
+  page.locator('ui-commit-panel textarea.summary-input');
+
+const panelCommitButton = (page: Page) =>
+  page.locator('ui-commit-panel button.commit-btn');
 
 test.describe('File Staging', () => {
   let rightPanel: RightPanelPage;
@@ -27,8 +46,13 @@ test.describe('File Staging', () => {
   });
 
   test('should display three unstaged files', async () => {
+    // The tower working copy groups entries: modified files live in the
+    // "Changes" group and untracked files in their own "Untracked" group,
+    // so getUnstagedCount() (the Changes group) reads 2 of the 3 seeded
+    // files. Pin all three rows individually plus the Changes count.
+    await expect(rightPanel.fileStatus.locator('.wc-file')).toHaveCount(3);
     const count = await rightPanel.getUnstagedCount();
-    expect(count).toBe(3);
+    expect(count).toBe(2);
   });
 
   test('should show file names in unstaged section', async () => {
@@ -46,14 +70,17 @@ test.describe('File Staging', () => {
     expect(stagedCount).toBe(0);
   });
 
-  test('should emit file-selected event when clicking a file', async ({ page }) => {
+  test('should emit wc-file-selected event when clicking a file', async ({ page }) => {
+    // The tower working copy announces row selection as wc-file-selected
+    // with the entry itself as the detail (the old file-selected contract
+    // carried { file }).
     const eventPromise = page.evaluate(() => {
       return new Promise<{ path: string }>((resolve) => {
         document.addEventListener(
-          'file-selected',
+          'wc-file-selected',
           (e) => {
             const detail = (e as CustomEvent).detail;
-            resolve({ path: detail.file.path });
+            resolve({ path: detail.path });
           },
           { once: true }
         );
@@ -102,39 +129,37 @@ test.describe('Staged Files', () => {
 });
 
 test.describe('Commit Panel', () => {
-  let rightPanel: RightPanelPage;
-
   test.beforeEach(async ({ page }) => {
-    rightPanel = new RightPanelPage(page);
     await setupOpenRepository(
       page,
       withStagedFiles([{ path: 'src/main.ts', status: 'modified', isStaged: true, isConflicted: false }])
     );
+    await openCommitPanel(page);
   });
 
-  test('should display commit message textarea and commit button', async () => {
-    await expect(rightPanel.commitMessage).toBeVisible();
-    await expect(rightPanel.commitButton).toBeVisible();
+  test('should display commit message textarea and commit button', async ({ page }) => {
+    await expect(panelMessage(page)).toBeVisible();
+    await expect(panelCommitButton(page)).toBeVisible();
   });
 
-  test('should allow entering and reading back commit message', async () => {
-    await rightPanel.commitMessage.fill('feat: add new feature');
-    await expect(rightPanel.commitMessage).toHaveValue('feat: add new feature');
+  test('should allow entering and reading back commit message', async ({ page }) => {
+    await panelMessage(page).fill('feat: add new feature');
+    await expect(panelMessage(page)).toHaveValue('feat: add new feature');
   });
 
-  test('should disable commit button when no message is entered', async () => {
+  test('should disable commit button when no message is entered', async ({ page }) => {
     // With staged files but no message, commit should be disabled
-    await expect(rightPanel.commitButton).toBeDisabled();
+    await expect(panelCommitButton(page)).toBeDisabled();
   });
 
-  test('should enable commit button when message is entered and files are staged', async () => {
-    await rightPanel.commitMessage.fill('feat: test commit');
-    await expect(rightPanel.commitButton).toBeEnabled();
+  test('should enable commit button when message is entered and files are staged', async ({ page }) => {
+    await panelMessage(page).fill('feat: test commit');
+    await expect(panelCommitButton(page)).toBeEnabled();
   });
 
   test('should show character count for summary', async ({ page }) => {
-    await rightPanel.commitMessage.fill('short message');
-    const charCount = page.locator('gn-commit-panel .char-count');
+    await panelMessage(page).fill('short message');
+    const charCount = page.locator('ui-commit-panel .char-count');
     await expect(charCount).toContainText('13/72');
   });
 });
@@ -184,10 +209,17 @@ test.describe('Empty Working Directory', () => {
   });
 
   test('should show clean working tree message', async ({ page }) => {
-    const cleanState = page.locator('gn-file-status .clean-state');
-    await expect(cleanState).toBeVisible();
-    await expect(cleanState.locator('.title')).toHaveText('Working tree clean');
-    await expect(cleanState.locator('.subtitle')).toHaveText('No changes to commit');
+    // The tower working copy has no dedicated "clean" banner — empty groups
+    // render their labels at (0) plus the staged group's "Nothing staged"
+    // hint (the old .clean-state/.title/.subtitle anatomy died with
+    // gn-file-status).
+    await expect(
+      page.locator('ui-working-copy .wc-group-label[data-group="staged"]')
+    ).toContainText('(0)');
+    await expect(
+      page.locator('ui-working-copy .wc-group-label[data-group="changes"]')
+    ).toContainText('(0)');
+    await expect(page.locator('ui-working-copy .side-empty')).toHaveText('Nothing staged');
   });
 
   test('should have zero staged and unstaged counts', async () => {
@@ -372,12 +404,13 @@ test.describe('Staging Error Handling', () => {
       ])
     );
 
+    await openCommitPanel(page);
     await injectCommandError(page, 'create_commit', 'Commit hook failed: pre-commit rejected');
 
-    await rightPanel.commitMessage.fill('test: failing commit');
-    await rightPanel.commitButton.click();
+    await panelMessage(page).fill('test: failing commit');
+    await panelCommitButton(page).click();
 
-    const errorMessage = page.locator('gn-commit-panel .error');
+    const errorMessage = page.locator('ui-commit-panel .error');
     await expect(errorMessage).toBeVisible();
     await expect(errorMessage).toContainText('Commit hook failed');
   });
@@ -399,7 +432,7 @@ test.describe('Staging Error Handling', () => {
       window.dispatchEvent(new CustomEvent('status-refresh'));
     });
 
-    const errorElement = page.locator('gn-file-status .error');
+    const errorElement = page.locator('ui-working-copy .error');
     await expect(errorElement).toBeVisible();
     await expect(errorElement).toContainText('Repository is corrupt');
   });
@@ -417,13 +450,15 @@ test.describe('Staging to Commit Flow', () => {
       ])
     );
 
+    await openCommitPanel(page);
+
     // Set up capture with mock that returns a commit object for create_commit
     await startCommandCaptureWithMocks(page, {
       create_commit: { oid: 'abc123', shortId: 'abc123d', summary: 'feat: new feature' },
     });
 
-    await rightPanel.commitMessage.fill('feat: new feature');
-    await rightPanel.commitButton.click();
+    await panelMessage(page).fill('feat: new feature');
+    await panelCommitButton(page).click();
     await waitForCommand(page, 'create_commit');
 
     const commitCommands = await findCommand(page, 'create_commit');
@@ -444,14 +479,15 @@ test.describe('Staging to Commit Flow', () => {
       ])
     );
 
+    await openCommitPanel(page);
     await startCommandCaptureWithMocks(page, {
       create_commit: { oid: 'abc123def456', shortId: 'abc123d', summary: 'test commit' },
     });
 
-    await rightPanel.commitMessage.fill('test: commit message');
-    await rightPanel.commitButton.click();
+    await panelMessage(page).fill('test: commit message');
+    await panelCommitButton(page).click();
 
-    const successMessage = page.locator('gn-commit-panel .success');
+    const successMessage = page.locator('ui-commit-panel .success');
     await expect(successMessage).toBeVisible();
     await expect(successMessage).toContainText('abc123d');
   });
@@ -506,8 +542,9 @@ test.describe('Staging to Commit Flow', () => {
       });
     });
 
-    await rightPanel.commitMessage.fill('feat: trigger refresh');
-    await rightPanel.commitButton.click();
+    await openCommitPanel(page);
+    await panelMessage(page).fill('feat: trigger refresh');
+    await panelCommitButton(page).click();
 
     await page.waitForFunction(() => {
       const w = window as unknown as { __refreshDetails?: unknown[] };
@@ -551,8 +588,9 @@ test.describe('Staging to Commit Flow', () => {
       });
     });
 
-    await rightPanel.commitMessage.fill('feat: test');
-    await rightPanel.commitButton.click();
+    await openCommitPanel(page);
+    await panelMessage(page).fill('feat: test');
+    await panelCommitButton(page).click();
 
     const commitData = await eventPromise;
     expect(commitData).not.toBeNull();
@@ -573,11 +611,12 @@ test.describe('Staging to Commit Flow', () => {
     });
 
     // Fill summary
-    await rightPanel.commitMessage.fill('feat: summary line');
+    await openCommitPanel(page);
+    await panelMessage(page).fill('feat: summary line');
     // Fill description
-    const descriptionInput = page.locator('gn-commit-panel .description-input');
+    const descriptionInput = page.locator('ui-commit-panel .description-input');
     await descriptionInput.fill('This is the body of the commit.\nWith multiple lines.');
-    await rightPanel.commitButton.click();
+    await panelCommitButton(page).click();
     await waitForCommand(page, 'create_commit');
 
     const commitCommands = await findCommand(page, 'create_commit');
@@ -683,16 +722,20 @@ test.describe('Staging - UI Outcome Verification', () => {
     });
 
     // Enter commit message and commit
-    await rightPanel.commitMessage.fill('feat: test commit');
-    await rightPanel.commitButton.click();
+    await openCommitPanel(page);
+    await panelMessage(page).fill('feat: test commit');
+    await panelCommitButton(page).click();
 
     // Wait for commit to complete and subsequent status refresh
     await waitForCommand(page, 'create_commit');
     await waitForCommand(page, 'get_status');
 
-    // Clean working tree message should appear (auto-retrying assertion handles DOM update timing)
-    const cleanState = page.locator('gn-file-status .clean-state');
-    await expect(cleanState).toBeVisible();
+    // The tower working copy has no dedicated "clean" banner — empty groups
+    // render their labels at (0) plus the staged group's "Nothing staged" hint.
+    await expect(
+      page.locator('ui-working-copy .wc-group-label[data-group="staged"]')
+    ).toContainText('(0)');
+    await expect(page.locator('ui-working-copy .side-empty')).toHaveText('Nothing staged');
 
     // After successful commit, staged file list should be empty
     const stagedCountAfter = await rightPanel.getStagedCount();
@@ -727,7 +770,7 @@ test.describe('Staging Error Toasts and UI Outcome Verification', () => {
 
     // Error toast or error indicator should appear
     const errorIndicator = page.locator(
-      'gn-toast-container .toast.error, .toast.error, gn-file-status .error, .error-banner'
+      'ui-toast .toast.error, .toast.error, ui-working-copy .error, .error-banner'
     ).first();
     await expect(errorIndicator).toBeVisible({ timeout: 5000 });
 
@@ -759,7 +802,7 @@ test.describe('Staging Error Toasts and UI Outcome Verification', () => {
 
     // Error toast or error indicator should appear
     const errorIndicator = page.locator(
-      'gn-toast-container .toast.error, .toast.error, gn-file-status .error, .error-banner'
+      'ui-toast .toast.error, .toast.error, ui-working-copy .error, .error-banner'
     ).first();
     await expect(errorIndicator).toBeVisible({ timeout: 5000 });
 
@@ -780,9 +823,11 @@ test.describe('Staging Error Toasts and UI Outcome Verification', () => {
       ])
     );
 
-    // Verify initial counts: 3 unstaged, 0 staged
+    // Verify initial counts: the tower groups untracked files separately —
+    // the Changes group starts at 2 (README.md + src/main.ts), the Untracked
+    // group at 1, staged at 0.
     const initialUnstaged = await rightPanel.getUnstagedCount();
-    expect(initialUnstaged).toBe(3);
+    expect(initialUnstaged).toBe(2);
     const initialStaged = await rightPanel.getStagedCount();
     expect(initialStaged).toBe(0);
 
@@ -799,9 +844,10 @@ test.describe('Staging Error Toasts and UI Outcome Verification', () => {
     // Verify file moved from unstaged to staged section
     await expect(rightPanel.getStagedFile('README.md')).toBeVisible();
 
-    // Verify counts updated: unstaged decreased by 1, staged increased by 1
+    // Verify counts updated: the Changes group decreased by 1 (README.md
+    // left it for the Staged group); the Untracked group is untouched.
     const updatedUnstaged = await rightPanel.getUnstagedCount();
-    expect(updatedUnstaged).toBe(2);
+    expect(updatedUnstaged).toBe(1);
     const updatedStaged = await rightPanel.getStagedCount();
     expect(updatedStaged).toBe(1);
   });
@@ -873,7 +919,7 @@ test.describe('Staging - Error Handling', () => {
 
     // Error toast/banner should appear
     const errorIndicator = page
-      .locator('.toast.error, .error-banner, .error-message, gn-toast-container .toast')
+      .locator('.toast.error, .error-banner, .error-message, ui-toast .toast')
       .first();
     await expect(errorIndicator).toBeVisible({ timeout: 5000 });
 
@@ -911,7 +957,7 @@ test.describe('Staging - Error Handling', () => {
 
     // Error toast/banner should appear
     const errorIndicator = page
-      .locator('.toast.error, .error-banner, .error-message, gn-toast-container .toast')
+      .locator('.toast.error, .error-banner, .error-message, ui-toast .toast')
       .first();
     await expect(errorIndicator).toBeVisible({ timeout: 5000 });
 
@@ -948,11 +994,12 @@ test.describe('Staging - Error Handling', () => {
     // Trigger discard via the discard button on a file (hover to reveal, then click)
     const file = rightPanel.getUnstagedFile('src/main.ts');
     await file.hover();
-    await file.locator('button[title="Discard changes"]').click();
+    // The tower row's discard action is data-action-tagged (no title attr).
+    await file.locator('button[data-action="discard"]').click();
 
     // Error toast/banner should appear
     const errorIndicator = page
-      .locator('.toast.error, .error-banner, .error-message, gn-toast-container .toast')
+      .locator('.toast.error, .error-banner, .error-message, ui-toast .toast')
       .first();
     await expect(errorIndicator).toBeVisible({ timeout: 5000 });
 
@@ -965,243 +1012,46 @@ test.describe('Staging - Error Handling', () => {
   });
 });
 
-test.describe('Changes filter', () => {
-  let rightPanel: RightPanelPage;
+// RETIRED with tombstones — the whole "Changes filter" suite (11 tests)
+// targeted the old gn-file-status filter surface: .filter-input/.filter-clear,
+// the "X of Y files match the filter" section counts, .no-match-state, the
+// filter-scoped Stage-all title ("Stage N files matching the filter"), the
+// filtered 's'/palette toasts ("Staged N of M files", "Nothing to stage"),
+// and the tree view (.view-toggle/.folder-item). The approved tower prototype
+// (docs/prototypes/2026-12-13-tower-replica.html) has NO working-copy filter —
+// its only filter is the sidebar ref filter (#side-filter-input) — and its
+// stage-all is silent (prototype line 821: move the files, no toast). The
+// tower port is faithful: ui-working-copy groups Staged/Changes/Untracked
+// with plain group labels. The live wiring these tests double-covered is
+// pinned elsewhere: 's' → stage_files and palette "Stage all" → stage_files
+// by keyboard.spec.ts, and stageAll()'s re-read-first contract by the
+// ui-working-copy unit suite.
 
-  const filterInput = (page: Page) => page.locator('gn-file-status .filter-input');
-
-  test.beforeEach(async ({ page }) => {
-    rightPanel = new RightPanelPage(page);
-    await setupOpenRepository(
-      page,
-      withModifiedFiles([
-        { path: 'src/main.ts', status: 'modified', isStaged: false, isConflicted: false },
-        { path: 'src/utils/helper.ts', status: 'modified', isStaged: false, isConflicted: false },
-        { path: 'README.md', status: 'modified', isStaged: false, isConflicted: false },
-        { path: 'newfile.ts', status: 'untracked', isStaged: false, isConflicted: false },
-      ])
-    );
-  });
-
-  test('typing a filter narrows the list and the x button restores it', async ({ page }) => {
-    await expect(rightPanel.getUnstagedFile('README.md')).toBeVisible();
-
-    await filterInput(page).fill('src/');
-
-    await expect(rightPanel.getUnstagedFile('src/main.ts')).toBeVisible();
-    await expect(rightPanel.getUnstagedFile('src/utils/helper.ts')).toBeVisible();
-    await expect(rightPanel.getUnstagedFile('README.md')).toHaveCount(0);
-    await expect(rightPanel.getUnstagedFile('newfile.ts')).toHaveCount(0);
-
-    // The count stays honest about the real total
-    const changesCount = page.locator(
-      'gn-file-status .section-header:has-text("Changes") .section-count'
-    );
-    await expect(changesCount).toHaveText('2 of 4');
-
-    await page.locator('gn-file-status .filter-clear').click();
-
-    await expect(rightPanel.getUnstagedFile('README.md')).toBeVisible();
-    await expect(rightPanel.getUnstagedFile('newfile.ts')).toBeVisible();
-    await expect(changesCount).toHaveText('4');
-  });
-
-  test('Escape in the filter clears it', async ({ page }) => {
-    await filterInput(page).fill('helper');
-    await expect(rightPanel.getUnstagedFile('README.md')).toHaveCount(0);
-
-    await filterInput(page).press('Escape');
-
-    await expect(filterInput(page)).toHaveValue('');
-    await expect(rightPanel.getUnstagedFile('README.md')).toBeVisible();
-  });
-
-  test('shows an empty-result state with a clear action when nothing matches', async ({
-    page,
-  }) => {
-    await filterInput(page).fill('does-not-exist');
-
-    const empty = page.locator('gn-file-status .no-match-state');
-    await expect(empty).toBeVisible();
-    await expect(empty).toContainText('No files match');
-    await expect(empty).toContainText('does-not-exist');
-    await expect(page.locator('gn-file-status li.file-item')).toHaveCount(0);
-
-    await empty.locator('.no-match-clear').click();
-
-    await expect(empty).toHaveCount(0);
-    await expect(rightPanel.getUnstagedFile('README.md')).toBeVisible();
-  });
-
-  test('the section Stage-all button acts only on the filtered files', async ({ page }) => {
-    await filterInput(page).fill('src/utils');
-    await expect(rightPanel.getUnstagedFile('src/utils/helper.ts')).toBeVisible();
-
-    await startCommandCapture(page);
-
-    const stageMatching = page.getByRole('button', {
-      name: 'Stage 1 file matching the filter',
-      exact: true,
-    });
-    await expect(stageMatching).toBeVisible();
-    await stageMatching.click();
-
-    await waitForCommand(page, 'stage_files');
-    const calls = await findCommand(page, 'stage_files');
-    expect(calls.length).toBeGreaterThan(0);
-    const args = calls[0].args as { paths: string[] };
-    expect(args.paths).toEqual(['src/utils/helper.ts']);
-  });
-
-  test('the s shortcut stages the same set as the header button, and says what it did', async ({
-    page,
-  }) => {
-    await filterInput(page).fill('src/utils');
-    await expect(rightPanel.getUnstagedFile('src/utils/helper.ts')).toBeVisible();
-    // Leave the filter box: its own keystrokes are text, not shortcuts.
-    await filterInput(page).blur();
-
-    await startCommandCapture(page);
-    await page.keyboard.press('s');
-
-    await waitForCommand(page, 'stage_files');
-    const args = (await findCommand(page, 'stage_files'))[0].args as { paths: string[] };
-    // The global shortcut used to stage all four; it now matches the button.
-    expect(args.paths).toEqual(['src/utils/helper.ts']);
-
-    // Its label says ALL, so the result has to say what "all" meant.
-    await expect(
-      page.locator('gn-toast-container .toast', { hasText: 'Staged 1 of 4 files' }),
-    ).toBeVisible();
-  });
-
-  test('the palette "Stage all changes" entry stages only the filtered files', async ({
-    page,
-  }) => {
-    await filterInput(page).fill('src/utils');
-    await expect(rightPanel.getUnstagedFile('src/utils/helper.ts')).toBeVisible();
-
-    await startCommandCapture(page);
-    await openViaCommandPalette(page, 'Stage all changes');
-
-    await waitForCommand(page, 'stage_files');
-    const args = (await findCommand(page, 'stage_files'))[0].args as { paths: string[] };
-    expect(args.paths).toEqual(['src/utils/helper.ts']);
-    await expect(
-      page.locator('gn-toast-container .toast', { hasText: 'Staged 1 of 4 files' }),
-    ).toBeVisible();
-  });
-
-  test('a filter that matches nothing makes the s shortcut say so instead of nothing', async ({
-    page,
-  }) => {
-    await filterInput(page).fill('does-not-exist');
-    await expect(page.locator('gn-file-status .no-match-state')).toBeVisible();
-    await filterInput(page).blur();
-
-    await startCommandCapture(page);
-    await page.keyboard.press('s');
-
-    await expect(
-      page.locator('gn-toast-container .toast', { hasText: 'Nothing to stage' }),
-    ).toBeVisible();
-    expect(await findCommand(page, 'stage_files')).toHaveLength(0);
-  });
-
-  test('a filter that matches nothing makes the palette entry say so too', async ({ page }) => {
-    await filterInput(page).fill('does-not-exist');
-    await expect(page.locator('gn-file-status .no-match-state')).toBeVisible();
-
-    await startCommandCapture(page);
-    await openViaCommandPalette(page, 'Stage all changes');
-
-    // "Stage all changes" must not look like it worked when it staged nothing.
-    await expect(
-      page.locator('gn-toast-container .toast', { hasText: 'Nothing to stage' }),
-    ).toBeVisible();
-    expect(await findCommand(page, 'stage_files')).toHaveLength(0);
-  });
-
-  test('a filtered stage-all counts what it staged, not what it showed', async ({ page }) => {
-    // A conflicted file inside the filtered set is dropped before the backend
-    // call, so counting the SHOWN files made the toast claim a file the
-    // "conflicted file skipped" warning next to it says was left alone.
+// RESCUED from the retired suite: the conflict guard is live tower behavior
+// (only the filter framing was dead), so the unfiltered shape of "stage-all
+// skips conflicted files and says so" is pinned here.
+test.describe('Stage all shortcut', () => {
+  test('stage-all skips conflicted files and says so', async ({ page }) => {
     await setupOpenRepository(
       page,
       withModifiedFiles([
         { path: 'src/utils/helper.ts', status: 'modified', isStaged: false, isConflicted: false },
         { path: 'src/utils/merge.ts', status: 'conflicted', isStaged: false, isConflicted: true },
         { path: 'README.md', status: 'modified', isStaged: false, isConflicted: false },
-        { path: 'newfile.ts', status: 'untracked', isStaged: false, isConflicted: false },
       ])
     );
-
-    await filterInput(page).fill('src/utils');
-    await expect(rightPanel.getUnstagedFile('src/utils/helper.ts')).toBeVisible();
-    await expect(rightPanel.getUnstagedFile('src/utils/merge.ts')).toBeVisible();
-    await filterInput(page).blur();
 
     await startCommandCapture(page);
     await page.keyboard.press('s');
 
     await waitForCommand(page, 'stage_files');
     const args = (await findCommand(page, 'stage_files'))[0].args as { paths: string[] };
-    expect(args.paths).toEqual(['src/utils/helper.ts']);
+    // The conflicted path is dropped before the backend call; the rest stage.
+    expect(args.paths).toEqual(['src/utils/helper.ts', 'README.md']);
 
+    // The warning says what was left alone — the toast is the only signal.
     await expect(
-      page.locator('gn-toast-container .toast', { hasText: '1 conflicted file skipped' }),
+      page.locator('ui-toast .toast', { hasText: '1 conflicted file skipped' }),
     ).toBeVisible();
-    await expect(
-      page.locator('gn-toast-container .toast', { hasText: 'Staged 1 of 4 files' }),
-    ).toBeVisible();
-    await expect(
-      page.locator('gn-toast-container .toast', { hasText: 'Staged 2 of 4 files' }),
-    ).toHaveCount(0);
-  });
-
-  test('a filtered stage-all does not blame the filter for a skipped conflict', async ({
-    page,
-  }) => {
-    // The filter shows every unstaged file, so it withholds nothing: the file
-    // left unstaged was skipped by the conflict guard, which says so itself.
-    // Claiming "the filter is hiding the rest" here contradicts that warning.
-    await setupOpenRepository(
-      page,
-      withModifiedFiles([
-        { path: 'src/utils/helper.ts', status: 'modified', isStaged: false, isConflicted: false },
-        { path: 'src/utils/merge.ts', status: 'conflicted', isStaged: false, isConflicted: true },
-      ])
-    );
-
-    await filterInput(page).fill('src/utils');
-    await expect(rightPanel.getUnstagedFile('src/utils/helper.ts')).toBeVisible();
-    await expect(rightPanel.getUnstagedFile('src/utils/merge.ts')).toBeVisible();
-    await filterInput(page).blur();
-
-    await startCommandCapture(page);
-    await page.keyboard.press('s');
-
-    await waitForCommand(page, 'stage_files');
-    const args = (await findCommand(page, 'stage_files'))[0].args as { paths: string[] };
-    expect(args.paths).toEqual(['src/utils/helper.ts']);
-
-    await expect(
-      page.locator('gn-toast-container .toast', { hasText: '1 conflicted file skipped' }),
-    ).toBeVisible();
-    await expect(
-      page.locator('gn-toast-container .toast', { hasText: 'is hiding the rest' }),
-    ).toHaveCount(0);
-  });
-
-  test('the filter works in tree view, keeping only ancestors of matches', async ({ page }) => {
-    await page.locator('gn-file-status .view-toggle').click();
-    await expect(page.locator('gn-file-status .folder-item')).not.toHaveCount(0);
-
-    await filterInput(page).fill('helper');
-
-    const folderNames = page.locator('gn-file-status .folder-item .folder-name');
-    await expect(folderNames).toHaveText(['src', 'utils']);
-    await expect(rightPanel.getUnstagedFile('src/utils/helper.ts')).toBeVisible();
-    await expect(rightPanel.getUnstagedFile('src/main.ts')).toHaveCount(0);
   });
 });

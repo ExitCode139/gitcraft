@@ -137,6 +137,12 @@ export class UiWorkingCopy extends LitElement {
       font-size: 12px;
     }
 
+    .error {
+      padding: 8px 12px;
+      color: var(--red);
+      font-size: 12px;
+    }
+
     .wc-file {
       display: flex;
       align-items: center;
@@ -362,6 +368,7 @@ export class UiWorkingCopy extends LitElement {
   @state() private branchName: string | null = null;
   @state() private committing = false;
   @state() private discarding = false;
+  @state() private error: string | null = null;
 
   private unsubStore: (() => void) | null = null;
 
@@ -444,13 +451,24 @@ export class UiWorkingCopy extends LitElement {
     const repoPath = this.repositoryPath;
     const result = await getStatus(repoPath);
     if (this.repositoryPath !== repoPath) return;
+    // The old gn-file-status surfaced get_status failures inline (.error) —
+    // a silent empty list reads as a clean working tree. Same feedback
+    // contract as the stage/unstage toasts below.
+    this.error = result.success ? null : (result.error?.message ?? 'Failed to load status');
     this.entries = result.success && result.data ? result.data : [];
     // Re-point the diff target at the fresh entry: staging a file flips its
-    // isStaged, and the diff column must follow the index side.
+    // isStaged, and the diff column must follow the index side. A file that
+    // LEFT the status entirely (resolved and committed, or discarded
+    // externally) must CLOSE the embedded diff — keeping the stale selection
+    // would leave the diff column, or its conflict redirect, claiming a file
+    // that is no longer in the working tree. A FAILED load keeps the
+    // selection: a transient get_status error must not destroy the user's
+    // open diff.
     const sel = this.selectedFile;
-    if (sel) {
+    if (sel && result.success) {
       const fresh = this.entries.find((e) => e.path === sel.path);
-      if (fresh && fresh !== sel) this.selectedFile = fresh;
+      if (!fresh) this.selectedFile = null;
+      else if (fresh !== sel) this.selectedFile = fresh;
     }
   }
 
@@ -503,7 +521,12 @@ export class UiWorkingCopy extends LitElement {
     if (paths.length === 0) return;
     const result = await stageFiles(repoPath, { paths });
     if (!result.success) {
+      // The old gn-file-status surfaced stage failures as an error toast (and
+      // re-read the status); log-only was a rewrite regression — the user gets
+      // no feedback that "Stage all" silently did nothing. Same contract as
+      // the discard path below.
       log.warn('wc: stage-all failed', result.error?.message);
+      showToast(result.error?.message ?? 'Failed to stage files', 'error');
     }
     await this.loadStatus();
   }
@@ -522,7 +545,10 @@ export class UiWorkingCopy extends LitElement {
     if (paths.length === 0) return;
     const result = await unstageFiles(repoPath, { paths });
     if (!result.success) {
+      // Same contract as stageAll above: an unstage failure is a user-facing
+      // error, not a log line.
       log.warn('wc: unstage-all failed', result.error?.message);
+      showToast(result.error?.message ?? 'Failed to unstage files', 'error');
     }
     await this.loadStatus();
   }
@@ -545,7 +571,10 @@ export class UiWorkingCopy extends LitElement {
     if (!repoPath) return;
     const result = await stageFiles(repoPath, { paths: [entry.path] });
     if (!result.success) {
+      // The old gn-file-status surfaced row stage failures as an error toast;
+      // log-only was a rewrite regression (same contract as stageAll above).
       log.warn('wc: row stage failed', result.error?.message);
+      showToast(result.error?.message ?? 'Failed to stage file', 'error');
     }
     await this.loadStatus();
   }
@@ -555,7 +584,9 @@ export class UiWorkingCopy extends LitElement {
     if (!repoPath) return;
     const result = await unstageFiles(repoPath, { paths: [entry.path] });
     if (!result.success) {
+      // Same contract as row stage above: an unstage failure is user-facing.
       log.warn('wc: row unstage failed', result.error?.message);
+      showToast(result.error?.message ?? 'Failed to unstage file', 'error');
     }
     await this.loadStatus();
   }
@@ -638,6 +669,10 @@ export class UiWorkingCopy extends LitElement {
         window.dispatchEvent(new CustomEvent('wc-committed'));
         window.dispatchEvent(new CustomEvent('status-refresh'));
       } else {
+        // Parity with the old right-panel composer: a failed commit must not
+        // be silent — the message stays in the form so the user can retry, and
+        // the toast is the only feedback (same rule as the stage/unstage toasts).
+        showToast(result.error?.message ?? 'Failed to commit', 'error');
         log.warn('wc: create_commit failed', result.error?.message);
       }
     } finally {
@@ -753,6 +788,13 @@ export class UiWorkingCopy extends LitElement {
           .repositoryPath=${this.repositoryPath ?? ''}
           .file=${file}
           .hasPartialStaging=${false}
+          @status-changed=${() => {
+            // Parity with the dock's @status-changed binding (ui-shell.ts:7119):
+            // staging/unstaging a hunk from this embedded diff must refresh the
+            // groups — the old right-panel diff reloaded the file-status list,
+            // and without this the embedded surface left them stale.
+            void this.loadStatus();
+          }}
         ></ui-diff-view>
       </div>
     `;
@@ -804,11 +846,15 @@ export class UiWorkingCopy extends LitElement {
       <div class="wc-main">
         <div class="wc-table-wrap">
           <div class="view-body">
-            ${this.renderGroup('staged', 'Staged Changes', this.stagedEntries, 'unstage')}
-            ${this.renderGroup('changes', 'Changes', this.changesEntries, 'stage')}
-            ${untracked.length > 0
-              ? this.renderGroup('untracked', 'Untracked', untracked, null)
-              : nothing}
+            ${this.error
+              ? html`<div class="error" role="alert">${this.error}</div>`
+              : html`
+                  ${this.renderGroup('staged', 'Staged Changes', this.stagedEntries, 'unstage')}
+                  ${this.renderGroup('changes', 'Changes', this.changesEntries, 'stage')}
+                  ${untracked.length > 0
+                    ? this.renderGroup('untracked', 'Untracked', untracked, null)
+                    : nothing}
+                `}
           </div>
         </div>
         ${this.renderDiffColumn()}

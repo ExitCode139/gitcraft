@@ -13,7 +13,7 @@ import {
  * E2E tests for "Start agent on a task" (roadmap 4.1, issue #605).
  */
 
-const dialog = (page: import('@playwright/test').Page) => page.locator('gn-start-agent-dialog');
+const dialog = (page: import('@playwright/test').Page) => page.locator('ui-start-agent-dialog');
 
 test.describe('Start agent on a task', () => {
   test.beforeEach(async ({ page }) => {
@@ -62,8 +62,8 @@ test.describe('Start agent on a task', () => {
     expect((await findCommand(page, 'pty_write'))[0].args).toEqual({ id: 7, data: 'claude "$GITCRAFT_TASK_PROMPT"\r' });
 
     // The terminal pane is open on the agent's tab, with no stray extra shell.
-    await expect(page.locator('gn-terminal-panel .tab')).toHaveCount(1);
-    await expect(page.locator('gn-terminal-panel .tab.active')).toContainText('Claude Code · agent/fix-flaky-login-test');
+    await expect(page.locator('ui-terminal-panel .tab')).toHaveCount(1);
+    await expect(page.locator('ui-terminal-panel .tab.active')).toContainText('Claude Code · agent/fix-flaky-login-test');
     expect(await findCommand(page, 'pty_spawn')).toHaveLength(1);
   });
 

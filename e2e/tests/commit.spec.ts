@@ -6,7 +6,6 @@ import {
   findCommand,
   injectCommandError,
   injectCommandMock,
-  waitForRepositoryChanged,
   waitForCommand,
 } from '../fixtures/test-helpers';
 
@@ -24,8 +23,11 @@ test.describe('Commit Workflow', () => {
     );
   });
 
-  test('should show commit panel with staged files', async () => {
-    await expect(rightPanel.commitPanel).toBeVisible();
+  // The always-mounted commit surface in the tower is the working-copy
+  // composer; the ui-commit-panel dialog is opt-in (menu 'Show Commit Details
+  // & Amend') and is pinned by commit-panel.spec.ts.
+  test('should show the commit composer with staged files', async ({ page }) => {
+    await expect(page.locator('ui-working-copy .wc-composer')).toBeVisible();
     const stagedCount = await rightPanel.getStagedCount();
     expect(stagedCount).toBe(2);
   });
@@ -40,10 +42,17 @@ test.describe('Commit Workflow', () => {
     await expect(rightPanel.commitButton).toBeEnabled();
   });
 
-  test('should accept multi-line commit messages', async () => {
-    const message = 'feat: add new feature\n\nThis is the body of the commit message.\n\n- Point 1\n- Point 2';
-    await rightPanel.commitMessage.fill(message);
-    await expect(rightPanel.commitMessage).toHaveValue(message);
+  test('should accept a summary and a multi-line description', async ({ page }) => {
+    // The tower composer splits the message in two: a single-line summary
+    // input plus a description textarea (handleCommit joins them with a blank
+    // line). The old panel's single multi-line textarea retired with it — the
+    // browser collapses newlines in an <input>, so the body lives in the desc.
+    const body = 'This is the body of the commit message.\n\n- Point 1\n- Point 2';
+    await rightPanel.commitMessage.fill('feat: add new feature');
+    const desc = page.locator('ui-working-copy .wc-desc');
+    await desc.fill(body);
+    await expect(rightPanel.commitMessage).toHaveValue('feat: add new feature');
+    await expect(desc).toHaveValue(body);
   });
 
 });
@@ -90,8 +99,8 @@ test.describe('Commit Without Staged Files', () => {
     });
   });
 
-  test('should show commit panel', async () => {
-    await expect(rightPanel.commitPanel).toBeVisible();
+  test('should show the commit composer', async ({ page }) => {
+    await expect(page.locator('ui-working-copy .wc-composer')).toBeVisible();
   });
 
   test('should show commit message area', async () => {
@@ -104,50 +113,18 @@ test.describe('Commit Without Staged Files', () => {
   });
 });
 
-test.describe('AI Commit Message Generation', () => {
-  let rightPanel: RightPanelPage;
+// RETIRED with tombstone — 'AI Commit Message Generation': both tests targeted
+// the old always-mounted right-panel composer's .generate-btn. The tower's AI
+// generate button lives in the ui-commit-panel DIALOG (the working-copy quick
+// composer has no AI button), and its visibility/tooltip contract is pinned by
+// commit-panel.spec.ts ('should have AI generate button' + 'AI button should
+// have tooltip', both via setupWithPanel).
 
-  test.beforeEach(async ({ page }) => {
-    rightPanel = new RightPanelPage(page);
-    await setupOpenRepository(
-      page,
-      withStagedFiles([{ path: 'src/main.ts', status: 'modified', isStaged: true, isConflicted: false }])
-    );
-  });
-
-  test('should have AI generate button visible', async () => {
-    await expect(rightPanel.aiGenerateButton).toBeVisible();
-  });
-
-  test('AI button should be clickable', async () => {
-    await expect(rightPanel.aiGenerateButton).toBeEnabled();
-  });
-});
-
-test.describe('Commit Details Tab', () => {
-  let rightPanel: RightPanelPage;
-
-  test.beforeEach(async ({ page }) => {
-    rightPanel = new RightPanelPage(page);
-    await setupOpenRepository(page);
-  });
-
-  test('should have Details tab', async () => {
-    await expect(rightPanel.detailsTab).toBeVisible();
-  });
-
-  test('should switch to Details tab when clicked', async () => {
-    await rightPanel.switchToDetails();
-    await expect(rightPanel.commitDetails).toBeVisible();
-  });
-
-  test('should switch back to Changes tab', async () => {
-    await rightPanel.switchToDetails();
-    await rightPanel.switchToChanges();
-    await expect(rightPanel.fileStatus).toBeVisible();
-  });
-});
-
+// RETIRED with tombstone — 'Commit Details Tab': the right panel has no tabs
+// any more (mode-driven: selecting a commit flips the pane to commit mode and
+// mounts ui-commit-details; the working-copy mode shows the file list). The
+// selection-driven mount is pinned by commit-details.spec.ts, and the
+// working-copy list by staging.spec.ts.
 test.describe('Commit - Event Propagation', () => {
   let rightPanel: RightPanelPage;
 
@@ -163,10 +140,14 @@ test.describe('Commit - Event Propagation', () => {
     await injectCommandMock(page, { create_commit: 'new-commit-sha-123' });
   });
 
-  test('should dispatch repository-changed event after successful commit', async ({ page }) => {
+  // The old right-panel composer forwarded `repository-changed`; the tower
+  // composer propagates through its two window channels instead
+  // (ui-working-copy.ts handleCommit: wc-committed + status-refresh — "no new
+  // wiring"; the shell listens for wc-committed at ui-shell.ts:2337).
+  test('should dispatch wc-committed after successful commit', async ({ page }) => {
     const eventPromise = page.evaluate(() => {
       return new Promise<boolean>((resolve) => {
-        document.addEventListener('repository-changed', () => {
+        window.addEventListener('wc-committed', () => {
           resolve(true);
         }, { once: true });
         setTimeout(() => resolve(false), 3000);
@@ -205,7 +186,7 @@ test.describe('Commit - Error Handling', () => {
     await rightPanel.commitButton.click();
 
     // Verify error feedback is visible
-    const errorFeedback = page.locator('gn-commit-panel .error').or(page.locator('.toast.error'));
+    const errorFeedback = page.locator('ui-commit-panel .error').or(page.locator('.toast.error'));
     await expect(errorFeedback.first()).toBeVisible({ timeout: 5000 });
     await expect(errorFeedback.first()).toContainText(/Commit failed|empty tree/i);
 
@@ -220,14 +201,22 @@ test.describe('Commit - Error Handling', () => {
     await expect(rightPanel.commitButton).toBeEnabled();
   });
 
-  test('should not dispatch repository-changed event on failed commit', async ({ page }) => {
+  test('should not dispatch wc-committed on failed commit', async ({ page }) => {
     await injectCommandError(page, 'create_commit', 'Commit failed: nothing to commit');
 
-    const eventReceived = await waitForRepositoryChanged(page, async () => {
-      await rightPanel.commitMessage.fill('test: should fail');
-      await rightPanel.commitButton.click();
-    }, 1500);
+    const eventPromise = page.evaluate(() => {
+      return new Promise<boolean>((resolve) => {
+        window.addEventListener('wc-committed', () => {
+          resolve(true);
+        }, { once: true });
+        setTimeout(() => resolve(false), 1500);
+      });
+    });
 
+    await rightPanel.commitMessage.fill('test: should fail');
+    await rightPanel.commitButton.click();
+
+    const eventReceived = await eventPromise;
     expect(eventReceived).toBe(false);
   });
 
@@ -238,7 +227,7 @@ test.describe('Commit - Error Handling', () => {
     await rightPanel.commitButton.click();
 
     // Verify error feedback is visible in the commit panel
-    const inlineError = page.locator('gn-commit-panel .error');
+    const inlineError = page.locator('ui-commit-panel .error');
     const toast = page.locator('.toast.error, .toast-error, .toast');
     await expect(inlineError.or(toast).first()).toBeVisible({ timeout: 5000 });
 
@@ -323,7 +312,7 @@ test.describe('Commit - UI Outcome Verification', () => {
     );
   });
 
-  test('should reset staged files and clear message after successful commit', async ({ page }) => {
+  test('should reset staged files and clear message after successful commit', async () => {
     // Verify initial staged files
     const initialStaged = await rightPanel.getStagedCount();
     expect(initialStaged).toBe(2);
@@ -332,14 +321,9 @@ test.describe('Commit - UI Outcome Verification', () => {
     await rightPanel.commitMessage.fill('feat: add utility module');
     await rightPanel.commitButton.click();
 
-    // Wait for commit to complete (staged files should clear)
-    await page.waitForFunction(() => {
-      const stagedHeader = document.querySelector('gn-file-status .section-header');
-      // Either the staged section is gone or the count reads 0
-      if (!stagedHeader) return true;
-      const countEl = stagedHeader.querySelector('.section-count');
-      return countEl?.textContent?.trim() === '0' || !countEl;
-    });
+    // The old .section-header/.section-count wait is retired with the old
+    // anatomy — the tower groups render .wc-group-label/.wc-group-count even
+    // at (0), and the assertions below auto-wait on the grouped list.
 
     // Verify staged files list is empty
     const finalStaged = await rightPanel.getStagedCount();
@@ -349,28 +333,12 @@ test.describe('Commit - UI Outcome Verification', () => {
     await expect(rightPanel.commitMessage).toHaveValue('');
   });
 
-  test('should populate previous commit message when amend is toggled on', async ({ page }) => {
-    // The amend checkbox is inside gn-commit-panel
-    const amendCheckbox = page.locator('gn-commit-panel .amend-toggle input[type="checkbox"]');
-    await expect(amendCheckbox).toBeVisible();
-
-    // Toggle amend on
-    await amendCheckbox.check();
-
-    // After toggling amend, the summary field should be populated with the last commit's summary.
-    // The mock's get_commit_history returns commits with summary "Initial commit" as the first entry.
-    await expect(rightPanel.commitMessage).not.toHaveValue('');
-
-    // Now perform the amend commit
-    await rightPanel.commitButton.click();
-
-    // After successful amend, the amend checkbox should be unchecked
-    await expect(amendCheckbox).not.toBeChecked();
-
-    // The commit message area should be cleared after successful commit
-    await expect(rightPanel.commitMessage).toHaveValue('');
-  });
-
+  // RETIRED with tombstone — 'should populate previous commit message when
+  // amend is toggled on': the amend toggle lives in the ui-commit-panel dialog
+  // (the working-copy composer has no amend control), and the populate-on-amend
+  // contract is pinned by commit-panel.spec.ts ('amend mode should populate
+  // message from last commit' + 'amend toggle should populate summary from
+  // last commit message', both via setupWithPanel).
   test('should disable commit button when message is empty', async () => {
     // Ensure the message field is empty
     await rightPanel.commitMessage.fill('');

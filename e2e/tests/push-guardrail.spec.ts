@@ -2,7 +2,6 @@ import { test, expect, type Page } from '@playwright/test';
 import { setupOpenRepository } from '../fixtures/tauri-mock';
 import { AppPage } from '../pages/app.page';
 import {
-  emitBackendEvent,
   findCommand,
   injectCommandError,
   injectCommandMock,
@@ -39,7 +38,19 @@ async function chooseGuardrail(page: Page, app: AppPage, mode: 'off' | 'warn' | 
   await expect(app.settingsDialog.locator('#push-guardrail-select')).toBeHidden();
 }
 
-const push = (page: Page) => emitBackendEvent(page, 'app-menu-action', 'push');
+/**
+ * Trigger Push the way the HTML menubar reports it: `app-menu-action` as a DOM
+ * CustomEvent on <ui-shell> (the app-menu ruling — the native menu is gone and
+ * emitBackendEvent's Tauri channel no longer carries menu intents).
+ */
+const push = (page: Page) =>
+  page.evaluate(() => {
+    const shell = document.querySelector('ui-shell');
+    if (!shell) throw new Error('ui-shell is not mounted');
+    shell.dispatchEvent(
+      new CustomEvent('app-menu-action', { detail: { id: 'push' }, bubbles: true, composed: true })
+    );
+  });
 
 test.describe('Push guardrail', () => {
   test('warns by default on an agent branch and pushes once confirmed', async ({ page }) => {

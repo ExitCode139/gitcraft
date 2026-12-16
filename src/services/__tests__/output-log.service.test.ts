@@ -147,6 +147,7 @@ describe('output-log.service', () => {
       // panel, each was a stray claimant for the REAL invocation of an
       // operation the user actually ran.
       for (const command of [
+        'sync_app_menu',
         'classify_repository_path',
         'scan_for_repositories',
         'cancel_repository_scan',

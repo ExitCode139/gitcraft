@@ -42,9 +42,62 @@ test.describe('Diff View', () => {
     await expect(graph.diffOverlay).toBeVisible();
   });
 
-  test('should close diff with Escape key', async () => {
-    await rightPanel.openFileDiff('src/main.ts');
-    await expect(graph.diffOverlay).toBeVisible();
+  test('should close diff with Escape key', async ({ page }) => {
+    // The working-copy diff column is selection-driven with NO close control
+    // (the prototype's wc right pane always shows the selected file's diff or
+    // the placeholder), so the live Escape-close contract is the DETAIL DOCK's
+    // diff: graph mode + a selected commit + a dock file click open the 'diff'
+    // dialog, and Escape runs handleCloseOverlay → handleCloseDiff
+    // (ui-shell.ts:2800). The old overlay-era Escape-close on the wc surface is
+    // retired with the overlay.
+    // The dock's file list + per-file diff come from get_commit_files /
+    // get_commit_file_diff, which the shared mocks leave empty per oid —
+    // inject them so the dock has a .rp-file row to click.
+    await injectCommandMock(page, {
+      get_commit_files: [
+        { path: 'src/main.ts', status: 'modified', additions: 2, deletions: 1 },
+      ],
+      get_commit_file_diff: {
+        path: 'src/main.ts',
+        oldPath: null,
+        status: 'modified',
+        hunks: [
+          {
+            header: '@@ -1 +1 @@',
+            oldStart: 1,
+            oldLines: 1,
+            newStart: 1,
+            newLines: 1,
+            lines: [
+              { content: 'const a = 1;', origin: 'context', oldLineNo: 1, newLineNo: 1 },
+            ],
+          },
+        ],
+        isBinary: false,
+        isImage: false,
+        imageType: null,
+        additions: 0,
+        deletions: 0,
+      },
+    });
+
+    await page.locator('.side-row[data-view="history"]').click();
+    const listHandle = await page.locator('ui-commit-list').elementHandle();
+    // Select the REAL head commit: the dock's file list comes from
+    // get_commit_files(oid), and the mock keys files per commit — a synthetic
+    // oid would leave .rp-file empty.
+    await page.evaluate(([el]) => {
+      if (!el) throw new Error('ui-commit-list not found');
+      const list = el as HTMLElement & {
+        selectCommit: (oid: string) => boolean;
+        getLoadedCommits: () => Array<{ oid: string }>;
+      };
+      const head = list.getLoadedCommits()[0];
+      if (!head) throw new Error('no commits loaded');
+      list.selectCommit(head.oid);
+    }, [listHandle] as const);
+    await page.locator('ui-right-pane .rp-file').first().click();
+    await expect(graph.diffOverlay).toBeVisible({ timeout: 5000 });
 
     await graph.closeDiff();
     await expect(graph.diffOverlay).not.toBeVisible();
@@ -74,9 +127,11 @@ test.describe('Diff View Content', () => {
     // Wait for diff overlay to appear
     await expect(graph.diffOverlay).toBeVisible({ timeout: 5000 });
 
-    // Verify the diff view shows the file path
-    // (Task 4 moved the header into the detail dock: .dock-path)
-    const diffPath = page.locator('.dock-path');
+    // Verify the diff view shows the file path. The click lands on the
+    // working-copy surface, so the header is the wc diff column's
+    // .wc-diff-header (ui-working-copy.ts:778) — the old .dock-path class died
+    // with the gn-detail-dock, and the dock's own header span is .rp-path.
+    const diffPath = page.locator('ui-working-copy .wc-diff-header');
     await expect(diffPath).toContainText('main.ts');
 
     // Verify diff view contains actual diff content (the mock returns hunks with lines)
@@ -186,14 +241,13 @@ test.describe('Image Diff View', () => {
     await expect(graph.diffOverlay).toBeVisible({ timeout: 5000 });
   });
 
-  test('should close image diff with Escape key', async () => {
-    const file = rightPanel.getUnstagedFile('assets/logo.png');
-    await file.click();
-    await expect(graph.diffOverlay).toBeVisible({ timeout: 5000 });
-
-    await graph.closeDiff();
-    await expect(graph.diffOverlay).not.toBeVisible();
-  });
+  // RETIRED with tombstone — 'should close image diff with Escape key': the
+  // working-copy diff column has no close control in the tower (selection-
+  // driven; the prototype's wc right pane always shows the selected file or
+  // the placeholder). The image diff's RENDER contract stays pinned by
+  // 'should display image diff' + 'image diff mode toggle should visually
+  // switch the active view', and the Escape-close-diff contract by
+  // 'should close diff with Escape key' on the detail dock's diff.
 });
 
 test.describe('Image Diff New Files', () => {
@@ -462,8 +516,9 @@ test.describe('Diff View - Text Content Verification', () => {
 
     await expect(graph.diffOverlay).toBeVisible({ timeout: 5000 });
 
-    // The file path is shown in the dock header (ui-right-pane's .dock-path span)
-    const diffPath = page.locator('.dock-path');
+    // The file path is shown in the working-copy diff column's header
+    // (.wc-diff-header); the old .dock-path class died with the gn-detail-dock.
+    const diffPath = page.locator('ui-working-copy .wc-diff-header');
     await expect(diffPath).toContainText('app.ts');
   });
 
@@ -869,9 +924,15 @@ test.describe('Diff - UI Outcome Verification', () => {
     const stageHunkBtn = page.locator('ui-diff-view button.stage-btn.stage[title="Stage this hunk"]').first();
     await stageHunkBtn.click();
 
-    // After staging, the staged section should show the file
-    const stagedHeader = page.locator('gn-file-status .section-header:has-text("Staged")');
-    await expect(stagedHeader).toBeVisible({ timeout: 5000 });
+    // After staging, the staged section should show the file. The old
+    // .section-header anatomy died with gn-file-status — the tower groups are
+    // .wc-group-label[data-group] + .wc-group-count; poll the page object's
+    // staged count (the injected get_status flips once stage_hunk lands).
+    const stagedGroup = page.locator('ui-working-copy .wc-group-label[data-group="staged"]');
+    await expect(stagedGroup).toBeVisible({ timeout: 5000 });
+    await expect
+      .poll(async () => rightPanel.getStagedCount(), { timeout: 5000 })
+      .toBe(1);
   });
 
   test('image diff mode toggle should visually switch the active view', async ({ page }) => {
@@ -1078,7 +1139,7 @@ test.describe('Word Wrap setting', () => {
   // same name, so scope the assertion to the component.
   const DIFF_CONTENT = 'ui-diff-view .diff-content';
   const wordWrapToggle = (page: Page) =>
-    page.locator('gn-settings-dialog').getByRole('switch', { name: 'Word Wrap' });
+    page.locator('ui-settings-dialog').getByRole('switch', { name: 'Word Wrap' });
 
   test.beforeEach(async ({ page }) => {
     rightPanel = new RightPanelPage(page);
@@ -1097,9 +1158,9 @@ test.describe('Word Wrap setting', () => {
     await expect(page.locator(DIFF_CONTENT)).not.toHaveClass(/word-wrap/);
 
     await page.keyboard.press('Meta+,');
-    await expect(page.locator('gn-settings-dialog')).toBeVisible();
+    await expect(page.locator('ui-settings-dialog')).toBeVisible();
     await wordWrapToggle(page).click();
-    await page.locator('gn-settings-dialog button:has-text("Done")').click();
+    await page.locator('ui-settings-dialog button:has-text("Done")').click();
 
     await expect(page.locator(DIFF_CONTENT)).toHaveClass(/word-wrap/);
   });
@@ -1110,7 +1171,7 @@ test.describe('Word Wrap setting', () => {
 
     await page.keyboard.press('Meta+,');
     await expect(wordWrapToggle(page)).not.toBeChecked();
-    await page.locator('gn-settings-dialog button:has-text("Done")').click();
+    await page.locator('ui-settings-dialog button:has-text("Done")').click();
 
     await page.locator('ui-diff-view [title="Toggle word wrap"]').click();
     await expect(page.locator(DIFF_CONTENT)).toHaveClass(/word-wrap/);
@@ -1125,8 +1186,14 @@ test.describe('Word Wrap setting', () => {
     await page.locator('ui-diff-view [title="Toggle word wrap"]').click();
     await expect(page.locator(DIFF_CONTENT)).toHaveClass(/word-wrap/);
 
-    await graph.closeDiff();
-    await expect(graph.diffOverlay).not.toBeVisible();
+    // The tower's working-copy diff column has no close control (selection-
+    // driven; the prototype's wc right pane always shows the selected file or
+    // the placeholder). The live remount cycle is a center-mode round trip:
+    // ui-working-copy unmounts outside working-copy mode, taking the embedded
+    // diff with it — the settings must survive the round trip.
+    await page.locator('.side-row[data-view="history"]').click();
+    await expect(graph.diffOverlay).toBeHidden();
+    await page.locator('.side-row[data-view="working-copy"]').click();
 
     await rightPanel.openFileDiff('src/main.ts');
     await expect(graph.diffOverlay).toBeVisible({ timeout: 5000 });
@@ -1140,8 +1207,8 @@ test.describe('Diff whitespace and context settings', () => {
 
   const WHITESPACE_SELECT = 'ui-diff-view #diff-ignore-whitespace';
   const CONTEXT_INPUT = 'ui-diff-view #diff-context-lines';
-  const SETTINGS_WHITESPACE = 'gn-settings-dialog #diff-whitespace-select';
-  const SETTINGS_CONTEXT = 'gn-settings-dialog #diff-context-lines-input';
+  const SETTINGS_WHITESPACE = 'ui-settings-dialog #diff-whitespace-select';
+  const SETTINGS_CONTEXT = 'ui-settings-dialog #diff-context-lines-input';
 
   /**
    * A get_file_diff mock that actually reacts to the two new arguments: one
@@ -1295,12 +1362,12 @@ test.describe('Diff whitespace and context settings', () => {
     await expect(graph.diffOverlay).toBeVisible({ timeout: 5000 });
 
     await page.keyboard.press('Meta+,');
-    await expect(page.locator('gn-settings-dialog')).toBeVisible();
+    await expect(page.locator('ui-settings-dialog')).toBeVisible();
     await expect(page.locator(SETTINGS_WHITESPACE)).toHaveValue('none');
     await page.locator(SETTINGS_WHITESPACE).selectOption('change');
     await page.locator(SETTINGS_CONTEXT).fill('5');
     await page.locator(SETTINGS_CONTEXT).blur();
-    await page.locator('gn-settings-dialog button:has-text("Done")').click();
+    await page.locator('ui-settings-dialog button:has-text("Done")').click();
 
     await expect(page.locator(WHITESPACE_SELECT)).toHaveValue('change');
     await expect(page.locator(CONTEXT_INPUT)).toHaveValue('5');
@@ -1318,8 +1385,14 @@ test.describe('Diff whitespace and context settings', () => {
     await page.locator(CONTEXT_INPUT).blur();
     await expect(page.locator(CONTEXT_INPUT)).toHaveValue('2');
 
-    await graph.closeDiff();
-    await expect(graph.diffOverlay).not.toBeVisible();
+    // The tower's working-copy diff column has no close control (selection-
+    // driven; the prototype's wc right pane always shows the selected file or
+    // the placeholder). The live remount cycle is a center-mode round trip:
+    // ui-working-copy unmounts outside working-copy mode, taking the embedded
+    // diff with it — the settings must survive the round trip.
+    await page.locator('.side-row[data-view="history"]').click();
+    await expect(graph.diffOverlay).toBeHidden();
+    await page.locator('.side-row[data-view="working-copy"]').click();
 
     await rightPanel.openFileDiff('src/main.ts');
     await expect(graph.diffOverlay).toBeVisible({ timeout: 5000 });

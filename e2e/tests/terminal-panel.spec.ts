@@ -23,7 +23,7 @@ function spawnResult(id: number) {
   return { id, cwd: REPO_PATH, program: '/bin/bash', pid: 4242, cols: 80, rows: 24, startedAt: 0 };
 }
 
-const panel = (page: import('@playwright/test').Page) => page.locator('gn-terminal-panel');
+const panel = (page: import('@playwright/test').Page) => page.locator('ui-terminal-panel');
 
 test.describe('Embedded terminal', () => {
   test.beforeEach(async ({ page }) => {
@@ -132,7 +132,7 @@ test.describe('Embedded terminal', () => {
 
   test('the Output panel opens the built-in terminal', async ({ page }) => {
     await openViaCommandPalette(page, 'Toggle Output Panel');
-    await page.locator('gn-output-panel .embedded-terminal-btn').click();
+    await page.locator('ui-output-panel .embedded-terminal-btn').click();
 
     await expect(panel(page).locator('.tab')).toHaveCount(1);
     await waitForCommand(page, 'pty_spawn');

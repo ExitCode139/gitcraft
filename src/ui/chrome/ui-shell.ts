@@ -4041,6 +4041,20 @@ export class AppShell extends LitElement {
     this.setIntegrationDialogOpen(type, true);
   }
 
+  /**
+   * "Connect to <provider>" announced by the pull-request list. The event
+   * reached the shell only while the PR list lived in the left sidebar, whose
+   * aside carried the listener; the tower mounts ui-pr-list in the CENTER pane
+   * (ui-shell center-mode-pane), so the binding has to live on the element
+   * that emits it. Both mounts share this handler.
+   */
+  private handleOpenProviderConnection = (
+    e: CustomEvent<{ provider?: PullRequestProviderId }>,
+  ): void => {
+    const provider = e.detail?.provider;
+    if (provider) this.openIntegrationStandalone(provider);
+  };
+
   // Back arrow shows ONLY when the current provider dialog was opened with a
   // return target — derived from explicit context, not global manager state.
   private get integrationBackButton(): boolean {
@@ -6789,10 +6803,7 @@ export class AppShell extends LitElement {
                 @compare-branch=${(e: CustomEvent<{ compareRef?: string }>) =>
                   this.compareBranchesDialog?.open(e.detail?.compareRef)}
                 @create-pull-request=${this.handleCreatePullRequest}
-                @open-provider-connection=${(e: CustomEvent<{ provider?: PullRequestProviderId }>) => {
-                  const provider = e.detail?.provider;
-                  if (provider) this.openIntegrationStandalone(provider);
-                }}
+                @open-provider-connection=${this.handleOpenProviderConnection}
                 @manage-worktrees=${(e: CustomEvent<{ branch?: string }>) => {
                   this.worktreeDialogInitialBranch = e.detail?.branch ?? '';
                   dialogs.open('worktrees');
@@ -6983,6 +6994,7 @@ export class AppShell extends LitElement {
                         <ui-pr-list
                           .repositoryPath=${this.activeRepository.repository.path}
                           .expanded=${true}
+                          @open-provider-connection=${this.handleOpenProviderConnection}
                         ></ui-pr-list>
                       </div>
                     `
@@ -7084,7 +7096,14 @@ export class AppShell extends LitElement {
                 .repositoryPath=${this.activeRepository.repository.path}
                 .mode=${this.diffCommitFile || this.selectedCommit
                   ? 'commit'
-                  : this.centerMode === 'graph' || this.diffFile
+                  : this.centerMode === 'graph' ||
+                      this.diffFile ||
+                      // A requested dock view (blame / file history — diff is
+                      // already covered by diffFile above) is something to
+                      // SHOW: without this the pane sat in its 'empty' prompt
+                      // and the detail content never rendered, so opening
+                      // blame from a search hit appeared to do nothing.
+                      this.getDockView() !== 'none'
                     ? 'working'
                     : 'empty'}
                 .commitOid=${this.diffCommitFile?.commitOid ?? this.selectedCommit?.oid ?? null}

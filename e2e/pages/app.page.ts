@@ -47,8 +47,8 @@ export class AppPage {
     this.appShell = page.locator('ui-shell');
     this.toolbar = page.locator('ui-toolbar');
     this.leftPanel = page.locator('ui-sidebar');
-    this.centerPanel = page.locator('gn-graph-canvas');
-    this.rightPanel = page.locator('gn-right-panel');
+    this.centerPanel = page.locator('ui-commit-list');
+    this.rightPanel = page.locator('ui-right-pane');
     this.statusBar = page.locator('ui-statusbar');
 
     // Welcome screen elements
@@ -98,7 +98,7 @@ export class AppPage {
    */
   async waitForReady(): Promise<void> {
     // Wait for either welcome screen or main view to be visible
-    await this.page.waitForSelector('ui-welcome, gn-graph-canvas', { timeout: 10000 });
+    await this.page.waitForSelector('ui-welcome, ui-commit-list', { timeout: 10000 });
   }
 
   /**

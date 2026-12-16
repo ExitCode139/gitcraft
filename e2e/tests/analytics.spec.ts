@@ -1,7 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { setupOpenRepository } from '../fixtures/tauri-mock';
-import { RightPanelPage } from '../pages/panels.page';
-import { injectCommandMock, injectCommandError } from '../fixtures/test-helpers';
+import { injectCommandMock, injectCommandError, openAppDialog } from '../fixtures/test-helpers';
 
 /** Mock statistics data returned by get_repo_statistics */
 const mockStatistics = {
@@ -50,7 +49,7 @@ const mockStatistics = {
 
 /**
  * Force the analytics panel to reload data.
- * The component lives deep in shadow DOM (app-shell > ... > gn-right-panel > gn-analytics-panel).
+ * The component lives deep in shadow DOM (ui-shell > .analytics-overlay-container > ui-analytics-panel).
  * We traverse shadow roots to find it, reset its cache, and trigger loadStats().
  */
 async function reloadAnalyticsPanel(page: import('@playwright/test').Page): Promise<void> {
@@ -68,7 +67,7 @@ async function reloadAnalyticsPanel(page: import('@playwright/test').Page): Prom
       return null;
     }
 
-    const panel = deepQuerySelector(document, 'gn-analytics-panel');
+    const panel = deepQuerySelector(document, 'ui-analytics-panel');
     if (!panel) return;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const ap = panel as any;
@@ -78,44 +77,67 @@ async function reloadAnalyticsPanel(page: import('@playwright/test').Page): Prom
   });
 }
 
-test.describe('Analytics Panel', () => {
-  let rightPanel: RightPanelPage;
+/**
+ * Choose a menu item the way the HTML menubar reports it: `app-menu-action`
+ * on <ui-shell> (the same DOM-event contract app-menu.spec.ts pins).
+ */
+async function chooseMenuItem(page: import('@playwright/test').Page, id: string): Promise<void> {
+  await page.evaluate((menuId) => {
+    const shell = document.querySelector('ui-shell');
+    if (!shell) throw new Error('ui-shell is not mounted');
+    shell.dispatchEvent(
+      new CustomEvent('app-menu-action', { detail: { id: menuId }, bubbles: true, composed: true })
+    );
+  }, id);
+}
 
+/** Open the analytics dialog (the tower's panel surface) and wait for the panel. */
+async function openAnalytics(page: import('@playwright/test').Page): Promise<void> {
+  await openAppDialog(page, 'analytics');
+  await expect(page.locator('ui-analytics-panel')).toBeVisible();
+}
+
+test.describe('Analytics Panel', () => {
   test.beforeEach(async ({ page }) => {
-    rightPanel = new RightPanelPage(page);
     await setupOpenRepository(page);
     // Inject mock before any analytics interaction
     await injectCommandMock(page, { get_repo_statistics: mockStatistics });
   });
 
-  test('should show Analytics tab in right panel', async () => {
-    await expect(rightPanel.analyticsTab).toBeVisible();
+  // The old right-panel Analytics TAB is retired: the tower hosts the panel
+  // behind the 'analytics' DIALOG (View ▸ 'Show Repository Analytics' →
+  // showAnalytics → dialogs.open('analytics'), ui-shell.ts:5928).
+
+  test('should open the analytics dialog from the View menu action', async ({ page }) => {
+    await chooseMenuItem(page, 'show-analytics');
+    await expect(page.locator('.analytics-overlay-title')).toHaveText('Repository Analytics');
+    await expect(page.locator('ui-analytics-panel')).toBeVisible();
   });
 
-  test('should switch to analytics panel when tab is clicked', async () => {
-    await rightPanel.switchToAnalytics();
-    await expect(rightPanel.analyticsPanel).toBeVisible();
+  test('should show the analytics panel when the dialog is opened', async ({ page }) => {
+    await openAnalytics(page);
+    await expect(page.locator('ui-analytics-panel')).toBeVisible();
   });
 
   test('should display overview cards with summary statistics', async ({ page }) => {
-    await rightPanel.switchToAnalytics();
+    await openAnalytics(page);
     await reloadAnalyticsPanel(page);
 
-    await page.locator('gn-analytics-panel .stat-card').first().waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('ui-analytics-panel .stat-card').first().waitFor({ state: 'visible', timeout: 5000 });
 
-    const cards = page.locator('gn-analytics-panel .stat-card');
+    const cards = page.locator('ui-analytics-panel .stat-card');
     await expect(cards).toHaveCount(9);
 
     // Verify commits count is displayed
-    const values = page.locator('gn-analytics-panel .stat-value');
+    const values = page.locator('ui-analytics-panel .stat-value');
     await expect(values.first()).toHaveText('256');
   });
 
   test('should display commit activity timeline chart', async ({ page }) => {
-    await rightPanel.switchToAnalytics();
+    await openAnalytics(page);
     await reloadAnalyticsPanel(page);
 
-    const activityBars = page.locator('gn-analytics-panel .section:has-text("Commit Activity") .chart-bar');
+    const activityBars = page.locator('ui-analytics-panel .section:has-text("Commit Activity") .chart-bar');
     await activityBars.first().waitFor({ state: 'visible', timeout: 5000 });
 
     // Should have 3 bars (one per month)
@@ -123,10 +145,10 @@ test.describe('Analytics Panel', () => {
   });
 
   test('should display activity patterns section', async ({ page }) => {
-    await rightPanel.switchToAnalytics();
+    await openAnalytics(page);
     await reloadAnalyticsPanel(page);
 
-    const patternsSection = page.locator('gn-analytics-panel .section:has-text("Activity Patterns")');
+    const patternsSection = page.locator('ui-analytics-panel .section:has-text("Activity Patterns")');
     await expect(patternsSection).toBeVisible({ timeout: 5000 });
 
     await expect(patternsSection.locator('.chart-sub-title:has-text("Day of Week")')).toBeVisible();
@@ -134,10 +156,10 @@ test.describe('Analytics Panel', () => {
   });
 
   test('should display top contributors', async ({ page }) => {
-    await rightPanel.switchToAnalytics();
+    await openAnalytics(page);
     await reloadAnalyticsPanel(page);
 
-    const contribSection = page.locator('gn-analytics-panel .section:has-text("Top Contributors")');
+    const contribSection = page.locator('ui-analytics-panel .section:has-text("Top Contributors")');
     await expect(contribSection).toBeVisible({ timeout: 5000 });
 
     const rows = contribSection.locator('.contributor-row');
@@ -147,10 +169,10 @@ test.describe('Analytics Panel', () => {
   });
 
   test('should display file type distribution', async ({ page }) => {
-    await rightPanel.switchToAnalytics();
+    await openAnalytics(page);
     await reloadAnalyticsPanel(page);
 
-    const fileSection = page.locator('gn-analytics-panel .section:has-text("File Types")');
+    const fileSection = page.locator('ui-analytics-panel .section:has-text("File Types")');
     await expect(fileSection).toBeVisible({ timeout: 5000 });
 
     await expect(fileSection.locator('.donut-container svg')).toBeVisible();
@@ -163,10 +185,10 @@ test.describe('Analytics Panel', () => {
     // Inject error mock — this replaces the success mock from beforeEach
     await injectCommandError(page, 'get_repo_statistics', 'Statistics unavailable');
 
-    await rightPanel.switchToAnalytics();
+    await openAnalytics(page);
     await reloadAnalyticsPanel(page);
 
-    const errorEl = page.locator('gn-analytics-panel .error');
+    const errorEl = page.locator('ui-analytics-panel .error');
     await expect(errorEl).toBeVisible({ timeout: 5000 });
     await expect(errorEl).toContainText('Statistics unavailable');
   });
@@ -174,46 +196,48 @@ test.describe('Analytics Panel', () => {
   test('should show retry button on error', async ({ page }) => {
     await injectCommandError(page, 'get_repo_statistics', 'Temporary failure');
 
-    await rightPanel.switchToAnalytics();
+    await openAnalytics(page);
     await reloadAnalyticsPanel(page);
 
-    const retryBtn = page.locator('gn-analytics-panel .retry-btn');
+    const retryBtn = page.locator('ui-analytics-panel .retry-btn');
     await expect(retryBtn).toBeVisible({ timeout: 5000 });
   });
 
-  test('should refresh statistics after a repository change made on another tab', async ({ page }) => {
-    await rightPanel.switchToAnalytics();
+  test('should re-read statistics when the dialog is reopened after a repository change', async ({ page }) => {
+    await openAnalytics(page);
     await reloadAnalyticsPanel(page);
 
-    const values = page.locator('gn-analytics-panel .stat-value');
+    const values = page.locator('ui-analytics-panel .stat-value');
     await expect(values.first()).toHaveText('256');
 
-    // A commit lands while the user is back on the Changes tab.
+    // A commit lands while the dialog is CLOSED — the old 'Changes tab' detour
+    // is retired with the tab strip, and closing the dialog unmounts the panel
+    // (which stops the background statistics walk, ui-shell.ts:7019).
     await injectCommandMock(page, {
       get_repo_statistics: { ...mockStatistics, totalCommits: 257 },
     });
-    await rightPanel.changesTab.click();
-    await page.evaluate(() => window.dispatchEvent(new CustomEvent('repository-refresh')));
+    await page.locator('.analytics-overlay-close').click();
+    await expect(page.locator('ui-analytics-panel')).toHaveCount(0);
 
-    await rightPanel.switchToAnalytics();
+    await openAnalytics(page);
 
-    // Returning to Analytics must show the post-commit numbers, not the ones
-    // captured when the repository was opened.
+    // Reopening must show the post-commit numbers, not the ones captured when
+    // the repository was opened.
     await expect(values.first()).toHaveText('257');
   });
 
   test('should re-read statistics when the manual refresh button is clicked', async ({ page }) => {
-    await rightPanel.switchToAnalytics();
+    await openAnalytics(page);
     await reloadAnalyticsPanel(page);
 
-    const values = page.locator('gn-analytics-panel .stat-value');
+    const values = page.locator('ui-analytics-panel .stat-value');
     await expect(values.first()).toHaveText('256');
 
     await injectCommandMock(page, {
       get_repo_statistics: { ...mockStatistics, totalCommits: 300 },
     });
 
-    await page.locator('gn-analytics-panel .refresh-btn').click();
+    await page.locator('ui-analytics-panel .refresh-btn').click();
 
     await expect(values.first()).toHaveText('300');
   });

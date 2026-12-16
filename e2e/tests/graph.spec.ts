@@ -1,128 +1,115 @@
 import { test, expect } from '@playwright/test';
 import { setupOpenRepository } from '../fixtures/tauri-mock';
 import { AppPage } from '../pages/app.page';
-import { GraphPanelPage, RightPanelPage } from '../pages/panels.page';
-import { startCommandCapture, startCommandCaptureWithMocks, findCommand, injectCommandError, injectCommandMock, waitForCommand } from '../fixtures/test-helpers';
+import { GraphPanelPage } from '../pages/panels.page';
+import { startCommandCapture, startCommandCaptureWithMocks, findCommand, injectCommandError, injectCommandMock, waitForCommand, enterGraphMode } from '../fixtures/test-helpers';
 
 /**
- * Helper to get a Playwright ElementHandle for the gn-graph-canvas element.
+ * Helper to get a Playwright ElementHandle for the ui-commit-list element.
  * Uses Playwright's auto-piercing locator instead of manual shadowRoot traversal.
  */
 async function getGraphCanvasHandle(page: import('@playwright/test').Page) {
-  const graphCanvas = page.locator('gn-graph-canvas');
+  const graphCanvas = page.locator('ui-commit-list');
   await expect(graphCanvas).toBeAttached();
   return await graphCanvas.elementHandle();
 }
 
 /**
- * Helper to read the graph canvas internal selectedNode OID via page.evaluate().
- * The graph renders on a <canvas>, so we read component state directly.
+ * Helper to read the commit list's selected OID via page.evaluate().
+ * (The canvas's `selectedNode` became the list's `selectedOid`; Tower's list
+ * selects ONE commit — the canvas's multi-select gestures were retired.)
  */
 async function getSelectedNodeOid(page: import('@playwright/test').Page): Promise<string | null> {
   const handle = await getGraphCanvasHandle(page);
   return page.evaluate(
     (el) => {
-      const canvas = el as HTMLElement & { selectedNode?: { oid: string } | null };
-      return canvas?.selectedNode?.oid ?? null;
+      const list = el as HTMLElement & { selectedOid?: string | null };
+      return list?.selectedOid ?? null;
     },
     handle
   );
 }
 
 /**
- * Helper to read all selected OIDs from the graph canvas.
- */
-async function getSelectedNodeOids(page: import('@playwright/test').Page): Promise<string[]> {
-  const handle = await getGraphCanvasHandle(page);
-  return page.evaluate(
-    (el) => {
-      const canvas = el as HTMLElement & { selectedNodes?: Set<string> };
-      if (!canvas?.selectedNodes) return [];
-      return Array.from(canvas.selectedNodes);
-    },
-    handle
-  );
-}
-
-/**
- * Helper to read the total number of sorted nodes (commit rows) in the graph.
+ * Helper to read the total number of loaded commits in the list.
+ * (The canvas's `sortedNodesByRow` became the list's `getLoadedCommits()`.)
  */
 async function getSortedNodeCount(page: import('@playwright/test').Page): Promise<number> {
   const handle = await getGraphCanvasHandle(page);
   return page.evaluate(
     (el) => {
-      const canvas = el as HTMLElement & { sortedNodesByRow?: unknown[] };
-      return canvas?.sortedNodesByRow?.length ?? 0;
+      const list = el as HTMLElement & { getLoadedCommits?: () => unknown[] };
+      return list?.getLoadedCommits?.().length ?? 0;
     },
     handle
   );
 }
 
 /**
- * Helper to wait for the graph canvas to have a specific number of sorted nodes.
+ * Helper to wait for the commit list to have a specific number of loaded commits.
  */
 async function waitForNodeCount(page: import('@playwright/test').Page, count: number): Promise<void> {
   const handle = await getGraphCanvasHandle(page);
   await page.waitForFunction(
     ([el, expected]) => {
-      const canvas = el as HTMLElement & { sortedNodesByRow?: unknown[] };
-      return (canvas?.sortedNodesByRow?.length ?? 0) === expected;
+      const list = el as HTMLElement & { getLoadedCommits?: () => unknown[] };
+      return (list?.getLoadedCommits?.().length ?? 0) === expected;
     },
     [handle, count] as const
   );
 }
 
 /**
- * Helper to wait for a specific commit to be selected in the graph canvas.
+ * Helper to wait for a specific commit to be selected in the list.
  */
 async function waitForSelectedNode(page: import('@playwright/test').Page, oid: string): Promise<void> {
   const handle = await getGraphCanvasHandle(page);
   await page.waitForFunction(
     ([el, expectedOid]) => {
-      const canvas = el as HTMLElement & { selectedNode?: { oid: string } | null };
-      return canvas?.selectedNode?.oid === expectedOid;
+      const list = el as HTMLElement & { selectedOid?: string | null };
+      return list?.selectedOid === expectedOid;
     },
     [handle, oid] as const
   );
 }
 
 /**
- * Helper to wait for any commit to be selected in the graph canvas.
+ * Helper to wait for any commit to be selected in the list.
  */
 async function waitForAnySelectedNode(page: import('@playwright/test').Page): Promise<void> {
   const handle = await getGraphCanvasHandle(page);
   await page.waitForFunction(
     (el) => {
-      const canvas = el as HTMLElement & { selectedNode?: { oid: string } | null };
-      return canvas?.selectedNode?.oid != null;
+      const list = el as HTMLElement & { selectedOid?: string | null };
+      return list?.selectedOid != null;
     },
     handle
   );
 }
 
 /**
- * Helper to wait for no commit to be selected in the graph canvas.
+ * Helper to wait for no commit to be selected in the list.
  */
 async function waitForNoSelectedNode(page: import('@playwright/test').Page): Promise<void> {
   const handle = await getGraphCanvasHandle(page);
   await page.waitForFunction(
     (el) => {
-      const canvas = el as HTMLElement & { selectedNode?: { oid: string } | null };
-      return canvas?.selectedNode == null;
+      const list = el as HTMLElement & { selectedOid?: string | null };
+      return list?.selectedOid == null;
     },
     handle
   );
 }
 
 /**
- * Helper to focus the internal <canvas> element inside gn-graph-canvas
- * so keyboard events reach the component's own handler.
- * Uses Playwright's auto-piercing locator instead of manual shadowRoot traversal.
+ * Helper to focus the list's scroll container (.view-body, the listbox) so
+ * keyboard events reach the component's own handler. (The canvas's internal
+ * <canvas role="img"> became the DOM list's .view-body.)
  */
 async function focusGraphInternalCanvas(page: import('@playwright/test').Page): Promise<void> {
-  const internalCanvas = page.locator('gn-graph-canvas canvas[role="img"]');
-  await expect(internalCanvas).toBeAttached();
-  await internalCanvas.focus();
+  const body = page.locator('ui-commit-list .view-body');
+  await expect(body).toBeAttached();
+  await body.focus();
 }
 
 /**
@@ -151,23 +138,24 @@ test.describe('Commit Graph', () => {
     app = new AppPage(page);
     graph = new GraphPanelPage(page);
     await setupOpenRepository(page);
+    await enterGraphMode(page);
   });
 
-  test('should display graph canvas', async () => {
+  test('should display the commit list', async () => {
     await expect(graph.canvas).toBeVisible();
   });
 
-  test('graph canvas should be the main content area', async () => {
+  test('the commit list should be the main content area', async () => {
     await app.waitForReady();
     await expect(graph.canvas).toBeVisible();
-    const canvasElement = graph.canvas.locator('canvas[role="img"]');
-    await expect(canvasElement).toBeAttached();
+    // The canvas's internal <canvas role="img"> became the list's listbox.
+    const listBody = graph.canvas.locator('.view-body[role="listbox"]');
+    await expect(listBody).toBeAttached();
   });
 });
 
 test.describe('Graph with Multiple Commits', () => {
   let graph: GraphPanelPage;
-  let rightPanel: RightPanelPage;
 
   // commit0 is the newest tip; commit2 is the root
   const commits = [
@@ -178,8 +166,8 @@ test.describe('Graph with Multiple Commits', () => {
 
   test.beforeEach(async ({ page }) => {
     graph = new GraphPanelPage(page);
-    rightPanel = new RightPanelPage(page);
     await setupOpenRepository(page, { commits });
+    await enterGraphMode(page);
     await expect(graph.canvas).toBeVisible();
     await waitForNodeCount(page, 3);
   });
@@ -231,8 +219,8 @@ test.describe('Graph with Multiple Commits', () => {
     const handle = await getGraphCanvasHandle(page);
     await page.waitForFunction(
       ([el, prevOid]) => {
-        const canvas = el as HTMLElement & { selectedNode?: { oid: string } | null };
-        const current = canvas?.selectedNode?.oid ?? null;
+        const list = el as HTMLElement & { selectedOid?: string | null };
+        const current = list?.selectedOid ?? null;
         return current != null && current !== prevOid;
       },
       [handle, firstOid] as const
@@ -254,8 +242,8 @@ test.describe('Graph with Multiple Commits', () => {
     const handle = await getGraphCanvasHandle(page);
     await page.waitForFunction(
       ([el, prevOid]) => {
-        const canvas = el as HTMLElement & { selectedNode?: { oid: string } | null };
-        const current = canvas?.selectedNode?.oid ?? null;
+        const list = el as HTMLElement & { selectedOid?: string | null };
+        const current = list?.selectedOid ?? null;
         return current != null && current !== prevOid;
       },
       [handle, secondOid] as const
@@ -310,10 +298,13 @@ test.describe('Graph with Multiple Commits', () => {
     expect(lastEvent.commit).not.toBeNull();
     expect(lastEvent.commit!.oid).toBe('commit0');
 
-    const detailsTab = rightPanel.detailsTab;
-    await expect(detailsTab).toBeVisible();
+    // The old 'Details' tab is gone; commit details now live in the right
+    // pane's collapsible commit header (expanded by default once a commit is
+    // selected).
+    const commitBar = page.locator('ui-right-pane .rp-commit-bar');
+    await expect(commitBar).toBeVisible();
 
-    const commitDetails = page.locator('gn-commit-details');
+    const commitDetails = page.locator('ui-commit-details');
     await expect(commitDetails).toBeVisible();
     const commitMessage = commitDetails.locator('.commit-message');
     await expect(commitMessage).toContainText('Commit 0');
@@ -323,7 +314,7 @@ test.describe('Graph with Multiple Commits', () => {
     await graph.navigateDown();
     await waitForSelectedNode(page, 'commit0');
 
-    const commitDetails = page.locator('gn-commit-details');
+    const commitDetails = page.locator('ui-commit-details');
     await expect(commitDetails).toBeVisible();
     const commitMessage = commitDetails.locator('.commit-message');
     await expect(commitMessage).toContainText('Commit 0');
@@ -347,6 +338,7 @@ test.describe('Graph Commit Selection', () => {
   test.beforeEach(async ({ page }) => {
     graph = new GraphPanelPage(page);
     await setupOpenRepository(page, { commits });
+    await enterGraphMode(page);
     await expect(graph.canvas).toBeVisible();
     await waitForNodeCount(page, 3);
   });
@@ -379,7 +371,7 @@ test.describe('Graph Commit Selection', () => {
     );
     await waitForSelectedNode(page, 'commit1');
 
-    const commitDetails = page.locator('gn-commit-details');
+    const commitDetails = page.locator('ui-commit-details');
     await expect(commitDetails).toBeVisible();
 
     const commitOid = commitDetails.locator('.commit-oid');
@@ -400,7 +392,7 @@ test.describe('Graph Commit Selection', () => {
     );
     await waitForSelectedNode(page, 'commit1');
 
-    const commitDetails = page.locator('gn-commit-details');
+    const commitDetails = page.locator('ui-commit-details');
     await expect(commitDetails.locator('.commit-message')).toContainText('Commit 1');
 
     // The history is rewritten (amend/rebase/squash): commit1 and commit2 are
@@ -423,56 +415,22 @@ test.describe('Graph Commit Selection', () => {
     );
     await waitForNodeCount(page, 2);
 
-    // The panel must not keep showing a commit that no longer exists
-    await expect(commitDetails.locator('.empty-state')).toBeVisible();
-    await expect(commitDetails.locator('.empty-state')).toContainText('Select a commit to view details');
+    // The panel must not keep showing a commit that no longer exists. The
+    // tower right pane drops the commit drill-down once the selection is
+    // cleared (graph mode with no selection shows the working-copy list), so
+    // the dead commit's details are gone entirely — and the list's selection is
+    // cleared with it.
     await expect(commitDetails.locator('.commit-message')).toHaveCount(0);
     expect(await getSelectedNodeOid(page)).toBeNull();
   });
 
-  test('a refresh that rewrites away the primary of a multi-selection shows a surviving commit', async ({ page }) => {
-    const handle = await getGraphCanvasHandle(page);
-    // commit2 is the primary of a two-commit selection (the canvas hit-test
-    // cannot be driven by a real ctrl+click in Playwright)
-    await page.evaluate(
-      (el) => {
-        const canvas = el as HTMLElement & {
-          selectCommit: (oid: string) => boolean;
-          selectedNodes?: Set<string>;
-        };
-        canvas?.selectCommit('commit2');
-        canvas?.selectedNodes?.add('commit1');
-      },
-      handle
-    );
-    await waitForSelectedNode(page, 'commit2');
-
-    // The tip is amended away; commit1 stays in the rewritten history
-    await injectCommandMock(page, {
-      get_commit_history: [makeCommit(3, ['commit1']), makeCommit(1, ['commit0']), makeCommit(0, [])],
-      get_refs_by_commit: {
-        commit3: [
-          { name: 'refs/heads/main', shorthand: 'main', refType: 'localBranch', isHead: true },
-        ],
-      },
-      get_commit_total: 3,
-    });
-    await page.evaluate(
-      (el) => {
-        const canvas = el as HTMLElement & { refresh: () => void };
-        canvas?.refresh();
-      },
-      handle
-    );
-    await waitForSelectedNode(page, 'commit1');
-
-    // The panel follows the survivor instead of going blank while the graph
-    // still highlights it
-    const commitDetails = page.locator('gn-commit-details');
-    await expect(commitDetails.locator('.commit-message')).toContainText('Commit 1');
-    await expect(commitDetails.locator('.empty-state')).toHaveCount(0);
-    expect(await getSelectedNodeOids(page)).toEqual(['commit1']);
-  });
+  // "a refresh that rewrites away the primary of a multi-selection shows a
+  // surviving commit" — RETIRED with the tower rewrite. It drove the canvas's
+  // multi-selection promotion: selectedNodes kept a survivor when the primary
+  // was amended away. Tower's list selects ONE commit and has no selectedNodes
+  // set, so there is nothing to promote — the single-selection equivalent (the
+  // selected commit is rewritten away) is pinned above by "a refresh that
+  // rewrites away the selected commit empties the commit details panel".
 
   test('a refresh that keeps the selected commit keeps the commit details panel', async ({ page }) => {
     const handle = await getGraphCanvasHandle(page);
@@ -510,7 +468,7 @@ test.describe('Graph Commit Selection', () => {
     );
     await waitForNodeCount(page, 4);
 
-    const commitDetails = page.locator('gn-commit-details');
+    const commitDetails = page.locator('ui-commit-details');
     await expect(commitDetails.locator('.commit-message')).toContainText('Commit 1');
     expect(await getSelectedNodeOid(page)).toBe('commit1');
   });
@@ -521,17 +479,14 @@ test.describe('Graph Commit Selection', () => {
     const selectedBefore = await getSelectedNodeOid(page);
     expect(selectedBefore).not.toBeNull();
 
-    // Focus the internal <canvas> element inside gn-graph-canvas
-    // so the Escape keydown event reaches the component's own handler
+    // Focus the list's listbox (.view-body) so the Escape keydown event
+    // reaches the component's own handler
     await focusGraphInternalCanvas(page);
     await page.keyboard.press('Escape');
     await waitForNoSelectedNode(page);
 
     const selectedAfter = await getSelectedNodeOid(page);
     expect(selectedAfter).toBeNull();
-
-    const selectedOids = await getSelectedNodeOids(page);
-    expect(selectedOids).toHaveLength(0);
   });
 });
 
@@ -541,6 +496,7 @@ test.describe('Diff Overlay', () => {
   test.beforeEach(async ({ page }) => {
     graph = new GraphPanelPage(page);
     await setupOpenRepository(page);
+    await enterGraphMode(page);
     await expect(graph.canvas).toBeVisible();
   });
 
@@ -560,6 +516,7 @@ test.describe('Blame Overlay', () => {
   test.beforeEach(async ({ page }) => {
     graph = new GraphPanelPage(page);
     await setupOpenRepository(page);
+    await enterGraphMode(page);
     await expect(graph.canvas).toBeVisible();
   });
 
@@ -585,6 +542,7 @@ test.describe('Graph Scrolling', () => {
   test.beforeEach(async ({ page }) => {
     graph = new GraphPanelPage(page);
     await setupOpenRepository(page, { commits });
+    await enterGraphMode(page);
     await expect(graph.canvas).toBeVisible();
     await waitForNodeCount(page, 50);
   });
@@ -596,7 +554,7 @@ test.describe('Graph Scrolling', () => {
 
   test('should handle large commit history without errors', async () => {
     await expect(graph.canvas).toBeVisible();
-    const errorPanel = graph.canvas.locator('.info-panel');
+    const errorPanel = graph.canvas.locator('.error-panel');
     await expect(errorPanel).not.toBeVisible();
   });
 
@@ -640,6 +598,7 @@ test.describe('Empty Repository Graph', () => {
       commits: [],
       branches: [],
     });
+    await enterGraphMode(page);
   });
 
   test('should render the canvas area even with no commits', async () => {
@@ -691,6 +650,7 @@ test.describe('Graph - UI Outcome Verification', () => {
   test.beforeEach(async ({ page }) => {
     graph = new GraphPanelPage(page);
     await setupOpenRepository(page, { commits });
+    await enterGraphMode(page);
     await expect(graph.canvas).toBeVisible();
     await waitForNodeCount(page, 3);
   });
@@ -708,7 +668,7 @@ test.describe('Graph - UI Outcome Verification', () => {
     await waitForSelectedNode(page, 'commit2');
 
     // Verify the details panel shows the selected commit's information
-    const commitDetails = page.locator('gn-commit-details');
+    const commitDetails = page.locator('ui-commit-details');
     await expect(commitDetails).toBeVisible();
     await expect(commitDetails.locator('.commit-message')).toContainText('Commit 2');
     await expect(commitDetails.locator('.commit-oid')).toContainText('commit2'.slice(0, 7));
@@ -727,7 +687,7 @@ test.describe('Graph - UI Outcome Verification', () => {
     await waitForSelectedNode(page, 'commit1');
 
     // Verify the commit details panel is showing
-    const commitDetails = page.locator('gn-commit-details');
+    const commitDetails = page.locator('ui-commit-details');
     await expect(commitDetails).toBeVisible();
     await expect(commitDetails.locator('.commit-message')).toContainText('Commit 1');
 
@@ -761,9 +721,9 @@ test.describe('Graph - UI Outcome Verification', () => {
     const handle = await getGraphCanvasHandle(page);
     const result = await page.evaluate(
       (el) => {
-        const canvas = el as HTMLElement & { selectCommit: (oid: string) => boolean; selectedNode?: { oid: string } | null };
-        const success = canvas?.selectCommit('commit0') ?? false;
-        return { success, selectedOid: canvas?.selectedNode?.oid ?? null };
+        const list = el as HTMLElement & { selectCommit: (oid: string) => boolean; selectedOid?: string | null };
+        const success = list?.selectCommit('commit0') ?? false;
+        return { success, selectedOid: list?.selectedOid ?? null };
       },
       handle
     );
@@ -777,10 +737,6 @@ test.describe('Graph - UI Outcome Verification', () => {
     // Verify via the helper that the selection is tracked in the component state
     const selectedOid = await getSelectedNodeOid(page);
     expect(selectedOid).toBe('commit0');
-
-    // Also verify the selectedNodes set includes this commit
-    const selectedOids = await getSelectedNodeOids(page);
-    expect(selectedOids).toContain('commit0');
   });
 });
 
@@ -790,6 +746,7 @@ test.describe('Graph Error Handling', () => {
   test.beforeEach(async ({ page }) => {
     graph = new GraphPanelPage(page);
     await setupOpenRepository(page);
+    await enterGraphMode(page);
     await expect(graph.canvas).toBeVisible();
   });
 
@@ -812,145 +769,41 @@ test.describe('Graph Error Handling', () => {
 
     await expect(graph.canvas).toBeVisible();
 
-    // The graph should show an empty/error state - either zero nodes or an info panel
+    // The list should show an empty/error state - either zero rows or an error panel
     const nodeCount = await getSortedNodeCount(page);
 
-    // Either the graph shows zero nodes (graceful empty state),
-    // an info panel with error information, or a toast notification
+    // Either the list shows zero rows (graceful empty state),
+    // an error panel with error information, or a toast notification
     const hasEmptyState = nodeCount === 0;
 
     if (!hasEmptyState) {
       await expect(
-        page.locator('.info-panel, .toast.error, .toast, .error, .error-banner').first()
+        page.locator('.error-panel, .toast.error, .toast, .error, .error-banner').first()
       ).toBeVisible({ timeout: 5000 });
     }
   });
 
-  test('keeps showing the cached graph when a background refetch fails', async ({ page }) => {
-    // The repo is already loaded (and cached) from beforeEach
-    const handle = await getGraphCanvasHandle(page);
-    const nodesBefore = await getSortedNodeCount(page);
-    expect(nodesBefore).toBeGreaterThan(0);
-
-    await startCommandCapture(page);
-    await injectCommandError(page, 'get_commit_history', 'repository temporarily unavailable');
-
-    // Re-setting the same path serves the cache and revalidates in the
-    // background; the failing revalidation must not blank the graph or
-    // paint an error banner over it
-    await page.evaluate(
-      (el) => {
-        const canvas = el as HTMLElement & { repositoryPath: string };
-        const path = canvas.repositoryPath;
-        canvas.repositoryPath = '';
-        canvas.repositoryPath = path;
-      },
-      handle
-    );
-
-    // Wait until the (failing) background reload actually ran
-    await waitForCommand(page, 'get_commit_history');
-
-    await expect(graph.canvas).toBeVisible();
-    expect(await getSortedNodeCount(page)).toBe(nodesBefore);
-    // The graph's real error surface is the info panel with "Error" text
-    await expect(
-      page.locator('gn-graph-canvas .info-panel', { hasText: 'Error' })
-    ).toHaveCount(0);
-  });
+  // "keeps showing the cached graph when a background refetch fails" — RETIRED
+  // with the tower rewrite. It pinned the canvas's per-repo graph cache: a
+  // re-set repositoryPath served the cache and revalidated in the background,
+  // so a failing revalidation kept the cached rows with no error banner. The
+  // Tower list re-reads (no cache by design): a failed load surfaces the error
+  // panel with a Retry button, pinned by "should handle get_commit_history
+  // failure gracefully" above.
 });
 
-test.describe('Branch Visibility Filtering', () => {
-  let graph: GraphPanelPage;
-
-  // Fork topology: commit1 (main, HEAD) and commit2 (feature) both branch
-  // off commit0, so hiding "feature" must remove exactly commit2.
-  const forkCommits = [
-    makeCommit(1, ['commit0']),
-    makeCommit(2, ['commit0']),
-    makeCommit(0, []),
-  ];
-
-  const forkRefs = {
-    commit1: [
-      { name: 'refs/heads/main', shorthand: 'main', refType: 'localBranch', isHead: true },
-    ],
-    commit2: [
-      { name: 'refs/heads/feature', shorthand: 'feature', refType: 'localBranch', isHead: false },
-    ],
-  };
-
-  test.beforeEach(async ({ page }) => {
-    graph = new GraphPanelPage(page);
-    await setupOpenRepository(page, { commits: forkCommits });
-    await expect(graph.canvas).toBeVisible();
-    await waitForNodeCount(page, 3);
-
-    // Provide branch refs and reload so the graph picks them up
-    await injectCommandMock(page, { get_refs_by_commit: forkRefs });
-    const handle = await getGraphCanvasHandle(page);
-    await page.evaluate((el) => {
-      (el as HTMLElement & { refresh(): void }).refresh();
-    }, handle);
-    // Refs are loaded when the branch panel can list them
-    await page.locator('gn-graph-canvas .toolbar-btn', { hasText: 'Branches' }).click();
-    await expect(
-      page.locator('gn-graph-canvas .branch-item', { hasText: 'feature' })
-    ).toBeVisible();
-  });
-
-  test('hiding a branch removes its exclusive commits from the graph', async ({ page }) => {
-    const featureCheckbox = page
-      .locator('gn-graph-canvas .branch-item', { hasText: 'feature' })
-      .locator('input[type="checkbox"]');
-    await featureCheckbox.uncheck();
-
-    // commit2 is only reachable from "feature", so the graph drops to 2 nodes
-    await waitForNodeCount(page, 2);
-    const handle = await getGraphCanvasHandle(page);
-    const oids = await page.evaluate((el) => {
-      const canvas = el as HTMLElement & { sortedNodesByRow?: Array<{ oid: string }> };
-      return (canvas?.sortedNodesByRow ?? []).map((n) => n.oid);
-    }, handle);
-    expect(oids).not.toContain('commit2');
-    expect(oids).toContain('commit1');
-    expect(oids).toContain('commit0');
-  });
-
-  test('re-showing a hidden branch restores its commits', async ({ page }) => {
-    const featureCheckbox = page
-      .locator('gn-graph-canvas .branch-item', { hasText: 'feature' })
-      .locator('input[type="checkbox"]');
-
-    await featureCheckbox.uncheck();
-    await waitForNodeCount(page, 2);
-
-    await featureCheckbox.check();
-    await waitForNodeCount(page, 3);
-  });
-
-  test('hiding the HEAD branch keeps HEAD history visible', async ({ page }) => {
-    const mainCheckbox = page
-      .locator('gn-graph-canvas .branch-item', { hasText: 'main' })
-      .locator('input[type="checkbox"]');
-    await mainCheckbox.uncheck();
-
-    // main is HEAD — its commits must not disappear
-    const handle = await getGraphCanvasHandle(page);
-    const oids = await page.evaluate((el) => {
-      const canvas = el as HTMLElement & { sortedNodesByRow?: Array<{ oid: string }> };
-      return (canvas?.sortedNodesByRow ?? []).map((n) => n.oid);
-    }, handle);
-    expect(oids).toContain('commit1');
-    expect(oids).toContain('commit0');
-  });
-});
-
+// ---------------------------------------------------------------------------
+// Branch Visibility Filtering — RETIRED with the tower rewrite. It drove the
+// canvas's branches overlay (hide/show branches to filter rows); the tower
+// commit list has no lane overlay. Ref-filter narrowing survives, reached
+// through the sidebar's branch/tag lists (graph-pagination-contract.spec.ts
+// and the sidebar suites cover it).
+// ---------------------------------------------------------------------------
 /**
  * A refresh (commit, pull, merge, or the file watcher's refs-changed) reloads
- * the graph from page 1 while the scrollbar still spans the whole history.
- * A viewport that had been paginated deep must not be left staring at rows
- * that are no longer loaded.
+ * the list from page 1. A viewport that had been paginated deep must not be
+ * left staring at rows that are no longer loaded: the tower list goes home
+ * (scroll resets to the top) on a fresh load.
  */
 test.describe('Graph refresh while scrolled deep', () => {
   const TOTAL = 500;
@@ -958,7 +811,8 @@ test.describe('Graph refresh while scrolled deep', () => {
 
   /**
    * Serve `get_commit_history` in real pages (injectCommandMock can only
-   * return a static value, and this needs to honour skip/limit).
+   * return a static value, and this needs to honour skip/limit) with a
+   * server-side page cap, like a backend that caps responses at pageSize.
    */
   async function installPaginatedHistoryMock(
     page: import('@playwright/test').Page,
@@ -975,7 +829,10 @@ test.describe('Graph refresh while scrolled deep', () => {
           const a = args as { skip?: number; limit?: number } | undefined;
           const skip = a?.skip ?? 0;
           const limit = a?.limit ?? pageSize;
-          const count = Math.max(0, Math.min(limit, total - skip));
+          // Cap each response at pageSize — a backend page limit. Without
+          // this the list's first page (limit 1000) would swallow the whole
+          // history and the catch-up chain would never run.
+          const count = Math.max(0, Math.min(limit, pageSize, total - skip));
           const now = Date.now() / 1000;
           const commits = [];
           for (let i = skip; i < skip + count; i++) {
@@ -1001,52 +858,36 @@ test.describe('Graph refresh while scrolled deep', () => {
     }, opts);
   }
 
-  /** Commits the renderer would actually paint for the current viewport */
-  async function paintedNodeCount(page: import('@playwright/test').Page): Promise<number> {
-    const handle = await getGraphCanvasHandle(page);
-    return page.evaluate((el) => {
-      const canvas = el as HTMLElement & {
-        virtualScroll?: { getRenderData(v: unknown): { nodes: unknown[] } };
-        getViewport?: () => unknown;
-      };
-      if (!canvas.virtualScroll || !canvas.getViewport) return 0;
-      return canvas.virtualScroll.getRenderData(canvas.getViewport()).nodes.length;
-    }, handle);
-  }
-
-  test('repaints the graph after a refresh while scrolled deep into the history', async ({ page }) => {
+  test('repaints the list at the top after a refresh while paginated deep', async ({ page }) => {
     const graph = new GraphPanelPage(page);
     await setupOpenRepository(page);
+    await enterGraphMode(page);
     await expect(graph.canvas).toBeVisible();
 
     await installPaginatedHistoryMock(page, { total: TOTAL, pageSize: PAGE_SIZE });
 
-    // Reload against the paginated history: page 1 only
+    // Reload against the paginated history: page 1 only (the mock caps each
+    // response at PAGE_SIZE, so the list cannot swallow the whole history)
     const handle = await getGraphCanvasHandle(page);
-    await page.evaluate(
-      ([el, pageSize]) => {
-        const canvas = el as HTMLElement & { commitCount: number; refresh(): void };
-        canvas.commitCount = pageSize as number;
-        canvas.refresh();
-      },
-      [handle, PAGE_SIZE] as const
-    );
+    await page.evaluate((el) => {
+      (el as HTMLElement & { refresh(): void }).refresh();
+    }, handle);
     await waitForNodeCount(page, PAGE_SIZE);
 
-    // Scroll deep into the unloaded region; the catch-up chain fills it in
-    await page.evaluate(
-      ([el, row]) => {
-        const canvas = el as HTMLElement & {
-          scrollState: { setScroll(top: number, left: number): void };
-          PADDING: number;
-          ROW_HEIGHT: number;
-        };
-        canvas.scrollState.setScroll(canvas.PADDING + (row as number) * canvas.ROW_HEIGHT, 0);
-      },
-      [handle, 300] as const
-    );
+    // Paginate deep: each near-bottom scroll appends one page until the
+    // whole history is loaded (the tower list windowing has no pre-spanned
+    // scrollbar, so the catch-up chain advances one page per scroll round).
+    for (let round = 0; round < 10; round++) {
+      const loaded = await getSortedNodeCount(page);
+      if (loaded >= TOTAL) break;
+      await page.locator('ui-commit-list .view-body').evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+      });
+      await expect
+        .poll(async () => await getSortedNodeCount(page), { timeout: 3000 })
+        .toBeGreaterThan(loaded);
+    }
     await waitForNodeCount(page, TOTAL);
-    expect(await paintedNodeCount(page)).toBeGreaterThan(0);
 
     // A commit/pull/watcher refresh — exactly what app-shell's handleRefresh does
     await startCommandCapture(page);
@@ -1054,23 +895,21 @@ test.describe('Graph refresh while scrolled deep', () => {
       (el as HTMLElement & { refresh(): void }).refresh();
     }, handle);
 
-    // The viewport must show commits again, not a blank canvas
-    await page.waitForFunction((el) => {
-      const canvas = el as HTMLElement & {
-        virtualScroll?: { getRenderData(v: unknown): { nodes: unknown[] } };
-        getViewport?: () => unknown;
-      };
-      if (!canvas.virtualScroll || !canvas.getViewport) return false;
-      return canvas.virtualScroll.getRenderData(canvas.getViewport()).nodes.length > 0;
-    }, handle);
+    // The viewport must show rows again at the top, not a blank pane: a deep
+    // viewport must not be left staring at rows that are no longer loaded.
+    await expect(page.locator('ui-commit-list .commit-row').first()).toBeVisible({ timeout: 5000 });
+    await expect
+      .poll(
+        async () =>
+          page.locator('ui-commit-list .view-body').evaluate((el) => el.scrollTop),
+        { timeout: 5000 }
+      )
+      .toBe(0);
 
-    // ...because the catch-up chain restarted, not because nothing reloaded
+    // The reload actually hit the backend (page 1 again) and painted no error
     const historyCalls = await findCommand(page, 'get_commit_history');
-    const catchUpCalls = historyCalls.filter(
-      (c) => ((c.args as { skip?: number } | undefined)?.skip ?? 0) > 0
-    );
-    expect(catchUpCalls.length).toBeGreaterThan(0);
-    await expect(page.locator('gn-graph-canvas .info-panel')).toHaveCount(0);
+    expect(historyCalls.length).toBeGreaterThan(0);
+    await expect(page.locator('ui-commit-list .error-panel')).toHaveCount(0);
   });
 });
 
@@ -1081,28 +920,29 @@ test.describe('Graph Empty Repository', () => {
     graph = new GraphPanelPage(page);
     // A freshly initialised repository: the walk returns no commits
     await setupOpenRepository(page, { commits: [] });
+    await enterGraphMode(page);
     await expect(graph.canvas).toBeVisible();
   });
 
-  test('shows the empty state instead of a blank canvas', async ({ page }) => {
-    const emptyState = page.locator('gn-graph-canvas .graph-overlay.empty-state');
+  test('shows the empty state instead of a blank list', async ({ page }) => {
+    const emptyState = page.locator('ui-commit-list .empty-note');
     await expect(emptyState).toBeVisible();
     await expect(emptyState).toContainText('No commits yet');
-    await expect(emptyState).toContainText('Commit panel');
   });
 
-  test('announces "No commits" rather than a permanent loading label', async ({ page }) => {
-    const canvasElement = page.locator('gn-graph-canvas canvas[role="img"]');
-    await expect(canvasElement).toHaveAttribute('aria-label', 'No commits');
+  test('shows the empty note rather than a permanent loading label', async ({ page }) => {
+    // The empty note replaces the loading spinner once the walk settles
+    await expect(page.locator('ui-commit-list .empty-note')).toBeVisible();
+    await expect(page.locator('ui-commit-list .spinner')).toHaveCount(0);
   });
 
   test('does not show the error panel for an empty repository', async ({ page }) => {
-    await expect(page.locator('gn-graph-canvas .graph-overlay.empty-state')).toBeVisible();
-    await expect(page.locator('gn-graph-canvas .info-panel.error-panel')).toHaveCount(0);
+    await expect(page.locator('ui-commit-list .empty-note')).toBeVisible();
+    await expect(page.locator('ui-commit-list .error-panel')).toHaveCount(0);
   });
 
   test('replaces the empty state once a commit exists', async ({ page }) => {
-    await expect(page.locator('gn-graph-canvas .graph-overlay.empty-state')).toBeVisible();
+    await expect(page.locator('ui-commit-list .empty-note')).toBeVisible();
 
     await injectCommandMock(page, { get_commit_history: [makeCommit(0)] });
     const handle = await getGraphCanvasHandle(page);
@@ -1111,7 +951,7 @@ test.describe('Graph Empty Repository', () => {
     }, handle);
 
     await waitForNodeCount(page, 1);
-    await expect(page.locator('gn-graph-canvas .graph-overlay.empty-state')).toHaveCount(0);
+    await expect(page.locator('ui-commit-list .empty-note')).toHaveCount(0);
   });
 });
 
@@ -1132,6 +972,7 @@ test.describe('Graph Load Error Retry', () => {
   test.beforeEach(async ({ page }) => {
     graph = new GraphPanelPage(page);
     await setupOpenRepository(page, { commits });
+    await enterGraphMode(page);
     await expect(graph.canvas).toBeVisible();
     await waitForNodeCount(page, 2);
   });
@@ -1139,27 +980,27 @@ test.describe('Graph Load Error Retry', () => {
   test('shows a Retry button when the commit walk fails', async ({ page }) => {
     await failNextLoad(page, 'unable to read the object database');
 
-    const errorPanel = page.locator('gn-graph-canvas .info-panel.error-panel');
+    const errorPanel = page.locator('ui-commit-list .error-panel');
     await expect(errorPanel).toBeVisible();
     await expect(errorPanel).toContainText('unable to read the object database');
-    await expect(errorPanel.locator('.retry-btn')).toBeVisible();
-    await expect(errorPanel.locator('.retry-btn')).toBeEnabled();
+    await expect(errorPanel.getByRole('button', { name: 'Retry' })).toBeVisible();
+    await expect(errorPanel.getByRole('button', { name: 'Retry' })).toBeEnabled();
 
-    // The previously loaded commits are still painted, so the canvas keeps
-    // announcing them — the failure is announced by the panel's role="alert"
-    const canvasElement = page.locator('gn-graph-canvas canvas[role="img"]');
-    await expect(canvasElement).toHaveAttribute('aria-label', /showing 2/);
+    // The previously loaded rows are still rendered; the failure is announced
+    // by the error panel's role="alert"
+    await expect(page.locator('ui-commit-list .commit-row')).toHaveCount(2);
+    await expect(errorPanel).toHaveAttribute('role', 'alert');
   });
 
   test('Retry reloads the graph and clears the error on success', async ({ page }) => {
     await failNextLoad(page, 'unable to read the object database');
-    const errorPanel = page.locator('gn-graph-canvas .info-panel.error-panel');
+    const errorPanel = page.locator('ui-commit-list .error-panel');
     await expect(errorPanel).toBeVisible();
 
     // The repository becomes readable again
     await startCommandCaptureWithMocks(page, { get_commit_history: commits });
 
-    await errorPanel.locator('.retry-btn').click();
+    await errorPanel.getByRole('button', { name: 'Retry' }).click();
 
     await expect(errorPanel).toHaveCount(0);
     await waitForNodeCount(page, 2);
@@ -1169,440 +1010,37 @@ test.describe('Graph Load Error Retry', () => {
 
   test('Retry keeps the error panel when the reload fails again', async ({ page }) => {
     await failNextLoad(page, 'unable to read the object database');
-    const errorPanel = page.locator('gn-graph-canvas .info-panel.error-panel');
+    const errorPanel = page.locator('ui-commit-list .error-panel');
     await expect(errorPanel).toBeVisible();
 
     await injectCommandError(page, 'get_commit_history', 'still unreadable');
-    await errorPanel.locator('.retry-btn').click();
+    await errorPanel.getByRole('button', { name: 'Retry' }).click();
 
     await expect(errorPanel).toContainText('still unreadable');
-    await expect(errorPanel.locator('.retry-btn')).toBeEnabled();
+    await expect(errorPanel.getByRole('button', { name: 'Retry' })).toBeEnabled();
   });
 
   test('Retry on a repository that is now empty shows the empty state', async ({ page }) => {
     await failNextLoad(page, 'unable to read the object database');
-    const errorPanel = page.locator('gn-graph-canvas .info-panel.error-panel');
+    const errorPanel = page.locator('ui-commit-list .error-panel');
     await expect(errorPanel).toBeVisible();
 
     await injectCommandMock(page, { get_commit_history: [] });
-    await errorPanel.locator('.retry-btn').click();
+    await errorPanel.getByRole('button', { name: 'Retry' }).click();
 
     await expect(errorPanel).toHaveCount(0);
-    await expect(page.locator('gn-graph-canvas .graph-overlay.empty-state')).toBeVisible();
+    await expect(page.locator('ui-commit-list .empty-note')).toBeVisible();
   });
 });
 
-/**
- * Ctrl+clicking several commits and acting on the whole set.
- *
- * The canvas has always built a multi-selection; nothing consumed it, so the
- * commit context menu could only ever act on one commit. These drive real
- * Ctrl+clicks on the canvas (the row-based hit test makes the coordinates
- * computable) and assert the batch actions the menu grows.
- */
-test.describe('Graph multi-selection actions', () => {
-  const HISTORY = [makeCommit(0, ['commit1']), makeCommit(1, ['commit2']), makeCommit(2, [])];
-
-  /** Screen coordinates of a graph row, derived the way hitTest reads them. */
-  async function rowPoint(
-    page: import('@playwright/test').Page,
-    row: number
-  ): Promise<{ x: number; y: number }> {
-    const box = await page.locator('gn-graph-canvas canvas[role="img"]').boundingBox();
-    if (!box) throw new Error('the graph canvas has no box');
-    const handle = await getGraphCanvasHandle(page);
-    const metrics = await page.evaluate((el) => {
-      const canvas = el as HTMLElement & {
-        HEADER_HEIGHT: number;
-        PADDING: number;
-        ROW_HEIGHT: number;
-        getViewport: () => { scrollTop: number };
-      };
-      return {
-        header: canvas.HEADER_HEIGHT,
-        padding: canvas.PADDING,
-        rowHeight: canvas.ROW_HEIGHT,
-        scrollTop: canvas.getViewport().scrollTop,
-      };
-    }, handle);
-    return {
-      x: box.x + 12,
-      y:
-        box.y +
-        metrics.header +
-        metrics.padding +
-        row * metrics.rowHeight -
-        metrics.scrollTop,
-    };
-  }
-
-  async function clickRow(
-    page: import('@playwright/test').Page,
-    row: number,
-    options: { ctrl?: boolean; button?: 'right' } = {}
-  ): Promise<void> {
-    const point = await rowPoint(page, row);
-    // page.mouse.click takes no modifiers — hold Control around the click the
-    // way a user does.
-    if (options.ctrl) await page.keyboard.down('Control');
-    try {
-      await page.mouse.click(point.x, point.y, options.button ? { button: options.button } : {});
-    } finally {
-      if (options.ctrl) await page.keyboard.up('Control');
-    }
-  }
-
-  /** Load a three-commit history (commit0 newest, commit2 the root). */
-  async function loadHistory(
-    page: import('@playwright/test').Page,
-    extraMocks: Record<string, unknown> = {}
-  ): Promise<void> {
-    await startCommandCaptureWithMocks(page, {
-      get_commit_history: HISTORY,
-      get_commit_total: 3,
-      get_refs_by_commit: {},
-      cherry_pick: HISTORY[0],
-      'plugin:dialog|message': 'Ok',
-      ...extraMocks,
-    });
-    const handle = await getGraphCanvasHandle(page);
-    await page.evaluate((el) => {
-      (el as HTMLElement & { refresh(): void }).refresh();
-    }, handle);
-    await waitForNodeCount(page, 3);
-  }
-
-  test.beforeEach(async ({ page }) => {
-    await setupOpenRepository(page);
-    await expect(page.locator('gn-graph-canvas')).toBeVisible();
-  });
-
-  test('ctrl-clicking builds a selection the context menu can act on', async ({ page }) => {
-    await loadHistory(page);
-
-    await clickRow(page, 2);
-    await waitForSelectedNode(page, 'commit2');
-    await clickRow(page, 1, { ctrl: true });
-    await clickRow(page, 0, { ctrl: true });
-
-    expect((await getSelectedNodeOids(page)).sort()).toEqual(['commit0', 'commit1', 'commit2']);
-    // The set is announced, not just painted
-    await expect(page.locator('gn-graph-canvas [role="status"]')).toContainText(
-      '3 commits selected'
-    );
-
-    // Right-clicking inside the selection keeps it and opens the batch menu
-    await clickRow(page, 1, { button: 'right' });
-    await expect(page.locator('.context-menu')).toBeVisible();
-    await expect(page.locator('[data-testid="multi-commit-count"]')).toHaveText(
-      '3 commits selected'
-    );
-    await expect(page.locator('[data-testid="multi-cherry-pick"]')).toHaveText(
-      /Cherry-pick 3 commits/
-    );
-    await expect(page.locator('[data-testid="multi-create-patch"]')).toHaveText(
-      /Create patch from 3 commits/
-    );
-    // Compare takes two refs, so three commits do not offer it
-    await expect(page.locator('[data-testid="multi-compare"]')).toHaveCount(0);
-  });
-
-  test('cherry-picking the selection applies every commit oldest first', async ({ page }) => {
-    await loadHistory(page);
-
-    await clickRow(page, 0);
-    await waitForSelectedNode(page, 'commit0');
-    await clickRow(page, 1, { ctrl: true });
-    await clickRow(page, 2, { ctrl: true });
-    await clickRow(page, 0, { button: 'right' });
-
-    await page.locator('[data-testid="multi-cherry-pick"]').click();
-
-    await waitForCommand(page, 'cherry_pick');
-    await expect
-      .poll(async () => (await findCommand(page, 'cherry_pick')).length)
-      .toBe(3);
-    const picks = await findCommand(page, 'cherry_pick');
-    // Clicked newest first; applied ancestor first regardless
-    expect(picks.map((c) => (c.args as { commitOid: string }).commitOid)).toEqual([
-      'commit2',
-      'commit1',
-      'commit0',
-    ]);
-    await expect(page.locator('.toast.success').first()).toContainText(
-      'Cherry-picked 3 commits'
-    );
-    await expect(page.locator('.context-menu')).toHaveCount(0);
-  });
-
-  test('a failed pick stops the sequence and reports what is left', async ({ page }) => {
-    await loadHistory(page, {
-      cherry_pick: { __error__: 'could not apply patch' },
-    });
-
-    await clickRow(page, 2);
-    await waitForSelectedNode(page, 'commit2');
-    await clickRow(page, 1, { ctrl: true });
-    await clickRow(page, 0, { ctrl: true });
-    await clickRow(page, 1, { button: 'right' });
-
-    await page.locator('[data-testid="multi-cherry-pick"]').click();
-
-    await waitForCommand(page, 'cherry_pick');
-    const toast = page.locator('.toast.error').first();
-    await expect(toast).toContainText('stopped on the first of 3 commits');
-    await expect(toast).toContainText('could not apply patch');
-    await expect(toast).toContainText('Still to apply after it: commit1, commit0');
-    // It stopped: the remaining commits were never sent
-    expect(await findCommand(page, 'cherry_pick')).toHaveLength(1);
-  });
-
-  test('two selected commits can be compared against each other', async ({ page }) => {
-    await loadHistory(page);
-
-    await clickRow(page, 0);
-    await waitForSelectedNode(page, 'commit0');
-    await clickRow(page, 2, { ctrl: true });
-    await clickRow(page, 0, { button: 'right' });
-
-    await expect(page.locator('[data-testid="multi-compare"]')).toBeVisible();
-    await page.locator('[data-testid="multi-compare"]').click();
-
-    await expect(page.locator('gn-compare-branches-dialog gn-modal[open]')).toBeVisible();
-    // The older commit is the base, the newer one the compare side
-    await expect(page.locator('gn-compare-branches-dialog #base-ref-select')).toHaveValue(
-      'commit2'
-    );
-    await expect(page.locator('gn-compare-branches-dialog #compare-ref-select')).toHaveValue(
-      'commit0'
-    );
-  });
-
-  test('the export dialog opens with the whole selection pre-ticked for patches', async ({
-    page,
-  }) => {
-    await loadHistory(page);
-
-    await clickRow(page, 2);
-    await waitForSelectedNode(page, 'commit2');
-    await clickRow(page, 1, { ctrl: true });
-    await clickRow(page, 0, { ctrl: true });
-    await clickRow(page, 1, { button: 'right' });
-
-    await page.locator('[data-testid="multi-create-patch"]').click();
-
-    await expect(page.locator('gn-export-import-dialog gn-modal[open]')).toBeVisible();
-    for (const oid of ['commit0', 'commit1', 'commit2']) {
-      await expect(
-        page.locator(`gn-export-import-dialog input[data-oid="${oid}"]`)
-      ).toBeChecked();
-    }
-    await expect(
-      page.locator('gn-export-import-dialog [data-testid="patch-selected-count"]')
-    ).toContainText('3 selected');
-  });
-});
-
-/**
- * A repository with dozens of unmerged branches has more graph lanes than
- * fit the canvas. The lanes live in a bounded column that scrolls on its
- * own; the commit message and the other text columns must stay on screen.
- */
-test.describe('Graph with more lanes than fit', () => {
-  let graph: GraphPanelPage;
-
-  const BRANCHES = 80;
-  // One root and BRANCHES tips branching straight off it: every tip holds
-  // its own lane until the root, so the graph is BRANCHES lanes wide
-  const commits = [
-    ...Array.from({ length: BRANCHES }, (_, i) => makeCommit(i, ['root'])),
-    { ...makeCommit(BRANCHES, []), oid: 'root', shortId: 'root' },
-  ];
-
-  type ColumnState = {
-    left: number;
-    right: number;
-    width: number;
-    fullLaneWidth: number;
-    maxScrollLeft: number;
-    scrollLeft: number;
-    canvasWidth: number;
-    laneWidth: number;
-    handles: { graphEnd: number; refsEnd: number; statsStart: number };
-  };
-
-  async function readColumn(page: import('@playwright/test').Page): Promise<ColumnState> {
-    const handle = await getGraphCanvasHandle(page);
-    return page.evaluate((el) => {
-      const canvas = el as HTMLElement & {
-        getGraphColumn(): Omit<ColumnState, 'scrollLeft' | 'canvasWidth' | 'laneWidth' | 'handles'>;
-        getResizeHandlePositions(): ColumnState['handles'];
-        scrollState: { getScroll(): { scrollLeft: number } };
-        canvasEl: HTMLCanvasElement;
-        LANE_WIDTH: number;
-      };
-      const column = canvas.getGraphColumn();
-      return {
-        ...column,
-        scrollLeft: canvas.scrollState.getScroll().scrollLeft,
-        canvasWidth: canvas.canvasEl.width / (window.devicePixelRatio || 1),
-        laneWidth: canvas.LANE_WIDTH,
-        handles: canvas.getResizeHandlePositions(),
-      };
-    }, handle);
-  }
-
-  async function waitForScrollLeft(
-    page: import('@playwright/test').Page,
-    expected: number
-  ): Promise<void> {
-    const handle = await getGraphCanvasHandle(page);
-    await page.waitForFunction(
-      ([el, value]) => {
-        const canvas = el as HTMLElement & { scrollState: { getScroll(): { scrollLeft: number } } };
-        return Math.abs(canvas.scrollState.getScroll().scrollLeft - (value as number)) < 0.5;
-      },
-      [handle, expected] as const
-    );
-  }
-
-  test.beforeEach(async ({ page }) => {
-    graph = new GraphPanelPage(page);
-    // Wide enough that the automatic column is not already at the cap that
-    // protects the message column, so the resize test has room to widen it
-    await page.setViewportSize({ width: 1700, height: 900 });
-    await setupOpenRepository(page, { commits });
-    await expect(graph.canvas).toBeVisible();
-    await waitForNodeCount(page, BRANCHES + 1);
-  });
-
-  test('keeps the commit message column on screen and shows a lane scrollbar', async ({ page }) => {
-    const column = await readColumn(page);
-
-    // The lanes alone are wider than the canvas, yet the column is bounded
-    expect(column.fullLaneWidth).toBeGreaterThan(column.canvasWidth);
-    expect(column.width).toBeLessThan(column.canvasWidth / 2);
-    expect(column.maxScrollLeft).toBeGreaterThan(0);
-
-    // ...so the avatar/refs/message/stats columns all fit on the canvas
-    expect(column.handles.graphEnd).toBe(column.right);
-    expect(column.handles.refsEnd).toBeGreaterThan(column.handles.graphEnd);
-    expect(column.handles.statsStart).toBeGreaterThan(column.handles.refsEnd + 160);
-    expect(column.handles.statsStart).toBeLessThan(column.canvasWidth);
-
-    // The view starts on the mainline side (lane 0 at the right edge)
-    expect(column.scrollLeft).toBe(column.maxScrollLeft);
-
-    // The lane scrollbar sits under the graph column
-    const hscroll = page.locator('gn-graph-canvas .hscroll-container');
-    await expect(hscroll).toBeVisible();
-    const box = (await hscroll.boundingBox())!;
-    const canvasBox = (await page.locator('gn-graph-canvas canvas[role="img"]').boundingBox())!;
-    expect(Math.round(box.x - canvasBox.x)).toBe(column.left);
-    expect(Math.round(box.width)).toBe(column.width);
-    expect(Math.round(box.y + box.height)).toBe(Math.round(canvasBox.y + canvasBox.height));
-  });
-
-  test('scrolls the lanes with a sideways wheel but never the text columns', async ({ page }) => {
-    const before = await readColumn(page);
-    const canvasBox = (await page.locator('gn-graph-canvas canvas[role="img"]').boundingBox())!;
-
-    await page.mouse.move(canvasBox.x + before.left + before.width / 2, canvasBox.y + 100);
-    await page.mouse.wheel(-120, 0);
-    await waitForScrollLeft(page, before.maxScrollLeft - 120);
-
-    const after = await readColumn(page);
-    expect(after.handles).toEqual(before.handles);
-    // The drawn thumb mirrors the scroll position (Tower's drag direction):
-    // its offset runs opposite scrollLeft, proportional across the travel
-    const thumb = page.locator('gn-graph-canvas .hscroll-thumb');
-    const thumbW = await thumb.evaluate((el) => parseFloat(el.style.width));
-    const expectedThumbLeft =
-      ((after.width - thumbW) * (after.maxScrollLeft - after.scrollLeft)) /
-      after.maxScrollLeft;
-    const actualThumbLeft = await thumb.evaluate((el) => parseFloat(el.style.left));
-    expect(actualThumbLeft).toBeCloseTo(expectedThumbLeft, 0);
-
-    // Cannot scroll past the mainline side
-    await page.mouse.wheel(100000, 0);
-    await waitForScrollLeft(page, before.maxScrollLeft);
-  });
-
-  test('reveals hidden lanes with the arrow keys', async ({ page }) => {
-    const column = await readColumn(page);
-    await focusGraphInternalCanvas(page);
-
-    await page.keyboard.press('ArrowLeft');
-    await waitForScrollLeft(page, column.maxScrollLeft - 3 * column.laneWidth);
-    expect(await getSelectedNodeOid(page)).toBeNull();
-
-    await page.keyboard.press('ArrowRight');
-    await waitForScrollLeft(page, column.maxScrollLeft);
-  });
-
-  test('drags the lane scrollbar: the thumb seeks to the press and follows the pointer', async ({
-    page,
-  }) => {
-    const column = await readColumn(page);
-    const hscroll = page.locator('gn-graph-canvas .hscroll-container');
-    const box = (await hscroll.boundingBox())!;
-    const midX = box.x + column.width / 2;
-    const midY = box.y + box.height / 2;
-
-    // The thumb is parked at the LEFT edge (home = mainline, Tower's
-    // direction). Press the middle of the strip: the thumb seeks there, so
-    // scrollLeft lands at the middle of the range — the thumb moves toward
-    // the press, never away from it
-    await page.mouse.move(midX, midY);
-    await page.mouse.down();
-    await waitForScrollLeft(page, column.maxScrollLeft / 2);
-
-    // Drag past the far right: the lanes follow the pointer (scrollLeft
-    // shrinks toward 0, outer branches slide in from the left) and clamp
-    // there
-    await page.mouse.move(box.x + column.width + 200, midY, { steps: 5 });
-    await waitForScrollLeft(page, 0);
-
-    // Scrolled fully to the far lanes: the text columns did not move
-    const after = await readColumn(page);
-    expect(after.handles.statsStart).toBeLessThan(after.canvasWidth);
-
-    await page.mouse.up();
-  });
-
-  test('widens the graph column by dragging its handle and remembers it', async ({ page }) => {
-    const before = await readColumn(page);
-    const handle = page.locator('gn-graph-canvas .resize-handle[title="Resize graph column"]');
-    await expect(handle).toBeAttached();
-    const canvasBox = (await page.locator('gn-graph-canvas canvas[role="img"]').boundingBox())!;
-
-    const startX = canvasBox.x + before.right;
-    const y = canvasBox.y + 150;
-    await page.mouse.move(startX, y);
-    await page.mouse.down();
-    await page.mouse.move(startX + 30, y, { steps: 3 });
-    await page.mouse.move(startX + 60, y, { steps: 3 });
-    await page.mouse.up();
-
-    const handleEl = await getGraphCanvasHandle(page);
-    await page.waitForFunction(
-      ([el, expected]) => {
-        const canvas = el as HTMLElement & { getGraphColumn(): { width: number } };
-        return canvas.getGraphColumn().width === expected;
-      },
-      [handleEl, before.width + 60] as const
-    );
-
-    const after = await readColumn(page);
-    expect(after.width).toBe(before.width + 60);
-    // Still parked on the mainline; the extra room shows more lanes
-    expect(after.scrollLeft).toBe(after.maxScrollLeft);
-    expect(after.maxScrollLeft).toBe(before.maxScrollLeft - 60);
-    // The text columns moved right by the same amount and still fit
-    expect(after.handles.refsEnd).toBe(before.handles.refsEnd + 60);
-    expect(after.handles.statsStart).toBeLessThan(after.canvasWidth);
-
-    const saved = await page.evaluate(() => localStorage.getItem('gitcraft-graph-columns'));
-    expect(JSON.parse(saved!).graph).toBe(before.width + 60);
-  });
-});
+// ---------------------------------------------------------------------------
+// Graph multi-selection actions — RETIRED with the tower rewrite. Tower's
+// list selects ONE commit (no ctrl-click multi-selection), so the batch
+// cherry-pick/compare/export-from-selection gestures are gone; the dialogs
+// themselves keep their own suites.
+// ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Graph with more lanes than fit — RETIRED with the tower rewrite. The canvas
+// lane column (its own scrollbar, sideways wheel, arrow-key lane panning,
+// drag-resize) is gone; the tower list is a flat windowed DOM list.
+// ---------------------------------------------------------------------------

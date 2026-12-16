@@ -32,6 +32,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { sharedStyles } from '../../styles/shared-styles.ts';
 import {
   getStatus,
   getCommitFiles,
@@ -55,7 +56,7 @@ function initialsOf(name: string): string {
 
 @customElement('ui-right-pane')
 export class UiRightPane extends LitElement {
-  static styles = css`
+  static styles = [sharedStyles, css`
     :host {
       display: flex;
       flex-direction: column;
@@ -405,7 +406,7 @@ export class UiRightPane extends LitElement {
       min-height: 0;
       overflow: hidden;
     }
-  `;
+  `];
 
   @property() repositoryPath = '';
 

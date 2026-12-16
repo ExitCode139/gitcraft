@@ -28,11 +28,11 @@ const request = (id: number, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-const consent = (page: Page) => page.locator('gn-mcp-consent-dialog');
+const consent = (page: Page) => page.locator('ui-mcp-consent-dialog');
 
 async function openSettings(page: Page) {
   await page.keyboard.press('Meta+,');
-  await expect(page.locator('gn-settings-dialog')).toBeVisible();
+  await expect(page.locator('ui-settings-dialog')).toBeVisible();
 }
 
 test.describe('MCP write tools', () => {
@@ -133,9 +133,9 @@ test.describe('MCP write tools', () => {
     });
     await openSettings(page);
 
-    const section = page.locator('gn-mcp-write-settings');
+    const section = page.locator('ui-mcp-write-settings');
     await expect(section).toContainText('Let agents make changes');
-    await section.locator('gn-toggle').click();
+    await section.locator('ui-toggle').click();
 
     await waitForCommand(page, 'set_mcp_write_settings');
     expect((await findCommand(page, 'set_mcp_write_settings'))[0].args).toEqual({
