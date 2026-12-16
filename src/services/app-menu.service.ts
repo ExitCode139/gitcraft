@@ -210,6 +210,51 @@ export function acceleratorForMenuItem(id: string): string | null {
 }
 
 /**
+ * Notation key → display glyph, for the special keys that can ride an
+ * accelerator. Letters, digits, and anything unmapped render as-is.
+ */
+const ACCELERATOR_DISPLAY_KEYS: Record<string, string> = {
+  Enter: '↵',
+  Escape: 'Esc',
+  Tab: '⇥',
+  Space: 'Space',
+  Comma: ',',
+  ArrowUp: '↑',
+  ArrowDown: '↓',
+  ArrowLeft: '←',
+  ArrowRight: '→',
+};
+
+/**
+ * Render an accelerator notation ("CmdOrCtrl+Shift+F") for DISPLAY with
+ * platform-appropriate glyphs: ⌘/⇧/⌥ on macOS, Ctrl/Shift/Alt elsewhere,
+ * joined without "+" on macOS to match the rest of the app's shortcut display
+ * (keyboardService.formatShortcut, the shortcuts dialog, the toolbar).
+ *
+ * `toAccelerator` keeps the portable Tauri notation for the native menu and
+ * the dedup guard, so it must NOT change; this formatter is display-only and
+ * never feeds back into either. Platform source: navigator.platform, the same
+ * signal formatShortcut and ui-shell's palette labels already read.
+ */
+export function formatAcceleratorForDisplay(accelerator: string | null): string | null {
+  if (!accelerator) return null;
+  const isMac = navigator.platform.toLowerCase().includes('mac');
+  const rendered = accelerator.split('+').map((part) => {
+    switch (part) {
+      case 'CmdOrCtrl':
+        return isMac ? '⌘' : 'Ctrl';
+      case 'Alt':
+        return isMac ? '⌥' : 'Alt';
+      case 'Shift':
+        return isMac ? '⇧' : 'Shift';
+      default:
+        return ACCELERATOR_DISPLAY_KEYS[part] ?? part;
+    }
+  });
+  return rendered.join(isMac ? '' : '+');
+}
+
+/**
  * Find the function a menu id must run.
  *
  * Palette-backed ids return the palette command's own action — not a copy of it

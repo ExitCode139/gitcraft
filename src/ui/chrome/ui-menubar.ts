@@ -19,6 +19,7 @@ import { customElement, state } from 'lit/decorators.js';
 import {
   MENU_ACTION_EVENT,
   acceleratorForMenuItem,
+  formatAcceleratorForDisplay,
 } from '../../services/app-menu.service.ts';
 import { keyboardService } from '../../services/keyboard.service.ts';
 import { repositoryStore } from '../../stores/index.ts';
@@ -305,7 +306,7 @@ export class UiMenubar extends LitElement {
           isSeparator(entry)
             ? html`<div class="menu-sep" role="separator"></div>`
             : (() => {
-                const accel = acceleratorForMenuItem(entry.id);
+                const accel = formatAcceleratorForDisplay(acceleratorForMenuItem(entry.id));
                 const disabled = entry.repositoryScoped && !this.hasRepository;
                 return html`
                   <button

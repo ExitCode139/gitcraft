@@ -188,10 +188,15 @@ test.describe('Application menu — enabled state follows the open repository', 
     await setupOpenRepository(page);
 
     // The bar prints each item's CURRENT accelerator (custom rebinds included)
-    // next to the label.
+    // next to the label with platform glyphs — ⌘⇧ on macOS, Ctrl+Shift
+    // elsewhere — never the portable "CmdOrCtrl" notation.
+    const isMac = await page.evaluate(() => navigator.platform.toLowerCase().includes('mac'));
+    const fetchAccel = isMac ? '⌘⇧F' : 'Ctrl+Shift+F';
+    const toggleLeftAccel = isMac ? '⌘B' : 'Ctrl+B';
+
     await openMenuBarSection(page, 'Repository');
     await expect(page.locator('ui-menubar .menu-item[data-id="fetch"] .key')).toHaveText(
-      'CmdOrCtrl+Shift+F'
+      fetchAccel
     );
     // Nothing invented for an action with no binding.
     await expect(page.locator('ui-menubar .menu-item[data-id="bisect"] .key')).toHaveCount(0);
@@ -200,6 +205,6 @@ test.describe('Application menu — enabled state follows the open repository', 
     await openMenuBarSection(page, 'View');
     await expect(
       page.locator('ui-menubar .menu-item[data-id="toggle-left-panel"] .key')
-    ).toHaveText('CmdOrCtrl+B');
+    ).toHaveText(toggleLeftAccel);
   });
 });

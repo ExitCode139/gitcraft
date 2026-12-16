@@ -18,6 +18,7 @@ import {
   MENU_ACTION_EVENT,
   acceleratorForMenuItem,
   acceleratorFromEvent,
+  formatAcceleratorForDisplay,
   noteAcceleratorKeydown,
   resetAcceleratorGuard,
   resolveMenuAction,
@@ -188,6 +189,39 @@ describe('app-menu service', () => {
     it('derives the same notation from a key press', () => {
       const event = new KeyboardEvent('keydown', { key: 'F', ctrlKey: true, shiftKey: true });
       expect(acceleratorFromEvent(event)).to.equal('CmdOrCtrl+Shift+F');
+    });
+
+    it('renders the notation for display with platform glyphs', () => {
+      // The display formatter mirrors keyboardService.formatShortcut's
+      // vocabulary and join convention. navigator.platform is stubbed per case
+      // (own data property shadows the prototype getter; delete restores it).
+      const stubPlatform = (value: string): void => {
+        Object.defineProperty(window.navigator, 'platform', { value, configurable: true });
+      };
+      try {
+        stubPlatform('Win32');
+        expect(formatAcceleratorForDisplay('CmdOrCtrl+Shift+F')).to.equal('Ctrl+Shift+F');
+        expect(formatAcceleratorForDisplay('CmdOrCtrl+B')).to.equal('Ctrl+B');
+        expect(formatAcceleratorForDisplay('Alt+ArrowUp')).to.equal('Alt+↑');
+        expect(formatAcceleratorForDisplay('CmdOrCtrl+Enter')).to.equal('Ctrl+↵');
+        expect(formatAcceleratorForDisplay('CmdOrCtrl+Comma')).to.equal('Ctrl+,');
+        expect(formatAcceleratorForDisplay(null)).to.equal(null);
+
+        stubPlatform('MacIntel');
+        // macOS joins modifiers with no "+", like the rest of the app.
+        expect(formatAcceleratorForDisplay('CmdOrCtrl+Shift+F')).to.equal('⌘⇧F');
+        expect(formatAcceleratorForDisplay('CmdOrCtrl+B')).to.equal('⌘B');
+        expect(formatAcceleratorForDisplay('CmdOrCtrl+Comma')).to.equal('⌘,');
+      } finally {
+        delete (window.navigator as unknown as Record<string, unknown>).platform;
+      }
+    });
+
+    it('leaves toAccelerator (the native-menu / dedup notation) untouched', () => {
+      // The display glyphs must not leak back into the portable notation the
+      // native menu and the dedup guard consume.
+      expect(toAccelerator({ key: 'f', ctrl: true, shift: true })).to.equal('CmdOrCtrl+Shift+F');
+      expect(acceleratorForMenuItem('fetch')).to.equal('CmdOrCtrl+Shift+F');
     });
   });
 
