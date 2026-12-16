@@ -365,10 +365,12 @@ describe('app-shell center-pane mode', () => {
       oid: 'abc123def456',
     });
     const dock = el.shadowRoot!.querySelector('ui-right-pane') as any;
-    expect(
-      dock.mode,
-      'graph mode with the selection cleared keeps the working list'
-    ).to.equal('working');
+    // Tower-focus ruling (user, 2026-12-16): history mode shows ONLY history.
+    // A ref filter leaves nothing selected, so the dock must NOT keep the
+    // working-copy list — it shows the commit prompt instead.
+    expect(dock.mode, 'graph mode with nothing selected shows the commit prompt').to.equal(
+      'empty'
+    );
   });
 
   it('branch-selected filters instead of scrolling', async () => {
@@ -661,7 +663,13 @@ describe('app-shell center-pane mode', () => {
     ).to.include('Select a commit to see its details');
   });
 
-  it('dock keeps the working file list in graph mode with no selection', async () => {
+  // Tower-focus ruling (user, 2026-12-16): "查看 history 就只查看 history" —
+  // history mode shows ONLY history. The G1 behavior (graph mode keeps the
+  // working-copy file list in the dock) is overturned: with nothing selected
+  // the dock shows the commit prompt, never the unstaged/working list. This
+  // also retires the "can I stage from here?" confusion — the working list
+  // (and its diff/Stage affordances) simply is not present in history mode.
+  it('dock shows the commit prompt — NOT the working list — in graph mode with no selection', async () => {
     const el = await mountShell();
     (el as any).handleModeChange(
       new CustomEvent('mode-change', { detail: 'graph' })
@@ -669,11 +677,56 @@ describe('app-shell center-pane mode', () => {
     await el.updateComplete;
     const dock = el.shadowRoot!.querySelector('ui-right-pane') as unknown as {
       mode: string;
+      showFileList: boolean;
+      shadowRoot: ShadowRoot | null;
     };
     expect(
       dock.mode,
-      'graph mode with no selection keeps the shipped working list'
-    ).to.equal('working');
+      'graph mode with no selection shows the commit prompt'
+    ).to.equal('empty');
+    expect(
+      dock.shadowRoot!.textContent,
+      'the prompt copy is the commit one'
+    ).to.include('Select a commit to see its details');
+    expect(
+      dock.shadowRoot!.querySelector('.rp-file'),
+      'no working-copy file rows in history mode'
+    ).to.be.null;
+    expect(
+      dock.shadowRoot!.textContent,
+      'no Unstaged/Staged working groups in history mode'
+    ).to.not.include('Unstaged');
+    expect(dock.showFileList, 'the file-list column is off with nothing selected').to.be
+      .false;
+  });
+
+  // The mirror image: once a commit IS selected, history mode is commit-
+  // focused — the file-list column comes back, but as the COMMIT's file list.
+  it('graph mode with a selected commit shows the commit list, not the working list', async () => {
+    const el = await mountShell();
+    (el as any).handleModeChange(
+      new CustomEvent('mode-change', { detail: 'graph' })
+    );
+    await el.updateComplete;
+    const canvas = el.shadowRoot!.querySelector('ui-commit-list')!;
+    canvas.dispatchEvent(
+      new CustomEvent('commit-selected', {
+        detail: {
+          commit: { oid: 'abc1234def', summary: 'Selected commit' },
+          commits: [],
+          refs: [],
+        },
+        bubbles: true,
+        composed: true,
+      })
+    );
+    await el.updateComplete;
+    const dock = el.shadowRoot!.querySelector('ui-right-pane') as unknown as {
+      mode: string;
+      showFileList: boolean;
+    };
+    expect(dock.mode, 'the selection drives commit mode').to.equal('commit');
+    expect(dock.showFileList, 'the commit file-list column is on').to.be.true;
   });
 
   it('dock drops a commit selection when switching to working-copy', async () => {

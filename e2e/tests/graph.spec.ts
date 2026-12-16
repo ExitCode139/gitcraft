@@ -417,9 +417,9 @@ test.describe('Graph Commit Selection', () => {
 
     // The panel must not keep showing a commit that no longer exists. The
     // tower right pane drops the commit drill-down once the selection is
-    // cleared (graph mode with no selection shows the working-copy list), so
-    // the dead commit's details are gone entirely — and the list's selection is
-    // cleared with it.
+    // cleared (graph mode with nothing selected shows the 'Select a commit'
+    // prompt — history mode keeps NO working-copy list), so the dead commit's
+    // details are gone entirely — and the list's selection is cleared with it.
     await expect(commitDetails.locator('.commit-message')).toHaveCount(0);
     expect(await getSelectedNodeOid(page)).toBeNull();
   });

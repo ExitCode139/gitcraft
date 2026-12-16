@@ -7130,8 +7130,7 @@ export class AppShell extends LitElement {
                 .repositoryPath=${this.activeRepository.repository.path}
                 .mode=${this.diffCommitFile || this.selectedCommit
                   ? 'commit'
-                  : this.centerMode === 'graph' ||
-                      this.diffFile ||
+                  : this.diffFile ||
                       // A requested dock view (blame / file history — diff is
                       // already covered by diffFile above) is something to
                       // SHOW: without this the pane sat in its 'empty' prompt
@@ -7140,7 +7139,9 @@ export class AppShell extends LitElement {
                       this.getDockView() !== 'none'
                     ? 'working'
                     : 'empty'}
-                .showFileList=${this.centerMode !== 'working-copy'}
+                .showFileList=${this.centerMode !== 'working-copy' &&
+                  (this.centerMode !== 'graph' ||
+                    !!(this.diffCommitFile || this.selectedCommit))}
                 .commitOid=${this.diffCommitFile?.commitOid ?? this.selectedCommit?.oid ?? null}
                 .view=${this.getDockView()}
                 .diffFile=${this.diffFile}
