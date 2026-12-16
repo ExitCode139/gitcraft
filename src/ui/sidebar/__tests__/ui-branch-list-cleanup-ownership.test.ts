@@ -122,5 +122,16 @@ describe('ui-branch-list cleanup-dialog ownership', () => {
       local.shadowRoot!.querySelector('ui-branch-cleanup-dialog') !== null,
       'the one dialog belongs to the local list'
     ).to.be.true;
+
+    // The listener half of the fix (review follow-up): the element count
+    // alone only pins the template guard — the event must also OPEN exactly
+    // one dialog, the owner's. ui-modal.open is a reflected property, so the
+    // open state is DOM-observable as [open] — but it lives inside the
+    // DIALOG's own shadow root, which querySelectorAll does not pierce.
+    const openModals =
+      local
+        .shadowRoot!.querySelector('ui-branch-cleanup-dialog')
+        ?.shadowRoot?.querySelectorAll('ui-modal[open]') ?? [];
+    expect(openModals.length, "the owner's dialog reached its open state").to.equal(1);
   });
 });

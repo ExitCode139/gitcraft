@@ -1044,3 +1044,25 @@ test.describe('Graph Load Error Retry', () => {
 // lane column (its own scrollbar, sideways wheel, arrow-key lane panning,
 // drag-resize) is gone; the tower list is a flat windowed DOM list.
 // ---------------------------------------------------------------------------
+
+/**
+ * Task 12 review follow-up: every graph test above enters graph mode through
+ * the enterGraphMode() helper, which dispatches the mode-change event on
+ * ui-sidebar directly. This one test closes the loop through the REAL gesture
+ * a user makes — clicking the sidebar's History row (ui-sidebar
+ * .side-row[data-view="history"] → handleHistoryClick → the same
+ * mode-change event).
+ */
+test.describe('Sidebar History row', () => {
+  test('enters graph mode through a real click', async ({ page }) => {
+    await setupOpenRepository(page);
+
+    // Default mode is working-copy: the commit list is mounted but hidden.
+    await expect(page.locator('.center-panel')).toHaveClass(/center-hidden-graph/);
+
+    await page.locator('ui-sidebar .side-row[data-view="history"]').click();
+
+    await expect(page.locator('.center-panel')).not.toHaveClass(/center-hidden-graph/);
+    await expect(page.locator('ui-commit-list')).toBeVisible();
+  });
+});
