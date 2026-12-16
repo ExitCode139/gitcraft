@@ -428,6 +428,14 @@ export class UiRightPane extends LitElement {
   @property({ type: Number }) fileColumnWidth = 280;
 
   /**
+   * Whether to render the internal file-list column. The shell hides it in
+   * working-copy mode: the center pane already owns the working-tree file
+   * list, so the dock gives its whole width to the diff instead of duplicating
+   * the list. Defaults to true (graph mode keeps the list).
+   */
+  @property({ type: Boolean }) showFileList = true;
+
+  /**
    * Paths that are partially staged in the index. The shell owns this
    * knowledge; the pane only renders the marker and forwards the flag on
    * selection.
@@ -879,24 +887,28 @@ export class UiRightPane extends LitElement {
     return html`
       ${this.mode === 'commit' && this.commit ? this.renderCommitHeader() : nothing}
       <div class="rp-split">
-        <div class="rp-files" style="width: ${this.fileColumnWidth}px">
-          ${this.mode === 'commit' ? this.renderCommitList() : this.renderWorkingGroups()}
-        </div>
-        <div
-          class="rp-col-handle"
-          title="Resize file column"
-          @mousedown=${(e: MouseEvent) => {
-            // Hand the pointer position to the shell, which owns the drag
-            // machinery (document-level mousemove/mouseup + persistence).
-            this.dispatchEvent(
-              new CustomEvent('dock-file-resize-start', {
-                detail: { clientX: e.clientX },
-                bubbles: true,
-                composed: true,
-              })
-            );
-          }}
-        ></div>
+        ${this.showFileList
+          ? html`
+              <div class="rp-files" style="width: ${this.fileColumnWidth}px">
+                ${this.mode === 'commit' ? this.renderCommitList() : this.renderWorkingGroups()}
+              </div>
+              <div
+                class="rp-col-handle"
+                title="Resize file column"
+                @mousedown=${(e: MouseEvent) => {
+                  // Hand the pointer position to the shell, which owns the drag
+                  // machinery (document-level mousemove/mouseup + persistence).
+                  this.dispatchEvent(
+                    new CustomEvent('dock-file-resize-start', {
+                      detail: { clientX: e.clientX },
+                      bubbles: true,
+                      composed: true,
+                    })
+                  );
+                }}
+              ></div>
+            `
+          : nothing}
         <div class="rp-content">${this.renderDetailContent()}</div>
       </div>
     `;

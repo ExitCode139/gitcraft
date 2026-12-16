@@ -5027,6 +5027,17 @@ export class AppShell extends LitElement {
     this.openWorkingTreeDiff(e.detail.file, e.detail.isPartiallyStaged ?? false);
   }
 
+  /**
+   * The working-copy pane's row click. Its `wc-file-selected` carries the raw
+   * StatusEntry (no partial-staging flag — the pane does not track it), so this
+   * routes straight into the shared working-tree-diff opener: the selected
+   * file's diff renders in the detail dock (far right), full width. Conflicted
+   * files still divert to the merge editor via openWorkingTreeDiff.
+   */
+  private handleWcFileSelected(e: CustomEvent<StatusEntry>): void {
+    this.openWorkingTreeDiff(e.detail);
+  }
+
   /** Shared by the file list and the diff search, so both route conflicts and
    * blame teardown identically. */
   private openWorkingTreeDiff(file: StatusEntry, isPartiallyStaged = false): void {
@@ -5145,6 +5156,17 @@ export class AppShell extends LitElement {
     // (all of them announce a mode). Invalid modes return earlier and must NOT
     // clear: a rejected announcement changes nothing.
     this.openCommitOid = null;
+    // A mode switch also leaves the commit-browsing context: drop the selected
+    // commit and any pinned diff so the detail dock never shows a STALE commit
+    // from the previous mode (the dock's content follows the active mode — e.g.
+    // selecting a commit in graph then switching to working-copy must clear the
+    // commit detail, not carry it over).
+    this.selectedCommit = null;
+    this.selectedCommitRefs = [];
+    this.diffCommitFile = null;
+    this.diffFile = null;
+    this.diffFilePartiallyStaged = false;
+    dialogs.close('diff');
     saveString('gitcraft-center-mode', this.centerMode);
     this.recordNav();
   }
@@ -6974,6 +6996,7 @@ export class AppShell extends LitElement {
                   ? html`
                       <ui-working-copy
                         .repositoryPath=${this.activeRepository.repository.path}
+                        @wc-file-selected=${this.handleWcFileSelected}
                       ></ui-working-copy>
                     `
                   : ''}
@@ -7117,6 +7140,7 @@ export class AppShell extends LitElement {
                       this.getDockView() !== 'none'
                     ? 'working'
                     : 'empty'}
+                .showFileList=${this.centerMode !== 'working-copy'}
                 .commitOid=${this.diffCommitFile?.commitOid ?? this.selectedCommit?.oid ?? null}
                 .view=${this.getDockView()}
                 .diffFile=${this.diffFile}

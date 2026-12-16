@@ -5,10 +5,14 @@
  * anatomy (docs/prototypes/2026-12-13-tower-replica.html workingCopyHtml):
  * sticky `.wc-group-label` groups (Staged Changes / Changes / Untracked)
  * over `.wc-file` rows with colored `.st-badge` chips and hover file-actions
- * (Stage/Unstage + Discard), the embedded diff column (the detail dock is
- * graph-mode-only, so this view keeps its own diff surface), and the
- * bottom `#wc-composer` (summary input, description textarea, "on <branch>"
- * hint, Commit with the prototype's disabled gating).
+ * (Stage/Unstage + Discard), and the bottom `#wc-composer` (summary input,
+ * description textarea, "on <branch>" hint, Commit with the prototype's
+ * disabled gating).
+ *
+ * The diff no longer lives in this pane: a row click announces
+ * `wc-file-selected`, which the shell routes to the detail dock (far right).
+ * These tests pin the file list, the row actions, the event, and the
+ * composer — not a diff surface.
  *
  * Shell contract (pinned by app-shell-right-panel-retirement.test.ts):
  * public async stageAll()/unstageAll() — the `s`/`u` shortcuts call them
@@ -676,7 +680,7 @@ describe('ui-working-copy (hover file actions)', () => {
   });
 });
 
-describe('ui-working-copy (diff column)', () => {
+describe('ui-working-copy (diff moved to the dock)', () => {
   beforeEach(() => {
     invokeCalls.length = 0;
     resetRefOpLocks();
@@ -686,9 +690,13 @@ describe('ui-working-copy (diff column)', () => {
     };
   });
 
-  function metaText(el: LitElement): string {
-    const meta = el.shadowRoot!.querySelector('.wc-diff-meta');
-    return meta ? meta.textContent!.trim().replace(/\s+/g, ' ') : '';
+  function oneFile(): void {
+    mockInvoke = (command: string) => {
+      if (command === 'get_status') {
+        return Promise.resolve([entry('m.txt', 'modified', false)]);
+      }
+      return Promise.resolve(null);
+    };
   }
 
   async function clickFirstRow(el: LitElement): Promise<void> {
@@ -697,78 +705,45 @@ describe('ui-working-copy (diff column)', () => {
     await el.updateComplete;
   }
 
-  it('shows the placeholder before any selection', async () => {
-    mockInvoke = (command: string) => {
-      if (command === 'get_status') {
-        return Promise.resolve([entry('m.txt', 'modified', false)]);
-      }
-      return Promise.resolve(null);
-    };
+  it('renders no embedded diff surface (the diff lives in the dock)', async () => {
+    oneFile();
     const el = await mountView();
+    await clickFirstRow(el);
+    // The working-tree diff moved to the shell's detail dock, so the pane owns
+    // no diff column, placeholder, or ui-diff-view any more — and it no longer
+    // fetches hunks for an inline surface.
     expect(
-      el.shadowRoot!.querySelector('ui-diff-view') === null,
-      'no diff before selection'
+      el.shadowRoot!.querySelector('.wc-diff-column'),
+      'no embedded diff column'
+    ).to.be.null;
+    expect(
+      el.shadowRoot!.querySelector('.wc-diff-placeholder'),
+      'no embedded placeholder'
+    ).to.be.null;
+    expect(
+      el.shadowRoot!.querySelector('ui-diff-view'),
+      'no embedded diff view'
+    ).to.be.null;
+    expect(
+      invokeCalls.some((c) => c.command === 'get_file_hunks'),
+      'no inline hunk fetch'
+    ).to.be.false;
+  });
+
+  it('row click highlights the row and announces the file for the dock', async () => {
+    oneFile();
+    const el = await mountView();
+    const announced: string[] = [];
+    el.addEventListener('wc-file-selected', (e: Event) => {
+      announced.push((e as CustomEvent<StatusEntry>).detail.path);
+    });
+
+    await clickFirstRow(el);
+
+    expect(announced, 'the file is announced for the dock').to.deep.equal(['m.txt']);
+    expect(
+      fileRows(el)[0].classList.contains('selected'),
+      'the clicked row is highlighted'
     ).to.be.true;
-    const placeholder = el.shadowRoot!.querySelector('.wc-diff-placeholder');
-    expect(placeholder, 'the placeholder renders').to.exist;
-    expect(placeholder!.textContent).to.contain('Select a file');
-  });
-
-  it('shows the diff column for the clicked file', async () => {
-    mockInvoke = (command: string) => {
-      if (command === 'get_status') {
-        return Promise.resolve([entry('m.txt', 'modified', false)]);
-      }
-      if (command === 'get_file_hunks') {
-        return Promise.resolve({ hunks: [], totalAdditions: 0, totalDeletions: 0 });
-      }
-      return Promise.resolve(null);
-    };
-    const el = await mountView();
-    await clickFirstRow(el);
-
-    const diffView = el.shadowRoot!.querySelector<HTMLElement>('ui-diff-view');
-    expect(diffView, 'diff column appears for the selected file').to.exist;
-    expect(
-      (diffView as unknown as { file: StatusEntry | null }).file?.path
-    ).to.equal('m.txt');
-  });
-
-  it('renders the plural chunk meta line', async () => {
-    mockInvoke = (command: string) => {
-      if (command === 'get_status') {
-        return Promise.resolve([entry('m.txt', 'modified', false)]);
-      }
-      if (command === 'get_file_hunks') {
-        return Promise.resolve({
-          hunks: [{}, {}],
-          totalAdditions: 5,
-          totalDeletions: 0,
-        });
-      }
-      return Promise.resolve(null);
-    };
-    const el = await mountView();
-    await clickFirstRow(el);
-    expect(metaText(el)).to.equal('2 chunks, 5 insertions, 0 deletions');
-  });
-
-  it('renders the singular chunk meta line', async () => {
-    mockInvoke = (command: string) => {
-      if (command === 'get_status') {
-        return Promise.resolve([entry('m.txt', 'modified', false)]);
-      }
-      if (command === 'get_file_hunks') {
-        return Promise.resolve({
-          hunks: [{}],
-          totalAdditions: 0,
-          totalDeletions: 1,
-        });
-      }
-      return Promise.resolve(null);
-    };
-    const el = await mountView();
-    await clickFirstRow(el);
-    expect(metaText(el)).to.equal('1 chunk, 0 insertions, 1 deletion');
   });
 });

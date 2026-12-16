@@ -127,11 +127,10 @@ test.describe('Diff View Content', () => {
     // Wait for diff overlay to appear
     await expect(graph.diffOverlay).toBeVisible({ timeout: 5000 });
 
-    // Verify the diff view shows the file path. The click lands on the
-    // working-copy surface, so the header is the wc diff column's
-    // .wc-diff-header (ui-working-copy.ts:778) — the old .dock-path class died
-    // with the gn-detail-dock, and the dock's own header span is .rp-path.
-    const diffPath = page.locator('ui-working-copy .wc-diff-header');
+    // Verify the diff view shows the file path. The working-copy diff now
+    // renders in the detail dock (far-right pane), so the header is the dock's
+    // .rp-path span (the embedded .wc-diff-header column was removed).
+    const diffPath = page.locator('ui-right-pane .rp-path');
     await expect(diffPath).toContainText('main.ts');
 
     // Verify diff view contains actual diff content (the mock returns hunks with lines)
@@ -516,9 +515,9 @@ test.describe('Diff View - Text Content Verification', () => {
 
     await expect(graph.diffOverlay).toBeVisible({ timeout: 5000 });
 
-    // The file path is shown in the working-copy diff column's header
-    // (.wc-diff-header); the old .dock-path class died with the gn-detail-dock.
-    const diffPath = page.locator('ui-working-copy .wc-diff-header');
+    // The file path is shown in the detail dock's header (.rp-path); the
+    // embedded working-copy diff column was removed (the diff moved to the dock).
+    const diffPath = page.locator('ui-right-pane .rp-path');
     await expect(diffPath).toContainText('app.ts');
   });
 

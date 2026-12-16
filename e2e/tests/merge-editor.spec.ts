@@ -455,33 +455,23 @@ test.describe('Merge Editor - Conflict Resolution Dialog', () => {
     await expect(subtitle).toContainText('0 of 2');
   });
 
-  test('clicking a conflicted file shows the conflict redirect, and its button opens the dialog on that file', async ({
+  test('clicking a conflicted file opens the merge editor dialog on that file', async ({
     page,
   }) => {
     // Click the SECOND conflicted file — the merge editor must open on the
     // file that was actually clicked, not just the first conflict in the list.
-    // Tower contract (ui-diff-view renderConflictedNotice): the working-copy
-    // embedded diff never renders conflict-marker text; a conflicted selection
-    // shows the .conflict-redirect interstitial instead, and its button asks
-    // the shell for the dialog (open-conflict-dialog with the file path). The
-    // old one-click contract (row click → dialog directly) died with
-    // gn-file-status — in working-copy mode the diff column is always visible,
-    // so a modal on top of it would be redundant.
+    // Working-copy rows route through the shell's shared working-tree-diff
+    // opener (wc-file-selected → openWorkingTreeDiff): a conflicted file is
+    // never shown as a raw diff — its working-tree content is git's
+    // conflict-marker text — so the click diverts straight to the merge editor
+    // dialog, preselected on the clicked file. (The embedded diff column that
+    // used to show a .conflict-redirect interstitial first was removed when
+    // the diff moved to the detail dock.)
     const fileItem = page.locator('ui-working-copy .wc-file', { hasText: 'another.ts' }).first();
     await expect(fileItem).toBeVisible();
     await fileItem.click();
 
-    // The redirect replaces the diff — no raw markers, the clicked file named.
-    await expect(page.locator('ui-diff-view .conflict-redirect')).toBeVisible();
-    await expect(page.locator('ui-diff-view .conflict-redirect-title')).toContainText(
-      'another.ts'
-    );
-    const diffText = await page.locator('ui-diff-view').innerText();
-    expect(diffText).not.toContain('<<<<<<<');
-    expect(diffText).not.toContain('>>>>>>>');
-
-    // The redirect button opens the dialog, preselected on the clicked file.
-    await page.locator('ui-diff-view .conflict-redirect-btn').click();
+    // One step: the dialog opens on the clicked file — no interstitial first.
     await expect(page.locator('ui-conflict-resolution-dialog[open]')).toBeVisible();
     await expect(page.locator('ui-merge-editor .toolbar')).toBeVisible();
 
@@ -491,10 +481,12 @@ test.describe('Merge Editor - Conflict Resolution Dialog', () => {
       page.locator('ui-conflict-resolution-dialog .file-item.selected')
     ).toContainText('another.ts');
 
-    // And no raw conflict markers are visible in the dialog either
+    // No raw conflict markers leak into the dialog, and no diff surface
+    // rendered the file's marker text on the way there.
     const dialogText = await page.locator('ui-conflict-resolution-dialog').innerText();
     expect(dialogText).not.toContain('<<<<<<<');
     expect(dialogText).not.toContain('>>>>>>>');
+    await expect(page.locator('ui-working-copy ui-diff-view')).toHaveCount(0);
   });
 });
 
@@ -511,39 +503,67 @@ test.describe('Merge Editor - Live diff transitions', () => {
       },
     });
 
-    // Open the diff on the (not yet conflicted) file
+    // Open the diff on the (not yet conflicted) file — it renders in the
+    // detail dock (the working-copy pane no longer embeds a diff column).
     const fileItem = page.locator('ui-working-copy .wc-file', { hasText: 'live.ts' }).first();
     await expect(fileItem).toBeVisible();
     await fileItem.click();
-    await expect(page.locator('ui-diff-view')).toBeVisible();
+    await expect(page.locator('ui-right-pane ui-diff-view')).toBeVisible();
     await expect(page.locator('ui-diff-view .conflict-redirect')).toHaveCount(0);
 
-    // An external merge conflicts the file — the status refresh must flip the
-    // open diff to the merge-editor redirect instead of rendering marker text.
-    // Tower channel: ui-working-copy owns status via get_status (the old
-    // store-driven setStatus died with gn-file-status — ui-working-copy never
-    // reads status from the store); the watcher's `status-refresh` window
-    // event re-fetches it, the same way the staging suite drives refreshes.
+    // An external merge conflicts the file — the open dock diff must flip to
+    // the merge-editor redirect instead of rendering marker text. Two channels
+    // carry the change, exactly as in production:
+    //  - the backend watcher's `file-change` event (emitted through the mock's
+    //    event bus) → debounced badge hydration re-reads get_status into the
+    //    store → the shell re-derives the open diff's entry from the fresh
+    //    status and the dock's ui-diff-view flips to .conflict-redirect;
+    //  - the `status-refresh` window event re-reads the working-copy list
+    //    (ui-working-copy owns status via get_status), the same way the
+    //    staging suite drives refreshes.
     await injectCommandMock(page, {
       get_status: [
         { path: 'src/live.ts', status: 'conflicted', isStaged: false, isConflicted: true },
       ],
     });
-    await page.evaluate(() => window.dispatchEvent(new CustomEvent('status-refresh')));
+    await page.evaluate(() => {
+      window.dispatchEvent(new CustomEvent('status-refresh'));
+      const w = window as unknown as {
+        __GITCRAFT_STORES__?: {
+          repositoryStore: { getState: () => { getActiveRepository: () => { repository: { path: string } } } };
+        };
+        __EMIT_TAURI_EVENT__?: (event: string, payload: unknown) => void;
+      };
+      const repoPath = w.__GITCRAFT_STORES__!.repositoryStore.getState().getActiveRepository().repository.path;
+      w.__EMIT_TAURI_EVENT__!('file-change', { repoPath, eventType: 'workdir-changed' });
+    });
 
-    await expect(page.locator('ui-diff-view .conflict-redirect')).toBeVisible();
+    // The watcher path is debounced (~1s) before the store write, so the
+    // redirect takes a moment — the expect poll covers it.
+    await expect(page.locator('ui-diff-view .conflict-redirect')).toBeVisible({ timeout: 8000 });
     const text = await page.locator('ui-diff-view').innerText();
     expect(text).not.toContain('<<<<<<<');
 
     // The conflict is resolved and committed externally — the file leaves the
     // status entirely. The stale interstitial must close, not claim conflicts
-    // forever (ui-working-copy clears the selection when the entry leaves the
-    // status — SRC FIX #10).
+    // forever: the shell's re-derivation closes the dock diff when its conflicted
+    // file leaves the status (the same unmount ui-working-copy's selection
+    // used to own — SRC FIX #10).
     await injectCommandMock(page, { get_status: [] });
-    await page.evaluate(() => window.dispatchEvent(new CustomEvent('status-refresh')));
+    await page.evaluate(() => {
+      window.dispatchEvent(new CustomEvent('status-refresh'));
+      const w = window as unknown as {
+        __GITCRAFT_STORES__?: {
+          repositoryStore: { getState: () => { getActiveRepository: () => { repository: { path: string } } } };
+        };
+        __EMIT_TAURI_EVENT__?: (event: string, payload: unknown) => void;
+      };
+      const repoPath = w.__GITCRAFT_STORES__!.repositoryStore.getState().getActiveRepository().repository.path;
+      w.__EMIT_TAURI_EVENT__!('file-change', { repoPath, eventType: 'workdir-changed' });
+    });
 
-    await expect(page.locator('ui-diff-view .conflict-redirect')).toHaveCount(0);
-    await expect(page.locator('ui-diff-view')).toHaveCount(0);
+    await expect(page.locator('ui-diff-view .conflict-redirect')).toHaveCount(0, { timeout: 8000 });
+    await expect(page.locator('ui-right-pane ui-diff-view')).toHaveCount(0, { timeout: 8000 });
   });
 });
 
@@ -578,12 +598,11 @@ test.describe('Merge Editor - Stash source certainty', () => {
     await expect(page.locator('.operation-text')).not.toContainText('Stash');
 
     // Open via the conflicted-file click (state-derived: uncertain source) —
-    // the tower shows the conflict redirect first, and its button opens the
-    // dialog (the same two-step contract the Conflict Resolution Dialog suite
-    // pins; the old one-click row→dialog contract died with gn-file-status).
+    // working-copy rows route through the shell's shared working-tree-diff
+    // opener, so a conflicted click opens the merge editor dialog directly on
+    // the clicked file (the same one-step contract the Conflict Resolution
+    // Dialog suite pins).
     await page.locator('ui-working-copy .wc-file', { hasText: 'conflict.ts' }).first().click();
-    await expect(page.locator('ui-diff-view .conflict-redirect')).toBeVisible();
-    await page.locator('ui-diff-view .conflict-redirect-btn').click();
     await expect(page.locator('ui-conflict-resolution-dialog[open]')).toBeVisible();
 
     const abortBtn = page.locator('ui-conflict-resolution-dialog .footer-actions .btn-danger');

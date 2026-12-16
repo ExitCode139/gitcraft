@@ -5,13 +5,15 @@
  * (docs/prototypes/2026-12-13-tower-replica.html workingCopyHtml): sticky
  * `.wc-group-label` groups (Staged Changes / Changes / Untracked) over
  * `.wc-file` rows with colored `.st-badge` chips and hover `.file-actions`
- * (Stage/Unstage + Discard), the embedded diff column, and the bottom
- * `#wc-composer` (summary input, description textarea, "on <branch>" hint,
- * Commit with the prototype's disabled gating: nothing staged OR no summary).
+ * (Stage/Unstage + Discard), and the bottom `#wc-composer` (summary input,
+ * description textarea, "on <branch>" hint, Commit with the prototype's
+ * disabled gating: nothing staged OR no summary).
  *
- * The right pane keeps its own diff surface for commit mode, so this view
- * still owns an embedded diff column: a row click targets the embedded
- * ui-diff-view column and announces `wc-file-selected`.
+ * The diff NO LONGER lives here. A row click announces `wc-file-selected`
+ * (composed), which the shell routes to the detail dock (the far-right pane)
+ * via openWorkingTreeDiff — so the working-tree diff renders full-width in
+ * the dock instead of a cramped embedded column. The pane keeps `selectedFile`
+ * only for row highlighting.
  *
  * Shell contract (pinned by app-shell-right-panel-retirement.test.ts):
  * public async stageAll()/unstageAll() — the `s`/`u` shortcuts and the
@@ -34,7 +36,6 @@ import { customElement, property, state } from 'lit/decorators.js';
 import {
   createCommit,
   discardChanges,
-  getFileHunks,
   getStatus,
   stageFiles,
   unstageFiles,
@@ -44,8 +45,7 @@ import { repositoryStore } from '../../stores/index.ts';
 import { loggers } from '../../utils/logger.ts';
 import { confirmDiscard } from '../../utils/discard-confirm.ts';
 import { releaseRefOp, tryAcquireRefOp } from '../../utils/ref-lock.ts';
-import type { FileHunks, FileStatus, StatusEntry } from '../../types/git.types.ts';
-import '../right/ui-diff-view.ts';
+import type { FileStatus, StatusEntry } from '../../types/git.types.ts';
 
 const log = loggers.ui;
 
@@ -83,7 +83,10 @@ export class UiWorkingCopy extends LitElement {
 
     .wc-table-wrap {
       display: flex;
-      flex: 0 0 40%;
+      /* Full width: the diff now lives in the shell's detail dock (the far
+         right pane), so the table no longer shares the split with an embedded
+         diff column. */
+      flex: 1;
       flex-direction: column;
       min-width: 260px;
       min-height: 0;
@@ -243,48 +246,6 @@ export class UiWorkingCopy extends LitElement {
       color: var(--red);
     }
 
-    /* ── Embedded diff column ──────────────────────────────────────── */
-    .wc-diff-column {
-      flex: 1;
-      min-width: 0;
-      min-height: 0;
-      display: flex;
-      flex-direction: column;
-      border-left: 1px solid var(--border);
-    }
-
-    .wc-diff-placeholder {
-      padding: 18px 12px;
-      color: var(--text-3);
-      font-size: 12.5px;
-      text-align: center;
-    }
-
-    .wc-diff-header {
-      flex-shrink: 0;
-      padding: 6px 12px;
-      font-weight: 600;
-      font-size: 12.5px;
-      border-bottom: 1px solid var(--border);
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    .wc-diff-meta {
-      flex-shrink: 0;
-      padding: 3px 12px;
-      font-size: 11px;
-      color: var(--text-3);
-      font-family: var(--font-mono, monospace);
-      border-bottom: 1px solid var(--border);
-    }
-
-    ui-diff-view {
-      flex: 1;
-      min-height: 0;
-    }
-
     /* ── Composer (bottom, full width — the prototype's placement) ── */
     .wc-composer {
       flex-shrink: 0;
@@ -362,7 +323,6 @@ export class UiWorkingCopy extends LitElement {
 
   @state() private entries: StatusEntry[] = [];
   @state() private selectedFile: StatusEntry | null = null;
-  @state() private fileHunks: FileHunks | null = null;
   @state() private subject = '';
   @state() private desc = '';
   @state() private branchName: string | null = null;
@@ -407,7 +367,6 @@ export class UiWorkingCopy extends LitElement {
       // Repo switch: never show the previous repo's files or draft mid-load.
       this.entries = [];
       this.selectedFile = null;
-      this.fileHunks = null;
       this.subject = '';
       this.desc = '';
       this.syncBranch();
@@ -420,12 +379,6 @@ export class UiWorkingCopy extends LitElement {
   protected override firstUpdated(): void {
     this.syncBranch();
     if (this.repositoryPath) void this.loadStatus();
-  }
-
-  protected override updated(changed: Map<PropertyKey, unknown>): void {
-    if (changed.has('selectedFile')) {
-      void this.loadFileHunks();
-    }
   }
 
   private onStatusRefresh = (): void => {
@@ -470,28 +423,6 @@ export class UiWorkingCopy extends LitElement {
       if (!fresh) this.selectedFile = null;
       else if (fresh !== sel) this.selectedFile = fresh;
     }
-  }
-
-  private async loadFileHunks(): Promise<void> {
-    const file = this.selectedFile;
-    if (!file || !this.repositoryPath) {
-      this.fileHunks = null;
-      return;
-    }
-    // Path-pin: a repo switch or re-selection mid-flight must not land
-    // hunks for the previous file.
-    const repoPath = this.repositoryPath;
-    const path = file.path;
-    const staged = file.isStaged;
-    const result = await getFileHunks(repoPath, path, staged);
-    if (
-      this.repositoryPath !== repoPath ||
-      this.selectedFile?.path !== path ||
-      this.selectedFile?.isStaged !== staged
-    ) {
-      return;
-    }
-    this.fileHunks = result.success && result.data ? result.data : null;
   }
 
   // ── Stage / unstage (the shell's direct-call contract) ────────────────────
@@ -759,47 +690,6 @@ export class UiWorkingCopy extends LitElement {
     `;
   }
 
-  /** "2 chunks, 5 insertions, 0 deletions" — 0 takes plural. */
-  private metaLine(): string {
-    const hunks = this.fileHunks;
-    if (!hunks) return '';
-    const chunks = hunks.hunks.length;
-    const ins = hunks.totalAdditions;
-    const del = hunks.totalDeletions;
-    return `${chunks} ${chunks === 1 ? 'chunk' : 'chunks'}, ${ins} ${
-      ins === 1 ? 'insertion' : 'insertions'
-    }, ${del} ${del === 1 ? 'deletion' : 'deletions'}`;
-  }
-
-  private renderDiffColumn(): ReturnType<LitElement['render']> {
-    const file = this.selectedFile;
-    if (!file) {
-      return html`
-        <div class="wc-diff-column">
-          <div class="wc-diff-placeholder">Select a file to view its diff</div>
-        </div>
-      `;
-    }
-    return html`
-      <div class="wc-diff-column">
-        <div class="wc-diff-header" title=${file.path}>${file.path}</div>
-        <div class="wc-diff-meta">${this.metaLine()}</div>
-        <ui-diff-view
-          .repositoryPath=${this.repositoryPath ?? ''}
-          .file=${file}
-          .hasPartialStaging=${false}
-          @status-changed=${() => {
-            // Parity with the dock's @status-changed binding (ui-shell.ts:7119):
-            // staging/unstaging a hunk from this embedded diff must refresh the
-            // groups — the old right-panel diff reloaded the file-status list,
-            // and without this the embedded surface left them stale.
-            void this.loadStatus();
-          }}
-        ></ui-diff-view>
-      </div>
-    `;
-  }
-
   private renderComposer(): ReturnType<LitElement['render']> {
     // The prototype's gating: nothing staged OR no summary → Commit disabled.
     const canCommit =
@@ -857,7 +747,6 @@ export class UiWorkingCopy extends LitElement {
                 `}
           </div>
         </div>
-        ${this.renderDiffColumn()}
       </div>
       ${this.renderComposer()}
     `;

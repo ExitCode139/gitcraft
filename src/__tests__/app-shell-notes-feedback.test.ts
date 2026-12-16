@@ -110,8 +110,14 @@ describe('app-shell note-change feedback', () => {
         () => el.shadowRoot!.querySelector('ui-right-pane') !== null,
         'the dock renders for an open repository',
       );
-      // S5b Task 6: the details panel lives in the detail dock's header —
-      // commit mode with a selected commit.
+      // The details panel lives in the detail dock's header in COMMIT mode,
+      // and commit details are graph-mode content (the dock no longer pins a
+      // selected commit in working-copy mode). Switch to graph first — the
+      // order the user's gestures produce — then select the commit.
+      (el as any).handleModeChange(
+        new CustomEvent('mode-change', { detail: 'graph' }),
+      );
+      await el.updateComplete;
       (el as any).selectedCommit = makeCommit('abc123def4567890');
       (el as any).diffCommitFile = { commitOid: 'abc123def4567890', filePath: 'a.ts' };
       await waitUntil(

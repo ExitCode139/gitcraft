@@ -676,7 +676,7 @@ describe('app-shell center-pane mode', () => {
     ).to.equal('working');
   });
 
-  it('dock shows commit content in working-copy mode when a commit is selected', async () => {
+  it('dock drops a commit selection when switching to working-copy', async () => {
     const el = await mountShell();
     (el as any).handleModeChange(
       new CustomEvent('mode-change', { detail: 'graph' })
@@ -695,14 +695,26 @@ describe('app-shell center-pane mode', () => {
       })
     );
     await el.updateComplete;
+    const dockSel = () =>
+      el.shadowRoot!.querySelector('ui-right-pane') as unknown as {
+        mode: string;
+        shadowRoot: ShadowRoot | null;
+      };
+    expect(dockSel().mode, 'graph mode shows the selected commit').to.equal('commit');
+
     (el as any).handleModeChange(
       new CustomEvent('mode-change', { detail: 'working-copy' })
     );
     await el.updateComplete;
-    const dock = el.shadowRoot!.querySelector('ui-right-pane') as unknown as {
-      mode: string;
-    };
-    expect(dock.mode, 'selection follows the user across modes').to.equal('commit');
+    const dock = dockSel();
+    // The stale commit detail must NOT linger: commit details are graph-mode
+    // content, so switching to working-copy drops them (the user reported the
+    // old "selection follows across modes" behavior as a bug).
+    expect(dock.mode, 'working-copy drops the stale commit').to.not.equal('commit');
+    expect(
+      dock.shadowRoot!.textContent,
+      'the commit subject is gone'
+    ).to.not.include('Selected commit');
   });
 
   // ── Tower layout (G2): Reveal in History from the sidebar ref menus ─────
