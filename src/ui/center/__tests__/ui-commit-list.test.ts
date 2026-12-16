@@ -124,8 +124,11 @@ describe('ui-commit-list', () => {
     expect(call!.args.path).to.equal('/repo/demo');
     expect(call!.args.allBranches, 'the full log of all refs').to.be.true;
 
-    expect(el.shadowRoot!.querySelector('.cl-head'), 'column head').to.exist;
+    // Tower-density redesign: the rigid COMMIT/AUTHOR/DATE column header is
+    // gone; each row carries a compact short-OID instead.
+    expect(el.shadowRoot!.querySelector('.cl-head'), 'no column header').to.be.null;
     const list = rows(el);
+    expect(list[0].querySelector('.c-oid'), 'compact short-oid in the row').to.exist;
     expect(list, 'one row per commit').to.have.lengthOf(5);
     expect(list[0].textContent).to.contain('Initial commit');
     expect(list[0].textContent).to.contain('Ada Lovelace');

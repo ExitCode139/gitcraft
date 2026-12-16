@@ -98,23 +98,6 @@ export class UiCommitList extends LitElement {
       outline: none;
     }
 
-    .cl-head {
-      position: sticky;
-      top: 0;
-      z-index: 5;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 5px 12px;
-      font-size: 11px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: var(--text-3);
-      background: var(--bg);
-      border-bottom: 1px solid var(--border);
-    }
-
     .commit-row {
       display: flex;
       align-items: center;
@@ -222,22 +205,34 @@ export class UiCommitList extends LitElement {
       color: var(--amber);
     }
 
-    .c-author {
-      width: 110px;
+    /* Tower-density row: a compact grey short-OID, the dominant subject, then
+       tight author / date meta on the right. No rigid columns or header row —
+       the subject gets all the remaining width. */
+    .c-oid {
       flex-shrink: 0;
+      color: var(--text-3);
+      font-size: 11px;
+      font-family: var(--font-mono);
+      margin-right: 8px;
+    }
+
+    .c-author {
+      flex-shrink: 1;
+      min-width: 0;
+      max-width: 160px;
       color: var(--text-2);
-      font-size: 12px;
+      font-size: 11.5px;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
 
     .c-date {
-      width: 92px;
       flex-shrink: 0;
       color: var(--text-3);
-      font-size: 12px;
+      font-size: 11.5px;
       text-align: right;
+      font-variant-numeric: tabular-nums;
     }
 
     .empty-note {
@@ -821,6 +816,7 @@ export class UiCommitList extends LitElement {
           <span class="dot"></span>
         </span>
         <span class="c-subj">
+          <span class="c-oid">${commit.oid.slice(0, 8)}</span>
           ${commit.summary ?? commit.message}
           ${refs.map(
             (r) => html`<span class="ref-badge ${this.badgeClass(r)}" title=${r.name}>
@@ -857,12 +853,6 @@ export class UiCommitList extends LitElement {
         @scroll=${this.handleScroll}
         @keydown=${this.handleKeyDown}
       >
-        <div class="cl-head">
-          <span style="width: 26px"></span>
-          <span style="flex: 1">Commit</span>
-          <span style="width: 110px">Author</span>
-          <span style="width: 92px; text-align: right">Date</span>
-        </div>
         ${this.error
           ? html`<div class="error-panel" role="alert">
               ${this.error}
