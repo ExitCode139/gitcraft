@@ -59,7 +59,7 @@ impl From<git2::RepositoryState> for RepositoryState {
 }
 
 /// Status entry for a file in the working directory
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StatusEntry {
     pub path: String,

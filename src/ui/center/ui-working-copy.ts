@@ -46,6 +46,7 @@ import { loggers } from '../../utils/logger.ts';
 import { confirmDiscard } from '../../utils/discard-confirm.ts';
 import { releaseRefOp, tryAcquireRefOp } from '../../utils/ref-lock.ts';
 import type { FileStatus, StatusEntry } from '../../types/git.types.ts';
+import type { CommandResult } from '../../types/api.types.ts';
 
 const log = loggers.ui;
 
@@ -61,6 +62,93 @@ const STATUS_LETTERS: Record<FileStatus, string> = {
   conflicted: '!',
   ignored: 'I',
 };
+
+/**
+ * Optimistic stage/unstage flip (2026-12-16 perf fix): the mutation itself is
+ * fast (single-digit ms), but the status scan that used to follow it blocked
+ * the UI for hundreds of ms on large repos, so rows felt dead. The pane now
+ * flips the row FIRST and reconciles the real status in the background. These
+ * pure functions compute the flip, mirroring what the backend status scan
+ * reports for the resulting index state:
+ *
+ * - an unstaged row moves to Staged; an untracked file becomes 'new' (a new
+ *   file tracked in the index);
+ * - a dual-state path (MM) collapses to ONE staged row — the worktree side
+ *   merges into the index side;
+ * - AD (staged add + worktree delete) drops both rows: the file is gone;
+ * - unstage is the mirror: a staged-new row becomes 'untracked' (it falls out
+ *   of the index), MM keeps only the worktree delta, AD keeps the deleted row;
+ * - conflicted rows NEVER flip: the merge editor owns them, and pretending
+ *   otherwise would show a conflict as resolved before the backend answered.
+ */
+function optimisticStageEntries(entries: StatusEntry[]): StatusEntry[] {
+  const out: StatusEntry[] = [];
+  for (const e of entries) {
+    if (e.isConflicted) {
+      out.push(e);
+      continue;
+    }
+    if (e.isStaged) {
+      const twin = entries.find(
+        (o) => !o.isStaged && !o.isConflicted && o.path === e.path
+      );
+      if (twin) {
+        // AD: staged add + worktree delete → the file is gone; drop both rows.
+        if (e.status === 'new' && twin.status === 'deleted') continue;
+        // MM: the worktree side merges into the index side (one row).
+        out.push({ ...e, status: twin.status });
+        continue;
+      }
+      out.push(e);
+      continue;
+    }
+    const twin = entries.find(
+      (o) => o.isStaged && !o.isConflicted && o.path === e.path
+    );
+    if (twin) {
+      // MM (absorbed by the staged twin above) or AD (dropped above): the
+      // unstaged row never survives a stage on its own.
+      continue;
+    }
+    out.push({
+      ...e,
+      isStaged: true,
+      status: e.status === 'untracked' ? 'new' : e.status,
+    });
+  }
+  return out;
+}
+
+/** Mirror of optimisticStageEntries (see its doc for the flip rules). */
+function optimisticUnstageEntries(entries: StatusEntry[]): StatusEntry[] {
+  const out: StatusEntry[] = [];
+  for (const e of entries) {
+    if (e.isConflicted) {
+      out.push(e);
+      continue;
+    }
+    if (e.isStaged) {
+      const twin = entries.find(
+        (o) => !o.isStaged && !o.isConflicted && o.path === e.path
+      );
+      if (twin) {
+        // MM/AD: drop the staged row; the worktree side stays as the single
+        // row (AD's deleted row represents the file's remaining state).
+        continue;
+      }
+      // Single-side staged: flip to the unstaged side. A staged-new path
+      // falls out of the index entirely → untracked.
+      out.push({
+        ...e,
+        isStaged: false,
+        status: e.status === 'new' ? 'untracked' : e.status,
+      });
+      continue;
+    }
+    out.push(e);
+  }
+  return out;
+}
 
 @customElement('ui-working-copy')
 export class UiWorkingCopy extends LitElement {
@@ -428,6 +516,32 @@ export class UiWorkingCopy extends LitElement {
   // ── Stage / unstage (the shell's direct-call contract) ────────────────────
 
   /**
+   * Flip first, mutate, reconcile in the background (rules in
+   * optimisticStageEntries). `mutate` is the IPC call; a rejected mutation
+   * reverts the flip and surfaces the error (the toast contract every
+   * stage/unstage path already had). The background reconcile is NEVER
+   * awaited: the flip already told the story, and the re-read corrects any
+   * divergence from git's view (rename collapsing, conflict markers, external
+   * edits) a moment later.
+   */
+  private async applyOptimistic(
+    flip: (entries: StatusEntry[]) => StatusEntry[],
+    mutate: () => Promise<CommandResult<void>>,
+    failureMessage: string
+  ): Promise<void> {
+    const before = this.entries;
+    this.entries = flip(before);
+    const result = await mutate();
+    if (!result.success) {
+      this.entries = before;
+      log.warn('wc: optimistic stage/unstage failed', result.error?.message);
+      showToast(result.error?.message ?? failureMessage, 'error');
+      return;
+    }
+    void this.loadStatus();
+  }
+
+  /**
    * Stage every non-conflicted unstaged file (changes AND untracked — the
    * group-level "Stage all" button and the `s` shortcut share this path).
    * Re-reads the working tree FIRST: the table can be stale after a watcher
@@ -450,23 +564,18 @@ export class UiWorkingCopy extends LitElement {
       .filter((e) => !e.isStaged && !e.isConflicted)
       .map((e) => e.path);
     if (paths.length === 0) return;
-    const result = await stageFiles(repoPath, { paths });
-    if (!result.success) {
-      // The old gn-file-status surfaced stage failures as an error toast (and
-      // re-read the status); log-only was a rewrite regression — the user gets
-      // no feedback that "Stage all" silently did nothing. Same contract as
-      // the discard path below.
-      log.warn('wc: stage-all failed', result.error?.message);
-      showToast(result.error?.message ?? 'Failed to stage files', 'error');
-    }
-    await this.loadStatus();
+    await this.applyOptimistic(
+      optimisticStageEntries,
+      () => stageFiles(repoPath, { paths }),
+      'Failed to stage files'
+    );
   }
 
   /**
    * Unstage every staged file. The whole staged set is sent, conflicted
    * entries included (unstaging never destroys work the way discarding
    * does, and a conflicted path's staged side still has a real index entry
-   * to undo).
+   * to undo). The optimistic flip leaves conflicted rows untouched.
    */
   async unstageAll(): Promise<void> {
     const repoPath = this.repositoryPath;
@@ -474,14 +583,11 @@ export class UiWorkingCopy extends LitElement {
     await this.loadStatus();
     const paths = this.entries.filter((e) => e.isStaged).map((e) => e.path);
     if (paths.length === 0) return;
-    const result = await unstageFiles(repoPath, { paths });
-    if (!result.success) {
-      // Same contract as stageAll above: an unstage failure is a user-facing
-      // error, not a log line.
-      log.warn('wc: unstage-all failed', result.error?.message);
-      showToast(result.error?.message ?? 'Failed to unstage files', 'error');
-    }
-    await this.loadStatus();
+    await this.applyOptimistic(
+      optimisticUnstageEntries,
+      () => unstageFiles(repoPath, { paths }),
+      'Failed to unstage files'
+    );
   }
 
   // ── Row actions (hover file-actions) ──────────────────────────────────────
@@ -500,26 +606,24 @@ export class UiWorkingCopy extends LitElement {
   private async handleRowStage(entry: StatusEntry): Promise<void> {
     const repoPath = this.repositoryPath;
     if (!repoPath) return;
-    const result = await stageFiles(repoPath, { paths: [entry.path] });
-    if (!result.success) {
-      // The old gn-file-status surfaced row stage failures as an error toast;
-      // log-only was a rewrite regression (same contract as stageAll above).
-      log.warn('wc: row stage failed', result.error?.message);
-      showToast(result.error?.message ?? 'Failed to stage file', 'error');
-    }
-    await this.loadStatus();
+    // Optimistic flip + background reconcile (see applyOptimistic): the row
+    // moves to Staged immediately; the mutation and the status re-read happen
+    // after, and a failure reverts the flip.
+    await this.applyOptimistic(
+      optimisticStageEntries,
+      () => stageFiles(repoPath, { paths: [entry.path] }),
+      'Failed to stage file'
+    );
   }
 
   private async handleRowUnstage(entry: StatusEntry): Promise<void> {
     const repoPath = this.repositoryPath;
     if (!repoPath) return;
-    const result = await unstageFiles(repoPath, { paths: [entry.path] });
-    if (!result.success) {
-      // Same contract as row stage above: an unstage failure is user-facing.
-      log.warn('wc: row unstage failed', result.error?.message);
-      showToast(result.error?.message ?? 'Failed to unstage file', 'error');
-    }
-    await this.loadStatus();
+    await this.applyOptimistic(
+      optimisticUnstageEntries,
+      () => unstageFiles(repoPath, { paths: [entry.path] }),
+      'Failed to unstage file'
+    );
   }
 
   /**

@@ -15,44 +15,247 @@ use crate::utils::create_command;
 /// Get repository status
 #[command]
 pub async fn get_status(path: String) -> Result<Vec<StatusEntry>> {
-    crate::utils::blocking_git(move || {
-        let repo = git2::Repository::open(Path::new(&path))?;
+    crate::utils::blocking_git(move || status_for_repo(&path)).await
+}
 
-        let mut opts = git2::StatusOptions::new();
-        // update_index(true): refresh racy-git entries so files whose content
-        // matches the index drop out of status. Without it, a rewrite with
-        // identical content (common after checkout/rebase) shows as "M" in the
-        // UI but produces an empty content-diff — the user then hits
-        // "File not found in diff" when they click it.
-        opts.include_untracked(true)
-            .recurse_untracked_dirs(true)
-            .include_ignored(false)
-            .include_unmodified(false)
-            .update_index(true);
+/// The status scan itself: the `git` CLI first, libgit2 only when the `git`
+/// binary cannot be spawned at all.
+///
+/// Split out from the `#[command]` so the equivalence characterization tests
+/// can drive the libgit2 path and the CLI path against the SAME repository and
+/// pin that they agree.
+fn status_for_repo(path: &str) -> Result<Vec<StatusEntry>> {
+    match cli_status(path) {
+        Ok(entries) => Ok(entries),
+        // The ONE spawn failure that justifies the libgit2 fallback: no `git`
+        // on PATH. The app's git2 is statically linked, so status still works
+        // there. Every other spawn failure (permission, a corrupt repo the CLI
+        // rejects) surfaces to the user instead of being masked by a slower
+        // second attempt.
+        Err(err) if is_git_missing(&err) => libgit2_status(path),
+        Err(err) => Err(err),
+    }
+}
 
-        let statuses = repo.statuses(Some(&mut opts))?;
-        let mut entries = Vec::new();
+/// `git status --porcelain` scan — the primary status path (2026-12-16).
+///
+/// Measured 7–25× faster than libgit2's `statuses()` on a large repository
+/// (45–63 ms vs 822–1711 ms on a 21,684-file repo): git's scan is heavily
+/// optimised C that stats and hashes in batch, while libgit2 re-checks every
+/// tracked file in-process. All interpretation is delegated to
+/// [`parse_porcelain_status`], which the libgit2 fallback's flag mapping
+/// ([`get_staged_status`]/[`get_unstaged_status`]) must agree with.
+///
+/// Flags:
+/// - `--porcelain=v1 -z`: machine-readable, NUL-terminated RAW paths (no
+///   C-style quoting of unicode/spaces), the format [`parse_porcelain_status`]
+///   consumes.
+/// - `--untracked-files=all`: list every untracked file, not collapsed per
+///   directory (the default `-unormal` prints `?? dir/` for a whole directory,
+///   which the parser would read as ONE untracked path).
+/// - `--no-optional-locks`: skip the optional index lock/write. The in-memory
+///   racy-entry refresh still happens (so stat-stale identical-content rewrites
+///   drop out of status, exactly like the libgit2 path's `update_index(true)`),
+///   but git does not spend ~135 ms writing the index back on a large repo.
+/// - `--no-renames`: report a staged rename as the two entries it really is
+///   (old path staged-deleted, new path staged-added) rather than one `R`
+///   record. This matches what libgit2's status scan reports — libgit2's status
+///   does NOT run rename detection — so the fallback and the primary path agree
+///   (pinned by `test_cli_and_libgit2_status_agree_on_a_staged_rename`).
+fn cli_status(path: &str) -> Result<Vec<StatusEntry>> {
+    let output = create_command("git")
+        // `--no-optional-locks` is a GLOBAL git option (it must precede the
+        // subcommand): skip the optional index lock/write. The in-memory
+        // racy-entry refresh still happens (so stat-stale identical-content
+        // rewrites drop out of status, exactly like the libgit2 path's
+        // `update_index(true)`), but git does not spend ~135 ms writing the
+        // index back on a large repo.
+        .arg("--no-optional-locks")
+        .arg("-C")
+        .arg(path)
+        .args([
+            "status",
+            "--porcelain=v1",
+            "-z",
+            "--untracked-files=all",
+            // Report a staged rename as the two index changes it really is
+            // (old path staged-deleted, new path staged-added) rather than one
+            // `R` record. This matches what libgit2's status scan reports —
+            // libgit2's status does NOT run rename detection — so the fallback
+            // and the primary path agree (pinned by
+            // `test_cli_and_libgit2_status_agree_on_a_staged_rename`).
+            "--no-renames",
+        ])
+        .output()?;
+    if !output.status.success() {
+        // Surface git's own failure reason (stderr) rather than a bare exit
+        // code — a corrupt index or a bad pathspec says something useful.
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(crate::error::GitCraftError::OperationFailed(format!(
+            "git status failed: {}",
+            stderr.trim()
+        )));
+    }
+    Ok(parse_porcelain_status(&String::from_utf8_lossy(
+        &output.stdout,
+    )))
+}
 
-        for entry in statuses.iter() {
-            let path = entry.path().unwrap_or("").to_string();
-            let status = entry.status();
+/// The libgit2 status scan — the pre-2026-12-16 implementation, kept as the
+/// fallback for hosts where the `git` binary is not on PATH. Slower than the
+/// CLI scan by 7–25× on large repositories, which is why it is no longer the
+/// primary path.
+fn libgit2_status(path: &str) -> Result<Vec<StatusEntry>> {
+    let repo = git2::Repository::open(Path::new(path))?;
 
-            // A file can have both staged AND unstaged changes
-            // We need to return separate entries for each
-            let staged_entry = get_staged_status(status, &path);
-            let unstaged_entry = get_unstaged_status(status, &path);
+    let mut opts = git2::StatusOptions::new();
+    // update_index(true): refresh racy-git entries so files whose content
+    // matches the index drop out of status. Without it, a rewrite with
+    // identical content (common after checkout/rebase) shows as "M" in the
+    // UI but produces an empty content-diff — the user then hits
+    // "File not found in diff" when they click it.
+    opts.include_untracked(true)
+        .recurse_untracked_dirs(true)
+        .include_ignored(false)
+        .include_unmodified(false)
+        .update_index(true);
 
-            if let Some(entry) = staged_entry {
-                entries.push(entry);
-            }
-            if let Some(entry) = unstaged_entry {
-                entries.push(entry);
-            }
+    let statuses = repo.statuses(Some(&mut opts))?;
+    let mut entries = Vec::new();
+
+    for entry in statuses.iter() {
+        let path = entry.path().unwrap_or("").to_string();
+        let status = entry.status();
+
+        // A file can have both staged AND unstaged changes
+        // We need to return separate entries for each
+        let staged_entry = get_staged_status(status, &path);
+        let unstaged_entry = get_unstaged_status(status, &path);
+
+        if let Some(entry) = staged_entry {
+            entries.push(entry);
+        }
+        if let Some(entry) = unstaged_entry {
+            entries.push(entry);
+        }
+    }
+
+    Ok(entries)
+}
+
+/// Whether an error means the `git` binary could not be spawned at all
+/// (`ErrorKind::NotFound`) — the one failure that justifies the libgit2
+/// fallback in [`status_for_repo`].
+fn is_git_missing(err: &crate::error::GitCraftError) -> bool {
+    matches!(
+        err,
+        crate::error::GitCraftError::Io(io) if io.kind() == std::io::ErrorKind::NotFound
+    )
+}
+
+/// Parse `git status --porcelain=v1 -z` output into status entries.
+///
+/// Pure — no repository, no process — so every XY combination is unit-testable
+/// with handcrafted porcelain strings. The CLI status path delegates ALL
+/// interpretation here; the libgit2 fallback keeps its own flag-based mapping
+/// ([`get_staged_status`]/[`get_unstaged_status`]), and the two must agree.
+///
+/// Record shape: `XY<path>\0` — two status characters, one space, the path,
+/// NUL-terminated (`-z` means raw paths: no C-style quoting). A rename or copy
+/// on the INDEX side (X = `R`/`C`) carries the old path as one extra
+/// NUL-terminated field (`R  new\0old\0`); it is consumed, never parsed as a
+/// record. A path with changes on both sides (MM, AD, …) yields TWO entries —
+/// staged first, then worktree — exactly the order the libgit2 path pushes
+/// them in.
+fn parse_porcelain_status(porcelain: &str) -> Vec<StatusEntry> {
+    let mut entries = Vec::new();
+    let mut fields = porcelain.split('\0');
+
+    while let Some(record) = fields.next() {
+        if record.len() < 3 {
+            // Empty (the trailing NUL after the last record) or malformed —
+            // skip rather than panic on the slice.
+            continue;
+        }
+        let x = record.as_bytes()[0];
+        let y = record.as_bytes()[1];
+        let path = &record[3..];
+
+        if x == b'R' || x == b'C' {
+            // The old path of a rename/copy record — consumed, not parsed.
+            fields.next();
         }
 
-        Ok(entries)
-    })
-    .await
+        if is_unmerged(x, y) {
+            // One Conflicted entry, is_staged false — the libgit2 path's
+            // is_conflicted collapse, mirrored exactly.
+            entries.push(StatusEntry {
+                path: path.to_string(),
+                status: FileStatus::Conflicted,
+                is_staged: false,
+                is_conflicted: true,
+            });
+            continue;
+        }
+
+        if let Some(status) = index_side_status(x) {
+            entries.push(StatusEntry {
+                path: path.to_string(),
+                status,
+                is_staged: true,
+                is_conflicted: false,
+            });
+        }
+        if let Some(status) = worktree_side_status(y) {
+            entries.push(StatusEntry {
+                path: path.to_string(),
+                status,
+                is_staged: false,
+                is_conflicted: false,
+            });
+        }
+    }
+
+    entries
+}
+
+/// The unmerged codes `git status --porcelain` can emit (DD, AU, UU, UA, DU,
+/// UD, AA): a `U` in either column, or a symmetric A/D pair — the path is
+/// conflicted, whatever the individual letters mean elsewhere.
+fn is_unmerged(x: u8, y: u8) -> bool {
+    x == b'U' || y == b'U' || (x == b'A' && y == b'A') || (x == b'D' && y == b'D')
+}
+
+/// Index-side (X) status letter → [`FileStatus`], mirroring
+/// [`get_staged_status`]'s libgit2 flag mapping. `?` and `!` never appear in
+/// X, and a space means "matches the index" — no entry.
+fn index_side_status(x: u8) -> Option<FileStatus> {
+    match x {
+        b'M' => Some(FileStatus::Modified),
+        b'A' => Some(FileStatus::New),
+        b'D' => Some(FileStatus::Deleted),
+        b'R' => Some(FileStatus::Renamed),
+        b'C' => Some(FileStatus::Copied),
+        b'T' => Some(FileStatus::Typechange),
+        _ => None,
+    }
+}
+
+/// Worktree-side (Y) status letter → [`FileStatus`], mirroring
+/// [`get_unstaged_status`]. `?` is the untracked marker; `!` only ever shows
+/// under `--ignored` (which this command never passes) but is mapped anyway so
+/// the two parsers stay aligned.
+fn worktree_side_status(y: u8) -> Option<FileStatus> {
+    match y {
+        b'M' => Some(FileStatus::Modified),
+        b'D' => Some(FileStatus::Deleted),
+        b'R' => Some(FileStatus::Renamed),
+        b'C' => Some(FileStatus::Copied),
+        b'T' => Some(FileStatus::Typechange),
+        b'?' => Some(FileStatus::Untracked),
+        b'!' => Some(FileStatus::Ignored),
+        _ => None,
+    }
 }
 
 /// Get sorted file status with enriched metadata for file tree display
@@ -1371,6 +1574,243 @@ mod tests {
         );
     }
 
+    // ---- parse_porcelain_status (the CLI status path of get_status) --------
+    //
+    // Handcrafted porcelain strings, one per shape `git status --porcelain=v1
+    // -z` can emit. The expectations mirror what the libgit2 mapping functions
+    // ([`get_staged_status`]/[`get_unstaged_status`]) produce for the same
+    // repository state, so the CLI path and the fallback path agree by
+    // construction — the repo-level equivalence tests below pin it for real.
+
+    fn porcelain_entry(
+        path: &str,
+        status: FileStatus,
+        is_staged: bool,
+        is_conflicted: bool,
+    ) -> StatusEntry {
+        StatusEntry {
+            path: path.to_string(),
+            status,
+            is_staged,
+            is_conflicted,
+        }
+    }
+
+    #[test]
+    fn porcelain_empty_output_yields_no_entries() {
+        assert!(parse_porcelain_status("").is_empty());
+    }
+
+    #[test]
+    fn porcelain_unstaged_modified() {
+        let entries = parse_porcelain_status(" M src/a.txt\0");
+        assert_eq!(
+            entries,
+            vec![porcelain_entry("src/a.txt", FileStatus::Modified, false, false)]
+        );
+    }
+
+    #[test]
+    fn porcelain_staged_modified() {
+        let entries = parse_porcelain_status("M  src/a.txt\0");
+        assert_eq!(
+            entries,
+            vec![porcelain_entry("src/a.txt", FileStatus::Modified, true, false)]
+        );
+    }
+
+    #[test]
+    fn porcelain_dual_entry_emits_both_sides_staged_first() {
+        // MM: staged modification AND worktree modification. The libgit2 path
+        // pushes the staged entry before the unstaged one — same order here.
+        let entries = parse_porcelain_status("MM src/a.txt\0");
+        assert_eq!(
+            entries,
+            vec![
+                porcelain_entry("src/a.txt", FileStatus::Modified, true, false),
+                porcelain_entry("src/a.txt", FileStatus::Modified, false, false),
+            ]
+        );
+    }
+
+    #[test]
+    fn porcelain_staged_new() {
+        let entries = parse_porcelain_status("A  new.txt\0");
+        assert_eq!(
+            entries,
+            vec![porcelain_entry("new.txt", FileStatus::New, true, false)]
+        );
+    }
+
+    #[test]
+    fn porcelain_untracked() {
+        let entries = parse_porcelain_status("?? untracked.txt\0");
+        assert_eq!(
+            entries,
+            vec![porcelain_entry("untracked.txt", FileStatus::Untracked, false, false)]
+        );
+    }
+
+    #[test]
+    fn porcelain_unstaged_deleted() {
+        let entries = parse_porcelain_status(" D gone.txt\0");
+        assert_eq!(
+            entries,
+            vec![porcelain_entry("gone.txt", FileStatus::Deleted, false, false)]
+        );
+    }
+
+    #[test]
+    fn porcelain_staged_deleted() {
+        let entries = parse_porcelain_status("D  gone.txt\0");
+        assert_eq!(
+            entries,
+            vec![porcelain_entry("gone.txt", FileStatus::Deleted, true, false)]
+        );
+    }
+
+    #[test]
+    fn porcelain_added_then_deleted_in_worktree() {
+        // AD: staged as new, then deleted from the worktree.
+        let entries = parse_porcelain_status("AD both.txt\0");
+        assert_eq!(
+            entries,
+            vec![
+                porcelain_entry("both.txt", FileStatus::New, true, false),
+                porcelain_entry("both.txt", FileStatus::Deleted, false, false),
+            ]
+        );
+    }
+
+    #[test]
+    fn porcelain_modified_then_deleted_in_worktree() {
+        let entries = parse_porcelain_status("MD x.txt\0");
+        assert_eq!(
+            entries,
+            vec![
+                porcelain_entry("x.txt", FileStatus::Modified, true, false),
+                porcelain_entry("x.txt", FileStatus::Deleted, false, false),
+            ]
+        );
+    }
+
+    #[test]
+    fn porcelain_typechange_either_side() {
+        let entries = parse_porcelain_status("T  sym\0");
+        assert_eq!(
+            entries,
+            vec![porcelain_entry("sym", FileStatus::Typechange, true, false)]
+        );
+        let entries = parse_porcelain_status(" T sym2\0");
+        assert_eq!(
+            entries,
+            vec![porcelain_entry("sym2", FileStatus::Typechange, false, false)]
+        );
+    }
+
+    #[test]
+    fn porcelain_all_unmerged_combinations_are_one_conflicted_entry() {
+        // The seven unmerged codes git can emit. libgit2's is_conflicted
+        // collapses all of them into ONE Conflicted entry with is_staged
+        // false — mirror that exactly.
+        for code in ["UU", "AA", "DD", "AU", "UA", "DU", "UD"] {
+            let record = format!("{code} conflict.txt\0");
+            let entries = parse_porcelain_status(&record);
+            assert_eq!(
+                entries,
+                vec![porcelain_entry(
+                    "conflict.txt",
+                    FileStatus::Conflicted,
+                    false,
+                    true
+                )],
+                "unmerged code {code}"
+            );
+        }
+    }
+
+    #[test]
+    fn porcelain_rename_consumes_the_old_path_field() {
+        // `R  new\0old\0`: the old path is a FIELD of the rename record, not
+        // a record of its own — it must not become a Deleted entry.
+        let entries = parse_porcelain_status("R  new.txt\0old.txt\0");
+        assert_eq!(
+            entries,
+            vec![porcelain_entry("new.txt", FileStatus::Renamed, true, false)]
+        );
+    }
+
+    #[test]
+    fn porcelain_copy_consumes_the_old_path_field() {
+        let entries = parse_porcelain_status("C  copy.txt\0src.txt\0");
+        assert_eq!(
+            entries,
+            vec![porcelain_entry("copy.txt", FileStatus::Copied, true, false)]
+        );
+    }
+
+    #[test]
+    fn porcelain_renamed_then_modified_in_worktree() {
+        // RM: renamed on the index side, worktree-modified on the NEW path.
+        let entries = parse_porcelain_status("RM rm.txt\0orig.txt\0");
+        assert_eq!(
+            entries,
+            vec![
+                porcelain_entry("rm.txt", FileStatus::Renamed, true, false),
+                porcelain_entry("rm.txt", FileStatus::Modified, false, false),
+            ]
+        );
+    }
+
+    #[test]
+    fn porcelain_paths_with_spaces_and_unicode_survive() {
+        // -z means raw paths: no C-style quoting, spaces and non-ASCII intact.
+        let entries = parse_porcelain_status(" M my file.txt\0 M 中文/文件.txt\0");
+        assert_eq!(
+            entries,
+            vec![
+                porcelain_entry("my file.txt", FileStatus::Modified, false, false),
+                porcelain_entry("中文/文件.txt", FileStatus::Modified, false, false),
+            ]
+        );
+    }
+
+    #[test]
+    fn porcelain_ignored_record_maps_to_ignored() {
+        // git only emits `!!` under --ignored, which this command never
+        // passes — but the libgit2 mapping emits Ignored for ignored paths,
+        // and the two parsers stay aligned.
+        let entries = parse_porcelain_status("!! ignored.txt\0");
+        assert_eq!(
+            entries,
+            vec![porcelain_entry("ignored.txt", FileStatus::Ignored, false, false)]
+        );
+    }
+
+    #[test]
+    fn porcelain_multiple_records_keep_input_order() {
+        let entries = parse_porcelain_status(" M a.txt\0M  b.txt\0?? c.txt\0UU d.txt\0");
+        assert_eq!(
+            entries,
+            vec![
+                porcelain_entry("a.txt", FileStatus::Modified, false, false),
+                porcelain_entry("b.txt", FileStatus::Modified, true, false),
+                porcelain_entry("c.txt", FileStatus::Untracked, false, false),
+                porcelain_entry("d.txt", FileStatus::Conflicted, false, true),
+            ]
+        );
+    }
+
+    #[test]
+    fn porcelain_last_record_without_trailing_nul() {
+        // git NUL-terminates every record; the parser must not RELY on that.
+        let entries = parse_porcelain_status(" M a.txt");
+        assert_eq!(
+            entries,
+            vec![porcelain_entry("a.txt", FileStatus::Modified, false, false)]
+        );
+    }
+
     #[tokio::test]
     async fn test_get_status_shows_untracked() {
         let repo = TestRepo::with_initial_commit();
@@ -1403,6 +1843,71 @@ mod tests {
         assert!(modified.is_some());
         assert_eq!(modified.unwrap().status, FileStatus::Modified);
         assert!(!modified.unwrap().is_staged);
+    }
+
+    // The CLI status path and the libgit2 fallback MUST agree, or a host that
+    // falls back to libgit2 (no `git` on PATH) would show a different working
+    // tree than the primary path. The staged rename is the case that decides
+    // the `--no-renames` flag: libgit2's status scan does NOT run rename
+    // detection, so it reports the two index changes separately (old path
+    // staged-deleted, new path staged-added). `--no-renames` makes the CLI
+    // report the same two entries; without it, git would collapse them into a
+    // single `R` record and the two paths would disagree.
+    #[tokio::test]
+    async fn test_cli_and_libgit2_status_agree_on_a_staged_rename() {
+        let repo = TestRepo::with_initial_commit();
+        repo.create_commit("add old.txt", &[("old.txt", "rename me\n")]);
+
+        // Rename on disk, then stage both sides of the rename through the
+        // production command (old.txt is gone from the worktree → its index
+        // entry is removed; new.txt is added).
+        std::fs::rename(repo.path.join("old.txt"), repo.path.join("new.txt"))
+            .expect("rename old.txt -> new.txt");
+        stage_files(
+            repo.path_str(),
+            vec!["old.txt".to_string(), "new.txt".to_string()],
+        )
+        .await
+        .expect("stage the rename");
+
+        let libgit2 = libgit2_status(&repo.path_str()).expect("libgit2 status");
+        let cli = cli_status(&repo.path_str()).expect("cli status");
+
+        assert!(
+            !libgit2.is_empty(),
+            "the rename must surface in the libgit2 path"
+        );
+        assert_eq!(
+            cli, libgit2,
+            "CLI (--no-renames) and libgit2 must report a staged rename \
+             identically; libgit2={libgit2:?}, cli={cli:?}"
+        );
+    }
+
+    // `--untracked-files=all` lists EVERY untracked file, not the default
+    // per-directory collapse (`?? dir/`). Without it the parser would read a
+    // whole untracked directory as one path and the file tree would miss the
+    // files inside.
+    #[tokio::test]
+    async fn test_cli_status_lists_every_nested_untracked_file() {
+        let repo = TestRepo::with_initial_commit();
+        repo.create_file("deep/nested/dir/file.txt", "content");
+        repo.create_file("deep/other.txt", "content");
+
+        let entries = get_status(repo.path_str()).await.unwrap();
+        let paths: Vec<&str> = entries.iter().map(|e| e.path.as_str()).collect();
+        assert!(
+            paths.contains(&"deep/nested/dir/file.txt"),
+            "the deeply-nested untracked file must be listed (got {paths:?})"
+        );
+        assert!(
+            paths.contains(&"deep/other.txt"),
+            "the sibling untracked file must be listed (got {paths:?})"
+        );
+        assert!(
+            entries.iter().all(|e| e.status == FileStatus::Untracked),
+            "every listed entry is untracked, got {entries:?}"
+        );
     }
 
     // Regression test for "File 'X' not found in diff" error.

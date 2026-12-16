@@ -747,3 +747,297 @@ describe('ui-working-copy (diff moved to the dock)', () => {
     ).to.be.true;
   });
 });
+
+describe('ui-working-copy (optimistic stage/unstage)', () => {
+  beforeEach(() => {
+    invokeCalls.length = 0;
+    resetRefOpLocks();
+    mockInvoke = (command: string) => {
+      if (command === 'get_status') return Promise.resolve([]);
+      return Promise.resolve(null);
+    };
+  });
+
+  // A stateful staging mock: stage_files/unstage_files move entries between
+  // pools the way the real index does, and get_status returns the union. The
+  // status adjustments mirror what the backend status scan reports for the
+  // resulting state (a staged new file is 'new', an unstaged new file is
+  // 'untracked'), and dual-state paths collapse the way git collapses them
+  // (MM stages to one entry, MM unstages to the worktree delta).
+  function statefulStaging(initial: StatusEntry[]) {
+    let staged = initial.filter((e) => e.isStaged);
+    let unstaged = initial.filter((e) => !e.isStaged);
+    let stageDelayMs = 0;
+    let unstageDelayMs = 0;
+    let failMutations = false;
+
+    const runWithDelay = (delayMs: number, run: () => void) =>
+      delayMs > 0
+        ? new Promise<void>((resolve) =>
+            setTimeout(() => {
+              run();
+              resolve();
+            }, delayMs)
+          )
+        : Promise.resolve().then(run);
+
+    return {
+      withStageDelay(ms: number) {
+        stageDelayMs = ms;
+        return this;
+      },
+      withUnstageDelay(ms: number) {
+        unstageDelayMs = ms;
+        return this;
+      },
+      fail() {
+        failMutations = true;
+        return this;
+      },
+      mock: ((command: string, args?: Record<string, unknown>) => {
+        if (command === 'get_status') {
+          return Promise.resolve([...staged, ...unstaged]);
+        }
+        if (command === 'stage_files') {
+          const paths = (args?.paths as string[]) ?? [];
+          return runWithDelay(stageDelayMs, () => {
+            if (failMutations) return;
+            const moving = unstaged.filter((f) => paths.includes(f.path));
+            unstaged = unstaged.filter((f) => !paths.includes(f.path));
+            for (const f of moving) {
+              const existing = staged.findIndex((s) => s.path === f.path);
+              const next = {
+                ...f,
+                isStaged: true,
+                status: f.status === 'untracked' ? ('new' as const) : f.status,
+              };
+              if (existing >= 0) {
+                // git collapses MM to a single staged entry: the worktree side
+                // merges into the index side (a staged-NEW path stays 'new').
+                const prev = staged[existing];
+                staged = staged.map((s, i) =>
+                  i === existing
+                    ? { ...next, status: prev.status === 'new' ? 'new' : f.status }
+                    : s
+                );
+              } else {
+                staged = [...staged, next];
+              }
+            }
+          });
+        }
+        if (command === 'unstage_files') {
+          const paths = (args?.paths as string[]) ?? [];
+          return runWithDelay(unstageDelayMs, () => {
+            if (failMutations) return;
+            const moving = staged.filter((f) => paths.includes(f.path));
+            staged = staged.filter((f) => !paths.includes(f.path));
+            for (const f of moving) {
+              const existing = unstaged.findIndex((u) => u.path === f.path);
+              if (existing >= 0) {
+                // git reset collapses MM back to the worktree delta; a staged
+                // NEW path falls out of the index entirely (→ untracked).
+                unstaged = unstaged.map((u, i) =>
+                  i === existing
+                    ? { ...u, status: f.status === 'new' ? ('untracked' as const) : u.status }
+                    : u
+                );
+              } else {
+                unstaged = [
+                  ...unstaged,
+                  {
+                    ...f,
+                    isStaged: false,
+                    status: f.status === 'new' ? ('untracked' as const) : f.status,
+                  },
+                ];
+              }
+            }
+          });
+        }
+        return Promise.resolve(null);
+      }) as MockInvoke,
+    };
+  }
+
+  function groupCounts(el: LitElement): {
+    staged: number;
+    changes: number;
+    untracked: number;
+  } {
+    return {
+      staged: groupCount(el, 'staged') ?? 0,
+      changes: groupCount(el, 'changes') ?? 0,
+      untracked: groupCount(el, 'untracked') ?? 0,
+    };
+  }
+
+  // A dual-state path (MM) renders TWO rows sharing data-path — pick the one
+  // carrying the given action, not just the first match.
+  function clickRowAction(el: LitElement, path: string, action: string): void {
+    for (const row of fileRows(el)) {
+      if (row.getAttribute('data-path') !== path) continue;
+      const btn = row.querySelector<HTMLElement>(`[data-action='${action}']`);
+      if (btn) {
+        btn.click();
+        return;
+      }
+    }
+    throw new Error(`no row for ${path} with action ${action}`);
+  }
+
+  it('row Stage moves the file to Staged before stage_files resolves', async () => {
+    const sm = statefulStaging([entry('a.txt', 'modified', false)]).withStageDelay(300);
+    mockInvoke = sm.mock;
+    const el = await mountView();
+    expect(groupCounts(el).staged, 'nothing staged initially').to.equal(0);
+
+    actionButton(el, 'a.txt', 'stage')!.click();
+    // stage_files is still in flight (300 ms) — the row must ALREADY have moved.
+    await new Promise((r) => setTimeout(r, 50));
+    await el.updateComplete;
+
+    const counts = groupCounts(el);
+    expect(counts.staged, 'optimistically staged').to.equal(1);
+    expect(counts.changes, 'left the Changes group').to.equal(0);
+  });
+
+  it('row Stage failure reverts the optimistic move', async () => {
+    const sm = statefulStaging([entry('a.txt', 'modified', false)]).fail();
+    mockInvoke = sm.mock;
+    const el = await mountView();
+
+    actionButton(el, 'a.txt', 'stage')!.click();
+    await new Promise((r) => setTimeout(r, 50));
+    await el.updateComplete;
+
+    const counts = groupCounts(el);
+    expect(counts.changes, 'the row is back in Changes').to.equal(1);
+    expect(counts.staged, 'nothing stayed staged').to.equal(0);
+  });
+
+  it('row Unstage moves a staged file to Changes before unstage_files resolves', async () => {
+    const sm = statefulStaging([entry('a.txt', 'modified', true)]).withUnstageDelay(300);
+    mockInvoke = sm.mock;
+    const el = await mountView();
+
+    actionButton(el, 'a.txt', 'unstage')!.click();
+    await new Promise((r) => setTimeout(r, 50));
+    await el.updateComplete;
+
+    const counts = groupCounts(el);
+    expect(counts.changes, 'optimistically unstaged').to.equal(1);
+    expect(counts.staged).to.equal(0);
+  });
+
+  it('unstaging a staged-new file lands it in Untracked', async () => {
+    const sm = statefulStaging([entry('n.txt', 'new', true)]);
+    mockInvoke = sm.mock;
+    const el = await mountView();
+
+    actionButton(el, 'n.txt', 'unstage')!.click();
+    await new Promise((r) => setTimeout(r, 80));
+    await el.updateComplete;
+
+    const counts = groupCounts(el);
+    expect(counts.untracked, 'the Untracked group appeared').to.equal(1);
+    expect(counts.staged).to.equal(0);
+  });
+
+  it('staging the unstaged side of a dual-state file collapses to one Staged row', async () => {
+    // MM: a.txt is staged AND carries a further worktree edit. Staging the
+    // worktree side must not duplicate the path — git collapses MM to a single
+    // staged entry, and so must the optimistic move.
+    const sm = statefulStaging([
+      entry('a.txt', 'modified', true),
+      entry('a.txt', 'modified', false),
+    ]);
+    mockInvoke = sm.mock;
+    const el = await mountView();
+    expect(fileRows(el), 'two rows share the path').to.have.length(2);
+
+    clickRowAction(el, 'a.txt', 'stage');
+    await new Promise((r) => setTimeout(r, 80));
+    await el.updateComplete;
+
+    const counts = groupCounts(el);
+    expect(counts.staged, 'one staged row remains').to.equal(1);
+    expect(counts.changes, 'the worktree row collapsed into it').to.equal(0);
+    expect(fileRows(el), 'no duplicate row').to.have.length(1);
+  });
+
+  it('Stage all moves every unstaged row to Staged before the mutation resolves', async () => {
+    const sm = statefulStaging([
+      entry('a.txt', 'modified', false),
+      entry('b.txt', 'untracked', false),
+      entry('c.txt', 'modified', true),
+    ]).withStageDelay(300);
+    mockInvoke = sm.mock;
+    const el = await mountView();
+
+    el.shadowRoot!.querySelector<HTMLButtonElement>('.wc-stage-all-btn')!.click();
+    await new Promise((r) => setTimeout(r, 50));
+    await el.updateComplete;
+
+    const counts = groupCounts(el);
+    expect(counts.staged, 'all three optimistically staged').to.equal(3);
+    expect(counts.changes).to.equal(0);
+    expect(counts.untracked).to.equal(0);
+  });
+
+  it('Stage all failure reverts every optimistic move', async () => {
+    const sm = statefulStaging([
+      entry('a.txt', 'modified', false),
+      entry('b.txt', 'untracked', false),
+    ]).fail();
+    mockInvoke = sm.mock;
+    const el = await mountView();
+
+    el.shadowRoot!.querySelector<HTMLButtonElement>('.wc-stage-all-btn')!.click();
+    await new Promise((r) => setTimeout(r, 80));
+    await el.updateComplete;
+
+    const counts = groupCounts(el);
+    expect(counts.changes, 'the row is back').to.equal(1);
+    expect(counts.untracked, 'the row is back').to.equal(1);
+    expect(counts.staged).to.equal(0);
+  });
+
+  it('Unstage all flips the clean staged rows but never a conflicted one', async () => {
+    const sm = statefulStaging([
+      entry('bad.txt', 'conflicted', true, true),
+      entry('ok.txt', 'modified', true),
+    ]).withUnstageDelay(300);
+    mockInvoke = sm.mock;
+    const el = await mountView();
+
+    el.shadowRoot!.querySelector<HTMLButtonElement>('.wc-unstage-all-btn')!.click();
+    await new Promise((r) => setTimeout(r, 50));
+    await el.updateComplete;
+
+    // unstage_files is still in flight: ok.txt moved, bad.txt must NOT have —
+    // the merge editor owns conflicted paths, and pretending otherwise would
+    // show a conflict as resolved before the backend answered.
+    const counts = groupCounts(el);
+    expect(counts.staged, 'the conflicted row did not flip').to.equal(1);
+    expect(counts.changes, 'the clean staged row did flip').to.equal(1);
+  });
+
+  it('the background reconcile adopts the backend truth after a successful stage', async () => {
+    const sm = statefulStaging([
+      entry('a.txt', 'modified', false),
+      entry('b.txt', 'modified', true),
+    ]).withStageDelay(150);
+    mockInvoke = sm.mock;
+    const el = await mountView();
+
+    actionButton(el, 'a.txt', 'stage')!.click();
+    // Past the stage resolution AND the reconcile's get_status round trip.
+    await new Promise((r) => setTimeout(r, 400));
+    await el.updateComplete;
+
+    const counts = groupCounts(el);
+    expect(counts.staged, 'both files staged per the backend').to.equal(2);
+    expect(counts.changes).to.equal(0);
+  });
+});
