@@ -839,8 +839,6 @@ export class UiCommitList extends LitElement {
     const rh = this.rowHeight;
     const start = Math.max(0, Math.floor(this.listScrollTop / rh) - OVERSCAN_ROWS);
     const end = Math.min(visible.length, start + this.viewportRows + OVERSCAN_ROWS * 2);
-    const topPad = start * rh;
-    const bottomPad = Math.max(0, (visible.length - end) * rh);
 
     return html`
       <div class="view-head">
@@ -879,9 +877,17 @@ export class UiCommitList extends LitElement {
               ${this.searchFilter?.query || this.refFilter ? 'No commits match.' : 'No commits yet.'}
             </div>`
           : nothing}
-        ${topPad > 0 ? html`<div style="height: ${topPad}px"></div>` : nothing}
-        ${visible.slice(start, end).map((c) => this.renderRow(c))}
-        ${bottomPad > 0 ? html`<div style="height: ${bottomPad}px"></div>` : nothing}
+        {/* Fixed-height sizer + translated window. Keeping the scroll extent
+            constant (visible.length * rh) means the scroller's scrollHeight
+            never changes while scrolling, so the browser's live scroll position
+            is never re-clamped or fought by spacer resize — the stable fix for
+            the windowed list's wheel runaway. The visible slice is absolutely
+            positioned at top = start * rh inside the sizer. */}
+        <div class="cl-sizer" style="height: ${visible.length * rh}px; position: relative;">
+          <div style="position: absolute; left: 0; right: 0; top: ${start * rh}px;">
+            ${visible.slice(start, end).map((c) => this.renderRow(c))}
+          </div>
+        </div>
       </div>
     `;
   }
