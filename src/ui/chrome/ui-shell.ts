@@ -285,6 +285,28 @@ interface NavSnapshot {
 }
 
 /**
+ * Detail-dock width geometry.
+ *
+ * The drag ceiling used to be a fixed 640px. On a maximized 1920px+ screen
+ * that left the center column a wall of whitespace the dock could never eat
+ * into ("the right pane can't be dragged wider"), while the dock itself
+ * stayed too narrow for comfortable commit-detail reading. The drag cap is
+ * now window-proportional (see dockWidthCap); this persistence ceiling only
+ * guards against garbage values, so it sits at a generous fixed bound.
+ */
+const MAX_DETAIL_DOCK_WIDTH = 1600;
+
+/**
+ * Fresh-install dock width: large monitors (>=1800px) get a wider dock so
+ * commit details are readable without dragging; smaller windows keep the
+ * historical 360. Only affects users with NO stored width — anyone who has
+ * dragged the divider keeps their choice.
+ */
+function defaultDetailDockWidth(): number {
+  return window.innerWidth >= 1800 ? 480 : 360;
+}
+
+/**
  * Main application shell component
  * Provides the top-level layout and routing
  */
@@ -1051,8 +1073,16 @@ export class AppShell extends LitElement {
 
   // Detail dock geometry (P1-S1 Task 5): height under the graph, file-column
   // width inside the dock, and visibility (hidden ≠ unmounted — the dock keeps
-  // its listeners and scroll position while hidden).
-  @state() private detailDockWidth = loadNumber('gn-detail-dock-width', 360, 240, 640);
+  // its listeners and scroll position while hidden). The width ceiling is a
+  // generous persistence guard only; the DRAG ceiling is window-proportional
+  // (dockWidthCap) so a maximized screen lets the dock grow until the center
+  // column hits its 400px minimum.
+  @state() private detailDockWidth = loadNumber(
+    'gn-detail-dock-width',
+    defaultDetailDockWidth(),
+    240,
+    MAX_DETAIL_DOCK_WIDTH
+  );
   @state() private detailDockFileWidth = loadNumber('gn-dock-file-width', 280, 200, 400);
   @state() private detailDockVisible = loadBoolean('gn-detail-dock-visible', true);
 
@@ -4845,7 +4875,10 @@ export class AppShell extends LitElement {
     } else if (this.resizing === 'dock') {
       // Dragging LEFT grows the dock: it sits right of the divider, so moving
       // the divider away from the dock (leftward) hands that space to it.
-      this.detailDockWidth = Math.max(240, Math.min(640, this.resizeStartValue - deltaX));
+      this.detailDockWidth = Math.max(
+        240,
+        Math.min(this.dockWidthCap(), this.resizeStartValue - deltaX)
+      );
     } else if (this.resizing === 'dockFile') {
       // Dragging RIGHT widens the dock's file column (content shrinks).
       this.detailDockFileWidth = Math.max(200, Math.min(400, this.resizeStartValue + deltaX));
@@ -4854,6 +4887,24 @@ export class AppShell extends LitElement {
       // (negative deltaY) grows it.
       this.outputPanelHeight = Math.max(120, Math.min(600, this.resizeStartValue - deltaY));
     }
+  }
+
+  /**
+   * The widest the detail dock may be dragged to on the CURRENT window: the
+   * shell width minus the left panel and the center column's 400px minimum
+   * (the 420px reserve covers the center floor plus both 4px handles and
+   * borders). Floored at the historical 640px so narrow windows keep the old
+   * limit; on a maximized screen the dock can now grow until the commit list
+   * hits its minimum instead of stopping at a fixed 640px that leaves the
+   * center a wall of whitespace. If a stored width later exceeds a smaller
+   * window (un-maximize, smaller monitor), the dock's flex-shrink yields
+   * gracefully down to its 240px floor — the same behavior a too-narrow
+   * window already had.
+   */
+  private dockWidthCap(): number {
+    const shellWidth = this.offsetWidth || window.innerWidth;
+    const leftWidth = this.leftPanelVisible ? this.leftPanelWidth : 0;
+    return Math.max(640, Math.floor(shellWidth - leftWidth - 420));
   }
 
   private handleResizeEnd(): void {

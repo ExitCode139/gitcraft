@@ -126,8 +126,10 @@ describe('app-shell detail dock geometry (Task 5)', () => {
     shell.handleResizeEnd();
   }
 
-  it('dock width drag persists to gn-detail-dock-width and clamps to [240,640]', () => {
+  it('dock width drag persists to gn-detail-dock-width and clamps to [240,640] on a small window', () => {
     const el = createAppShell();
+    // jsdom's innerWidth is 1024, so the window-proportional cap floors at
+    // the historical 640 — narrow windows keep the old behavior exactly.
     // Dragging LEFT grows the dock: it sits right of the divider, so moving
     // the divider away from it (leftward) hands that space to the dock.
     // delta -700 from default 360 → overshoot, clamps at 640.
@@ -143,10 +145,44 @@ describe('app-shell detail dock geometry (Task 5)', () => {
     expect(localStorage.getItem('gn-detail-dock-width')).to.equal('640');
   });
 
-  it('stored out-of-range dock width falls back to 360', () => {
+  it('dock width drag grows past 640 when the window is wide (cap = window − left − center minimum)', () => {
+    // Pretend a maximized 1920px screen: the cap is 1920 − 280 (left panel)
+    // − 420 (center 400px floor + handles/borders) = 1220, and the
+    // fresh-install default widens to 480.
+    const original = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+    Object.defineProperty(window, 'innerWidth', { value: 1920, configurable: true });
+    try {
+      const el = createAppShell();
+      expect((el as any).detailDockWidth, 'wide-screen default').to.equal(480);
+      // delta -700 from 480 → 1180: past the old 640 ceiling but under the
+      // dynamic cap, so it lands exactly where the pointer says.
+      dragHorizontal(el, 'dock', 1000, 300);
+      expect((el as any).detailDockWidth).to.equal(1180);
+      expect(localStorage.getItem('gn-detail-dock-width')).to.equal('1180');
+      // Far overshoot clamps at the dynamic cap, leaving the center column
+      // its 400px minimum (1920 − 280 − 1220 − 8 = 412px actual).
+      dragHorizontal(el, 'dock', 1000, -10000);
+      expect((el as any).detailDockWidth).to.equal(1220);
+      expect(localStorage.getItem('gn-detail-dock-width')).to.equal('1220');
+    } finally {
+      if (original) Object.defineProperty(window, 'innerWidth', original);
+      else delete (window as any).innerWidth;
+    }
+  });
+
+  it('stored out-of-range dock width falls back to the default', () => {
     localStorage.setItem('gn-detail-dock-width', '9999');
     const el = createAppShell();
     expect((el as any).detailDockWidth).to.equal(360);
+  });
+
+  it('hydrates a wide stored dock width within the new ceiling', () => {
+    // A width dragged on a big monitor survives the round-trip; if the app
+    // later opens on a smaller window, the dock's flex-shrink yields it
+    // gracefully down to its 240px floor rather than clamping on read.
+    localStorage.setItem('gn-detail-dock-width', '1200');
+    const el = createAppShell();
+    expect((el as any).detailDockWidth).to.equal(1200);
   });
 
   it('dock file column width persists to gn-dock-file-width, clamps [200,400]', () => {
