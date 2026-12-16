@@ -54,8 +54,10 @@ export interface CommitSelectedEvent {
 
 const INITIAL_LIMIT = 1000;
 const PAGE_LIMIT = 500;
-const ROW_HEIGHT = 30;
-const DENSE_ROW_HEIGHT = 25;
+// Tower two-line rows (meta over subject). These MUST equal the rendered row
+// height or the windowed sizer drifts.
+const ROW_HEIGHT = 40;
+const DENSE_ROW_HEIGHT = 32;
 const OVERSCAN_ROWS = 15;
 const LOAD_MORE_PX = 500;
 
@@ -105,7 +107,9 @@ export class UiCommitList extends LitElement {
       width: 100%;
       text-align: left;
       padding: 0 12px;
-      min-height: 30px;
+      /* Exact height from the sizer's --row-h custom property — the windowed
+         list's math requires rows to be exactly this tall (not min-height). */
+      height: var(--row-h, 40px);
       border: none;
       background: none;
       font: inherit;
@@ -113,10 +117,6 @@ export class UiCommitList extends LitElement {
       cursor: pointer;
       border-left: 2px solid transparent;
       box-sizing: border-box;
-    }
-
-    :host(.dense) .commit-row {
-      min-height: 25px;
     }
 
     .commit-row:hover {
@@ -128,24 +128,24 @@ export class UiCommitList extends LitElement {
       border-left-color: var(--accent);
     }
 
+    /* Tower's signature graph lane: a vertical stem with a commit dot, always
+       shown in the history list. The dot is tinted by the commit's refs (see
+       laneColor); the stem stays neutral since per-branch lineage lives in the
+       graph canvas, not the flat list. */
     .cg {
       width: 26px;
       flex-shrink: 0;
-      display: none;
+      display: flex;
       align-items: center;
       justify-content: center;
       position: relative;
-    }
-
-    :host(.graph-on) .cg {
-      display: flex;
     }
 
     .cg .dot {
       width: 9px;
       height: 9px;
       border-radius: 50%;
-      background: var(--accent);
+      background: var(--text-3);
       position: relative;
       z-index: 2;
     }
@@ -160,7 +160,6 @@ export class UiCommitList extends LitElement {
     }
 
     .c-subj {
-      flex: 1;
       min-width: 0;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -168,6 +167,8 @@ export class UiCommitList extends LitElement {
       display: flex;
       align-items: center;
       gap: 0;
+      font-size: 12.5px;
+      font-weight: 500;
     }
 
     .ref-badge {
@@ -205,34 +206,66 @@ export class UiCommitList extends LitElement {
       color: var(--amber);
     }
 
-    /* Tower-density row: a compact grey short-OID, the dominant subject, then
-       tight author / date meta on the right. No rigid columns or header row —
-       the subject gets all the remaining width. */
-    .c-oid {
+    /* Tower two-line row: an author avatar, then a body stacking the subject
+       over a tight meta line (author · date · short oid). The subject is the
+       dominant element; meta is secondary grey text. No rigid columns. */
+    .avatar {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
       flex-shrink: 0;
-      color: var(--text-3);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 700;
+      color: #fff;
+      letter-spacing: 0.02em;
+      user-select: none;
+    }
+
+    .c-body {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 1px;
+    }
+
+    .c-meta {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
       font-size: 11px;
-      font-family: var(--font-mono);
-      margin-right: 8px;
+      color: var(--text-3);
+      overflow: hidden;
+      white-space: nowrap;
     }
 
     .c-author {
       flex-shrink: 1;
       min-width: 0;
-      max-width: 160px;
-      color: var(--text-2);
-      font-size: 11.5px;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
 
+    .c-sep {
+      flex-shrink: 0;
+      opacity: 0.6;
+    }
+
     .c-date {
       flex-shrink: 0;
-      color: var(--text-3);
-      font-size: 11.5px;
-      text-align: right;
       font-variant-numeric: tabular-nums;
+    }
+
+    .c-oid {
+      flex-shrink: 0;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
     }
 
     .empty-note {
@@ -788,7 +821,35 @@ export class UiCommitList extends LitElement {
   // ── render ──────────────────────────────────────────────────────────────
 
   private formatDate(timestamp: number): string {
-    return new Date(timestamp * 1000).toISOString().slice(0, 10);
+    const then = new Date(timestamp * 1000);
+    const now = new Date();
+    const secs = Math.floor((now.getTime() - then.getTime()) / 1000);
+    const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    if (secs >= 0 && secs < 60) return 'just now';
+    if (secs >= 0 && secs < 3600) return `${Math.floor(secs / 60)}m ago`;
+    if (secs >= 0 && secs < 86400) return `${Math.floor(secs / 3600)}h ago`;
+    if (secs >= 0 && secs < 172800) return 'yesterday';
+    if (secs >= 0 && secs < 604800) return `${Math.floor(secs / 86400)}d ago`;
+    const sameYear = then.getFullYear() === now.getFullYear();
+    const base = `${MONTHS[then.getMonth()]} ${then.getDate()}`;
+    return sameYear ? base : `${base}, ${then.getFullYear()}`;
+  }
+
+  /** Two-letter monogram from an author name (first + last initial). */
+  private initials(name: string): string {
+    const parts = name.trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return '?';
+    const first = parts[0][0] ?? '';
+    const last = parts.length > 1 ? (parts[parts.length - 1][0] ?? '') : '';
+    return (first + last).toUpperCase() || '?';
+  }
+
+  /** Deterministic avatar hue from the name so the same author keeps a stable
+   *  colour across rows; saturated enough to read on light and dark themes. */
+  private avatarColor(name: string): string {
+    let h = 0;
+    for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+    return `hsl(${h % 360} 52% 44%)`;
   }
 
   private badgeClass(r: RefInfo): string {
@@ -796,6 +857,16 @@ export class UiCommitList extends LitElement {
     if (r.refType === 'tag') return 'tag';
     if (r.refType === 'remoteBranch') return 'remote';
     return 'branch';
+  }
+
+  /** Tint a graph-lane dot by the commit's refs (real data only — no fabricated
+   *  branch lineage). Mirrors the ref-badge palette so lane and badges agree. */
+  private laneColor(refs: RefInfo[]): string {
+    if (refs.some((r) => r.isHead)) return 'var(--accent)';
+    if (refs.some((r) => r.refType === 'tag')) return 'var(--amber)';
+    if (refs.some((r) => r.refType === 'remoteBranch')) return 'var(--accent)';
+    if (refs.some((r) => r.refType === 'localBranch')) return 'var(--green)';
+    return 'var(--text-3)';
   }
 
   private renderRow(commit: Commit) {
@@ -813,19 +884,31 @@ export class UiCommitList extends LitElement {
       >
         <span class="cg" aria-hidden="true">
           <span class="stem"></span>
-          <span class="dot"></span>
+          <span class="dot" style="background: ${this.laneColor(refs)}"></span>
         </span>
-        <span class="c-subj">
-          <span class="c-oid">${commit.oid.slice(0, 8)}</span>
-          ${commit.summary ?? commit.message}
-          ${refs.map(
-            (r) => html`<span class="ref-badge ${this.badgeClass(r)}" title=${r.name}>
-              ${r.isHead ? '⎇ ' : r.refType === 'tag' ? '🏷 ' : ''}${r.shorthand}
-            </span>`,
-          )}
+        <span
+          class="avatar"
+          style="background: ${this.avatarColor(commit.author.name)}"
+          aria-hidden="true"
+          >${this.initials(commit.author.name)}</span
+        >
+        <span class="c-body">
+          <span class="c-subj">
+            ${commit.summary ?? commit.message}
+            ${refs.map(
+              (r) => html`<span class="ref-badge ${this.badgeClass(r)}" title=${r.name}>
+                ${r.isHead ? '⎇ ' : r.refType === 'tag' ? '🏷 ' : ''}${r.shorthand}
+              </span>`,
+            )}
+          </span>
+          <span class="c-meta">
+            <span class="c-author" title=${commit.author.name}>${commit.author.name}</span>
+            <span class="c-sep">·</span>
+            <span class="c-date">${this.formatDate(commit.timestamp)}</span>
+            <span class="c-sep">·</span>
+            <span class="c-oid">${commit.oid.slice(0, 7)}</span>
+          </span>
         </span>
-        <span class="c-author" title=${commit.author.name}>${commit.author.name}</span>
-        <span class="c-date">${this.formatDate(commit.timestamp)}</span>
       </button>
     `;
   }
@@ -867,7 +950,10 @@ export class UiCommitList extends LitElement {
               ${this.searchFilter?.query || this.refFilter ? 'No commits match.' : 'No commits yet.'}
             </div>`
           : nothing}
-        <div class="cl-sizer" style="height: ${visible.length * rh}px; position: relative;">
+        <div
+          class="cl-sizer"
+          style="height: ${visible.length * rh}px; position: relative; --row-h: ${rh}px;"
+        >
           <div style="position: absolute; left: 0; right: 0; top: ${start * rh}px;">
             ${visible.slice(start, end).map((c) => this.renderRow(c))}
           </div>

@@ -146,11 +146,13 @@ describe('ui-commit-list', () => {
     expect(tag!.textContent).to.contain('v1');
   });
 
-  it('the graph-dot column exists but is hidden by default', async () => {
+  it('the graph-dot lane is always shown (Tower alignment)', async () => {
     const el = await mountList({ repositoryPath: '/repo/demo' });
     const cg = rows(el)[0].querySelector('.cg') as HTMLElement;
     expect(cg, 'graph column present').to.exist;
-    expect(getComputedStyle(cg).display, 'hidden until graph mode').to.equal('none');
+    // Tower shows its graph lane in the history list by default (the old
+    // "hidden until graph mode" gate was dead CSS — graph-on was never set).
+    expect(getComputedStyle(cg).display, 'lane visible in history list').to.equal('flex');
   });
 
   it('clicking a row selects it and dispatches commit-selected', async () => {
@@ -280,12 +282,14 @@ describe('ui-commit-list', () => {
 
   it('dense mode shortens the rows', async () => {
     const el = await mountList({ repositoryPath: '/repo/demo', dense: false });
-    const standard = getComputedStyle(rows(el)[0]).minHeight;
-    expect(standard, 'standard row height').to.equal('30px');
+    // Two-line Tower rows use a fixed height (via the --row-h custom property
+    // on the sizer), not min-height — the windowed list needs exact rows.
+    const standard = getComputedStyle(rows(el)[0]).height;
+    expect(standard, 'standard row height').to.equal('40px');
 
     el.dense = true;
     await el.updateComplete;
-    expect(getComputedStyle(rows(el)[0]).minHeight, 'dense row height').to.equal('25px');
+    expect(getComputedStyle(rows(el)[0]).height, 'dense row height').to.equal('32px');
   });
 
   it('scrolling near the bottom loads and appends the next page', async () => {
