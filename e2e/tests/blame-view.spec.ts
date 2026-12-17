@@ -195,7 +195,7 @@ test.describe('Blame View', () => {
     const firstLine = page.locator('ui-blame-view .blame-line').first();
     await firstLine.click({ button: 'right' });
 
-    const contextMenu = page.locator('ui-blame-view .context-menu');
+    const contextMenu = page.locator('ui-blame-view ui-context-menu[open]');
     await contextMenu.waitFor({ state: 'visible' });
     await expect(contextMenu).toBeVisible();
   });
@@ -206,10 +206,10 @@ test.describe('Blame View', () => {
     const firstLine = page.locator('ui-blame-view .blame-line').first();
     await firstLine.click({ button: 'right' });
 
-    const contextMenu = page.locator('ui-blame-view .context-menu');
+    const contextMenu = page.locator('ui-blame-view ui-context-menu[open]');
     await contextMenu.waitFor({ state: 'visible' });
 
-    const showCommitOption = page.locator('ui-blame-view .context-menu-item', {
+    const showCommitOption = page.locator('ui-blame-view ui-context-menu[open] .menu-item', {
       hasText: 'Show commit details',
     });
     await expect(showCommitOption).toBeVisible();

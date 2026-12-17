@@ -1,5 +1,5 @@
 import { LitElement, html, css, nothing } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
+import { customElement, property, state, query } from 'lit/decorators.js';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { codeStyles } from '../../styles/code-styles.ts';
 import { getFileBlame } from '../../services/git.service.ts';
@@ -7,6 +7,9 @@ import { showToast } from '../../services/notification.service.ts';
 import { formatRelativeTime } from '../../utils/format.ts';
 import { CodeRenderMixin } from '../../mixins/code-render-mixin.ts';
 import type { BlameLine } from '../../types/git.types.ts';
+import { isTopOverlay } from '../../utils/overlay-stack.ts';
+import '../common/ui-context-menu.ts';
+import type { UiContextMenu, UiContextMenuItemSpec } from '../common/ui-context-menu.ts';
 
 // Group of consecutive lines from the same commit
 interface BlameGroup {
@@ -21,8 +24,6 @@ interface BlameGroup {
 
 interface BlameContextMenuState {
   visible: boolean;
-  x: number;
-  y: number;
   group: BlameGroup | null;
   line: BlameLine | null;
 }
@@ -324,49 +325,6 @@ export class UiBlameView extends CodeRenderMixin(LitElement) {
         color: var(--text);
         font-weight: var(--font-weight-medium);
       }
-
-      /* Context menu */
-      .context-menu {
-        position: fixed;
-        z-index: var(--z-dropdown, 100);
-        min-width: 180px;
-        background: var(--bg-sidebar);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-md);
-        box-shadow: var(--shadow-lg);
-        padding: var(--spacing-xs) 0;
-      }
-
-      .context-menu-item {
-        display: flex;
-        align-items: center;
-        gap: var(--spacing-sm);
-        width: 100%;
-        padding: var(--spacing-xs) var(--spacing-md);
-        border: none;
-        background: none;
-        color: var(--text);
-        font-size: var(--font-size-sm);
-        font-family: inherit;
-        text-align: left;
-        cursor: pointer;
-      }
-
-      .context-menu-item:hover {
-        background: var(--bg-hover);
-      }
-
-      .context-menu-item svg {
-        width: 14px;
-        height: 14px;
-        color: var(--text-3);
-      }
-
-      .context-menu-divider {
-        height: 1px;
-        background: var(--border);
-        margin: var(--spacing-xs) 0;
-      }
     `,
   ];
 
@@ -378,7 +336,8 @@ export class UiBlameView extends CodeRenderMixin(LitElement) {
   @state() private groups: BlameGroup[] = [];
   @state() private isLoading = false;
   @state() private error: string | null = null;
-  @state() private contextMenu: BlameContextMenuState = { visible: false, x: 0, y: 0, group: null, line: null };
+  @state() private contextMenu: BlameContextMenuState = { visible: false, group: null, line: null };
+  @query('ui-context-menu') private ctxMenu!: UiContextMenu;
 
   private handleDocumentClick = (): void => {
     if (this.contextMenu.visible) {
@@ -386,14 +345,31 @@ export class UiBlameView extends CodeRenderMixin(LitElement) {
     }
   };
 
+  private handleEscapeKeydown = (e: KeyboardEvent): void => {
+    // The primitive owns the Escape key (topmost-overlay gated, and it hides
+    // itself); this arm only resets the component state in step. Gate on the
+    // PRIMITIVE's stack membership: with a dialog opened over the menu,
+    // neither the menu nor this arm may fire.
+    if (
+      e.key === 'Escape' &&
+      this.contextMenu.visible &&
+      this.ctxMenu?.open &&
+      isTopOverlay(this.ctxMenu)
+    ) {
+      this.contextMenu = { ...this.contextMenu, visible: false };
+    }
+  };
+
   connectedCallback(): void {
     super.connectedCallback();
     document.addEventListener('click', this.handleDocumentClick);
+    document.addEventListener('keydown', this.handleEscapeKeydown);
   }
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
     document.removeEventListener('click', this.handleDocumentClick);
+    document.removeEventListener('keydown', this.handleEscapeKeydown);
   }
   private authorColors: Map<string, string> = new Map();
   private uniqueAuthors: Set<string> = new Set();
@@ -413,6 +389,7 @@ export class UiBlameView extends CodeRenderMixin(LitElement) {
   private async loadBlame(): Promise<void> {
     const seq = ++this.loadSeq;
     this.contextMenu = { ...this.contextMenu, visible: false };
+    this.ctxMenu?.hide();
 
     if (!this.repositoryPath || !this.filePath) {
       this.lines = [];
@@ -510,7 +487,37 @@ export class UiBlameView extends CodeRenderMixin(LitElement) {
   private handleContextMenu(e: MouseEvent, group: BlameGroup, line: BlameLine): void {
     e.preventDefault();
     e.stopPropagation();
-    this.contextMenu = { visible: true, x: e.clientX, y: e.clientY, group, line };
+    this.contextMenu = { visible: true, group, line };
+    this.ctxMenu.show(e.clientX, e.clientY, this.buildBlameMenuItems());
+  }
+
+  /**
+   * The menu's entries, same labels, divider and order as the old inline
+   * markup (icons go with it per the spec's vocabulary unification). No
+   * disabled bindings: every entry works whenever the menu is open.
+   */
+  private buildBlameMenuItems(): UiContextMenuItemSpec[] {
+    return [
+      { label: 'Show commit details', action: 'show-commit' },
+      { label: 'Copy commit hash', action: 'copy-hash' },
+      'sep',
+      { label: 'Copy line', action: 'copy-line' },
+    ];
+  }
+
+  /** Routes a primitive menu click to the handler the inline button called. */
+  private handleCtxAction(e: CustomEvent<{ action: string; arg: string }>): void {
+    switch (e.detail.action) {
+      case 'show-commit':
+        this.handleContextShowCommit();
+        break;
+      case 'copy-hash':
+        void this.handleContextCopyHash();
+        break;
+      case 'copy-line':
+        void this.handleContextCopyLine();
+        break;
+    }
   }
 
   private handleContextShowCommit(): void {
@@ -703,37 +710,17 @@ export class UiBlameView extends CodeRenderMixin(LitElement) {
     `;
   }
 
+  /**
+   * The shared menu primitive, rendered unconditionally: it hides itself
+   * until `handleContextMenu` shows it. Migration off the inline
+   * `.context-menu` markup onto the prototype's vocabulary.
+   */
   private renderContextMenu() {
-    if (!this.contextMenu.visible) return nothing;
-
-    const { x, y } = this.contextMenu;
-
     return html`
-      <div class="context-menu" style="left: ${x}px; top: ${y}px">
-        <button class="context-menu-item" @click=${this.handleContextShowCommit}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="3"></circle>
-            <line x1="12" y1="3" x2="12" y2="9"></line>
-            <line x1="12" y1="15" x2="12" y2="21"></line>
-          </svg>
-          Show commit details
-        </button>
-        <button class="context-menu-item" @click=${this.handleContextCopyHash}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-          </svg>
-          Copy commit hash
-        </button>
-        <div class="context-menu-divider"></div>
-        <button class="context-menu-item" @click=${this.handleContextCopyLine}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-          </svg>
-          Copy line
-        </button>
-      </div>
+      <ui-context-menu
+        aria-label="Blame line actions"
+        @ctx-action=${this.handleCtxAction}
+      ></ui-context-menu>
     `;
   }
 }

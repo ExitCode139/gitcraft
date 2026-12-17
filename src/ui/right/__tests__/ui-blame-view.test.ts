@@ -104,7 +104,7 @@ describe('ui-blame-view', () => {
       });
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (el as any).contextMenu = { visible: true, x: 0, y: 0, group: { commitOid: 'deadbeef' }, line: null };
+      (el as any).contextMenu = { visible: true, group: { commitOid: 'deadbeef' }, line: null };
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       await (el as any).handleContextCopyHash();
 
@@ -124,8 +124,6 @@ describe('ui-blame-view', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (el as any).contextMenu = {
         visible: true,
-        x: 0,
-        y: 0,
         group: { commitOid: 'deadbeefdeadbeef', commitShortId: 'deadbee' },
         line: { content: 'const a = 1;' },
       };
@@ -140,8 +138,6 @@ describe('ui-blame-view', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (el as any).contextMenu = {
         visible: true,
-        x: 0,
-        y: 0,
         group: null,
         line: { content: 'const a = 1;' },
       };
