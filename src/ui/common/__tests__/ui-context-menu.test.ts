@@ -243,4 +243,27 @@ describe('ui-context-menu', () => {
     expect(rect.left, 'stays inside the left margin').to.be.at.least(0);
     expect(rect.top, 'stays inside the top margin').to.be.at.least(0);
   });
+
+  it('setItems() replaces the items without moving or closing the menu', async () => {
+    const el = await mount();
+    el.show(50, 50, [{ label: 'One', action: 'one' }]);
+    await el.updateComplete;
+    await aTimeout(10); // let the clamp settle so the position is comparable
+    const leftBefore = el.style.left;
+    const topBefore = el.style.top;
+
+    el.setItems([
+      { label: 'One', action: 'one', disabled: true },
+      { label: 'Two', action: 'two' },
+    ]);
+    await el.updateComplete;
+
+    expect(el.open, 'stays open').to.be.true;
+    expect(el.style.left, 'position untouched').to.equal(leftBefore);
+    expect(el.style.top, 'position untouched').to.equal(topBefore);
+    const buttons = itemButtons(el);
+    expect(buttons).to.have.length(2);
+    expect(buttons[0].hasAttribute('disabled'), 'fresh disabled binding').to.be.true;
+    expect(buttons[1].hasAttribute('disabled'), 'fresh enabled binding').to.be.false;
+  });
 });

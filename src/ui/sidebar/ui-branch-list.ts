@@ -932,6 +932,18 @@ export class UiBranchList extends LitElement {
   };
 
   async updated(changedProperties: Map<string, unknown>): Promise<void> {
+    // Same live-disable contract as ui-stash-list: the primitive's items
+    // snapshot the working-tree lock's disabled bindings at show() time, so
+    // a claim/release from another surface (refOpsVersion) re-feeds the open
+    // menu a fresh snapshot instead of leaving it frozen.
+    if (
+      changedProperties.has('refOpsVersion') &&
+      this.contextMenu.visible &&
+      this.contextMenu.branch &&
+      this.ctxMenu?.open
+    ) {
+      this.ctxMenu.setItems(this.buildBranchMenuItems(this.contextMenu.branch));
+    }
     if (changedProperties.has('repositoryPath')) {
       // A menu entry acts on the branch it was opened over, but resolves the
       // repo from `this.repositoryPath` at click time — and a keyboard tab

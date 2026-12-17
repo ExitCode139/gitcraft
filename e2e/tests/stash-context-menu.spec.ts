@@ -43,7 +43,7 @@ test.describe('Stash List Context Menu', () => {
     const firstStash = leftPanel.getStash(0);
     await firstStash.click({ button: 'right' });
 
-    const contextMenu = page.locator('.context-menu, .stash-context-menu');
+    const contextMenu = page.locator('ui-context-menu[open]');
     await expect(contextMenu).toBeVisible();
   });
 
@@ -53,7 +53,7 @@ test.describe('Stash List Context Menu', () => {
     const firstStash = leftPanel.getStash(0);
     await firstStash.click({ button: 'right' });
 
-    const applyOption = page.locator('.context-menu-item, .menu-item', { hasText: /apply/i });
+    const applyOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /apply/i });
     await expect(applyOption).toBeVisible();
   });
 
@@ -63,7 +63,7 @@ test.describe('Stash List Context Menu', () => {
     const firstStash = leftPanel.getStash(0);
     await firstStash.click({ button: 'right' });
 
-    const popOption = page.locator('.context-menu-item, .menu-item', { hasText: /pop/i });
+    const popOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /pop/i });
     await expect(popOption).toBeVisible();
   });
 
@@ -73,7 +73,7 @@ test.describe('Stash List Context Menu', () => {
     const firstStash = leftPanel.getStash(0);
     await firstStash.click({ button: 'right' });
 
-    const dropOption = page.locator('.context-menu-item, .menu-item', { hasText: /drop|delete/i });
+    const dropOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /drop|delete/i });
     await expect(dropOption).toBeVisible();
   });
 
@@ -83,11 +83,11 @@ test.describe('Stash List Context Menu', () => {
     const firstStash = leftPanel.getStash(0);
     await firstStash.click({ button: 'right' });
 
-    const applyOption = page.locator('.context-menu-item, .menu-item', { hasText: /apply/i });
+    const applyOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /apply/i });
     await expect(applyOption).toBeVisible();
     await applyOption.click();
 
-    const contextMenu = page.locator('.context-menu, .stash-context-menu');
+    const contextMenu = page.locator('ui-context-menu[open]');
     await expect(contextMenu).not.toBeVisible();
   });
 
@@ -97,7 +97,7 @@ test.describe('Stash List Context Menu', () => {
     const firstStash = leftPanel.getStash(0);
     await firstStash.click({ button: 'right' });
 
-    const applyOption = page.locator('.context-menu-item, .menu-item', { hasText: /apply/i });
+    const applyOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /apply/i });
     await expect(applyOption).toBeVisible();
     await applyOption.click();
 
@@ -111,11 +111,11 @@ test.describe('Stash List Context Menu', () => {
     const firstStash = leftPanel.getStash(0);
     await firstStash.click({ button: 'right' });
 
-    const popOption = page.locator('.context-menu-item, .menu-item', { hasText: /pop/i });
+    const popOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /pop/i });
     await expect(popOption).toBeVisible();
     await popOption.click();
 
-    const contextMenu = page.locator('.context-menu, .stash-context-menu');
+    const contextMenu = page.locator('ui-context-menu[open]');
     await expect(contextMenu).not.toBeVisible();
   });
 
@@ -125,7 +125,7 @@ test.describe('Stash List Context Menu', () => {
     const firstStash = leftPanel.getStash(0);
     await firstStash.click({ button: 'right' });
 
-    const popOption = page.locator('.context-menu-item, .menu-item', { hasText: /pop/i });
+    const popOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /pop/i });
     await expect(popOption).toBeVisible();
     await popOption.click();
 
@@ -142,11 +142,11 @@ test.describe('Stash List Context Menu', () => {
     const firstStash = leftPanel.getStash(0);
     await firstStash.click({ button: 'right' });
 
-    const dropOption = page.locator('.context-menu-item, .menu-item', { hasText: /drop|delete/i });
+    const dropOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /drop|delete/i });
     await expect(dropOption).toBeVisible();
     await dropOption.click();
 
-    const contextMenu = page.locator('.context-menu, .stash-context-menu');
+    const contextMenu = page.locator('ui-context-menu[open]');
     await expect(contextMenu).not.toBeVisible();
   });
 
@@ -156,7 +156,7 @@ test.describe('Stash List Context Menu', () => {
     const firstStash = leftPanel.getStash(0);
     await firstStash.click({ button: 'right' });
 
-    const dropOption = page.locator('.context-menu-item, .menu-item', { hasText: /drop|delete/i });
+    const dropOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /drop|delete/i });
     await expect(dropOption).toBeVisible();
     await dropOption.click();
 
@@ -173,7 +173,7 @@ test.describe('Stash List Context Menu', () => {
     const secondStash = leftPanel.getStash(1);
     await secondStash.click({ button: 'right' });
 
-    const applyOption = page.locator('.context-menu-item, .menu-item', { hasText: /apply/i });
+    const applyOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /apply/i });
     await expect(applyOption).toBeVisible();
     await applyOption.click();
 
@@ -208,7 +208,7 @@ test.describe('Stash Context Menu - Event Propagation', () => {
       const stash = leftPanel.getStash(0);
       await stash.click({ button: 'right' });
 
-      const applyOption = page.locator('.context-menu-item, .menu-item', { hasText: /apply/i });
+      const applyOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /apply/i });
       await expect(applyOption).toBeVisible();
       await applyOption.click();
     });
@@ -223,7 +223,7 @@ test.describe('Stash Context Menu - Event Propagation', () => {
       const stash = leftPanel.getStash(0);
       await stash.click({ button: 'right' });
 
-      const popOption = page.locator('.context-menu-item, .menu-item', { hasText: /pop/i });
+      const popOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /pop/i });
       await expect(popOption).toBeVisible();
       await popOption.click();
     });
@@ -238,7 +238,7 @@ test.describe('Stash Context Menu - Event Propagation', () => {
       const stash = leftPanel.getStash(0);
       await stash.click({ button: 'right' });
 
-      const dropOption = page.locator('.context-menu-item, .menu-item', { hasText: /drop/i });
+      const dropOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /drop/i });
       await expect(dropOption).toBeVisible();
       await dropOption.click();
     });
@@ -272,7 +272,7 @@ test.describe('Stash Context Menu - Error Handling', () => {
     const stash = leftPanel.getStash(0);
     await stash.click({ button: 'right' });
 
-    const applyOption = page.locator('.context-menu-item, .menu-item', { hasText: /apply/i });
+    const applyOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /apply/i });
     await expect(applyOption).toBeVisible();
     await applyOption.click();
 
@@ -291,7 +291,7 @@ test.describe('Stash Context Menu - Error Handling', () => {
     const stash = leftPanel.getStash(0);
     await stash.click({ button: 'right' });
 
-    const popOption = page.locator('.context-menu-item, .menu-item', { hasText: /pop/i });
+    const popOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /pop/i });
     await expect(popOption).toBeVisible();
     await popOption.click();
 
@@ -312,7 +312,7 @@ test.describe('Stash Context Menu - Error Handling', () => {
     const stash = leftPanel.getStash(0);
     await stash.click({ button: 'right' });
 
-    const dropOption = page.locator('.context-menu-item, .menu-item', { hasText: /drop|delete/i });
+    const dropOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /drop|delete/i });
     await expect(dropOption).toBeVisible();
     await dropOption.click();
 
@@ -329,7 +329,7 @@ test.describe('Stash Context Menu - Error Handling', () => {
     const stash = leftPanel.getStash(0);
     await stash.click({ button: 'right' });
 
-    const applyOption = page.locator('.context-menu-item, .menu-item', { hasText: /apply/i });
+    const applyOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /apply/i });
     await expect(applyOption).toBeVisible();
     await applyOption.click();
 
@@ -347,7 +347,7 @@ test.describe('Stash Context Menu - Error Handling', () => {
     const stash = leftPanel.getStash(0);
     await stash.click({ button: 'right' });
 
-    const dropOption = page.locator('.context-menu-item, .menu-item', { hasText: /drop|delete/i });
+    const dropOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /drop|delete/i });
     await expect(dropOption).toBeVisible();
     await dropOption.click();
 
@@ -385,7 +385,7 @@ test.describe('Stash Context Menu - Extended Tests', () => {
     const stash = leftPanel.getStash(0);
     await stash.click({ button: 'right' });
 
-    const applyOption = page.locator('.context-menu-item, .menu-item', { hasText: /apply/i });
+    const applyOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /apply/i });
     await expect(applyOption).toBeVisible();
     await applyOption.click();
 
@@ -429,7 +429,7 @@ test.describe('Stash Context Menu - Extended Tests', () => {
     const firstStash = leftPanel.getStash(0);
     await firstStash.click({ button: 'right' });
 
-    const popOption = page.locator('.context-menu-item, .menu-item', { hasText: /pop/i });
+    const popOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /pop/i });
     await expect(popOption).toBeVisible();
     await popOption.click();
 
@@ -512,7 +512,7 @@ test.describe('Stash Contents Preview', () => {
 
     await leftPanel.getStash(0).click({ button: 'right' });
 
-    const showOption = page.locator('.context-menu-item', { hasText: /show contents/i });
+    const showOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /show contents/i });
     await expect(showOption).toBeVisible();
     await showOption.click();
 

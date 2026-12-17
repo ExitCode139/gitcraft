@@ -99,6 +99,33 @@ async function openContextMenu(el: Updatable, rowSelector: string): Promise<void
 }
 
 /**
+ * Wait for the menu item labelled `label` and return its button. The lists
+ * migrated onto the ui-context-menu primitive keep their items in the
+ * primitive's OWN shadow root; the tag list still renders inline, so both
+ * locations are checked.
+ */
+async function waitForMenuItem(
+  el: Updatable,
+  label: string,
+): Promise<HTMLButtonElement> {
+  for (let i = 0; i < 100; i++) {
+    await el.updateComplete;
+    for (const root of [
+      el.shadowRoot as unknown as ShadowRoot | null,
+      (el.shadowRoot!.querySelector('ui-context-menu') as unknown as { shadowRoot?: ShadowRoot })
+        ?.shadowRoot ?? null,
+    ]) {
+      const found = Array.from(root?.querySelectorAll('button') ?? []).find(
+        (b) => b.textContent?.trim() === label,
+      );
+      if (found) return found as HTMLButtonElement;
+    }
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  throw new Error(`menu item "${label}" never rendered`);
+}
+
+/**
  * Assert `read()` tracks the lock across a claim taken by ANOTHER surface,
  * with no further gesture in between — no reopening the menu, no re-render
  * triggered by the test itself.
@@ -165,7 +192,9 @@ describe('sidebar lists re-render on a working-tree lock transition', () => {
     await el.updateComplete;
     await openContextMenu(el, 'li.stash-item');
 
-    const drop = (await waitForRendered(el, '.context-menu-item.danger')) as HTMLButtonElement;
+    // The migrated menu is the ui-context-menu primitive; Drop lost its
+    // danger class with the inline markup, so the item is found by label.
+    const drop = await waitForMenuItem(el, 'Drop');
 
     await expectTracksLock(el, () => drop.disabled, 'stash Drop');
   });

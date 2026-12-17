@@ -4,13 +4,15 @@
  */
 
 import { LitElement, html, css, nothing } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
+import { customElement, property, state, query } from 'lit/decorators.js';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import { showConfirm, showPrompt } from '../../services/dialog.service.ts';
 import { showToast } from '../../services/notification.service.ts';
 import type { Stash, StashShowResult } from '../../types/git.types.ts';
 import { isTopOverlay } from '../../utils/overlay-stack.ts';
+import '../common/ui-context-menu.ts';
+import type { UiContextMenu, UiContextMenuItemSpec } from '../common/ui-context-menu.ts';
 import {
   tryAcquireRefOpOrWarn,
   releaseRefOp,
@@ -20,8 +22,6 @@ import {
 
 interface ContextMenuState {
   visible: boolean;
-  x: number;
-  y: number;
   stash: Stash | null;
 }
 
@@ -221,61 +221,6 @@ export class UiStashList extends LitElement {
         color: var(--color-text-muted);
         font-size: var(--font-size-sm);
       }
-
-      /* Context menu */
-      .context-menu {
-        position: fixed;
-        z-index: var(--z-dropdown, 100);
-        min-width: 140px;
-        background: var(--color-bg-secondary);
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-md);
-        box-shadow: var(--shadow-lg);
-        padding: var(--spacing-xs) 0;
-      }
-
-      .context-menu-item {
-        display: flex;
-        align-items: center;
-        gap: var(--spacing-sm);
-        width: 100%;
-        padding: var(--spacing-xs) var(--spacing-md);
-        border: none;
-        background: none;
-        color: var(--color-text-primary);
-        font-size: var(--font-size-sm);
-        text-align: left;
-        cursor: pointer;
-      }
-
-      .context-menu-item:hover:not(:disabled) {
-        background: var(--color-bg-hover);
-      }
-
-      .context-menu-item:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
-      }
-
-      .context-menu-item.danger {
-        color: var(--color-error);
-      }
-
-      .context-menu-item svg {
-        width: 14px;
-        height: 14px;
-        color: var(--color-text-muted);
-      }
-
-      .context-menu-item.danger svg {
-        color: var(--color-error);
-      }
-
-      .context-menu-divider {
-        height: 1px;
-        background: var(--color-border);
-        margin: var(--spacing-xs) 0;
-      }
     `,
   ];
 
@@ -318,7 +263,14 @@ export class UiStashList extends LitElement {
     releaseRefOp(repoPath);
   }
 
-  @state() private contextMenu: ContextMenuState = { visible: false, x: 0, y: 0, stash: null };
+  /**
+   * Which stash the open context menu acts on. The menu itself is the
+   * ui-context-menu primitive (position, clamping, dismissal); `visible`
+   * tracks the entity for the handlers and drives the Escape/document-click
+   * state reset the primitive cannot see.
+   */
+  @state() private contextMenu: ContextMenuState = { visible: false, stash: null };
+  @query('ui-context-menu') private ctxMenu!: UiContextMenu;
 
   async connectedCallback(): Promise<void> {
     super.connectedCallback();
@@ -362,40 +314,19 @@ export class UiStashList extends LitElement {
   };
 
   private handleKeydown = (e: KeyboardEvent): void => {
-    // A context menu must not eat an Escape aimed at a dialog opened over
-    // it: every global keydown listener fires on the same keypress.
-    if (!isTopOverlay(this)) return;
-    if (e.key === 'Escape' && this.contextMenu.visible) {
+    // The primitive owns the Escape key (topmost-overlay gated, and it hides
+    // itself); this arm only resets the component state in step. Gate on the
+    // PRIMITIVE's stack membership: with a dialog opened over the menu,
+    // neither the menu nor this arm may fire.
+    if (
+      e.key === 'Escape' &&
+      this.contextMenu.visible &&
+      this.ctxMenu?.open &&
+      isTopOverlay(this.ctxMenu)
+    ) {
       this.contextMenu = { ...this.contextMenu, visible: false };
     }
   };
-
-  private handleContextMenuKeydown(e: KeyboardEvent): void {
-    const menu = this.renderRoot.querySelector('.context-menu') as HTMLElement;
-    if (!menu) return;
-
-    const items = Array.from(menu.querySelectorAll('.context-menu-item:not([disabled])')) as HTMLElement[];
-    const currentIndex = items.indexOf(e.target as HTMLElement);
-
-    switch (e.key) {
-      case 'ArrowDown': {
-        e.preventDefault();
-        const next = currentIndex < items.length - 1 ? currentIndex + 1 : 0;
-        items[next]?.focus();
-        break;
-      }
-      case 'ArrowUp': {
-        e.preventDefault();
-        const prev = currentIndex > 0 ? currentIndex - 1 : items.length - 1;
-        items[prev]?.focus();
-        break;
-      }
-      case 'Escape':
-        e.preventDefault();
-        this.contextMenu = { ...this.contextMenu, visible: false };
-        break;
-    }
-  }
 
   private handleStashItemKeydown(e: KeyboardEvent, stash: Stash): void {
     // Enter/Space must do what a click does. The context menu keeps a keyboard
@@ -415,12 +346,22 @@ export class UiStashList extends LitElement {
   }
 
   async updated(changedProperties: Map<string, unknown>): Promise<void> {
+    // The menu's items snapshot the working-tree lock's disabled bindings at
+    // show() time; isRefOpRunning is module state Lit cannot observe, so a
+    // claim/release from another surface re-renders this component (via
+    // refOpsVersion) WITHOUT re-deriving the items. Feed the open menu a
+    // fresh snapshot so an enabled Drop greys out mid-open — the live-disable
+    // behavior the inline menu had for free.
+    if (changedProperties.has('refOpsVersion') && this.contextMenu.visible && this.ctxMenu?.open) {
+      this.ctxMenu.setItems(this.buildStashMenuItems());
+    }
     if (changedProperties.has('repositoryPath') && this.repositoryPath) {
       // A menu entry acts on the stash it was opened over, but resolves the
       // repo from `this.repositoryPath` at click time — and a keyboard tab
       // switch produces neither a document click nor Escape, so the menu would
       // survive the rebind and drop repo A's stash inside repo B.
       this.contextMenu = { ...this.contextMenu, visible: false };
+      this.ctxMenu?.hide();
       // A preview belongs to the repo it was opened in.
       this.collapseDetails();
       await this.loadStashes();
@@ -605,12 +546,47 @@ export class UiStashList extends LitElement {
     e.preventDefault();
     e.stopPropagation();
 
-    this.contextMenu = {
-      visible: true,
-      x: e.clientX,
-      y: e.clientY,
-      stash,
-    };
+    this.contextMenu = { visible: true, stash };
+    this.ctxMenu.show(e.clientX, e.clientY, this.buildStashMenuItems());
+  }
+
+  /**
+   * The stash menu, one entry per inline button it replaces — same labels,
+   * same disabled bindings, same order. The primitive supplies positioning,
+   * clamping, dismissal, and arrow-key cycling; item clicks arrive at
+   * `handleCtxAction`, which routes to the pre-existing handlers (they read
+   * the stash back from `contextMenu`, and re-resolve it by oid there).
+   */
+  private buildStashMenuItems(): UiContextMenuItemSpec[] {
+    return [
+      // Read-only, so no ?disabled on the shared working-tree lock: this is
+      // exactly when the user most wants to look before acting.
+      { label: 'Show Contents', action: 'show-contents' },
+      'sep',
+      { label: 'Apply', action: 'apply', disabled: this.operationInProgress },
+      { label: 'Pop', action: 'pop', disabled: this.operationInProgress },
+      'sep',
+      { label: 'Drop', action: 'drop', disabled: this.operationInProgress },
+    ];
+  }
+
+  /** Routes a primitive menu click to the handler the inline button called. */
+  private handleCtxAction(e: CustomEvent<{ action: string; arg: string }>): void {
+    if (!this.contextMenu.stash) return;
+    switch (e.detail.action) {
+      case 'show-contents':
+        this.handleShowContents();
+        break;
+      case 'apply':
+        this.handleApplyStash();
+        break;
+      case 'pop':
+        this.handlePopStash();
+        break;
+      case 'drop':
+        this.handleDropStash();
+        break;
+    }
   }
 
   /**
@@ -1029,50 +1005,19 @@ export class UiStashList extends LitElement {
     `;
   }
 
+  /**
+   * The shared menu primitive, rendered unconditionally: it hides itself
+   * until `handleContextMenu` shows it. Migration off the inline
+   * `.context-menu` markup onto the prototype's vocabulary — the items' SVG
+   * icons and the danger-red styling go with it, per the followup-cleanup
+   * spec's "unify onto the prototype's vocabulary".
+   */
   private renderContextMenu() {
-    if (!this.contextMenu.visible || !this.contextMenu.stash) return nothing;
-
     return html`
-      <div
-        class="context-menu"
-        role="menu"
+      <ui-context-menu
         aria-label="Stash actions"
-        style="left: ${this.contextMenu.x}px; top: ${this.contextMenu.y}px;"
-        @click=${(e: Event) => e.stopPropagation()}
-        @keydown=${(e: KeyboardEvent) => this.handleContextMenuKeydown(e)}
-      >
-        <!-- Read-only, so no ?disabled on the shared working-tree lock: this is
-             exactly when the user most wants to look before acting. -->
-        <button class="context-menu-item" role="menuitem" @click=${this.handleShowContents}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-            <circle cx="12" cy="12" r="3"></circle>
-          </svg>
-          Show Contents
-        </button>
-        <div class="context-menu-divider" role="separator"></div>
-        <button class="context-menu-item" role="menuitem" ?disabled=${this.operationInProgress} @click=${this.handleApplyStash}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polyline points="20 6 9 17 4 12"></polyline>
-          </svg>
-          Apply
-        </button>
-        <button class="context-menu-item" role="menuitem" ?disabled=${this.operationInProgress} @click=${this.handlePopStash}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M12 3v18"></path>
-            <path d="M5 8l7-7 7 7"></path>
-          </svg>
-          Pop
-        </button>
-        <div class="context-menu-divider" role="separator"></div>
-        <button class="context-menu-item danger" role="menuitem" ?disabled=${this.operationInProgress} @click=${this.handleDropStash}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polyline points="3 6 5 6 21 6"></polyline>
-            <path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"></path>
-          </svg>
-          Drop
-        </button>
-      </div>
+        @ctx-action=${this.handleCtxAction}
+      ></ui-context-menu>
     `;
   }
 

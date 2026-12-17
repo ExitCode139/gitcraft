@@ -244,9 +244,16 @@ describe('ui-stash-list contents preview', () => {
 
     row(el).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
     await el.updateComplete;
+    // The items live in the primitive's own shadow root.
+    await (
+      el.shadowRoot!.querySelector('ui-context-menu') as unknown as {
+        updateComplete: Promise<unknown>;
+      }
+    ).updateComplete;
 
     const items = Array.from(
-      el.shadowRoot!.querySelectorAll('.context-menu-item')
+      (el.shadowRoot!.querySelector('ui-context-menu') as unknown as { shadowRoot: ShadowRoot })
+        .shadowRoot.querySelectorAll('.menu-item')
     ) as HTMLElement[];
     const labels = items.map(i => i.textContent!.trim());
     expect(labels).to.include('Show Contents');
@@ -275,7 +282,10 @@ describe('ui-stash-list contents preview', () => {
     );
     await el.updateComplete;
 
-    expect(el.shadowRoot!.querySelector('.context-menu')).to.not.be.null;
+    expect(
+      (el.shadowRoot!.querySelector('ui-context-menu') as { open: boolean }).open,
+      'the keyboard route opens the menu'
+    ).to.be.true;
   });
 
   it('closes the preview when its stash is dropped', async () => {

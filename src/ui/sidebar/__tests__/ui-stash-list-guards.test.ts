@@ -112,8 +112,8 @@ describe('ui-stash-list operationInProgress guards', () => {
     const el = await createComponent();
 
     const stash = makeStash({ index: 0 });
-    (el as unknown as { contextMenu: { visible: boolean; x: number; y: number; stash: typeof stash | null } }).contextMenu = {
-      visible: true, x: 0, y: 0, stash,
+    (el as unknown as { contextMenu: { visible: boolean; stash: typeof stash | null } }).contextMenu = {
+      visible: true, stash,
     };
     tryAcquireRefOp(REPO_PATH);
 
@@ -129,8 +129,8 @@ describe('ui-stash-list operationInProgress guards', () => {
     const el = await createComponent();
 
     const stash = makeStash({ index: 1 });
-    (el as unknown as { contextMenu: { visible: boolean; x: number; y: number; stash: typeof stash | null } }).contextMenu = {
-      visible: true, x: 0, y: 0, stash,
+    (el as unknown as { contextMenu: { visible: boolean; stash: typeof stash | null } }).contextMenu = {
+      visible: true, stash,
     };
     tryAcquireRefOp(REPO_PATH);
 
@@ -146,8 +146,8 @@ describe('ui-stash-list operationInProgress guards', () => {
     const el = await createComponent();
 
     const stash = makeStash({ index: 2 });
-    (el as unknown as { contextMenu: { visible: boolean; x: number; y: number; stash: typeof stash | null } }).contextMenu = {
-      visible: true, x: 0, y: 0, stash,
+    (el as unknown as { contextMenu: { visible: boolean; stash: typeof stash | null } }).contextMenu = {
+      visible: true, stash,
     };
     tryAcquireRefOp(REPO_PATH);
 
@@ -172,8 +172,8 @@ describe('ui-stash-list operationInProgress guards', () => {
 
     const stash = makeStash({ index: 0 });
     mockStashes = [stash];
-    (el as unknown as { contextMenu: { visible: boolean; x: number; y: number; stash: typeof stash | null } }).contextMenu = {
-      visible: true, x: 0, y: 0, stash,
+    (el as unknown as { contextMenu: { visible: boolean; stash: typeof stash | null } }).contextMenu = {
+      visible: true, stash,
     };
 
     // Start apply (won't resolve yet)
@@ -206,8 +206,8 @@ describe('ui-stash-list operationInProgress guards', () => {
 
     const stash = makeStash({ index: 0 });
     mockStashes = [stash];
-    (el as unknown as { contextMenu: { visible: boolean; x: number; y: number; stash: typeof stash | null } }).contextMenu = {
-      visible: true, x: 0, y: 0, stash,
+    (el as unknown as { contextMenu: { visible: boolean; stash: typeof stash | null } }).contextMenu = {
+      visible: true, stash,
     };
 
     try {
@@ -244,9 +244,9 @@ describe('ui-stash-list operationInProgress guards', () => {
     mockStashes = [stash];
     (
       el as unknown as {
-        contextMenu: { visible: boolean; x: number; y: number; stash: typeof stash | null };
+        contextMenu: { visible: boolean; stash: typeof stash | null };
       }
-    ).contextMenu = { visible: true, x: 0, y: 0, stash };
+    ).contextMenu = { visible: true, stash };
 
     const promise = (
       el as unknown as { handleApplyStash: () => Promise<void> }
@@ -287,9 +287,9 @@ describe('ui-stash-list operationInProgress guards', () => {
     mockStashes = [stash];
     (
       el as unknown as {
-        contextMenu: { visible: boolean; x: number; y: number; stash: typeof stash | null };
+        contextMenu: { visible: boolean; stash: typeof stash | null };
       }
-    ).contextMenu = { visible: true, x: 0, y: 0, stash };
+    ).contextMenu = { visible: true, stash };
 
     invokeCalls.length = 0;
     const promise = (el as unknown as { handleDropStash: () => Promise<void> }).handleDropStash();
@@ -314,9 +314,9 @@ describe('ui-stash-list operationInProgress guards', () => {
     const target = makeStash({ index: 1, message: 'refactor WIP', oid: 'target-oid' });
     (
       el as unknown as {
-        contextMenu: { visible: boolean; x: number; y: number; stash: typeof target | null };
+        contextMenu: { visible: boolean; stash: typeof target | null };
       }
-    ).contextMenu = { visible: true, x: 0, y: 0, stash: target };
+    ).contextMenu = { visible: true, stash: target };
 
     // A new stash landed at 0, so the target now sits at index 2.
     mockStashes = [
@@ -349,9 +349,9 @@ describe('ui-stash-list operationInProgress guards', () => {
     const target = makeStash({ index: 0, message: 'gone', oid: 'gone-oid' });
     (
       el as unknown as {
-        contextMenu: { visible: boolean; x: number; y: number; stash: typeof target | null };
+        contextMenu: { visible: boolean; stash: typeof target | null };
       }
-    ).contextMenu = { visible: true, x: 0, y: 0, stash: target };
+    ).contextMenu = { visible: true, stash: target };
 
     // Someone dropped it from a terminal — it is no longer in the list.
     mockStashes = [makeStash({ index: 0, message: 'unrelated', oid: 'other-oid' })];
@@ -448,9 +448,9 @@ describe('ui-stash-list operationInProgress guards', () => {
       mockStashes = [target];
       (
         el as unknown as {
-          contextMenu: { visible: boolean; x: number; y: number; stash: typeof target | null };
+          contextMenu: { visible: boolean; stash: typeof target | null };
         }
-      ).contextMenu = { visible: true, x: 0, y: 0, stash: target };
+      ).contextMenu = { visible: true, stash: target };
 
       mockInvoke = (c: string) =>
         c === 'plugin:dialog|message' ? Promise.resolve('Ok') : defaultMockInvoke(c);
@@ -503,9 +503,9 @@ describe('ui-stash-list operationInProgress guards', () => {
       mockStashes = [target];
       (
         el as unknown as {
-          contextMenu: { visible: boolean; x: number; y: number; stash: typeof target | null };
+          contextMenu: { visible: boolean; stash: typeof target | null };
         }
-      ).contextMenu = { visible: true, x: 0, y: 0, stash: target };
+      ).contextMenu = { visible: true, stash: target };
 
       mockInvoke = (c: string) => {
         if (c === 'plugin:dialog|message') return Promise.resolve('Ok');

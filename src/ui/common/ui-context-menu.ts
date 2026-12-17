@@ -149,6 +149,17 @@ export class UiContextMenu extends LitElement {
     this.detachDismissListeners();
   }
 
+  /**
+   * Replace the item list, keeping position and open state. The items are a
+   * snapshot taken at show(); a host whose items bind to state the primitive
+   * cannot observe (the shared working-tree lock, for example) re-derives
+   * them when that state changes, so an open menu disables/revives in step
+   * instead of staying frozen at its show-time bindings.
+   */
+  public setItems(items: UiContextMenuItemSpec[]): void {
+    this.items = items;
+  }
+
   private clampToViewport(): void {
     const rect = this.getBoundingClientRect();
     const margin = 8;

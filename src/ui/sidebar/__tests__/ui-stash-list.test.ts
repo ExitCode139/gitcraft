@@ -66,6 +66,20 @@ function findCommands(name: string): Array<{ command: string; args?: unknown }> 
   return invokeHistory.filter((h) => h.command === name);
 }
 
+/** The context menu primitive inside the component's shadow root. */
+function menuOf(el: UiStashList): HTMLElement & { open: boolean } {
+  return el.shadowRoot!.querySelector('ui-context-menu') as unknown as HTMLElement & {
+    open: boolean;
+  };
+}
+
+/** The menu's item buttons, from the primitive's OWN shadow root. */
+function menuButtons(el: UiStashList): HTMLButtonElement[] {
+  return Array.from(
+    (menuOf(el).shadowRoot as unknown as ShadowRoot).querySelectorAll('.menu-item')
+  ) as HTMLButtonElement[];
+}
+
 function setupDefaultMocks(stashes = mockStashes): void {
   mockInvoke = async (command: string) => {
     switch (command) {
@@ -172,16 +186,17 @@ describe('ui-stash-list', () => {
 
   // ── 4. Context menu ──────────────────────────────────────────────────
   describe('context menu', () => {
-    it('right-click stash shows .context-menu', async () => {
+    it('right-click stash opens the shared context menu', async () => {
       const el = await renderStashList();
 
-      expect(el.shadowRoot!.querySelector('.context-menu')).to.be.null;
+      // The primitive is always rendered; it shows only when open.
+      expect(menuOf(el).open, 'closed to start').to.be.false;
 
       const stashItem = el.shadowRoot!.querySelector('.stash-item') as HTMLElement;
       stashItem.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 100, clientY: 100 }));
       await el.updateComplete;
 
-      expect(el.shadowRoot!.querySelector('.context-menu')).to.not.be.null;
+      expect(menuOf(el).open, 'opens on right-click').to.be.true;
     });
 
     it('menu has Apply, Pop, Drop items', async () => {
@@ -191,26 +206,28 @@ describe('ui-stash-list', () => {
       stashItem.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 100, clientY: 100 }));
       await el.updateComplete;
 
-      const menuItems = el.shadowRoot!.querySelectorAll('.context-menu-item');
-      const labels = Array.from(menuItems).map((item) => item.textContent?.trim());
+      const labels = menuButtons(el).map((item) => item.textContent?.trim());
       expect(labels).to.include('Apply');
       expect(labels).to.include('Pop');
       expect(labels).to.include('Drop');
     });
 
-    it('Drop has .danger class', async () => {
+    it('lists Show Contents, Apply, Pop, Drop in order', async () => {
       const el = await renderStashList();
 
       const stashItem = el.shadowRoot!.querySelector('.stash-item') as HTMLElement;
       stashItem.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 100, clientY: 100 }));
       await el.updateComplete;
 
-      const menuItems = el.shadowRoot!.querySelectorAll('.context-menu-item');
-      const dropBtn = Array.from(menuItems).find(
-        (item) => item.textContent?.trim() === 'Drop'
-      );
-      expect(dropBtn).to.not.be.undefined;
-      expect(dropBtn!.classList.contains('danger')).to.be.true;
+      // Replaces the retired ".danger class" test: the primitive's
+      // text-only vocabulary has no danger styling, so the structure the
+      // old markup guaranteed (entry set AND order) is what gets pinned.
+      expect(menuButtons(el).map((item) => item.textContent?.trim())).to.deep.equal([
+        'Show Contents',
+        'Apply',
+        'Pop',
+        'Drop',
+      ]);
     });
   });
 
@@ -265,10 +282,9 @@ describe('ui-stash-list', () => {
 
       clearHistory();
 
-      const menuItems = el.shadowRoot!.querySelectorAll('.context-menu-item');
-      const applyBtn = Array.from(menuItems).find(
+      const applyBtn = menuButtons(el).find(
         (item) => item.textContent?.trim() === 'Apply'
-      ) as HTMLElement;
+      ) as HTMLButtonElement;
       applyBtn.click();
 
       await new Promise((r) => setTimeout(r, 100));
@@ -288,10 +304,9 @@ describe('ui-stash-list', () => {
 
       clearHistory();
 
-      const menuItems = el.shadowRoot!.querySelectorAll('.context-menu-item');
-      const popBtn = Array.from(menuItems).find(
+      const popBtn = menuButtons(el).find(
         (item) => item.textContent?.trim() === 'Pop'
-      ) as HTMLElement;
+      ) as HTMLButtonElement;
       popBtn.click();
 
       await new Promise((r) => setTimeout(r, 100));
@@ -311,10 +326,9 @@ describe('ui-stash-list', () => {
 
       clearHistory();
 
-      const menuItems = el.shadowRoot!.querySelectorAll('.context-menu-item');
-      const dropBtn = Array.from(menuItems).find(
+      const dropBtn = menuButtons(el).find(
         (item) => item.textContent?.trim() === 'Drop'
-      ) as HTMLElement;
+      ) as HTMLButtonElement;
       dropBtn.click();
 
       await new Promise((r) => setTimeout(r, 100));
@@ -354,10 +368,9 @@ describe('ui-stash-list', () => {
       stashItem.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 100, clientY: 100 }));
       await el.updateComplete;
 
-      const menuItems = el.shadowRoot!.querySelectorAll('.context-menu-item');
-      const applyBtn = Array.from(menuItems).find(
+      const applyBtn = menuButtons(el).find(
         (item) => item.textContent?.trim() === 'Apply'
-      ) as HTMLElement;
+      ) as HTMLButtonElement;
       applyBtn.click();
       await new Promise((r) => setTimeout(r, 20));
 
@@ -365,10 +378,9 @@ describe('ui-stash-list', () => {
       stashItem.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 100, clientY: 100 }));
       await el.updateComplete;
 
-      const menuItems2 = el.shadowRoot!.querySelectorAll('.context-menu-item');
-      const applyBtn2 = Array.from(menuItems2).find(
+      const applyBtn2 = menuButtons(el).find(
         (item) => item.textContent?.trim() === 'Apply'
-      ) as HTMLElement;
+      ) as HTMLButtonElement;
       applyBtn2.click();
       await new Promise((r) => setTimeout(r, 20));
 
@@ -402,10 +414,9 @@ describe('ui-stash-list', () => {
       stashItem.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 100, clientY: 100 }));
       await el.updateComplete;
 
-      const menuItems = el.shadowRoot!.querySelectorAll('.context-menu-item');
-      const applyBtn = Array.from(menuItems).find(
+      const applyBtn = menuButtons(el).find(
         (item) => item.textContent?.trim() === 'Apply'
-      ) as HTMLElement;
+      ) as HTMLButtonElement;
       applyBtn.click();
       await new Promise((r) => setTimeout(r, 20));
       await el.updateComplete;
@@ -415,12 +426,12 @@ describe('ui-stash-list', () => {
       await el.updateComplete;
 
       // Check disabled state
-      const popBtn = Array.from(el.shadowRoot!.querySelectorAll('.context-menu-item')).find(
+      const popBtn = menuButtons(el).find(
         (item) => item.textContent?.trim() === 'Pop'
       ) as HTMLButtonElement;
       expect(popBtn.disabled).to.be.true;
 
-      const dropBtn = Array.from(el.shadowRoot!.querySelectorAll('.context-menu-item')).find(
+      const dropBtn = menuButtons(el).find(
         (item) => item.textContent?.trim() === 'Drop'
       ) as HTMLButtonElement;
       expect(dropBtn.disabled).to.be.true;
