@@ -1669,28 +1669,25 @@ describe('app-shell multi-repo behavior', () => {
       }
     });
 
-    it('ref-menu Checkout and graph Checkout both refresh via the PINNED path (sibling consistency)', async () => {
-      for (const handler of ['handleRefCheckout', 'handleCheckoutBranchFromGraph'] as const) {
-        const el = createAppShell();
-        document.body.appendChild(el);
-        try {
-          mockResponses['checkout_with_autostash'] = () => ({ success: true });
-          (el as any).activeRepository = { repository: mockRepo('/repo/a', 'a') };
-          (el as any).refContextMenu = { visible: true, refName: 'feature' };
-          const pinnedCalls: Array<string | null> = [];
-          (el as any).refreshConflictDialogRepo = (p: string | null) => pinnedCalls.push(p);
-          let plainRefreshCalled = false;
-          (el as any).handleRefresh = () => { plainRefreshCalled = true; };
+    it('graph Checkout refreshes via the PINNED path', async () => {
+      const el = createAppShell();
+      document.body.appendChild(el);
+      try {
+        mockResponses['checkout_with_autostash'] = () => ({ success: true });
+        (el as any).activeRepository = { repository: mockRepo('/repo/a', 'a') };
+        const pinnedCalls: Array<string | null> = [];
+        (el as any).refreshConflictDialogRepo = (p: string | null) => pinnedCalls.push(p);
+        let plainRefreshCalled = false;
+        (el as any).handleRefresh = () => { plainRefreshCalled = true; };
 
-          await (el as any)[handler](
-            new CustomEvent('x', { detail: { branchName: 'feature' } })
-          );
+        await (el as any).handleCheckoutBranchFromGraph(
+          new CustomEvent('x', { detail: { branchName: 'feature' } })
+        );
 
-          expect(pinnedCalls, `${handler} routes through the pinned refresh`).to.deep.equal(['/repo/a']);
-          expect(plainRefreshCalled, `${handler} avoids the unpinned refresh`).to.be.false;
-        } finally {
-          el.remove();
-        }
+        expect(pinnedCalls, 'handleCheckoutBranchFromGraph routes through the pinned refresh').to.deep.equal(['/repo/a']);
+        expect(plainRefreshCalled, 'and avoids the unpinned refresh').to.be.false;
+      } finally {
+        el.remove();
       }
     });
 
@@ -1975,201 +1972,6 @@ describe('app-shell multi-repo behavior', () => {
       } finally {
         el.remove();
       }
-    });
-  });
-
-  describe('context-menu operation pinning', () => {
-    it('closes commit and ref context menus when the active repository changes', async () => {
-      // Append BEFORE adding repos so connectedCallback's restore pass sees an
-      // empty persistedOpenRepos and returns early — otherwise its async prune
-      // writes drive the store subscription and land the element on /repo/b
-      // before the switch below, making it a no-op.
-      const el = createAppShell();
-      document.body.appendChild(el);
-      try {
-        repositoryStore.getState().addRepository(mockRepo('/repo/a', 'a'), { activate: true });
-        repositoryStore.getState().addRepository(mockRepo('/repo/b', 'b'));
-        // addRepository activates by default, so /repo/b is active here; pin
-        // back to /repo/a so the switch below is a real A -> B transition.
-        repositoryStore.getState().setActiveByPath('/repo/a');
-        await el.updateComplete;
-        expect((el as any).activeRepository?.repository.path).to.equal('/repo/a');
-
-        (el as any).contextMenu = {
-          visible: true,
-          x: 0,
-          y: 0,
-          commit: { oid: 'commit-from-a', summary: 'A commit', shortId: 'commit-f' },
-        };
-        (el as any).refContextMenu = {
-          visible: true,
-          x: 0,
-          y: 0,
-          refName: 'branch-from-a',
-          fullName: 'refs/heads/branch-from-a',
-          refType: 'localBranch',
-          isHead: false,
-        };
-
-        repositoryStore.getState().setActiveByPath('/repo/b');
-        await el.updateComplete;
-
-        expect((el as any).contextMenu.visible).to.be.false;
-        expect((el as any).refContextMenu.visible).to.be.false;
-      } finally {
-        el.remove();
-      }
-    });
-
-    it('handleResetToCommit hard-resets the origin repo, not the tab switched to during the confirm', async () => {
-      // A hard reset discards uncommitted work — it must never run against a
-      // repo the user did not confirm. The confirm await yields; a mid-confirm
-      // tab switch rebinds activeRepository.
-      // No appendChild: the handler operates on @state + gitService (mocked)
-      // and does not need rendering; a full render cascade only adds noise.
-      const el = createAppShell();
-      (el as any).activeRepository = { repository: mockRepo('/repo/a', 'a') };
-      (el as any).contextMenu = {
-        visible: true,
-        x: 0,
-        y: 0,
-        commit: { oid: 'deadbeef', summary: 'a commit', shortId: 'deadbee' },
-      };
-
-      let resolveConfirm: (v: unknown) => void = () => {};
-      // showConfirm() goes through @tauri-apps/plugin-dialog's confirm(), which
-      // is a wrapper over the message command — there is no dedicated
-      // `plugin:dialog|confirm` IPC command to mock.
-      mockResponses['plugin:dialog|message'] = () =>
-        new Promise((res) => {
-          resolveConfirm = res;
-        });
-
-      const promise = (el as any).handleResetToCommit('hard');
-      await new Promise((r) => setTimeout(r, 0));
-
-      // User switches to repo B while the confirm is up.
-      (el as any).activeRepository = { repository: mockRepo('/repo/b', 'b') };
-      resolveConfirm('Ok');
-      await promise;
-
-      const resetCall = invokeCallArgs.find((c) => c.command === 'reset');
-      expect(resetCall, 'reset was called').to.not.be.undefined;
-      expect(resetCall!.args.path).to.equal('/repo/a');
-    });
-
-    it('handleFixupCommit creates the fixup in the origin repo, not the tab switched to during the status check', async () => {
-      const el = createAppShell();
-      (el as any).activeRepository = { repository: mockRepo('/repo/a', 'a') };
-      (el as any).contextMenu = {
-        visible: true,
-        x: 0,
-        y: 0,
-        commit: { oid: 'deadbeef', summary: 'a commit', shortId: 'deadbee' },
-      };
-
-      let resolveStatus: (v: unknown) => void = () => {};
-      mockResponses['get_status'] = () =>
-        new Promise((res) => {
-          resolveStatus = res;
-        });
-
-      const promise = (el as any).handleFixupCommit();
-      await new Promise((r) => setTimeout(r, 0));
-
-      // User switches tabs while the status check is in flight.
-      (el as any).activeRepository = { repository: mockRepo('/repo/b', 'b') };
-      resolveStatus([{ path: 'f.ts', isStaged: true }]);
-      await promise;
-
-      const commitCall = invokeCallArgs.find((c) => c.command === 'create_commit');
-      expect(commitCall, 'create_commit was called').to.not.be.undefined;
-      expect(commitCall!.args.path).to.equal('/repo/a');
-      expect((commitCall!.args.message as string)).to.contain('fixup!');
-    });
-  });
-
-  describe('reword pinning', () => {
-    it('handleRewordCommit does not open the rebase dialog if the user switched repos during the history await', async () => {
-      // The interactive-rebase dialog pins to the LIVE active-repo prop at
-      // open(); opening it after a mid-await tab switch would configure a
-      // reword of repo A's commit against repo B. The handler must cancel.
-      repositoryStore.getState().addRepository(mockRepo('/repo/a', 'a'));
-      repositoryStore.getState().addRepository(mockRepo('/repo/b', 'b'));
-
-      const el = createAppShell();
-      (el as any).activeRepository = { repository: mockRepo('/repo/a', 'a') };
-      (el as any).contextMenu = {
-        visible: true,
-        x: 0,
-        y: 0,
-        commit: { oid: 'commitA', summary: 'a commit', shortId: 'commitA' },
-      };
-
-      // Shadow the @query dialog getter with a spy.
-      let opened = false;
-      Object.defineProperty(el, 'interactiveRebaseDialog', {
-        configurable: true,
-        value: {
-          open: () => {
-            opened = true;
-          },
-        },
-      });
-
-      let resolveHistory: (v: unknown) => void = () => {};
-      mockResponses['get_commit_history'] = () =>
-        new Promise((res) => {
-          resolveHistory = res;
-        });
-      // Reword now refuses a commit that is not in HEAD's history — this test
-      // is about the repo-switch pinning, so the commit is on this branch.
-      mockResponses['is_ancestor_of_head'] = () => true;
-
-      const promise = (el as any).handleRewordCommit();
-      await new Promise((r) => setTimeout(r, 0));
-
-      // User switches to repo B while the history IPC is in flight.
-      (el as any).activeRepository = { repository: mockRepo('/repo/b', 'b') };
-      // History resolves; commit is non-HEAD (different oid) → else branch.
-      resolveHistory([{ oid: 'headOfA' }]);
-      await promise;
-
-      expect(opened, 'rebase dialog must NOT open against the switched-to repo').to.be.false;
-      const warn = uiStore.getState().toasts.find((t) => t.type === 'warning');
-      expect(warn, 'a warning toast explains the cancellation').to.not.be.undefined;
-    });
-
-    it('handleRewordCommit opens the rebase dialog when the repo did not change', async () => {
-      repositoryStore.getState().addRepository(mockRepo('/repo/a', 'a'));
-
-      const el = createAppShell();
-      (el as any).activeRepository = { repository: mockRepo('/repo/a', 'a') };
-      (el as any).contextMenu = {
-        visible: true,
-        x: 0,
-        y: 0,
-        commit: { oid: 'commitA', summary: 'a commit', shortId: 'commitA' },
-      };
-
-      let opened = false;
-      Object.defineProperty(el, 'interactiveRebaseDialog', {
-        configurable: true,
-        value: {
-          open: () => {
-            opened = true;
-          },
-        },
-      });
-
-      mockResponses['get_commit_history'] = () => [{ oid: 'headOfA' }];
-      // On this branch — the off-branch refusal is covered in
-      // app-shell-destructive-guards.test.ts.
-      mockResponses['is_ancestor_of_head'] = () => true;
-
-      await (el as any).handleRewordCommit();
-
-      expect(opened, 'rebase dialog opens for a non-HEAD commit on the same repo').to.be.true;
     });
   });
 

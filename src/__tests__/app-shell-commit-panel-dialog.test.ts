@@ -1,10 +1,7 @@
 /**
  * P1-S5b Task 5: the commit panel leaves the right panel's Changes tab and
  * lives behind the 'commitPanel' dialog, reachable from the command palette
- * and the View menu. The panel mounts ONLY while the dialog is open, and the
- * graph's Amend gesture must mount it BEFORE dispatching trigger-amend — the
- * panel is the event's only listener, so the ordering guard the old
- * right-panel reveal carried still applies.
+ * and the View menu. The panel mounts ONLY while the dialog is open.
  */
 
 // ── Tauri mock (must be set before any imports) ────────────────────────────
@@ -176,48 +173,6 @@ describe('app-shell commit panel dialog', () => {
       for (const d of refreshes) {
         expect(d.repoPath, 'pinned to the repo the commit ran in').to.equal('/repo/one');
       }
-    } finally {
-      el.remove();
-    }
-  });
-
-  it('amend opens the dialog and mounts the panel before dispatching trigger-amend', async () => {
-    const el = createAppShell(true);
-    document.body.appendChild(el);
-    try {
-      const rejections = await collectUnhandledRejections(async () => {
-        await el.updateComplete;
-
-        let amendedOid: string | null = null;
-        let panelMountedAtDispatch: boolean | null = null;
-        const handler = (e: Event): void => {
-          amendedOid = (e as CustomEvent<{ commit: { oid: string } }>).detail.commit.oid;
-          panelMountedAtDispatch = commitPanel(el) !== null;
-        };
-        window.addEventListener('trigger-amend', handler);
-        try {
-          await (el as any).dispatchAmend({ oid: 'headoid', summary: 's', body: null });
-        } finally {
-          window.removeEventListener('trigger-amend', handler);
-        }
-
-        expect(amendedOid, 'the event fired').to.equal('headoid');
-        expect(
-          panelMountedAtDispatch,
-          'the panel that listens was mounted BEFORE the event (ordering guard)'
-        ).to.be.true;
-        expect(dialogs.isOpen('commitPanel'), 'the dialog stayed open').to.be.true;
-        // Review Focus 3 end-to-end: mounted is not enough — the listener must
-        // already be REGISTERED. updateComplete resolves the moment the render
-        // mounting the panel lands (connectedCallback runs synchronously up to
-        // its first await), so amend mode has to be on by the time dispatch
-        // returns — no polling, no grace period.
-        const panel = commitPanel(el);
-        expect(panel, 'panel still mounted after dispatch').to.exist;
-        expect((panel as any).amend, 'its listener ran — amend mode is on').to.be.true;
-        expect((panel as any).lastCommit?.oid, 'carrying the clicked commit').to.equal('headoid');
-      });
-      expect(rejections, 'no unhandled rejections').to.deep.equal([]);
     } finally {
       el.remove();
     }

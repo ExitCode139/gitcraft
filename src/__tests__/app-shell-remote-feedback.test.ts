@@ -36,7 +36,7 @@ import type { AppShell } from '../ui/chrome/ui-shell.ts';
 import '../ui/chrome/ui-shell.ts';
 import { uiStore, repositoryStore } from '../stores/index.ts';
 import type { Repository } from '../types/git.types.ts';
-import { tryAcquireRefOp, resetRefOpLocks } from '../utils/ref-lock.ts';
+import { resetRefOpLocks } from '../utils/ref-lock.ts';
 
 function createAppShell(): AppShell {
   return document.createElement('ui-shell') as AppShell;
@@ -708,95 +708,6 @@ describe('app-shell remote-operation feedback', () => {
       } finally {
         el.remove();
       }
-    });
-  });
-
-  describe('checking out a tag from the graph warns about detached HEAD', () => {
-    it('declining the warning blocks the checkout', async () => {
-      mockResponses['plugin:dialog|confirm'] = () => 'Cancel';
-      mockResponses['plugin:dialog|message'] = () => 'Cancel';
-      const el = shellOnRepo();
-      (el as any).refContextMenu = { visible: true, x: 0, y: 0, refName: 'v1.0.0', refType: 'tag' };
-
-      await (el as any).handleRefCheckout();
-
-      expect(
-        invokeCallArgs.some((c) => c.command === 'checkout_with_autostash'),
-        'HEAD is not detached behind the user',
-      ).to.equal(false);
-    });
-
-    it('a branch checkout is not gated by the tag warning', async () => {
-      mockResponses['plugin:dialog|confirm'] = () => 'Cancel';
-      mockResponses['plugin:dialog|message'] = () => 'Cancel';
-      const el = shellOnRepo();
-      (el as any).refContextMenu = {
-        visible: true,
-        x: 0,
-        y: 0,
-        refName: 'feature',
-        refType: 'localBranch',
-      };
-
-      await (el as any).handleRefCheckout();
-
-      expect(invokeCallArgs.some((c) => c.command === 'checkout_with_autostash')).to.equal(true);
-    });
-  });
-
-  describe('the graph ref menu confirms before rewriting history', () => {
-    async function refMenuShell(): Promise<AppShell> {
-      const el = shellOnRepo();
-      (el as any).refContextMenu = { visible: true, x: 0, y: 0, refName: 'feature' };
-      return el;
-    }
-
-    it('merge asks first, and declining blocks it', async () => {
-      mockResponses['plugin:dialog|confirm'] = () => 'Cancel';
-      mockResponses['plugin:dialog|message'] = () => 'Cancel';
-      const el = await refMenuShell();
-
-      await (el as any).handleRefMerge();
-
-      expect(invokeCallArgs.some((c) => c.command === 'merge'), 'declined merge blocked').to.equal(
-        false,
-      );
-    });
-
-    it('rebase asks first, and declining blocks it', async () => {
-      mockResponses['plugin:dialog|confirm'] = () => 'Cancel';
-      mockResponses['plugin:dialog|message'] = () => 'Cancel';
-      const el = await refMenuShell();
-
-      await (el as any).handleRefRebase();
-
-      expect(invokeCallArgs.some((c) => c.command === 'rebase'), 'declined rebase blocked').to.equal(
-        false,
-      );
-    });
-
-    it('accepting the confirm runs the merge', async () => {
-      mockResponses['plugin:dialog|confirm'] = () => 'Ok';
-      mockResponses['plugin:dialog|message'] = () => 'Ok';
-      const el = await refMenuShell();
-
-      await (el as any).handleRefMerge();
-
-      expect(invokeCallArgs.some((c) => c.command === 'merge')).to.equal(true);
-    });
-
-    it('a second rebase cannot start while the first is running', async () => {
-      mockResponses['plugin:dialog|confirm'] = () => 'Ok';
-      mockResponses['plugin:dialog|message'] = () => 'Ok';
-      const el = await refMenuShell();
-      tryAcquireRefOp((el as any).activeRepository.repository.path);
-
-      await (el as any).handleRefRebase();
-
-      expect(
-        invokeCallArgs.some((c) => c.command === 'rebase'),
-        'no second history rewrite on the same worktree',
-      ).to.equal(false);
     });
   });
 

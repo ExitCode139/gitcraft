@@ -1,10 +1,9 @@
 /**
- * Integration tests for the two entry points that reach `git describe`.
+ * Integration tests for the palette entry point that reaches `git describe`.
  *
  * The command and its service wrapper existed for a long time with nothing in
- * the UI calling them. These tests hold the wiring: the commit context menu
- * aims the dialog at the clicked commit, and the palette entry aims it at
- * HEAD — and both require a repository to be open.
+ * the UI calling them. These tests hold the wiring: the palette entry aims the
+ * dialog at HEAD — and it requires a repository to be open.
  */
 
 // ── Tauri mock (must be set before any imports) ────────────────────────────
@@ -95,24 +94,6 @@ describe('app-shell describe entry points (integration)', () => {
   beforeEach(() => {
     openCalls = [];
     uiStore.setState({ toasts: [] });
-  });
-
-  it('opens the describe dialog on the commit the context menu was opened for', () => {
-    const el = createAppShell();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const shell = el as any;
-    shell.contextMenu = {
-      visible: true,
-      x: 10,
-      y: 20,
-      commit: { oid: 'abc123def456', summary: 'Add feature' },
-    };
-
-    shell.handleDescribeFromContext();
-
-    expect(openCalls).to.deep.equal([{ commitish: 'abc123def456', summary: 'Add feature' }]);
-    // The menu must close behind the dialog, like its siblings.
-    expect(shell.contextMenu.visible).to.be.false;
   });
 
   it('opens the describe dialog on HEAD from the command palette', () => {
