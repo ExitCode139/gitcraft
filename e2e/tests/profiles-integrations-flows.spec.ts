@@ -1978,49 +1978,54 @@ test.describe('Connection statuses', () => {
 // ---------------------------------------------------------------------------
 
 test.describe('Keyboard & a11y', () => {
-  // Escape handling is implemented in the Profile Manager (window-level keydown
-  // listener), but the existing app-shell `keyboardService` shortcut registers
-  // a global Escape handler that calls preventDefault+stopPropagation in the
-  // bubble phase; in the Playwright environment a synthetic Escape dispatch
-  // does not reach the window-capture listener for reasons we couldn't fully
-  // pin down. The functional behaviour exists in the manual app; documenting
-  // the gap and re-enabling these as a follow-up.
-  test.fixme('Escape closes the Profile Manager dialog', async ({ page }) => {
+  // Escape handling was previously pinned with synthetic
+  // `window.dispatchEvent` events — but an event dispatched on `window` has a
+  // propagation path of just window, so it never reached the document-level
+  // (ui-modal) or the element-focus-anchored capture listeners the app actually
+  // uses. Re-enabled below with real `page.keyboard.press('Escape')` trusted
+  // events, which propagate from the focused element through the whole tree:
+  // the Profile Manager's window-capture handler and ui-modal's document
+  // handler both fire, and the global keyboardService correctly mutes itself
+  // while an overlay is open (isOverlayOpen gate), so nothing double-handles.
+  test('Escape closes the Profile Manager dialog', async ({ page }) => {
     const dialogs = new DialogsPage(page);
     await setupOpenRepository(page);
     await openProfileManager(page, dialogs);
 
-    await expect(page.locator('ui-profile-manager-dialog[open]')).toBeVisible();
-    await page.evaluate(() => {
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-    });
-    await expect(page.locator('ui-profile-manager-dialog[open]')).not.toBeVisible({ timeout: 3000 });
+    // The host element is always 0×0 (its whole render is a position:fixed
+    // overlay), so Playwright reads it as hidden regardless of `open`. Assert on
+    // the rendered overlay instead — it exists while open and is torn down to
+    // `nothing` when closed.
+    const overlay = page.locator('ui-profile-manager-dialog .dialog-overlay');
+    await expect(overlay).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(overlay).not.toBeVisible({ timeout: 3000 });
   });
 
-  test.fixme('Escape from create form backs out to the list (does not destroy the whole dialog)', async ({ page }) => {
+  test('Escape from create form backs out to the list (does not destroy the whole dialog)', async ({ page }) => {
     const dialogs = new DialogsPage(page);
     await setupOpenRepository(page);
     await openProfileManager(page, dialogs);
+
+    // See the note in the test above: assert on the rendered overlay, not the
+    // always-0×0 host element.
+    const overlay = page.locator('ui-profile-manager-dialog .dialog-overlay');
 
     await dialogs.profileManager.addProfileButton.click();
     await expect(page.getByRole('button', { name: 'Save Profile' })).toBeVisible();
 
-    await page.evaluate(() => {
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-    });
+    await page.keyboard.press('Escape');
     // Dialog should still be open, but back on the list view.
-    await expect(page.locator('ui-profile-manager-dialog[open]')).toBeVisible();
+    await expect(overlay).toBeVisible();
     await expect(dialogs.profileManager.addProfileButton).toBeVisible();
     await expect(page.getByRole('button', { name: 'Save Profile' })).not.toBeVisible();
 
     // Second Escape: now on list → closes.
-    await page.evaluate(() => {
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-    });
-    await expect(page.locator('ui-profile-manager-dialog[open]')).not.toBeVisible({ timeout: 3000 });
+    await page.keyboard.press('Escape');
+    await expect(overlay).not.toBeVisible({ timeout: 3000 });
   });
 
-  test.fixme('GitHub dialog can be closed with Escape from any tab', async ({ page }) => {
+  test('GitHub dialog can be closed with Escape from any tab', async ({ page }) => {
     const dialogs = new DialogsPage(page);
     await setupProfilesAndAccounts(page, {
       profiles: [workProfile],
@@ -2049,9 +2054,7 @@ test.describe('Keyboard & a11y', () => {
 
     // Switch to a non-Connection tab — Escape should still close.
     await dialogs.github.pullRequestsTab.click();
-    await page.evaluate(() => {
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-    });
+    await page.keyboard.press('Escape');
     await expect(dialogs.github.dialog).not.toBeVisible({ timeout: 3000 });
   });
 
