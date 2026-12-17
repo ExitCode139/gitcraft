@@ -29,7 +29,7 @@ import { repositoryStore } from '../../stores/repository.store.ts';
 import { fuzzyScore } from '../../utils/fuzzy-search.ts';
 import '../dialogs/ui-branch-cleanup-dialog.ts';
 import type { UiBranchCleanupDialog } from '../dialogs/ui-branch-cleanup-dialog.ts';
-import type { Branch, Stack } from '../../types/git.types.ts';
+import type { Branch, Commit, Stack } from '../../types/git.types.ts';
 import type { Worktree } from '../../services/git.service.ts';
 import { samePath } from '../../utils/path-compare.ts';
 import { openOrSwitchWorktreeTab } from '../../utils/worktree-tabs.ts';
@@ -431,6 +431,14 @@ export class UiBranchList extends LitElement {
         background: var(--color-warning-bg);
       }
 
+      /* P2b slice 1: commit → HEAD-row cherry-pick drop (Q1 ruling: HEAD-only).
+         Primary tokens — same source as the base drop-target highlight; no
+         new color literals (dark-theme audit baseline). */
+      .branch-item.drop-target-cherry {
+        outline-color: var(--color-primary);
+        background: var(--color-primary-bg);
+      }
+
       .drop-indicator {
         position: absolute;
         right: var(--spacing-sm);
@@ -449,6 +457,11 @@ export class UiBranchList extends LitElement {
       .drop-indicator.rebase {
         background: var(--color-warning-bg);
         color: var(--color-warning);
+      }
+
+      .drop-indicator.cherry {
+        background: var(--color-primary-bg);
+        color: var(--color-primary);
       }
 
       /* Filter and sort controls */
@@ -727,6 +740,10 @@ export class UiBranchList extends LitElement {
   @state() private draggingBranch: Branch | null = null;
   @state() private dropTargetBranch: Branch | null = null;
   @state() private dropAction: 'merge' | 'rebase' | null = null;
+  /** P2b slice 1: branch name currently highlighted as a commit drop target
+   *  (cherry-pick, HEAD-only). Kept separate from dropTargetBranch so the
+   *  protected branch→branch merge path is never re-purposed. */
+  @state() private cherryDropTarget: string | null = null;
   @state() private filterText = '';
   @state() private sortMode: BranchSortMode = 'name';
   @state() private showFilter = false;
@@ -2471,6 +2488,9 @@ export class UiBranchList extends LitElement {
     const isDragging = this.activeDragBranch?.name === branch.name;
     const isDropTarget = this.dropTargetBranch?.name === branch.name;
     const dropClass = isDropTarget ? `drop-target drop-target-${this.dropAction}` : '';
+    // P2b slice 1: commit-drop highlight (HEAD row, cherry-pick).
+    const cherryClass =
+      this.cherryDropTarget === branch.name ? 'drop-target drop-target-cherry' : '';
     const staleClass = this.isBranchStale(branch) ? 'stale' : '';
     const hiddenClass = this.hiddenBranches.has(branch.name) ? 'hidden-branch' : '';
     const showUpstreamLine = this.hasDivergentUpstream(branch);
@@ -2480,7 +2500,7 @@ export class UiBranchList extends LitElement {
 
     return html`
       <li
-        class="branch-item ${branch.isHead ? 'active' : ''} ${isDragging ? 'dragging' : ''} ${dropClass} ${staleClass} ${hiddenClass} ${this.contextMenu.visible && this.contextMenu.branch?.name === branch.name ? 'context-target' : ''}"
+        class="branch-item ${branch.isHead ? 'active' : ''} ${isDragging ? 'dragging' : ''} ${dropClass} ${cherryClass} ${staleClass} ${hiddenClass} ${this.contextMenu.visible && this.contextMenu.branch?.name === branch.name ? 'context-target' : ''}"
         role="listitem"
         draggable=${!branch.isHead && !this.operationInProgress ? 'true' : 'false'}
         @click=${() => this.handleBranchClick(branch)}
@@ -2507,6 +2527,9 @@ export class UiBranchList extends LitElement {
         ${isDropTarget ? html`
           <span class="drop-indicator ${this.dropAction}">${this.dropAction === 'merge' ? 'Merge' : 'Rebase'}</span>
         ` : nothing}
+        ${this.cherryDropTarget === branch.name ? html`
+          <span class="drop-indicator cherry">Cherry-pick</span>
+        ` : nothing}
       </li>
     `;
   }
@@ -2529,10 +2552,24 @@ export class UiBranchList extends LitElement {
     this.draggingBranch = null;
     this.dropTargetBranch = null;
     this.dropAction = null;
+    this.cherryDropTarget = null;
     dragDropService.endDrag();
   }
 
   private handleDragOver(e: DragEvent, branch: Branch): void {
+    // P2b slice 1: commit drags (ui-commit-list → HEAD row only, Q1 ruling).
+    // Non-HEAD rows deliberately do NOT preventDefault — the browser's native
+    // no-drop cursor IS the forbidden state. Mutually exclusive with the
+    // branch-source path below (the service carries one type per session),
+    // so the protected branch→branch flow is untouched.
+    if (this.activeCommitDrag) {
+      if (!branch.isHead) return;
+      e.preventDefault();
+      e.dataTransfer!.dropEffect = 'move';
+      this.cherryDropTarget = branch.name;
+      return;
+    }
+
     // Cross-instance drags: local and remote rows live in DIFFERENT
     // ui-branch-list instances now, so `draggingBranch` (instance state) is
     // null here even while the user IS dragging a branch. dragDropService is
@@ -2556,7 +2593,23 @@ export class UiBranchList extends LitElement {
     return current?.type === 'branch' ? (current.data as Branch) : null;
   }
 
+  /** P2b slice 1: the commit being dragged (ui-commit-list source), if any.
+   *  Mutually exclusive with activeDragBranch — the service carries exactly
+   *  one item type per drag session. */
+  private get activeCommitDrag(): Commit | null {
+    const current = dragDropService.getCurrentDrag();
+    return current?.type === 'commit' ? (current.data as Commit) : null;
+  }
+
   private handleDragEnter(e: DragEvent, branch: Branch): void {
+    // P2b slice 1: commit drop highlight (HEAD-only, see handleDragOver).
+    if (this.activeCommitDrag) {
+      if (!branch.isHead) return;
+      e.preventDefault();
+      this.cherryDropTarget = branch.name;
+      return;
+    }
+
     const source = this.activeDragBranch;
     // Can't drop on self
     if (!source || source.name === branch.name) return;
@@ -2575,10 +2628,36 @@ export class UiBranchList extends LitElement {
       this.dropTargetBranch = null;
       this.dropAction = null;
     }
+    // P2b slice 1: clear the cherry-pick highlight for this row too.
+    if (this.cherryDropTarget === branch.name) {
+      this.cherryDropTarget = null;
+    }
   }
 
   private async handleDrop(e: DragEvent, targetBranch: Branch): Promise<void> {
     e.preventDefault();
+
+    // P2b slice 1: commit drop (HEAD-only, Q1 ruling). The list runs NO git
+    // operation for a commit drop — it hands the commit to the shell, which
+    // opens the cherry-pick dialog. The dialog claims the ref-op lock itself
+    // when executing (with its own refusal toast), so this guard only refuses
+    // while an operation is already running. A refused drop STILL ends the
+    // drag session — a stale service state would mis-arm later drop targets.
+    if (this.activeCommitDrag) {
+      const commit = this.activeCommitDrag;
+      if (targetBranch.isHead && !this.operationInProgress) {
+        this.dispatchEvent(
+          new CustomEvent('cherry-pick-request', {
+            detail: { commit },
+            bubbles: true,
+            composed: true,
+          }),
+        );
+      }
+      dragDropService.endDrag();
+      this.cherryDropTarget = null;
+      return;
+    }
 
     // Fallback to the global drag item: the source row may live in another
     // list instance (remote -> local drag-merge).
