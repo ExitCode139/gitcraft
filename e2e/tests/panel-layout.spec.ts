@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { setupTauriMocks, initializeRepositoryStore } from '../fixtures/tauri-mock';
+import { setupTauriMocks, initializeRepositoryStore, setupOpenRepository } from '../fixtures/tauri-mock';
 
 /**
  * Panel-layout regressions for the windowed-mode squash.
@@ -80,15 +80,13 @@ test.describe('Panel layout — windowed mode with wide-screen stored widths', (
       .toBeGreaterThanOrEqual(400);
   });
 
-  test('widening the window gives the extra width to the detail dock, not the commit column', async ({
+  test('widening the window scales the columns proportionally, not just the commit column', async ({
     page,
   }) => {
-    // Dock stored at the small default, so a 1280px window has POSITIVE free
-    // space and the growth-column question is live. This is exactly the old
-    // bug's condition: with the dock width discarded (1600 cap) the dock fell
-    // back to 360 and the flex:1 center column ate every extra pixel, while
-    // Tower's layout keeps the commit column stable and lets the third column
-    // expand (user's Tower comparison, 2026-12-17).
+    // The proportional-resize model (2026-12-17): every user-set column
+    // follows the window factor, so the commit column no longer swallows the
+    // whole widening (the old flex:1-center behavior the user's Tower
+    // comparison flagged). Dock stored small so the widening is not clamped.
     await setupTauriMocks(page);
     await page.addInitScript(() => {
       localStorage.setItem('gn-left-panel-width', '343');
@@ -100,6 +98,44 @@ test.describe('Panel layout — windowed mode with wide-screen stored widths', (
     await initializeRepositoryStore(page);
     await page.setViewportSize({ width: 1280, height: 800 });
 
+    const left = page.locator('ui-shell .main-content > aside');
+    const center = page.locator('ui-shell .center-panel');
+    const dock = page.locator('ui-shell .main-content > ui-right-pane');
+    await expect(left).toBeVisible();
+    await expect(center).toBeVisible();
+    await expect(dock).toBeVisible();
+    const before = {
+      left: (await left.boundingBox())!.width,
+      center: (await center.boundingBox())!.width,
+      dock: (await dock.boundingBox())!.width,
+    };
+
+    await page.setViewportSize({ width: 1580, height: 800 }); // factor 1.234
+    await expect
+      .poll(
+        async () => {
+          const l = (await left.boundingBox())!.width;
+          const c = (await center.boundingBox())!.width;
+          const d = (await dock.boundingBox())!.width;
+          // Every column grows; the commit column takes at most half of the
+          // +300px (proportional, not the old all-to-center behavior).
+          return (
+            l - before.left >= 40 &&
+            d - before.dock >= 40 &&
+            c - before.center <= 150
+          );
+        },
+        { message: 'all columns scale proportionally on widening' }
+      )
+      .toBe(true);
+  });
+
+  test('the dock divider drags the stable center column in working mode', async ({
+    page,
+  }) => {
+    await setupOpenRepository(page);
+    await page.setViewportSize({ width: 1280, height: 800 });
+
     const center = page.locator('ui-shell .center-panel');
     const dock = page.locator('ui-shell .main-content > ui-right-pane');
     await expect(center).toBeVisible();
@@ -107,16 +143,30 @@ test.describe('Panel layout — windowed mode with wide-screen stored widths', (
     const beforeCenter = (await center.boundingBox())!.width;
     const beforeDock = (await dock.boundingBox())!.width;
 
-    await page.setViewportSize({ width: 1580, height: 800 });
+    const divider = page.locator('ui-shell [title="Resize detail pane"]');
+    const box = (await divider.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 120, box.y + box.height / 2, {
+      steps: 5,
+    });
+    await page.mouse.up();
+
     await expect
       .poll(
         async () => {
-          const c = (await center.boundingBox())?.width ?? 0;
-          const d = (await dock.boundingBox())?.width ?? 0;
-          return c - beforeCenter <= 50 && d - beforeDock >= 250;
+          const c = (await center.boundingBox())!.width;
+          const d = (await dock.boundingBox())!.width;
+          // Rightward drag hands space to the center; the remainder column
+          // yields by the same amount (no flex-grow snap-back).
+          return c - beforeCenter >= 80 && d - beforeDock <= -60;
         },
-        { message: 'the +300px lands on the dock while the commit column stays put' }
+        { message: 'center grows by the drag delta while the dock yields' }
       )
       .toBe(true);
+    const stored = await page.evaluate(() =>
+      localStorage.getItem('gn-center-panel-width')
+    );
+    expect(stored).not.toBeNull();
   });
 });

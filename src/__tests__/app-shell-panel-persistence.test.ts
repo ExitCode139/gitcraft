@@ -128,6 +128,9 @@ describe('app-shell detail dock geometry (Task 5)', () => {
 
   it('dock width drag persists to gn-detail-dock-width and clamps to [240,640] on a small window', () => {
     const el = createAppShell();
+    // The dock divider only drags the dock in graph mode; in the non-graph
+    // modes it sizes the stable center column (pinned in the describe below).
+    (el as any).centerMode = 'graph';
     // jsdom's innerWidth is 1024, so the window-proportional cap floors at
     // the historical 640 — narrow windows keep the old behavior exactly.
     // Dragging LEFT grows the dock: it sits right of the divider, so moving
@@ -153,6 +156,7 @@ describe('app-shell detail dock geometry (Task 5)', () => {
     Object.defineProperty(window, 'innerWidth', { value: 1920, configurable: true });
     try {
       const el = createAppShell();
+      (el as any).centerMode = 'graph';
       expect((el as any).detailDockWidth, 'wide-screen default').to.equal(480);
       // delta -700 from 480 → 1180: past the old 640 ceiling but under the
       // dynamic cap, so it lands exactly where the pointer says.
@@ -234,6 +238,58 @@ describe('app-shell detail dock geometry (Task 5)', () => {
       expect(localStorage.getItem('gn-detail-dock-visible')).to.equal('1');
       expect(dock.style.display).to.not.equal('none');
     } finally {
+      el.remove();
+    }
+  });
+});
+
+describe('center column width and proportional window resize', () => {
+  it('the dock divider sizes the stable center column in non-graph modes', () => {
+    localStorage.clear();
+    const el = createAppShell();
+    const shell = el as any;
+    expect(shell.centerPanelWidth).to.equal(480);
+    shell.handleResizeStart({ preventDefault() {}, clientX: 1000, clientY: 0 }, 'dock');
+    shell.resizePendingClientX = 1120; // +120 rightward
+    shell.resizePendingClientY = null;
+    shell.applyPendingResize();
+    shell.handleResizeEnd();
+    expect(shell.centerPanelWidth).to.equal(600);
+    expect(localStorage.getItem('gn-center-panel-width')).to.equal('600');
+  });
+
+  it('the dock divider keeps dragging the dock in graph mode', () => {
+    localStorage.clear();
+    const el = createAppShell();
+    const shell = el as any;
+    shell.centerMode = 'graph';
+    shell.handleResizeStart({ preventDefault() {}, clientX: 1000, clientY: 0 }, 'dock');
+    shell.resizePendingClientX = 900; // -100 leftward → dock +100
+    shell.resizePendingClientY = null;
+    shell.applyPendingResize();
+    shell.handleResizeEnd();
+    expect(shell.detailDockWidth).to.equal(460);
+    expect(localStorage.getItem('gn-detail-dock-width')).to.equal('460');
+  });
+
+  it('window resize scales the user-set widths proportionally and persists them', async () => {
+    localStorage.clear();
+    const el = createAppShell();
+    const shell = el as any;
+    const original = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+    try {
+      Object.defineProperty(window, 'innerWidth', { value: 1200, configurable: true });
+      shell.handleWindowResize(); // baseline pass
+      Object.defineProperty(window, 'innerWidth', { value: 1500, configurable: true });
+      shell.handleWindowResize(); // factor 1.25
+      expect(shell.leftPanelWidth).to.equal(350);
+      expect(shell.centerPanelWidth).to.equal(600);
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      expect(localStorage.getItem('gn-left-panel-width')).to.equal('350');
+      expect(localStorage.getItem('gn-center-panel-width')).to.equal('600');
+    } finally {
+      if (original) Object.defineProperty(window, 'innerWidth', original);
+      else delete (window as any).innerWidth;
       el.remove();
     }
   });

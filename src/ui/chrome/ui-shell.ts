@@ -1002,6 +1002,14 @@ export class AppShell extends LitElement {
   @state() private detailDockFileWidth = loadNumber('gn-dock-file-width', 280, 200, 400);
   @state() private detailDockVisible = loadBoolean('gn-detail-dock-visible', true);
 
+  // Center column width for the non-graph modes. There the commit column is
+  // the STABLE column (the dock is the remainder / flex-grow column), so the
+  // dock divider drags this width and the proportional window-resize scaling
+  // scales it; graph mode ignores it (the center is flex:1 there and the
+  // divider keeps dragging the dock). The 400 floor matches .center-panel's
+  // min-width so a drag can never ask for less than the CSS floor.
+  @state() private centerPanelWidth = loadNumber('gn-center-panel-width', 480, 400, 960);
+
   // Tower layout (G3): the sidebar ref filter. When set, the graph list shows
   // only commits reachable from the ref's tip (the canvas walks parentIds).
   // Owned here, bound to the canvas; cleared by the chip, the History header,
@@ -1261,6 +1269,12 @@ export class AppShell extends LitElement {
   // Bound event handlers for cleanup
   private boundHandleMouseMove = this.handleResizeMove.bind(this);
   private boundHandleMouseUp = this.handleResizeEnd.bind(this);
+  private boundHandleWindowResize = this.handleWindowResize.bind(this);
+  // Proportional live resize: the shell width the user-set panel widths were
+  // last scaled against; 0 = not baselined yet. Re-baselined on every resize
+  // event, including during divider drags (which set absolute widths).
+  private lastResizeShellWidth = 0;
+  private persistWidthsTimer: ReturnType<typeof setTimeout> | null = null;
 
   private boundHandleKeyDown = this.handleKeyDown.bind(this);
 
@@ -1877,6 +1891,9 @@ export class AppShell extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
+    // Proportional live resize (see handleWindowResize): the shell is the
+    // owner of the user-set panel widths, so it owns the resize listener too.
+    window.addEventListener('resize', this.boundHandleWindowResize);
     // The ref lock is module state shared with the sidebar lists, so a claim
     // taken there must re-render this component's ?disabled bindings too.
     this.unsubscribeRefOps = subscribeRefOps(() => {
@@ -2473,6 +2490,11 @@ export class AppShell extends LitElement {
     this.autoFetchUnsubscribe?.();
     if (this.focusHandler) {
       window.removeEventListener('focus', this.focusHandler);
+    }
+    window.removeEventListener('resize', this.boundHandleWindowResize);
+    if (this.persistWidthsTimer !== null) {
+      clearTimeout(this.persistWidthsTimer);
+      this.persistWidthsTimer = null;
     }
     // Stop periodic token validation
     unifiedProfileService.stopPeriodicTokenValidation();
@@ -3619,7 +3641,11 @@ export class AppShell extends LitElement {
     this.resizeStartPos = e.clientX;
     this.resizeStartPosY = e.clientY;
     if (type === 'left') this.resizeStartValue = this.leftPanelWidth;
-    else if (type === 'dock') this.resizeStartValue = this.detailDockWidth;
+    else if (type === 'dock')
+      // Non-graph modes size the stable CENTER column with this divider (the
+      // dock is the remainder column); graph mode keeps dragging the dock.
+      this.resizeStartValue =
+        this.centerMode === 'graph' ? this.detailDockWidth : this.centerPanelWidth;
     else if (type === 'dockFile') this.resizeStartValue = this.detailDockFileWidth;
     else this.resizeStartValue = this.outputPanelHeight;
     this.classList.add('resizing', 'resizing-h');
@@ -3675,12 +3701,22 @@ export class AppShell extends LitElement {
     if (this.resizing === 'left') {
       this.leftPanelWidth = Math.max(200, Math.min(520, this.resizeStartValue + deltaX));
     } else if (this.resizing === 'dock') {
-      // Dragging LEFT grows the dock: it sits right of the divider, so moving
-      // the divider away from the dock (leftward) hands that space to it.
-      this.detailDockWidth = Math.max(
-        240,
-        Math.min(this.dockWidthCap(), this.resizeStartValue - deltaX)
-      );
+      if (this.centerMode === 'graph') {
+        // Dragging LEFT grows the dock: it sits right of the divider, so moving
+        // the divider away from the dock (leftward) hands that space to it.
+        this.detailDockWidth = Math.max(
+          240,
+          Math.min(this.dockWidthCap(), this.resizeStartValue - deltaX)
+        );
+      } else {
+        // Non-graph: dragging RIGHT grows the stable center column; the dock
+        // is the remainder column (flex-grow), so it yields as the center
+        // grows — no flex-grow snap-back fighting the divider.
+        this.centerPanelWidth = Math.max(
+          400,
+          Math.min(960, this.resizeStartValue + deltaX)
+        );
+      }
     } else if (this.resizing === 'dockFile') {
       // Dragging RIGHT widens the dock's file column (content shrinks).
       this.detailDockFileWidth = Math.max(200, Math.min(400, this.resizeStartValue + deltaX));
@@ -3728,7 +3764,8 @@ export class AppShell extends LitElement {
     if (finishedSide === 'left') {
       saveNumber('gn-left-panel-width', this.leftPanelWidth);
     } else if (finishedSide === 'dock') {
-      saveNumber('gn-detail-dock-width', this.detailDockWidth);
+      if (this.centerMode === 'graph') saveNumber('gn-detail-dock-width', this.detailDockWidth);
+      else saveNumber('gn-center-panel-width', this.centerPanelWidth);
     } else if (finishedSide === 'dockFile') {
       saveNumber('gn-dock-file-width', this.detailDockFileWidth);
     } else if (finishedSide === 'output') {
@@ -3741,6 +3778,49 @@ export class AppShell extends LitElement {
       cancelAnimationFrame(this.resizeRafId);
       this.resizeRafId = null;
     }
+  }
+
+  /**
+   * Window resize → scale the user-set panel widths proportionally, so the
+   * columns follow the window instead of one growth column swallowing every
+   * extra pixel (the user's Tower comparison, 2026-12-17). Graph mode scales
+   * left + dock (the center is the graph's flex:1); non-graph scales left +
+   * center (the dock is the remainder column). Divider drags set absolute
+   * widths, so a resize during one only re-baselines the factor.
+   */
+  private handleWindowResize(): void {
+    const width = this.offsetWidth || window.innerWidth;
+    if (this.resizing || !this.lastResizeShellWidth) {
+      this.lastResizeShellWidth = width;
+      return;
+    }
+    const factor = width / this.lastResizeShellWidth;
+    this.lastResizeShellWidth = width;
+    if (!(factor > 0) || factor === 1) return;
+    this.leftPanelWidth = Math.max(200, Math.min(520, Math.round(this.leftPanelWidth * factor)));
+    if (this.centerMode === 'graph') {
+      this.detailDockWidth = Math.max(
+        240,
+        Math.min(MAX_DETAIL_DOCK_WIDTH, Math.round(this.detailDockWidth * factor))
+      );
+    } else {
+      this.centerPanelWidth = Math.max(
+        400,
+        Math.min(960, Math.round(this.centerPanelWidth * factor))
+      );
+    }
+    this.schedulePersistPanelWidths();
+  }
+
+  /** Debounced write of the scaled widths (resize fires at pointer rate). */
+  private schedulePersistPanelWidths(): void {
+    if (this.persistWidthsTimer !== null) clearTimeout(this.persistWidthsTimer);
+    this.persistWidthsTimer = setTimeout(() => {
+      this.persistWidthsTimer = null;
+      saveNumber('gn-left-panel-width', this.leftPanelWidth);
+      if (this.centerMode === 'graph') saveNumber('gn-detail-dock-width', this.detailDockWidth);
+      else saveNumber('gn-center-panel-width', this.centerPanelWidth);
+    }, 300);
   }
 
   private handleCommitSelected(e: CustomEvent<CommitSelectedEvent>): void {
@@ -5677,6 +5757,7 @@ export class AppShell extends LitElement {
               <main
                 id="main-content"
                 class="center-panel ${this.centerMode === 'graph' ? '' : 'center-hidden-graph'} ${this.centerMode === 'working-copy' ? 'center-wc' : ''}"
+                style="${this.centerMode === 'graph' ? '' : `width: ${this.centerPanelWidth}px;`}"
                 tabindex="-1"
               >
                 ${this.activeRepository.repository.state !== 'clean' || this.hasConflictedFiles
