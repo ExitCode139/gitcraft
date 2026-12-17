@@ -159,3 +159,11 @@ Lit 本身近零开销；交互顺滑度取决于上表工程手段。若将来�
 - Node.js ≥20 + npm
 - Windows：WebView2 Runtime（Win10/11 自带）、VS Build Tools（git2 vendored openssl 需要 C 工具链，或启用 vcpkg）
 - 可选：Git（底座开发本身需要）
+
+## 11. 现状核对（2026-12-17，P2b 开工前）
+
+- **P0 + P1 收官**：tag `v0.1.0`（@ `ab40eb9`）。P1 各切片（S1–S5、P1-6、Tower Focus）实施状态见 `DESIGN-P1.md`。
+- **Tower 重写改变了 §7.2 的技术前提**：`gn-graph-canvas` 已整体删除，提交行改为 DOM 列表（`ui-commit-list`，`role="listbox"/"option"`）；中栏为四模式（graph / working-copy / stashes / pull-requests），详情 dock 为全模式常驻右列。P2a spike 的 Q1（canvas 拖源）结论作废，P2b 改走 DOM 行原生 `draggable` 路线——更简单、风险更低。详见 `docs/superpowers/specs/2026-12-17-p2b-drag-system-design.md`。
+- **布局批次（2026-12-17）**：增长列互换（非 graph 模式 dock 为增长列）、窗口等比缩放、`gn-center-panel-width` 持久化、深色主题单一来源（settings.store）、左栏 200px 地板。P2b 横切约束：拖拽样式走主题 token、分隔线拖拽与行拖拽不冲突、拖源按模式可见性限定。
+- **§9 风险表「Tauri 拖拽 API 能力未知」已兑现**：P2a spike（2026-12-12/13）完成，Q1/Q3/Q4/Q5 结论在案，Q2（原生文件拖入）待手测。
+- **P3 范围相应收缩**：Tower 重写已提前落地部分专项 UI——交互式 rebase 对话框（含 DOM 拖拽排序）、PR 列表、blame 视图（dock view）、冲突入口（操作横幅 → Resolve Conflicts）。P3 从「新建专项 UI」收缩为「键盘流体系 + 既有专项差距对齐」，开工前先做差距盘点。
