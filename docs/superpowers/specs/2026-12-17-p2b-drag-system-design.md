@@ -42,8 +42,8 @@ Q2(资源管理器原生文件拖入 WebView2)仍待手测——**仅门控切�
 | 工作副本 | `ui-working-copy`(Staged/Changes/Untracked 分组) | 仅 `working-copy` 模式(默认模式) | 拖源+落点(切片 3,应用内) |
 | Stash 列表 | `ui-stash-list` | 仅 `stashes` 模式 | 拖源(切片 4) |
 | 详情 dock | `ui-right-pane` | 全模式常驻 | 非拖拽面 |
-| 拖拽服务 | `drag-drop.service.ts`(`DragItemType`/`DropAction`/`makeDraggable`/`makeDropZone`) | 有单测,**无生产调用点** | P2b 共享层(见 §4) |
-| cherry-pick 对话框 | `ui-cherry-pick-dialog` | shell 常驻挂载 | 切片 1 drop 确认流复用 |
+| 拖拽服务 | `drag-drop.service.ts`(`DragItemType`/`DropAction`/`makeDraggable`/`makeDropZone`) | 有单测;**服务状态已有生产消费者**(branch-list 用 `startDrag`/`endDrag`/`getCurrentDrag`,ui-branch-list.ts:14/:2525/:2532/:2553);仅 `makeDraggable`/`makeDropZone` 辅助函数无调用点 | P2b 共享层(**纯增量扩展**,见 §4) |
+| cherry-pick 对话框 | `ui-cherry-pick-dialog` | shell 常驻挂载,但**从未被 `.open()`**(仅 `@query` 引用)——切片 1 是首个调用者 | 切片 1 drop 确认流复用 |
 
 关键事实:
 
@@ -62,7 +62,8 @@ Q2(资源管理器原生文件拖入 WebView2)仍待手测——**仅门控切�
 决定与理由:
 
 - 四个新拖拽统一走 drag-drop.service:服务扩展 `DragItemType += 'stash'`、`DropAction += 'apply-stash'`(命名实施时定);affordance 样式(dragover 高亮类、`dropEffect='none'` + `cursor:not-allowed`)做成服务级辅助 + token 化 CSS。
-- 既有分支→分支拖拽**不迁移**(非目标;动它只有回归风险没有收益)。
+- **纯增量扩展(builder-check 裁决 Q3)**:服务状态已有生产消费者——`ui-branch-list` 用 `startDrag`/`endDrag`/`getCurrentDrag` 支撑 local↔remote drag-merge。对 `startDrag`/`endDrag` 语义或 `body.dragging`/`data-drag-type` 契约的任何改动都会回归分支拖拽,直接违反「既有拖拽零回归」验收。因此:扩展只加不改;branch-list 视为**受保护消费者**,切片 1 为其补回归测试;affordance CSS **不得**泛用 `body.dragging`/`[data-drag-type]` 选择器(否则分支行在拖拽中会被错误换肤),新样式只挂新类。
+- 既有分支→分支拖拽**不迁移、不重构**(非目标;动它只有回归风险没有收益)。
 - 服务级 `currentDrag` 模块状态 + dataTransfer 双通道并存:跨组件读取以 dataTransfer 为准(服务状态仅作 affordance 判定),与 Q3 结论一致。
 
 ## 5. 切片划分
@@ -72,6 +73,7 @@ Q2(资源管理器原生文件拖入 WebView2)仍待手测——**仅门控切�
 - 服务扩展(stash 类型可此片就位,切片 4 消费)+ affordance 辅助(token 化 CSS:落点高亮、禁止态光标、拖影)。
 - **拖源**:`ui-commit-list` 行 `draggable="true"`;dragstart 写 `{ type: 'commit', oid, summary }`。HEAD 提交可拖(cherry-pick 任意提交合法);操作进行中(rebase/merge/cherry-pick in progress)拖源禁用或落点禁止态。
 - **落点**:分支列表本地分支行(dragover 高亮;drop → 打开 `ui-cherry-pick-dialog` 复用既有确认流 → `cherry_pick` 服务)。远程分支落点不在本片(后续可选)。
+- **⚠ 待用户决策(builder-check Q1)**:后端 `cherry_pick(path, commit_oid, ...)` 只作用于**当前分支**(无分支参数,§2 禁改 Rust);`ui-cherry-pick-dialog.open(commit)` 也不带分支。拖到**非 HEAD 分支行**的语义未定:HEAD-only(非 HEAD 行禁止态,「提交→分支」收窄为「提交→当前分支」)vs checkout-first(确认 → 切到目标分支 → cherry-pick,branch-list drag-merge 先例 ui-branch-list.ts:2691-2758,但切片变大:脏树守卫/两段锁/确认文案)。决策前本片按占位设计,落点行为标注「待定」。
 - **护栏**:drop 处理走 `claimOperation` 操作锁(同分支列表 drop 模式);冲突时复用既有冲突对话框入口。
 - **spike 清理**:跨 shadow 探针蒸馏为正式回归测试入本片;`spike-drag-probe.test.ts` 的 canvas 探针部分删除。
 - e2e:graph 模式,Playwright HTML5 拖拽(真实输入驱动)行→分支行→cherry-pick 对话框出现/执行。
@@ -81,6 +83,8 @@ Q2(资源管理器原生文件拖入 WebView2)仍待手测——**仅门控切�
 - **拖源**:同切片 1。**落点**:`ui-commit-list` 行——dragover 行上/下半区 → 插入指示线(class 切换)。
 - **drop 语义**(DESIGN §7.2「拖提交 A 到提交 B 上 → 排序」):被拖提交从原位移出,插入到目标位置;中间提交相对顺序保持。order 计算为**纯函数**(输入:OID 序列 + 被拖 OID + 插入位置;输出:新序列),单测覆盖。
 - **执行**:`reorderCommits(path, base, newOrder)`;base = 新序列中最老被重排提交的排他父。UI 约束:仅 graph 模式、工作区 clean 守卫由后端既有(`reorder_commits` 双守卫:operation-in-progress + clean worktree),前端前置检查给出友好提示而非裸报错。
+- **merge 守卫(builder-check 裁决 Q2)**:`reorder_commits` 把段内每个提交按**单亲** cherry-pick 重放(history_rewrite.rs:356-363 仅用 `parent(0)`),段内 merge 会被**线性化**——破坏性且非预期。因此:base..HEAD 范围内含任何多亲提交 → 禁止 reorder 拖拽(drop 禁止态 + 提示「含合并的历史请用交互式 rebase」)。merge 历史的重排走既有交互式 rebase 对话框(todo 保留 merge 命令)。守卫落在纯函数 + drop 逻辑 + 测试矩阵三处。
+- **过滤/分页守卫(builder-check 裁决 Q4)**:后端要求 `commit_order` 与完整 `revwalk(HEAD, hide base)` 拓扑集合**集合相等**;而列表带客户端 `searchFilter`/`refFilter` 过滤 + 分页加载(`INITIAL_LIMIT=1000`/`PAGE_LIMIT=500`)——过滤激活或列表未全量加载时,可见相邻行之间可能藏着不可见提交,naive 插入计算必错(后端拒绝或更糟:完整但错误)。因此:**过滤激活或仍有「加载更多」时禁用拖源**(guard + 提示),e2e 加一例。切片 1 不受影响(cherry-pick 只需 OID,不需位置)。
 - **冲突回退**:`has_conflicts` → 错误 toast + 状态重拉(操作横幅呈现);对照 Rust 测试 `test_reorder_commits_reverse_two`(rewrite_tests.rs:1363)与实跑复核语义。
 - 交互模式参照交互式 rebase 对话框(既有 DOM 拖拽排序)——参照模式,不共享代码。
 
@@ -93,6 +97,7 @@ Q2(资源管理器原生文件拖入 WebView2)仍待手测——**仅门控切�
 ### 切片 4:stash→分支应用
 
 - **拖源**:`ui-stash-list` 行(`{ type: 'stash', ... }`)。**落点**:分支列表行 → 既有 `applyStash` 流(含冲突处理)。
+- **⚠ 待用户决策(builder-check Q1 关联)**:后端 `apply_stash(path, index, drop_after)` 按**索引**作用于当前 checkout(无分支参数)。若切片 1 选 checkout-first,本片有具体陷阱:脏树下 `checkoutWithAutoStash` 会压入新 stash,索引整体移位,按索引 apply 会命中错误的 stash(代码库已知索引不稳:冲突事件用 `stashOid` 定位);oid 化 apply 需改 Rust(§2 禁止)。因此若选 checkout-first,本片只能 clean-tree-only——产品决策,随 Q1 一并定。
 - 护栏:操作锁;stash 面板条件挂载不影响拖源(拖拽发生时面板必可见);drop 后走既有 refresh 通道。
 
 ## 6. 横切约束(布局批次 + 既有护栏)
@@ -123,9 +128,19 @@ Q2(资源管理器原生文件拖入 WebView2)仍待手测——**仅门控切�
 - **Q2 手测**(不阻塞切片 1/2/4 与切片 3 应用内路径):已装机版本带探针,拖文件入窗回报屏显文字即可。
 - 每切片交付后默认连续推进;仅在出现需要决策的分叉时停下询问。
 
-## 10. 开放问题(builder 实施时定,不阻塞批准)
+## 10. 开放问题
 
-1. `reorder_commits` 的 `has_conflicts` 精确语义(冲突时工作区状态/恢复路径)——切片 2 以 Rust 测试 + 实跑复核。
-2. `ui-cherry-pick-dialog` 的 open API 参数形态——切片 1 实施时查。
-3. `ui-commit-list` 是否虚拟化(影响 reorder 落点与拖拽期间行稳定性)——切片 1 实施时查;若虚拟化,reorder 交互需按可见窗口计算插入位置。
-4. 服务扩展的 `DropAction` 命名与 affordance CSS 落点(服务级 class vs 组件级)——切片 1 实施时定。
+**待用户决策:**
+
+1. **builder-check Q1:非 HEAD 分支落点语义**(切片 1/4)——HEAD-only vs checkout-first,详见切片 1/4 的「⚠ 待用户决策」段;checkout-first 会连带切片 4 变为 clean-tree-only(stash 索引移位陷阱)。
+
+**builder 实施时定(不阻塞批准):**
+
+2. `reorder_commits` 的 `has_conflicts` 精确语义(冲突时工作区状态/恢复路径)——切片 2 以 Rust 测试 + 实跑复核。
+3. `ui-commit-list` 虚拟化形态——builder-check 已证分页加载(`INITIAL_LIMIT=1000`/`PAGE_LIMIT=500`)+ 客户端过滤;切片 1 实施时确认渲染形态,reorder 插入位置按可见窗口计算。
+4. 服务扩展的 `DropAction` 命名与 affordance CSS 落点(服务级 class vs 组件级)——切片 1 实施时定;**约束:纯增量,branch-list 受保护**(§4)。
+
+**已由 builder-check 核验关闭:**
+
+- ~~`ui-cherry-pick-dialog` open API 参数形态~~ → `.open(commit)` 不带分支,`currentBranch` 仅用于标签;shell 从未 `.open()` 过它,切片 1 是首个调用者。
+- 切片 3 工作副本面(单选模型、`stage_files` 按路径、S5c 乐观移动)与模式/布局锚点——核验与文档一致。
