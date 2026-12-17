@@ -280,8 +280,18 @@ interface NavSnapshot {
  * stayed too narrow for comfortable commit-detail reading. The drag cap is
  * now window-proportional (see dockWidthCap); this persistence ceiling only
  * guards against garbage values, so it sits at a generous fixed bound.
+ *
+ * The bound MUST stay above the widest drag any real window can produce, or
+ * a legitimate stored width is discarded on the next launch and the dock
+ * reopens at its default (the bug this value used to cause: 1600 sat below
+ * the ~1860 cap of a 2560px window, so every wide-screen drag was lost).
+ * The widest consumer display is 8K (7680px): its cap is 7680 − 200 (left
+ * floor) − 420 (center reserve) = 7060. 8192 clears that with headroom
+ * while still rejecting garbage probes like 9999; a stored width beyond the
+ * CURRENT window is not garbage — the dock's flex-shrink yields it down to
+ * its 240px floor (see .main-content > ui-right-pane).
  */
-const MAX_DETAIL_DOCK_WIDTH = 1600;
+const MAX_DETAIL_DOCK_WIDTH = 8192;
 
 /**
  * Fresh-install dock width: large monitors (>=1800px) get a wider dock so

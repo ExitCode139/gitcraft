@@ -185,6 +185,17 @@ describe('app-shell detail dock geometry (Task 5)', () => {
     expect((el as any).detailDockWidth).to.equal(1200);
   });
 
+  it('a dock width a wide-screen drag can produce survives the restart', () => {
+    // 1858 is a real-world value: on a 2560px window the drag cap is
+    // 2560 − 280 (left) − 420 (center reserve) = 1860, so every drag up to
+    // 1860 is legitimate. The persistence guard must not sit below what a
+    // drag can produce, or the stored width is silently discarded on the
+    // next launch and the dock reopens at its default.
+    localStorage.setItem('gn-detail-dock-width', '1858');
+    const el = createAppShell();
+    expect((el as any).detailDockWidth).to.equal(1858);
+  });
+
   it('dock file column width persists to gn-dock-file-width, clamps [200,400]', () => {
     const el = createAppShell();
     dragHorizontal(el, 'dockFile', 280, 700); // delta +420 from default 280 → clamp 400
