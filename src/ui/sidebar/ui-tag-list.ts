@@ -4,7 +4,7 @@
  */
 
 import { LitElement, html, css, nothing } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
+import { customElement, property, state, query } from 'lit/decorators.js';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import { showConfirm } from '../../services/dialog.service.ts';
@@ -13,6 +13,8 @@ import { showErrorWithSuggestion } from '../../services/error-suggestion.service
 import type { Tag, Remote } from '../../types/git.types.ts';
 import { isTopOverlay } from '../../utils/overlay-stack.ts';
 import { confirmDeleteTag, offerRemoteTagDelete } from '../../utils/tag-delete.ts';
+import '../common/ui-context-menu.ts';
+import type { UiContextMenu, UiContextMenuItemSpec } from '../common/ui-context-menu.ts';
 import {
   tryAcquireRefOpOrWarn,
   releaseRefOp,
@@ -34,8 +36,6 @@ interface TagGroup {
 
 interface ContextMenuState {
   visible: boolean;
-  x: number;
-  y: number;
   tag: Tag | null;
 }
 
@@ -116,55 +116,6 @@ export class UiTagList extends LitElement {
         padding: var(--spacing-md);
         color: var(--color-text-muted);
         font-size: var(--font-size-sm);
-      }
-
-      /* Context menu */
-      .context-menu {
-        position: fixed;
-        z-index: var(--z-dropdown, 100);
-        min-width: 140px;
-        background: var(--color-bg-secondary);
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-md);
-        box-shadow: var(--shadow-lg);
-        padding: var(--spacing-xs) 0;
-      }
-
-      .context-menu-item {
-        display: flex;
-        align-items: center;
-        gap: var(--spacing-sm);
-        width: 100%;
-        padding: var(--spacing-xs) var(--spacing-md);
-        border: none;
-        background: none;
-        color: var(--color-text-primary);
-        font-size: var(--font-size-sm);
-        text-align: left;
-        cursor: pointer;
-      }
-
-      .context-menu-item:hover {
-        background: var(--color-bg-hover);
-      }
-
-      .context-menu-item.danger {
-        color: var(--color-error);
-      }
-
-      .context-menu-item.push-remote-item {
-        padding-left: calc(var(--spacing-md) * 2);
-        color: var(--color-text-secondary);
-      }
-
-      .context-menu-item svg {
-        width: 14px;
-        height: 14px;
-        color: var(--color-text-muted);
-      }
-
-      .context-menu-item.danger svg {
-        color: var(--color-error);
       }
 
       /* Filter and sort controls */
@@ -347,7 +298,14 @@ export class UiTagList extends LitElement {
 
   @state() private tags: Tag[] = [];
   @state() private loading = true;
-  @state() private contextMenu: ContextMenuState = { visible: false, x: 0, y: 0, tag: null };
+  /**
+   * Which tag the open context menu acts on. The menu itself is the
+   * ui-context-menu primitive (position, clamping, dismissal); `visible`
+   * tracks the entity for the handlers and drives the Escape/document-click
+   * state reset the primitive cannot see.
+   */
+  @state() private contextMenu: ContextMenuState = { visible: false, tag: null };
+  @query('ui-context-menu') private ctxMenu!: UiContextMenu;
   @state() private filterText = '';
   @state() private sortMode: TagSortMode = 'name';
   @state() private showFilter = false;
@@ -369,6 +327,14 @@ export class UiTagList extends LitElement {
   private remotesLoad: Promise<void> | null = null;
   /** The multi-remote push item's sub-list is open. */
   @state() private pushRemotesExpanded = false;
+  /**
+   * Where the open menu was clicked, so the push picker can RE-SHOW it.
+   * The primitive hides the menu before dispatching ctx-action, and the
+   * push-toggle / late-remote-resolution paths need the menu back at the
+   * same spot — the inline menu never closed across those interactions.
+   */
+  private lastMenuX = 0;
+  private lastMenuY = 0;
   /**
    * The working-tree lock, shared with app-shell and the other sidebar lists.
    *
@@ -466,40 +432,19 @@ export class UiTagList extends LitElement {
   };
 
   private handleKeydown = (e: KeyboardEvent): void => {
-    // A context menu must not eat an Escape aimed at a dialog opened over
-    // it: every global keydown listener fires on the same keypress.
-    if (!isTopOverlay(this)) return;
-    if (e.key === 'Escape' && this.contextMenu.visible) {
+    // The primitive owns the Escape key (topmost-overlay gated, and it hides
+    // itself); this arm only resets the component state in step. Gate on the
+    // PRIMITIVE's stack membership: with a dialog opened over the menu,
+    // neither the menu nor this arm may fire.
+    if (
+      e.key === 'Escape' &&
+      this.contextMenu.visible &&
+      this.ctxMenu?.open &&
+      isTopOverlay(this.ctxMenu)
+    ) {
       this.contextMenu = { ...this.contextMenu, visible: false };
     }
   };
-
-  private handleContextMenuKeydown(e: KeyboardEvent): void {
-    const menu = this.renderRoot.querySelector('.context-menu') as HTMLElement;
-    if (!menu) return;
-
-    const items = Array.from(menu.querySelectorAll('.context-menu-item:not([disabled])')) as HTMLElement[];
-    const currentIndex = items.indexOf(e.target as HTMLElement);
-
-    switch (e.key) {
-      case 'ArrowDown': {
-        e.preventDefault();
-        const next = currentIndex < items.length - 1 ? currentIndex + 1 : 0;
-        items[next]?.focus();
-        break;
-      }
-      case 'ArrowUp': {
-        e.preventDefault();
-        const prev = currentIndex > 0 ? currentIndex - 1 : items.length - 1;
-        items[prev]?.focus();
-        break;
-      }
-      case 'Escape':
-        e.preventDefault();
-        this.contextMenu = { ...this.contextMenu, visible: false };
-        break;
-    }
-  }
 
   private handleTagItemKeydown(e: KeyboardEvent, tag: Tag): void {
     if (e.key === 'Enter' || e.key === ' ') {
@@ -509,41 +454,32 @@ export class UiTagList extends LitElement {
   }
 
   async updated(changedProperties: Map<string, unknown>): Promise<void> {
-    // Tower layout (G3) moved this list into the narrow sidebar — the same
-    // geometry that pushed the BRANCH list's raw position:fixed menus off the
-    // window edges. Keep the open menu inside the viewport after every render.
-    this.clampContextMenuToViewport();
+    // The primitive's items are snapshots: re-derive them for the OPEN menu
+    // when state they bind to moves — the working-tree lock / push slot
+    // (refOpsVersion), the remote read landing after the menu opened
+    // (remotes), and the push picker's own expand/collapse. This is what the
+    // inline menu's reactive bindings did for free.
+    if (
+      (changedProperties.has('refOpsVersion') ||
+        changedProperties.has('remotes') ||
+        changedProperties.has('pushRemotesExpanded')) &&
+      this.contextMenu.visible &&
+      this.ctxMenu?.open
+    ) {
+      this.ctxMenu.setItems(this.buildTagMenuItems());
+    }
     if (changedProperties.has('repositoryPath') && this.repositoryPath) {
       // A menu entry acts on the tag it was opened over, but resolves the repo
       // from `this.repositoryPath` at click time — and a keyboard tab switch
       // produces neither a document click nor Escape, so the menu would survive
       // the rebind and delete repo A's `v1.0.0` inside repo B.
       this.contextMenu = { ...this.contextMenu, visible: false };
+      this.ctxMenu?.hide();
       // Drop the previous repo's remotes before the reload: they must never
       // label the new repo's menu.
       this.remotes = null;
       await this.loadTags();
     }
-  }
-
-  /**
-   * Keep an open context menu inside the window — mirrors ui-branch-list's
-   * clampContextMenuToViewport (same position:fixed-at-raw-coordinates menu,
-   * same failure mode once the list lived in the sidebar). Runs after every
-   * render and writes the DOM directly so clamping cannot schedule another
-   * update loop; a click well inside the viewport is left untouched.
-   */
-  private clampContextMenuToViewport(): void {
-    if (!this.contextMenu.visible) return;
-    const menu = this.renderRoot.querySelector('.context-menu') as HTMLElement | null;
-    if (!menu) return;
-    const margin = 8;
-    const maxX = window.innerWidth - menu.offsetWidth - margin;
-    const maxY = window.innerHeight - menu.offsetHeight - margin;
-    const left = Math.max(margin, Math.min(this.contextMenu.x, maxX));
-    const top = Math.max(margin, Math.min(this.contextMenu.y, maxY));
-    menu.style.left = `${left}px`;
-    menu.style.top = `${top}px`;
   }
 
   public async refresh(): Promise<void> {
@@ -706,17 +642,15 @@ export class UiTagList extends LitElement {
     e.preventDefault();
     e.stopPropagation();
 
-    this.contextMenu = {
-      visible: true,
-      x: e.clientX,
-      y: e.clientY,
-      tag,
-    };
+    this.contextMenu = { visible: true, tag };
     this.pushRemotesExpanded = false;
+    this.lastMenuX = e.clientX;
+    this.lastMenuY = e.clientY;
     // Re-read on every open, so a remote just added or renamed in the Remote
     // dialog labels the menu correctly without a reload. Kept, not discarded:
     // a Push click landing before it resolves awaits it.
     this.remotesLoad = this.loadRemotes();
+    this.ctxMenu.show(e.clientX, e.clientY, this.buildTagMenuItems());
   }
 
   /**
@@ -931,11 +865,18 @@ export class UiTagList extends LitElement {
     const destinationUnknown = this.remotes === null;
     if (destination === undefined && destinationUnknown && this.remotesLoad) {
       await this.remotesLoad;
-      // Dismissed, or moved to another tag, while waiting.
-      if (!this.contextMenu.visible || this.contextMenu.tag !== tag) return;
+      // Moved to another tag while waiting. Dismissal is deliberately NOT
+      // checked: the primitive hides the menu before the click's ctx-action
+      // is dispatched, so `visible` is already false here by design — and
+      // re-showing the picker below is what makes this click behave like the
+      // inline menu that stayed open across the await.
+      if (this.contextMenu.tag !== tag) return;
       if ((this.remotes?.length ?? 0) > 1) {
-        // Ask, exactly as a click landing after the read would have.
+        // Ask, exactly as a click landing after the read would have — with
+        // the menu back at the click position and the picker expanded.
         this.pushRemotesExpanded = true;
+        this.contextMenu = { ...this.contextMenu, visible: true };
+        this.ctxMenu.show(this.lastMenuX, this.lastMenuY, this.buildTagMenuItems());
         return;
       }
       if (this.remotes?.length === 1) destination = this.remotes[0].name;
@@ -951,6 +892,9 @@ export class UiTagList extends LitElement {
     }
     const lockedRepo = this.repositoryPath;
     if (!this.claimOperation(lockedRepo)) return;
+
+    // Any push that reaches here has an explicit destination; dismiss first.
+    this.contextMenu = { ...this.contextMenu, visible: false };
 
     // Also the shared tag-push key. Force Push Tag — reachable from the
     // rejected-push suggestion toast — holds this across its "moves the remote
@@ -1056,99 +1000,100 @@ export class UiTagList extends LitElement {
     this.requestUpdate();
   }
 
-  private togglePushRemotes = (): void => {
-    this.pushRemotesExpanded = !this.pushRemotesExpanded;
-  };
-
   /**
-   * The Push item, and the remote picker it expands into.
-   *
-   * One remote: name it, so the item says where the tag goes. Several: ask,
-   * because silently picking one is how a fork's tag ends up on the canonical
-   * repo. Unknown (not loaded yet, or the read failed): the backend resolves
-   * the destination, exactly as before.
+   * The tag menu, one entry per inline button it replaces — same labels,
+   * same disabled bindings, same order. The push picker flattens onto the
+   * primitive's item list: with several remotes the "Push to Remote" entry
+   * toggles `pushRemotesExpanded`, and updated() re-derives the list so the
+   * remotes render beneath it (the old in-place expansion); with one remote
+   * the entry names it; with none known the backend resolves the destination,
+   * exactly as before.
    */
-  private renderPushMenuItems() {
+  private buildTagMenuItems(): UiContextMenuItemSpec[] {
     const remotes = this.remotes;
     const busy = this.operationInProgress || this.tagPushInFlight;
     const sole = remotes?.length === 1 ? remotes[0].name : undefined;
     const many = (remotes?.length ?? 0) > 1;
 
-    return html`
-      <button
-        class="context-menu-item"
-        role="menuitem"
-        aria-expanded=${many ? String(this.pushRemotesExpanded) : nothing}
-        ?disabled=${busy}
-        @click=${many ? this.togglePushRemotes : (): void => void this.handlePushTag(sole)}
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <line x1="12" y1="19" x2="12" y2="5"></line>
-          <polyline points="5 12 12 5 19 12"></polyline>
-        </svg>
-        ${sole ? `Push to ${sole}` : 'Push to Remote'}
-      </button>
-      ${many && this.pushRemotesExpanded
-        ? remotes!.map(
-            (r) => html`
-              <button
-                class="context-menu-item push-remote-item"
-                role="menuitem"
-                ?disabled=${busy}
-                @click=${(): void => void this.handlePushTag(r.name)}
-              >
-                ${r.name}
-              </button>
-            `
-          )
-        : nothing}
-    `;
+    const items: UiContextMenuItemSpec[] = [
+      { label: 'Checkout', action: 'checkout', disabled: this.operationInProgress },
+      {
+        label: 'Reveal in History',
+        action: 'reveal-history',
+        disabled: !this.contextMenu.tag?.targetOid,
+      },
+      { label: 'Create Tag Here', action: 'create-tag-here' },
+    ];
+
+    if (sole !== undefined) {
+      items.push({ label: `Push to ${sole}`, action: 'push', arg: sole, disabled: busy });
+    } else if (many) {
+      items.push({ label: 'Push to Remote', action: 'push-toggle', disabled: busy });
+      if (this.pushRemotesExpanded) {
+        for (const r of remotes!) {
+          items.push({ label: r.name, action: 'push', arg: r.name, disabled: busy });
+        }
+      }
+    } else {
+      // Unknown remotes: empty arg, so handleCtxAction passes undefined and
+      // the backend resolves the destination.
+      items.push({ label: 'Push to Remote', action: 'push', arg: '', disabled: busy });
+    }
+
+    items.push('sep');
+    items.push({ label: 'Delete', action: 'delete', disabled: this.operationInProgress });
+    return items;
   }
 
-  private renderContextMenu() {
-    if (!this.contextMenu.visible || !this.contextMenu.tag) return nothing;
+  /** Routes a primitive menu click to the handler the inline button called. */
+  private handleCtxAction(e: CustomEvent<{ action: string; arg: string }>): void {
+    if (!this.contextMenu.tag) return;
+    switch (e.detail.action) {
+      case 'checkout':
+        void this.handleCheckoutTag();
+        break;
+      case 'reveal-history':
+        this.handleRevealInHistory();
+        break;
+      case 'create-tag-here':
+        this.handleCreateTagFromContext();
+        break;
+      case 'push-toggle':
+        this.pushRemotesExpanded = !this.pushRemotesExpanded;
+        // The primitive hides the menu before dispatching; the inline menu
+        // stayed open across the toggle, so re-show it at the same spot with
+        // the picker's new shape (remote names beneath 'Push to Remote' when
+        // expanded). Deferred a microtask: this component's document-click arm
+        // runs after the action on the same bubbling click, and would disarm
+        // a menu re-shown synchronously here.
+        queueMicrotask(() => {
+          if (!this.contextMenu.tag) return;
+          this.contextMenu = { ...this.contextMenu, visible: true };
+          this.ctxMenu.show(this.lastMenuX, this.lastMenuY, this.buildTagMenuItems());
+        });
+        break;
+      case 'push':
+        void this.handlePushTag(e.detail.arg === '' ? undefined : e.detail.arg);
+        break;
+      case 'delete':
+        void this.handleDeleteTag();
+        break;
+    }
+  }
 
+  /**
+   * The shared menu primitive, rendered unconditionally: it hides itself
+   * until `handleContextMenu` shows it. Migration off the inline
+   * `.context-menu` markup onto the prototype's vocabulary — the items' SVG
+   * icons, the danger-red styling, and the picker's indent go with it, per
+   * the followup-cleanup spec's "unify onto the prototype's vocabulary".
+   */
+  private renderContextMenu() {
     return html`
-      <div
-        class="context-menu"
-        role="menu"
+      <ui-context-menu
         aria-label="Tag actions"
-        style="left: ${this.contextMenu.x}px; top: ${this.contextMenu.y}px;"
-        @click=${(e: Event) => e.stopPropagation()}
-        @keydown=${(e: KeyboardEvent) => this.handleContextMenuKeydown(e)}
-      >
-        <button class="context-menu-item" role="menuitem" ?disabled=${this.operationInProgress} @click=${this.handleCheckoutTag}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <polyline points="20 6 9 17 4 12"></polyline>
-          </svg>
-          Checkout
-        </button>
-        <button class="context-menu-item" role="menuitem" ?disabled=${!this.contextMenu.tag?.targetOid} @click=${this.handleRevealInHistory}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <circle cx="12" cy="12" r="10"></circle>
-            <polyline points="12 6 12 12 16 14"></polyline>
-          </svg>
-          Reveal in History
-        </button>
-        <button class="context-menu-item" role="menuitem" @click=${this.handleCreateTagFromContext}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <path d="M20.59 13.41l-7.17 7.17a2 2 0 01-2.83 0L2 12V2h10l8.59 8.59a2 2 0 010 2.82z"></path>
-            <line x1="7" y1="7" x2="7.01" y2="7"></line>
-            <line x1="12" y1="8" x2="12" y2="14"></line>
-            <line x1="9" y1="11" x2="15" y2="11"></line>
-          </svg>
-          Create Tag Here
-        </button>
-        ${this.renderPushMenuItems()}
-        <div class="context-menu-divider" role="separator" style="height: 1px; background: var(--color-border); margin: var(--spacing-xs) 0;"></div>
-        <button class="context-menu-item danger" role="menuitem" ?disabled=${this.operationInProgress} @click=${this.handleDeleteTag}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <polyline points="3 6 5 6 21 6"></polyline>
-            <path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"></path>
-          </svg>
-          Delete
-        </button>
-      </div>
+        @ctx-action=${this.handleCtxAction}
+      ></ui-context-menu>
     `;
   }
 

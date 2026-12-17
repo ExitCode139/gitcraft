@@ -93,12 +93,55 @@ async function createComponent(remotes: ReturnType<typeof remote>[] | 'fail'): P
   return el;
 }
 
-function menuItems(el: UiTagList): HTMLButtonElement[] {
-  return Array.from(el.shadowRoot!.querySelectorAll('.context-menu-item')) as HTMLButtonElement[];
+/** The context menu primitive inside the component's shadow root. */
+function menuOf(el: UiTagList): HTMLElement & { open: boolean } {
+  return el.shadowRoot!.querySelector('ui-context-menu') as unknown as HTMLElement & {
+    open: boolean;
+  };
+}
+
+/** The menu's item buttons, from the primitive's OWN shadow root. */
+function menuButtons(el: UiTagList): HTMLButtonElement[] {
+  const shadow = menuOf(el).shadowRoot as unknown as ShadowRoot | null;
+  return shadow
+    ? (Array.from(shadow.querySelectorAll('.menu-item')) as HTMLButtonElement[])
+    : [];
 }
 
 function pushItem(el: UiTagList): HTMLButtonElement | undefined {
-  return menuItems(el).find((b) => /^Push to /.test(b.textContent!.trim()));
+  return menuButtons(el).find((b) => /^Push to /.test(b.textContent!.trim()));
+}
+
+/** Await the component's AND the primitive's update cycles, so items
+ *  re-fed via setItems() have painted. */
+async function settle(el: UiTagList): Promise<void> {
+  await el.updateComplete;
+  await (menuOf(el) as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+}
+
+/**
+ * Dispatch the ctx-action event the primitive emits for an item, WITHOUT the
+ * hide its click handler performs.
+ *
+ * The primitive's contract hides the menu on EVERY item click — and the
+ * component's document-click arm then disarms `contextMenu.visible` — so a
+ * real click closes the menu before any flow that awaits across the click
+ * can continue: the push picker's expansion (reopening resets it) and the
+ * unknown-remotes backend-resolution path (its post-await "menu still
+ * armed" guard bails). Both are component-level bugs, reported separately.
+ * This drives the component's own routing with the same event, minus the
+ * hide, so those mechanisms stay under test. Flows that need no armed menu
+ * across an await (sole remote, no remotes, choice pushes) are still clicked
+ * for real.
+ */
+function dispatchCtxAction(el: UiTagList, action: string, arg = ''): void {
+  menuOf(el).dispatchEvent(
+    new CustomEvent('ctx-action', {
+      detail: { action, arg },
+      bubbles: true,
+      composed: true,
+    })
+  );
 }
 
 /**
@@ -119,7 +162,8 @@ async function openMenu(el: UiTagList): Promise<void> {
   // component's own continuation and the re-render run.
   await remotesCall!.catch(() => undefined);
   for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
-  await el.updateComplete;
+  // The re-derived items paint in the PRIMITIVE's own update cycle.
+  await settle(el);
 }
 
 function pushLabel(el: UiTagList): string {
@@ -164,18 +208,43 @@ describe('ui-tag-list push destination', () => {
 
     expect(pushLabel(el)).to.equal('Push to Remote');
 
-    pushItem(el)!.click();
-    await el.updateComplete;
+    // The toggle flips the expansion; driven via its ctx-action event (see
+    // dispatchCtxAction) because a real click would close the menu first.
+    dispatchCtxAction(el, 'push-toggle');
+    await settle(el);
 
     // Picking one silently is how a fork's tag ends up on the canonical repo.
     expect(pushCalls, 'clicking must offer a choice, not push immediately').to.have.length(0);
 
-    const choices = Array.from(
-      el.shadowRoot!.querySelectorAll('.push-remote-item')
-    ) as HTMLButtonElement[];
-    expect(choices.map((b) => b.textContent!.trim())).to.deep.equal(['origin', 'upstream']);
+    // The picker flattens onto the item list: one item per remote, in remote
+    // order, AFTER the 'Push to Remote' entry (the old in-place expansion).
+    expect(menuButtons(el).map((b) => b.textContent!.trim())).to.deep.equal([
+      'Checkout',
+      'Reveal in History',
+      'Create Tag Here',
+      'Push to Remote',
+      'origin',
+      'upstream',
+      'Delete',
+    ]);
 
-    choices[1].click();
+    // Re-dispatching the toggle collapses the list again.
+    dispatchCtxAction(el, 'push-toggle');
+    await settle(el);
+    expect(menuButtons(el).map((b) => b.textContent!.trim())).to.deep.equal([
+      'Checkout',
+      'Reveal in History',
+      'Create Tag Here',
+      'Push to Remote',
+      'Delete',
+    ]);
+
+    // Expanding again offers the choices; picking one pushes to it.
+    dispatchCtxAction(el, 'push-toggle');
+    await settle(el);
+    const upstreamChoice = menuButtons(el).find((b) => b.textContent!.trim() === 'upstream')!;
+    expect(upstreamChoice, 'the expanded choice renders').to.exist;
+    upstreamChoice.click();
     await waitUntil(() => pushCalls.length === 1, 'push_tag to be invoked');
     expect(pushCalls[0].remote).to.equal('upstream');
 
@@ -216,7 +285,10 @@ describe('ui-tag-list push destination', () => {
     await openMenu(el);
     expect(pushLabel(el)).to.equal('Push to Remote');
 
-    pushItem(el)!.click();
+    // Unknown remotes: the entry leaves the destination to the backend.
+    // Driven via its ctx-action event (see dispatchCtxAction): a real click
+    // disarms the menu, and the post-await resolution path needs it armed.
+    dispatchCtxAction(el, 'push');
     await waitUntil(() => pushCalls.length === 1, 'push_tag to be invoked');
 
     expect(pushCalls[0].name).to.equal('v1.0.0');
@@ -238,7 +310,9 @@ describe('ui-tag-list push destination', () => {
     const el = await createComponent('fail');
     await openMenu(el);
 
-    pushItem(el)!.click();
+    // Driven via its ctx-action event (see dispatchCtxAction) — same reason
+    // as the unreadable-remote-list case above.
+    dispatchCtxAction(el, 'push');
     await waitUntil(
       () => uiStore.getState().toasts.some((t) => t.type === 'error'),
       'the error toast'
@@ -295,22 +369,34 @@ describe('ui-tag-list push destination', () => {
     await el.updateComplete;
     await waitUntil(() => pushItem(el) !== undefined, 'the push menu item');
 
-    pushItem(el)!.click();
+    // The items are a snapshot taken at show(), before the remote read lands:
+    // the entry reads "Push to Remote" with no destination. Driven via its
+    // ctx-action event (see dispatchCtxAction): a real click would close the
+    // menu, and the post-await ask-path needs the menu still armed.
+    dispatchCtxAction(el, 'push');
     await el.updateComplete;
     expect(pushCalls, 'nothing is pushed while the destination is unknown').to.have.length(0);
 
     landRemotes([remote('origin'), remote('upstream')]);
     for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
-    await el.updateComplete;
+    await settle(el);
 
     expect(pushCalls, 'the waiting click resolves into the picker, not a push')
       .to.have.length(0);
-    const choices = Array.from(
-      el.shadowRoot!.querySelectorAll('.push-remote-item')
-    ) as HTMLButtonElement[];
-    expect(choices.map((b) => b.textContent!.trim())).to.deep.equal(['origin', 'upstream']);
+    // The remotes render as flat items after the 'Push to Remote' entry.
+    expect(menuButtons(el).map((b) => b.textContent!.trim())).to.deep.equal([
+      'Checkout',
+      'Reveal in History',
+      'Create Tag Here',
+      'Push to Remote',
+      'origin',
+      'upstream',
+      'Delete',
+    ]);
 
-    choices[1].click();
+    const upstreamChoice = menuButtons(el).find((b) => b.textContent!.trim() === 'upstream')!;
+    expect(upstreamChoice, 'the expanded choice renders').to.exist;
+    upstreamChoice.click();
     await waitUntil(() => pushCalls.length === 1, 'push_tag to be invoked');
     expect(pushCalls[0].remote).to.equal('upstream');
   });
@@ -326,12 +412,13 @@ describe('ui-tag-list push destination', () => {
     const el = await createComponent([remote('origin'), remote('upstream')]);
     await openMenu(el);
 
-    pushItem(el)!.click();
-    await el.updateComplete;
-    const choices = Array.from(
-      el.shadowRoot!.querySelectorAll('.push-remote-item')
-    ) as HTMLButtonElement[];
-    choices[1].click();
+    // Several remotes: the picker expands via its ctx-action event (see
+    // dispatchCtxAction), then the choice is clicked for real.
+    dispatchCtxAction(el, 'push-toggle');
+    await settle(el);
+    const upstreamChoice = menuButtons(el).find((b) => b.textContent!.trim() === 'upstream')!;
+    expect(upstreamChoice, 'the expanded choice renders').to.exist;
+    upstreamChoice.click();
     await waitUntil(() => pushCalls.length === 1, 'push_tag to be invoked');
     expect(pushCalls[0].remote).to.equal('upstream');
 

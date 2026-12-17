@@ -76,7 +76,7 @@ describe('ui-tag-list stash conflict handling', () => {
 
     const tag = makeTag('v1.0.0');
     (el as unknown as { contextMenu: unknown }).contextMenu = {
-      visible: true, x: 0, y: 0, tag,
+      visible: true, tag,
     };
 
     await (el as unknown as { handleCheckoutTag: () => Promise<void> }).handleCheckoutTag();
@@ -108,7 +108,7 @@ describe('ui-tag-list stash conflict handling', () => {
 
     const tag = makeTag('v2.0.0');
     (el as unknown as { contextMenu: unknown }).contextMenu = {
-      visible: true, x: 0, y: 0, tag,
+      visible: true, tag,
     };
 
     await (el as unknown as { handleCheckoutTag: () => Promise<void> }).handleCheckoutTag();

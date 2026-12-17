@@ -79,9 +79,9 @@ async function checkoutTag(el: UiTagList, name: string): Promise<void> {
   const tag = makeTag(name);
   (
     el as unknown as {
-      contextMenu: { visible: boolean; x: number; y: number; tag: typeof tag | null };
+      contextMenu: { visible: boolean; tag: typeof tag | null };
     }
-  ).contextMenu = { visible: true, x: 0, y: 0, tag };
+  ).contextMenu = { visible: true, tag };
   await el.updateComplete;
   await (el as unknown as { handleCheckoutTag: () => Promise<void> }).handleCheckoutTag();
 }

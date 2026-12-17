@@ -83,8 +83,8 @@ function deleteFlowMock(options: {
 /** Run handleDeleteTag against a tag the context menu is open on. */
 async function runDeleteTag(el: UiTagList, tagName: string): Promise<void> {
   const tag = makeTag(tagName);
-  (el as unknown as { contextMenu: { visible: boolean; x: number; y: number; tag: typeof tag | null } }).contextMenu = {
-    visible: true, x: 0, y: 0, tag,
+  (el as unknown as { contextMenu: { visible: boolean; tag: typeof tag | null } }).contextMenu = {
+    visible: true, tag,
   };
   await (el as unknown as { handleDeleteTag: () => Promise<void> }).handleDeleteTag();
 }
@@ -116,8 +116,8 @@ describe('ui-tag-list feedback', () => {
     };
 
     const tag = makeTag('v1.0.0');
-    (el as unknown as { contextMenu: { visible: boolean; x: number; y: number; tag: typeof tag | null } }).contextMenu = {
-      visible: true, x: 0, y: 0, tag,
+    (el as unknown as { contextMenu: { visible: boolean; tag: typeof tag | null } }).contextMenu = {
+      visible: true, tag,
     };
 
     await (el as unknown as { handleCheckoutTag: () => Promise<void> }).handleCheckoutTag();
@@ -137,8 +137,8 @@ describe('ui-tag-list feedback', () => {
     };
 
     const tag = makeTag('v2.0.0');
-    (el as unknown as { contextMenu: { visible: boolean; x: number; y: number; tag: typeof tag | null } }).contextMenu = {
-      visible: true, x: 0, y: 0, tag,
+    (el as unknown as { contextMenu: { visible: boolean; tag: typeof tag | null } }).contextMenu = {
+      visible: true, tag,
     };
 
     await (el as unknown as { handlePushTag: () => Promise<void> }).handlePushTag();
@@ -160,8 +160,8 @@ describe('ui-tag-list feedback', () => {
     };
 
     const tag = makeTag('v3.0.0');
-    (el as unknown as { contextMenu: { visible: boolean; x: number; y: number; tag: typeof tag | null } }).contextMenu = {
-      visible: true, x: 0, y: 0, tag,
+    (el as unknown as { contextMenu: { visible: boolean; tag: typeof tag | null } }).contextMenu = {
+      visible: true, tag,
     };
 
     await (el as unknown as { handleDeleteTag: () => Promise<void> }).handleDeleteTag();
@@ -358,8 +358,8 @@ describe('ui-tag-list feedback', () => {
     };
 
     const tag = makeTag('v5.0.0');
-    (el as unknown as { contextMenu: { visible: boolean; x: number; y: number; tag: typeof tag | null } }).contextMenu = {
-      visible: true, x: 0, y: 0, tag,
+    (el as unknown as { contextMenu: { visible: boolean; tag: typeof tag | null } }).contextMenu = {
+      visible: true, tag,
     };
 
     await (el as unknown as { handlePushTag: () => Promise<void> }).handlePushTag();
@@ -404,8 +404,8 @@ describe('ui-tag-list feedback', () => {
     });
 
     const tag = makeTag('v4.0.0');
-    (el as unknown as { contextMenu: { visible: boolean; x: number; y: number; tag: typeof tag | null } }).contextMenu = {
-      visible: true, x: 0, y: 0, tag,
+    (el as unknown as { contextMenu: { visible: boolean; tag: typeof tag | null } }).contextMenu = {
+      visible: true, tag,
     };
 
     const promise = (el as unknown as { handlePushTag: () => Promise<void> }).handlePushTag();
@@ -443,8 +443,8 @@ describe('ui-tag-list feedback', () => {
     });
 
     const tag = makeTag('v3.0.0');
-    (el as unknown as { contextMenu: { visible: boolean; x: number; y: number; tag: typeof tag | null } }).contextMenu = {
-      visible: true, x: 0, y: 0, tag,
+    (el as unknown as { contextMenu: { visible: boolean; tag: typeof tag | null } }).contextMenu = {
+      visible: true, tag,
     };
 
     const promise = (el as unknown as { handleCheckoutTag: () => Promise<void> }).handleCheckoutTag();

@@ -46,6 +46,37 @@ function findCommands(name: string): Array<{ command: string; args?: unknown }> 
   return invokeHistory.filter((h) => h.command === name);
 }
 
+/** The context menu primitive inside the component's shadow root. */
+function menuOf(el: UiTagList): HTMLElement & { open: boolean } {
+  return el.shadowRoot!.querySelector('ui-context-menu') as unknown as HTMLElement & {
+    open: boolean;
+  };
+}
+
+/** The menu's item buttons, from the primitive's OWN shadow root. */
+function menuButtons(el: UiTagList): HTMLButtonElement[] {
+  return Array.from(
+    (menuOf(el).shadowRoot as unknown as ShadowRoot).querySelectorAll('.menu-item')
+  ) as HTMLButtonElement[];
+}
+
+/** Await the primitive's own update cycle, so re-derived items have painted. */
+async function settleMenu(el: UiTagList): Promise<void> {
+  await (menuOf(el) as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+}
+
+/** Wait for the menu item labelled `label` and return its button. */
+async function waitForMenuItem(el: UiTagList, label: string): Promise<HTMLButtonElement> {
+  for (let i = 0; i < 100; i++) {
+    await el.updateComplete;
+    await settleMenu(el);
+    const found = menuButtons(el).find((item) => item.textContent?.trim() === label);
+    if (found) return found;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  throw new Error(`menu item "${label}" never rendered`);
+}
+
 function setupDefaultMocks(tags = mockTags): void {
   mockInvoke = async (command: string) => {
     switch (command) {
@@ -310,16 +341,17 @@ describe('ui-tag-list', () => {
 
   // ── 5. Context menu ──────────────────────────────────────────────────
   describe('context menu', () => {
-    it('right-click tag shows .context-menu', async () => {
+    it('right-click tag opens the shared context menu', async () => {
       const el = await renderTagList();
 
-      expect(el.shadowRoot!.querySelector('.context-menu')).to.be.null;
+      // The primitive is always rendered; it shows only when open.
+      expect(menuOf(el).open, 'closed to start').to.be.false;
 
       const tagItem = el.shadowRoot!.querySelector('.tag-item') as HTMLElement;
       tagItem.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 100, clientY: 100 }));
       await el.updateComplete;
 
-      expect(el.shadowRoot!.querySelector('.context-menu')).to.not.be.null;
+      expect(menuOf(el).open, 'opens on right-click').to.be.true;
     });
 
     it('menu has "Checkout", "Push to Remote", "Delete" items', async () => {
@@ -328,27 +360,32 @@ describe('ui-tag-list', () => {
       const tagItem = el.shadowRoot!.querySelector('.tag-item') as HTMLElement;
       tagItem.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 100, clientY: 100 }));
       await el.updateComplete;
+      await settleMenu(el);
 
-      const menuItems = el.shadowRoot!.querySelectorAll('.context-menu-item');
-      const labels = Array.from(menuItems).map((item) => item.textContent?.trim());
+      const labels = menuButtons(el).map((item) => item.textContent?.trim());
       expect(labels).to.include('Checkout');
       expect(labels).to.include('Push to Remote');
       expect(labels).to.include('Delete');
     });
 
-    it('Delete has .danger class', async () => {
+    it('lists Checkout, Reveal in History, Create Tag Here, Push to Remote, Delete in order', async () => {
       const el = await renderTagList();
 
       const tagItem = el.shadowRoot!.querySelector('.tag-item') as HTMLElement;
       tagItem.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 100, clientY: 100 }));
       await el.updateComplete;
+      await settleMenu(el);
 
-      const menuItems = el.shadowRoot!.querySelectorAll('.context-menu-item');
-      const deleteBtn = Array.from(menuItems).find(
-        (item) => item.textContent?.trim() === 'Delete'
-      );
-      expect(deleteBtn).to.not.be.undefined;
-      expect(deleteBtn!.classList.contains('danger')).to.be.true;
+      // Replaces the retired ".danger class" test: the primitive's
+      // text-only vocabulary has no danger styling, so the structure the
+      // old markup guaranteed (entry set AND order) is what gets pinned.
+      expect(menuButtons(el).map((item) => item.textContent?.trim())).to.deep.equal([
+        'Checkout',
+        'Reveal in History',
+        'Create Tag Here',
+        'Push to Remote',
+        'Delete',
+      ]);
     });
 
     it('click "Delete" calls delete_tag with correct tag name', async () => {
@@ -363,13 +400,13 @@ describe('ui-tag-list', () => {
 
       targetItem.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 100, clientY: 100 }));
       await el.updateComplete;
+      await settleMenu(el);
 
       clearHistory();
 
-      const menuItems = el.shadowRoot!.querySelectorAll('.context-menu-item');
-      const deleteBtn = Array.from(menuItems).find(
+      const deleteBtn = menuButtons(el).find(
         (item) => item.textContent?.trim() === 'Delete'
-      ) as HTMLElement;
+      ) as HTMLButtonElement;
       deleteBtn.click();
 
       await new Promise((r) => setTimeout(r, 100));
@@ -389,13 +426,13 @@ describe('ui-tag-list', () => {
       const tagItem = el.shadowRoot!.querySelector('.tag-item') as HTMLElement;
       tagItem.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 100, clientY: 100 }));
       await el.updateComplete;
+      await settleMenu(el);
 
       clearHistory();
 
-      const menuItems = el.shadowRoot!.querySelectorAll('.context-menu-item');
-      const deleteBtn = Array.from(menuItems).find(
+      const deleteBtn = menuButtons(el).find(
         (item) => item.textContent?.trim() === 'Delete'
-      ) as HTMLElement;
+      ) as HTMLButtonElement;
       deleteBtn.click();
 
       await new Promise((r) => setTimeout(r, 100));
@@ -436,12 +473,10 @@ describe('ui-tag-list', () => {
       let tagsChangedFired = false;
       el.addEventListener('tags-changed', () => { tagsChangedFired = true; });
 
-      const menuItems = el.shadowRoot!.querySelectorAll('.context-menu-item');
-      // Prefix, not an exact label: the item reads "Push to Remote" until the
-      // menu's remote read lands, then names the destination.
-      const pushBtn = Array.from(menuItems).find(
-        (item) => item.textContent?.trim().startsWith('Push to ')
-      ) as HTMLElement;
+      // The item reads "Push to Remote" until the menu's remote read lands,
+      // then the open menu is re-fed and the entry names the destination —
+      // wait for that re-derivation rather than racing it.
+      const pushBtn = await waitForMenuItem(el, 'Push to origin');
       pushBtn.click();
 
       await new Promise((r) => setTimeout(r, 100));
@@ -471,13 +506,13 @@ describe('ui-tag-list', () => {
       ) as HTMLElement;
       targetItem.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 100, clientY: 100 }));
       await el.updateComplete;
+      await settleMenu(el);
 
       clearHistory();
 
-      const menuItems = el.shadowRoot!.querySelectorAll('.context-menu-item');
-      const checkoutBtn = Array.from(menuItems).find(
+      const checkoutBtn = menuButtons(el).find(
         (item) => item.textContent?.trim() === 'Checkout'
-      ) as HTMLElement;
+      ) as HTMLButtonElement;
       checkoutBtn.click();
 
       await new Promise((r) => setTimeout(r, 100));

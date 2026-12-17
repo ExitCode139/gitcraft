@@ -74,7 +74,7 @@ test.describe('Tag List Context Menu', () => {
     const tag = leftPanel.getTag('v1.0.0');
     await tag.click({ button: 'right' });
 
-    const contextMenu = page.locator('.context-menu, .tag-context-menu');
+    const contextMenu = page.locator('ui-context-menu[open]');
     await expect(contextMenu).toBeVisible();
   });
 
@@ -84,7 +84,7 @@ test.describe('Tag List Context Menu', () => {
     const tag = leftPanel.getTag('v1.0.0');
     await tag.click({ button: 'right' });
 
-    const checkoutOption = page.locator('.context-menu-item, .menu-item', { hasText: /checkout/i });
+    const checkoutOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /checkout/i });
     await expect(checkoutOption).toBeVisible();
   });
 
@@ -94,7 +94,7 @@ test.describe('Tag List Context Menu', () => {
     const tag = leftPanel.getTag('v1.0.0');
     await tag.click({ button: 'right' });
 
-    const deleteOption = page.locator('.context-menu-item, .menu-item', { hasText: /delete/i });
+    const deleteOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /delete/i });
     await expect(deleteOption).toBeVisible();
   });
 
@@ -104,7 +104,7 @@ test.describe('Tag List Context Menu', () => {
     const tag = leftPanel.getTag('v1.0.0');
     await tag.click({ button: 'right' });
 
-    const pushOption = page.locator('.context-menu-item, .menu-item', { hasText: /push/i });
+    const pushOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /push/i });
     await expect(pushOption).toBeVisible();
   });
 
@@ -117,7 +117,7 @@ test.describe('Tag List Context Menu', () => {
     await tag.click({ button: 'right' });
 
     // hasText regex matches raw textContent (the button wraps an svg), so no anchors.
-    const pushOption = page.locator('.context-menu-item', { hasText: /Push to origin/ });
+    const pushOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /Push to origin/ });
     await expect(pushOption).toBeVisible();
   });
 
@@ -127,11 +127,11 @@ test.describe('Tag List Context Menu', () => {
     const tag = leftPanel.getTag('v1.0.0');
     await tag.click({ button: 'right' });
 
-    const checkoutOption = page.locator('.context-menu-item, .menu-item', { hasText: /checkout/i });
+    const checkoutOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /checkout/i });
     await expect(checkoutOption).toBeVisible();
     await clickMenuItem(checkoutOption);
 
-    const contextMenu = page.locator('.context-menu, .tag-context-menu');
+    const contextMenu = page.locator('ui-context-menu[open]');
     await expect(contextMenu).not.toBeVisible();
   });
 
@@ -141,7 +141,7 @@ test.describe('Tag List Context Menu', () => {
     const tag = leftPanel.getTag('v1.0.0');
     await tag.click({ button: 'right' });
 
-    const checkoutOption = page.locator('.context-menu-item, .menu-item', { hasText: /checkout/i });
+    const checkoutOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /checkout/i });
     await expect(checkoutOption).toBeVisible();
     await clickMenuItem(checkoutOption);
 
@@ -155,11 +155,11 @@ test.describe('Tag List Context Menu', () => {
     const tag = leftPanel.getTag('v1.0.0');
     await tag.click({ button: 'right' });
 
-    const deleteOption = page.locator('.context-menu-item, .menu-item', { hasText: /delete/i });
+    const deleteOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /delete/i });
     await expect(deleteOption).toBeVisible();
     await clickMenuItem(deleteOption);
 
-    const contextMenu = page.locator('.context-menu, .tag-context-menu');
+    const contextMenu = page.locator('ui-context-menu[open]');
     await expect(contextMenu).not.toBeVisible();
   });
 
@@ -169,7 +169,7 @@ test.describe('Tag List Context Menu', () => {
     const tag = leftPanel.getTag('v1.0.0');
     await tag.click({ button: 'right' });
 
-    const deleteOption = page.locator('.context-menu-item, .menu-item', { hasText: /delete/i });
+    const deleteOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /delete/i });
     await expect(deleteOption).toBeVisible();
     await clickMenuItem(deleteOption);
 
@@ -186,11 +186,11 @@ test.describe('Tag List Context Menu', () => {
     const tag = leftPanel.getTag('v1.0.0');
     await tag.click({ button: 'right' });
 
-    const pushOption = page.locator('.context-menu-item, .menu-item', { hasText: /push/i });
+    const pushOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /push/i });
     await expect(pushOption).toBeVisible();
     await clickMenuItem(pushOption);
 
-    const contextMenu = page.locator('.context-menu, .tag-context-menu');
+    const contextMenu = page.locator('ui-context-menu[open]');
     await expect(contextMenu).not.toBeVisible();
   });
 
@@ -200,7 +200,7 @@ test.describe('Tag List Context Menu', () => {
     const tag = leftPanel.getTag('v1.0.0');
     await tag.click({ button: 'right' });
 
-    const pushOption = page.locator('.context-menu-item, .menu-item', { hasText: /push/i });
+    const pushOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /push/i });
     await expect(pushOption).toBeVisible();
     await clickMenuItem(pushOption);
 
@@ -215,10 +215,10 @@ test.describe('Tag List Context Menu', () => {
     const tag = leftPanel.getTag('v1.0.0');
     await tag.click({ button: 'right' });
 
-    const contextMenu = page.locator('.context-menu, .tag-context-menu');
+    const contextMenu = page.locator('ui-context-menu[open]');
     await expect(contextMenu).toBeVisible();
 
-    const createTagOption = page.locator('.context-menu-item, .menu-item', { hasText: /create tag here/i });
+    const createTagOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /create tag here/i });
     await expect(createTagOption.first()).toBeVisible();
   });
 
@@ -228,7 +228,7 @@ test.describe('Tag List Context Menu', () => {
     const tag = leftPanel.getTag('v1.0.0');
     await tag.click({ button: 'right' });
 
-    const contextMenu = page.locator('.context-menu, .tag-context-menu');
+    const contextMenu = page.locator('ui-context-menu[open]');
     await expect(contextMenu).toBeVisible();
 
     await page.locator('body').click({ position: { x: 10, y: 10 } });
@@ -243,7 +243,7 @@ test.describe('Tag List Context Menu', () => {
     const tag1 = leftPanel.getTag('v1.0.0');
     await tag1.click({ button: 'right' });
 
-    const contextMenu = page.locator('.context-menu, .tag-context-menu');
+    const contextMenu = page.locator('ui-context-menu[open]');
     await expect(contextMenu).toBeVisible();
 
     // Close the context menu first by clicking elsewhere
@@ -263,7 +263,7 @@ test.describe('Tag List Context Menu', () => {
     const tag = leftPanel.getTag('v1.2.0-beta');
     await tag.click({ button: 'right' });
 
-    const deleteOption = page.locator('.context-menu-item, .menu-item', { hasText: /delete/i });
+    const deleteOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /delete/i });
     await expect(deleteOption).toBeVisible();
     await clickMenuItem(deleteOption);
 
@@ -312,7 +312,7 @@ test.describe('Tag Context Menu - Event Propagation', () => {
     const tag = leftPanel.getTag('v1.0.0');
     await tag.click({ button: 'right' });
 
-    const checkoutOption = page.locator('.context-menu-item, .menu-item', { hasText: /checkout/i });
+    const checkoutOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /checkout/i });
     await expect(checkoutOption).toBeVisible();
     await clickMenuItem(checkoutOption);
 
@@ -332,7 +332,7 @@ test.describe('Tag Context Menu - Event Propagation', () => {
     const tag = leftPanel.getTag('v1.0.0');
     await tag.click({ button: 'right' });
 
-    const deleteOption = page.locator('.context-menu-item, .menu-item', { hasText: /delete/i });
+    const deleteOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /delete/i });
     await expect(deleteOption).toBeVisible();
     await clickMenuItem(deleteOption);
 
@@ -357,7 +357,7 @@ test.describe('Tag Context Menu - Event Propagation', () => {
     const tag = leftPanel.getTag('v1.0.0');
     await tag.click({ button: 'right' });
 
-    const deleteOption = page.locator('.context-menu-item, .menu-item', { hasText: /delete/i });
+    const deleteOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /delete/i });
     await expect(deleteOption).toBeVisible();
     await clickMenuItem(deleteOption);
 
@@ -406,7 +406,7 @@ test.describe('Tag Context Menu - Error Handling', () => {
     const tag = leftPanel.getTag('v1.0.0');
     await tag.click({ button: 'right' });
 
-    const pushOption = page.locator('.context-menu-item, .menu-item', { hasText: /push/i });
+    const pushOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /push/i });
     await expect(pushOption).toBeVisible();
     await clickMenuItem(pushOption);
 
@@ -430,7 +430,7 @@ test.describe('Tag Context Menu - Error Handling', () => {
     const tag = leftPanel.getTag('v1.0.0');
     await tag.click({ button: 'right' });
 
-    const deleteOption = page.locator('.context-menu-item, .menu-item', { hasText: /delete/i });
+    const deleteOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /delete/i });
     await expect(deleteOption).toBeVisible();
     await clickMenuItem(deleteOption);
 
@@ -448,7 +448,7 @@ test.describe('Tag Context Menu - Error Handling', () => {
     const tag = leftPanel.getTag('v1.0.0');
     await tag.click({ button: 'right' });
 
-    const pushOption = page.locator('.context-menu-item, .menu-item', { hasText: /push/i });
+    const pushOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /push/i });
     await expect(pushOption).toBeVisible();
     await clickMenuItem(pushOption);
 
@@ -469,7 +469,7 @@ test.describe('Tag Context Menu - Error Handling', () => {
     const tag = leftPanel.getTag('v1.0.0');
     await tag.click({ button: 'right' });
 
-    const pushOption = page.locator('.context-menu-item, .menu-item', { hasText: /push/i });
+    const pushOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /push/i });
     await expect(pushOption).toBeVisible();
     await clickMenuItem(pushOption);
 
@@ -484,7 +484,7 @@ test.describe('Tag Context Menu - Error Handling', () => {
     const tag = leftPanel.getTag('v1.1.0');
     await tag.click({ button: 'right' });
 
-    const pushOption = page.locator('.context-menu-item, .menu-item', { hasText: /push/i });
+    const pushOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /push/i });
     await expect(pushOption).toBeVisible();
     await clickMenuItem(pushOption);
 
@@ -525,7 +525,7 @@ test.describe('Tag Context Menu - UI Outcome Verification', () => {
     const tag = leftPanel.getTag('v1.0.0');
     await tag.click({ button: 'right' });
 
-    const checkoutOption = page.locator('.context-menu-item, .menu-item', { hasText: /checkout/i });
+    const checkoutOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /checkout/i });
     await expect(checkoutOption).toBeVisible();
     await clickMenuItem(checkoutOption);
 
@@ -536,7 +536,7 @@ test.describe('Tag Context Menu - UI Outcome Verification', () => {
     // After checking out a tag, the branch list should reflect the change.
     // The tag-checkout event fires, triggering a UI refresh.
     // Verify the context menu is closed (operation completed).
-    const contextMenu = page.locator('.context-menu, .tag-context-menu');
+    const contextMenu = page.locator('ui-context-menu[open]');
     await expect(contextMenu).not.toBeVisible();
   });
 
@@ -563,7 +563,7 @@ test.describe('Tag Context Menu - UI Outcome Verification', () => {
     const tag = leftPanel.getTag('v1.0.0');
     await tag.click({ button: 'right' });
 
-    const pushOption = page.locator('.context-menu-item, .menu-item', { hasText: /push/i });
+    const pushOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /push/i });
     await expect(pushOption).toBeVisible();
     await clickMenuItem(pushOption);
 
@@ -605,7 +605,7 @@ test.describe('Tag Context Menu - UI Outcome Verification', () => {
     const tag = leftPanel.getTag('v1.0.0');
     await tag.click({ button: 'right' });
 
-    const deleteOption = page.locator('.context-menu-item, .menu-item', { hasText: /delete/i });
+    const deleteOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /delete/i });
     await expect(deleteOption).toBeVisible();
     await clickMenuItem(deleteOption);
 
@@ -653,11 +653,11 @@ test.describe('Tag Context Menu - Push destination', () => {
     const tag = leftPanel.getTag('v1.0.0');
     await tag.click({ button: 'right' });
 
-    const pushOption = page.locator('.context-menu-item', { hasText: /Push to Remote/ });
+    const pushOption = page.locator('ui-context-menu[open] .menu-item', { hasText: /Push to Remote/ });
     await expect(pushOption).toBeVisible();
     await clickMenuItem(pushOption);
 
-    const upstreamChoice = page.locator('.push-remote-item', { hasText: /^\s*upstream\s*$/ });
+    const upstreamChoice = page.locator('ui-context-menu[open] .menu-item', { hasText: /^\s*upstream\s*$/ });
     await expect(upstreamChoice).toBeVisible();
     await clickMenuItem(upstreamChoice);
 
@@ -685,8 +685,8 @@ test.describe('Tag Context Menu - Push destination', () => {
     const tag = leftPanel.getTag('v1.0.0');
     await tag.click({ button: 'right' });
 
-    await clickMenuItem(page.locator('.context-menu-item', { hasText: /Push to Remote/ }));
-    await clickMenuItem(page.locator('.push-remote-item', { hasText: /^\s*upstream\s*$/ }));
+    await clickMenuItem(page.locator('ui-context-menu[open] .menu-item', { hasText: /Push to Remote/ }));
+    await clickMenuItem(page.locator('ui-context-menu[open] .menu-item', { hasText: /^\s*upstream\s*$/ }));
 
     const forceAction = page.locator('ui-toast .toast button', {
       hasText: /Force Push Tag/,

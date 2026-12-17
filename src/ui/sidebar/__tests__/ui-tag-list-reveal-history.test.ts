@@ -59,6 +59,13 @@ async function openMenu(el: UiTagList): Promise<void> {
         new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
       );
       await el.updateComplete;
+      // The items live in the primitive's OWN shadow root and paint in its
+      // own update cycle.
+      await (
+        el.shadowRoot!.querySelector('ui-context-menu') as unknown as {
+          updateComplete: Promise<unknown>;
+        }
+      ).updateComplete;
       return;
     }
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -66,8 +73,17 @@ async function openMenu(el: UiTagList): Promise<void> {
   throw new Error('tag row never rendered');
 }
 
+/** The menu primitive inside the component's shadow root. */
+function menuOf(el: UiTagList): HTMLElement & { open: boolean } {
+  return el.shadowRoot!.querySelector('ui-context-menu') as unknown as HTMLElement & {
+    open: boolean;
+  };
+}
+
 function revealItem(el: UiTagList): HTMLButtonElement | undefined {
-  return Array.from(el.shadowRoot!.querySelectorAll('.context-menu-item'))
+  return Array.from(
+    (menuOf(el).shadowRoot as unknown as ShadowRoot).querySelectorAll('.menu-item')
+  )
     .map((b) => b as HTMLButtonElement)
     .find((b) => b.textContent!.trim() === 'Reveal in History');
 }
@@ -107,10 +123,9 @@ describe('ui-tag-list Reveal in History (G2)', () => {
     expect(detail!.refType).to.equal('tag');
     expect(detail!.refName).to.equal('v1.0.0');
     expect(detail!.oid).to.equal('abc123def4567890');
-    expect(
-      el.shadowRoot!.querySelector('.context-menu') === null,
-      'the menu closes on reveal'
-    ).to.be.true;
+    // The primitive hides itself on an item click; the old inline menu
+    // simply unmounted.
+    expect(menuOf(el).open, 'the menu closes on reveal').to.be.false;
   });
 
   it('item is disabled for a tag without a target oid', async () => {

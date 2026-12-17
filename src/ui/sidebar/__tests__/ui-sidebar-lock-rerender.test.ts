@@ -99,10 +99,10 @@ async function openContextMenu(el: Updatable, rowSelector: string): Promise<void
 }
 
 /**
- * Wait for the menu item labelled `label` and return its button. The lists
- * migrated onto the ui-context-menu primitive keep their items in the
- * primitive's OWN shadow root; the tag list still renders inline, so both
- * locations are checked.
+ * Wait for the menu item labelled `label` and return its button. The sidebar
+ * lists render their menu through the ui-context-menu primitive, whose items
+ * live in the primitive's OWN shadow root; the inline `.context-menu`
+ * locations are checked too, for any list that has not migrated yet.
  */
 async function waitForMenuItem(
   el: Updatable,
@@ -180,7 +180,9 @@ describe('sidebar lists re-render on a working-tree lock transition', () => {
     await el.updateComplete;
     await openContextMenu(el, 'li.tag-item');
 
-    const del = (await waitForRendered(el, '.context-menu-item.danger')) as HTMLButtonElement;
+    // The migrated menu is the ui-context-menu primitive; Delete lost its
+    // danger class with the inline markup, so the item is found by label.
+    const del = await waitForMenuItem(el, 'Delete');
 
     await expectTracksLock(el, () => del.disabled, 'tag Delete');
   });

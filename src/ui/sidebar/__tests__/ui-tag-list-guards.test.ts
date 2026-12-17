@@ -76,6 +76,55 @@ async function createComponent(): Promise<UiTagList> {
   return el;
 }
 
+/** The context menu primitive inside the component's shadow root. */
+function menuOf(el: UiTagList): HTMLElement & { open: boolean } {
+  return el.shadowRoot!.querySelector('ui-context-menu') as unknown as HTMLElement & {
+    open: boolean;
+  };
+}
+
+/** The menu's item buttons, from the primitive's OWN shadow root. */
+function menuButtons(el: UiTagList): HTMLButtonElement[] {
+  const shadow = menuOf(el).shadowRoot as unknown as ShadowRoot | null;
+  return shadow
+    ? (Array.from(shadow.querySelectorAll('.menu-item')) as HTMLButtonElement[])
+    : [];
+}
+
+/** Await the component's AND the primitive's update cycles, so items
+ *  re-fed via setItems() have painted. */
+async function settle(el: UiTagList): Promise<void> {
+  await el.updateComplete;
+  await (menuOf(el) as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+}
+
+/**
+ * Create the list with ONE tag row seeded and its context menu opened on it,
+ * the way the user does. The migrated menu is the ui-context-menu primitive:
+ * its items only exist once it is shown, so the state injection the old
+ * inline menu ran on cannot render them — opening the real menu produces the
+ * same `contextMenu` state the injection set.
+ */
+async function createComponentWithOpenMenu(
+  tag: ReturnType<typeof makeTag>
+): Promise<UiTagList> {
+  mockInvoke = (command: string) => {
+    if (command === 'get_tags') return Promise.resolve([tag]);
+    return defaultMockInvoke(command);
+  };
+  const el = await fixture<UiTagList>(
+    html`<ui-tag-list .repositoryPath=${REPO_PATH}></ui-tag-list>`
+  );
+  await el.updateComplete;
+  await new Promise((r) => setTimeout(r, 20));
+  await el.updateComplete;
+  const row = el.shadowRoot!.querySelector('.tag-item') as HTMLElement;
+  expect(row, 'the seeded tag row renders').to.exist;
+  row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+  await settle(el);
+  return el;
+}
+
 // ── Tests ──────────────────────────────────────────────────────────────────
 describe('ui-tag-list operationInProgress guards', () => {
   beforeEach(() => {
@@ -107,8 +156,8 @@ describe('ui-tag-list operationInProgress guards', () => {
       targetRef = (e as CustomEvent<{ targetRef?: string }>).detail?.targetRef;
     });
 
-    (el as unknown as { contextMenu: { visible: boolean; x: number; y: number; tag: typeof tag | null } }).contextMenu = {
-      visible: true, x: 0, y: 0, tag,
+    (el as unknown as { contextMenu: { visible: boolean; tag: typeof tag | null } }).contextMenu = {
+      visible: true, tag,
     };
     (el as unknown as { handleCreateTagFromContext: () => void }).handleCreateTagFromContext();
 
@@ -120,8 +169,8 @@ describe('ui-tag-list operationInProgress guards', () => {
     const el = await createComponent();
 
     const tag = makeTag({ name: 'v1.0.0' });
-    (el as unknown as { contextMenu: { visible: boolean; x: number; y: number; tag: typeof tag | null } }).contextMenu = {
-      visible: true, x: 0, y: 0, tag,
+    (el as unknown as { contextMenu: { visible: boolean; tag: typeof tag | null } }).contextMenu = {
+      visible: true, tag,
     };
     tryAcquireRefOp(REPO_PATH);
 
@@ -137,8 +186,8 @@ describe('ui-tag-list operationInProgress guards', () => {
     const el = await createComponent();
 
     const tag = makeTag({ name: 'v2.0.0' });
-    (el as unknown as { contextMenu: { visible: boolean; x: number; y: number; tag: typeof tag | null } }).contextMenu = {
-      visible: true, x: 0, y: 0, tag,
+    (el as unknown as { contextMenu: { visible: boolean; tag: typeof tag | null } }).contextMenu = {
+      visible: true, tag,
     };
     tryAcquireRefOp(REPO_PATH);
 
@@ -154,8 +203,8 @@ describe('ui-tag-list operationInProgress guards', () => {
     const el = await createComponent();
 
     const tag = makeTag({ name: 'v3.0.0' });
-    (el as unknown as { contextMenu: { visible: boolean; x: number; y: number; tag: typeof tag | null } }).contextMenu = {
-      visible: true, x: 0, y: 0, tag,
+    (el as unknown as { contextMenu: { visible: boolean; tag: typeof tag | null } }).contextMenu = {
+      visible: true, tag,
     };
     tryAcquireRefOp(REPO_PATH);
 
@@ -179,8 +228,8 @@ describe('ui-tag-list operationInProgress guards', () => {
     };
 
     const tag = makeTag({ name: 'v4.0.0' });
-    (el as unknown as { contextMenu: { visible: boolean; x: number; y: number; tag: typeof tag | null } }).contextMenu = {
-      visible: true, x: 0, y: 0, tag,
+    (el as unknown as { contextMenu: { visible: boolean; tag: typeof tag | null } }).contextMenu = {
+      visible: true, tag,
     };
 
     // Start push (won't resolve yet)
@@ -214,8 +263,8 @@ describe('ui-tag-list operationInProgress guards', () => {
     };
 
     const tag = makeTag({ name: 'v5.0.0' });
-    (el as unknown as { contextMenu: { visible: boolean; x: number; y: number; tag: typeof tag | null } }).contextMenu = {
-      visible: true, x: 0, y: 0, tag,
+    (el as unknown as { contextMenu: { visible: boolean; tag: typeof tag | null } }).contextMenu = {
+      visible: true, tag,
     };
 
     try {
@@ -233,49 +282,38 @@ describe('ui-tag-list operationInProgress guards', () => {
   // confirm. Without observing it, Push stayed lit through that window and the
   // click did nothing but raise a refusal toast.
   it('greys out Push while a force push holds the same tag', async () => {
-    const el = await createComponent();
     const tag = makeTag({ name: 'v1.0.0' });
-    (
-      el as unknown as {
-        contextMenu: { visible: boolean; x: number; y: number; tag: typeof tag | null };
-      }
-    ).contextMenu = { visible: true, x: 0, y: 0, tag };
-    await el.updateComplete;
+    const el = await createComponentWithOpenMenu(tag);
 
-    const pushBtn = Array.from(el.shadowRoot!.querySelectorAll('.context-menu-item')).find((b) =>
-      /push/i.test(b.textContent ?? '')
-    ) as HTMLButtonElement;
-    expect(pushBtn, 'the Push item must be rendered').to.not.be.undefined;
-    expect(pushBtn.disabled, 'clickable while the tag is idle').to.equal(false);
+    // Re-queried per transition: the open menu is re-fed via setItems() when
+    // the push slot moves, and the item bindings must follow live.
+    const pushBtn = (): HTMLButtonElement | undefined =>
+      menuButtons(el).find((b) => /push/i.test(b.textContent ?? ''));
+
+    expect(pushBtn(), 'the Push item must be rendered').to.not.be.undefined;
+    expect(pushBtn()!.disabled, 'clickable while the tag is idle').to.equal(false);
 
     const key = pushTagKey(REPO_PATH, 'v1.0.0');
     tryAcquirePush(key);
-    await el.updateComplete;
-    expect(pushBtn.disabled, 'a force push on this tag must grey it out').to.equal(true);
+    await settle(el);
+    expect(pushBtn()!.disabled, 'a force push on this tag must grey it out').to.equal(true);
 
     releasePush(key);
-    await el.updateComplete;
-    expect(pushBtn.disabled, 'and the release must revive it').to.equal(false);
+    await settle(el);
+    expect(pushBtn()!.disabled, 'and the release must revive it').to.equal(false);
   });
 
   it('leaves Push clickable while a DIFFERENT tag is being pushed', async () => {
-    const el = await createComponent();
     const tag = makeTag({ name: 'v1.0.0' });
-    (
-      el as unknown as {
-        contextMenu: { visible: boolean; x: number; y: number; tag: typeof tag | null };
-      }
-    ).contextMenu = { visible: true, x: 0, y: 0, tag };
-    await el.updateComplete;
+    const el = await createComponentWithOpenMenu(tag);
 
-    const pushBtn = Array.from(el.shadowRoot!.querySelectorAll('.context-menu-item')).find((b) =>
-      /push/i.test(b.textContent ?? '')
-    ) as HTMLButtonElement;
+    const pushBtn = (): HTMLButtonElement | undefined =>
+      menuButtons(el).find((b) => /push/i.test(b.textContent ?? ''));
 
     const other = pushTagKey(REPO_PATH, 'v2.0.0');
     tryAcquirePush(other);
-    await el.updateComplete;
-    expect(pushBtn.disabled, 'pushing another tag is unrelated').to.equal(false);
+    await settle(el);
+    expect(pushBtn()!.disabled, 'pushing another tag is unrelated').to.equal(false);
     releasePush(other);
   });
 });
