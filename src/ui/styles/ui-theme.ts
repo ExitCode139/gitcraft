@@ -34,30 +34,6 @@ export const UI_TOKENS_TEXT = `
 /** Lit CSSResult built from the same verbatim text (pinned by the tests). */
 export const uiTokensCss = unsafeCSS(UI_TOKENS_TEXT);
 
-/** Persisted theme key (user-approved decision: light default, dark toggle). */
-const THEME_KEY = 'gitcraft-theme';
-
-class ThemeService extends EventTarget {
-  get isDark(): boolean {
-    return document.documentElement.getAttribute('data-theme') === 'dark';
-  }
-
-  /** Read the stored theme and set it on <html> (called before first paint). */
-  apply(): void {
-    const dark = localStorage.getItem(THEME_KEY) === 'dark';
-    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
-  }
-
-  toggle(): void {
-    const dark = !this.isDark;
-    localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light');
-    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
-    this.dispatchEvent(new CustomEvent('theme-changed', { detail: { dark } }));
-  }
-}
-
-export const themeService = new ThemeService();
-
 /**
  * Inject the tokens into the document head exactly once. Returns the style
  * node so tests can assert the verbatim port and node reuse.

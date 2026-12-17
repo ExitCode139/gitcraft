@@ -21,12 +21,15 @@ import { applyPersistedLocale } from './stores/settings.store.ts';
 import './ui/chrome/ui-shell.ts';
 
 import { loggers } from './utils/logger.ts';
-// Tower UI theme: tokens injected + stored theme applied BEFORE the shell
-// mounts, so the first paint is already in the right theme (no flash).
-import { applyUiTokens, themeService } from './ui/styles/ui-theme.ts';
+// Tower UI theme: tokens injected before the shell mounts. The THEME itself
+// is owned by settings.store (persisted, applied on rehydrate — synchronous
+// with module evaluation, so the first paint is already in the right theme).
+// The retired themeService/gitcraft-theme path used to run here and clobbered
+// the persisted choice with light on EVERY startup, which is why the Settings
+// theme select looked broken (the choice reset on restart).
+import { applyUiTokens } from './ui/styles/ui-theme.ts';
 
 applyUiTokens();
-themeService.apply();
 
 // Through the store action, not setAppLocale(): a persisted language whose
 // templates cannot be loaded must be written back as the locale that really
