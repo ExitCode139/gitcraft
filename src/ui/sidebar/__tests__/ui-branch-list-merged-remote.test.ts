@@ -200,8 +200,6 @@ describe('ui-branch-list create-branch-from remote (Finding 14)', () => {
 
     (el as unknown as { contextMenu: unknown }).contextMenu = {
       visible: true,
-      x: 0,
-      y: 0,
       branch: remoteBranch,
     };
     (el as unknown as { handleCreateBranchFrom: () => void }).handleCreateBranchFrom();
@@ -223,8 +221,6 @@ describe('ui-branch-list create-branch-from remote (Finding 14)', () => {
 
     (el as unknown as { contextMenu: unknown }).contextMenu = {
       visible: true,
-      x: 0,
-      y: 0,
       branch: localBranch,
     };
     (el as unknown as { handleCreateBranchFrom: () => void }).handleCreateBranchFrom();
@@ -295,8 +291,6 @@ describe('ui-branch-list remote-branch operations use the full ref', () => {
     ]);
     (el as unknown as { contextMenu: unknown }).contextMenu = {
       visible: true,
-      x: 0,
-      y: 0,
       branch: remoteBranch(),
     };
     return el;
@@ -342,8 +336,6 @@ describe('ui-branch-list remote-branch operations use the full ref', () => {
     ]);
     (el as unknown as { contextMenu: unknown }).contextMenu = {
       visible: true,
-      x: 0,
-      y: 0,
       branch: makeBranch({ name: 'feature/x', shorthand: 'feature/x' }),
     };
     invokeCalls.length = 0;

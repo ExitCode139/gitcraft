@@ -88,8 +88,8 @@ describe('ui-branch-list conflict dispatch', () => {
     };
 
     const branch = makeBranch({ name: 'feature/merge-me' });
-    (el as unknown as { contextMenu: { visible: boolean; x: number; y: number; branch: typeof branch | null } }).contextMenu = {
-      visible: true, x: 0, y: 0, branch,
+    (el as unknown as { contextMenu: { visible: boolean; branch: typeof branch | null } }).contextMenu = {
+      visible: true, branch,
     };
 
     let conflictEvent: CustomEvent | null = null;
@@ -116,8 +116,8 @@ describe('ui-branch-list conflict dispatch', () => {
     };
 
     const branch = makeBranch({ name: 'feature/rebase-me' });
-    (el as unknown as { contextMenu: { visible: boolean; x: number; y: number; branch: typeof branch | null } }).contextMenu = {
-      visible: true, x: 0, y: 0, branch,
+    (el as unknown as { contextMenu: { visible: boolean; branch: typeof branch | null } }).contextMenu = {
+      visible: true, branch,
     };
 
     let conflictEvent: CustomEvent | null = null;

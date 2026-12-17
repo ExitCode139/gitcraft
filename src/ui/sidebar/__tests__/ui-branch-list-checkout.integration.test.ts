@@ -113,6 +113,18 @@ async function renderBranchList(): Promise<UiBranchList> {
   return el;
 }
 
+/**
+ * The branch menu is the shared ui-context-menu primitive (always rendered,
+ * hidden until shown); its items live in the primitive's OWN shadow root as
+ * .menu-item buttons.
+ */
+function menuButtons(el: UiBranchList): HTMLButtonElement[] {
+  const menu = el.shadowRoot!.querySelector('ui-context-menu');
+  return menu
+    ? (Array.from(menu.shadowRoot!.querySelectorAll('.menu-item')) as HTMLButtonElement[])
+    : [];
+}
+
 // ── Tests ──────────────────────────────────────────────────────────────────
 describe('ui-branch-list checkout (integration)', () => {
   beforeEach(() => {
@@ -156,11 +168,10 @@ describe('ui-branch-list checkout (integration)', () => {
     await el.updateComplete;
 
     // Find and click the Checkout button in the context menu
-    const menuItems = el.shadowRoot!.querySelectorAll('.context-menu-item');
-    const checkoutBtn = Array.from(menuItems).find(
+    const checkoutBtn = menuButtons(el).find(
       (btn) => btn.textContent?.trim() === 'Checkout'
     );
-    expect(checkoutBtn).to.not.be.null;
+    expect(checkoutBtn).to.not.be.undefined;
 
     checkoutBtn!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
@@ -189,7 +200,7 @@ describe('ui-branch-list checkout (integration)', () => {
     featureItem!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 100, clientY: 100 }));
     await el.updateComplete;
 
-    const checkoutBtn = Array.from(el.shadowRoot!.querySelectorAll('.context-menu-item')).find(
+    const checkoutBtn = menuButtons(el).find(
       (btn) => btn.textContent?.trim() === 'Checkout'
     );
     checkoutBtn!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -216,7 +227,7 @@ describe('ui-branch-list checkout (integration)', () => {
     featureItem!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 100, clientY: 100 }));
     await el.updateComplete;
 
-    const checkoutBtn = Array.from(el.shadowRoot!.querySelectorAll('.context-menu-item')).find(
+    const checkoutBtn = menuButtons(el).find(
       (btn) => btn.textContent?.trim() === 'Checkout'
     );
     checkoutBtn!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -243,7 +254,7 @@ describe('ui-branch-list checkout (integration)', () => {
     featureItem!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 100, clientY: 100 }));
     await el.updateComplete;
 
-    const checkoutBtn = Array.from(el.shadowRoot!.querySelectorAll('.context-menu-item')).find(
+    const checkoutBtn = menuButtons(el).find(
       (btn) => btn.textContent?.trim() === 'Checkout'
     );
     checkoutBtn!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -264,12 +275,12 @@ describe('ui-branch-list checkout (integration)', () => {
     activeItem!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 100, clientY: 100 }));
     await el.updateComplete;
 
-    const menuItems = el.shadowRoot!.querySelectorAll('.context-menu-item');
-    const checkoutBtn = Array.from(menuItems).find(
+    const checkoutBtn = menuButtons(el).find(
       (btn) => btn.textContent?.trim() === 'Checkout'
     );
 
     // Checkout button should not exist for HEAD branch
+    expect(menuButtons(el).length, 'the menu still renders for HEAD').to.be.greaterThan(0);
     expect(checkoutBtn).to.be.undefined;
     expect(findCommands('checkout_with_autostash').length).to.equal(0);
   });
@@ -304,7 +315,7 @@ describe('ui-branch-list checkout (integration)', () => {
     featureItem!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 100, clientY: 100 }));
     await el.updateComplete;
 
-    const checkoutBtn = Array.from(el.shadowRoot!.querySelectorAll('.context-menu-item')).find(
+    const checkoutBtn = menuButtons(el).find(
       (btn) => btn.textContent?.trim() === 'Checkout'
     );
     checkoutBtn!.dispatchEvent(new MouseEvent('click', { bubbles: true }));

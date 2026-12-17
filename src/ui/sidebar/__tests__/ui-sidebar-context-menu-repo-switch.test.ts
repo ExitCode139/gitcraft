@@ -71,15 +71,24 @@ function rightClickRow(el: HTMLElement, selector: string): void {
   );
 }
 
-function menuOf(el: HTMLElement): Element | null {
-  return el.shadowRoot!.querySelector('.context-menu');
+/** The list's menu node: the shared ui-context-menu primitive (branch list)
+ * or the legacy inline `.context-menu` (tag/stash lists). */
+function menuNode(el: HTMLElement): Element | null {
+  return (
+    el.shadowRoot!.querySelector('ui-context-menu') ??
+    el.shadowRoot!.querySelector('.context-menu')
+  );
 }
 
-/** Asserted on instead of the element itself: a failed `.to.be.null` on a DOM
- * node makes chai deep-inspect the whole menu subtree, which drowns the
- * reporter and turns a one-line failure into a runner timeout. */
-function menuCount(el: HTMLElement): number {
-  return el.shadowRoot!.querySelectorAll('.context-menu').length;
+/** Whether the menu is showing. The primitive is ALWAYS rendered and reflects
+ * its state on `.open`; the inline menus exist only while open. Asserted on as
+ * a boolean instead of a DOM node: a failed `.to.be.null` on a DOM node makes
+ * chai deep-inspect the whole menu subtree, which drowns the reporter and
+ * turns a one-line failure into a runner timeout. */
+function menuIsOpen(el: HTMLElement): boolean {
+  const primitive = el.shadowRoot!.querySelector('ui-context-menu');
+  if (primitive) return (primitive as { open: boolean }).open;
+  return el.shadowRoot!.querySelectorAll('.context-menu').length > 0;
 }
 
 function makeTag(name: string) {
@@ -164,15 +173,15 @@ describe('sidebar context menus across a repository switch', () => {
         rightClickRow(el, c.row);
         await el.updateComplete;
 
-        expect(menuCount(el), 'the menu opens on right-click').to.equal(1);
-        expect(menuOf(el)!.getAttribute('aria-label')).to.equal(c.menuLabel);
+        expect(menuIsOpen(el), 'the menu opens on right-click').to.be.true;
+        expect(menuNode(el)!.getAttribute('aria-label')).to.equal(c.menuLabel);
 
         // Exactly what a Ctrl+digit switch does: gn-left-panel rebinds the
         // property on the SAME element. No click, no Escape.
         el.repositoryPath = '/repo/b';
         await flush(el);
 
-        expect(menuCount(el), 'no menu survives into the new repository').to.equal(0);
+        expect(menuIsOpen(el), 'no menu survives into the new repository').to.be.false;
       });
 
       it('keeps the menu open across a refresh of the same repository', async () => {
@@ -185,7 +194,7 @@ describe('sidebar context menus across a repository switch', () => {
         const el = await mounted();
         rightClickRow(el, c.row);
         await el.updateComplete;
-        expect(menuCount(el), 'the menu opens on right-click').to.equal(1);
+        expect(menuIsOpen(el), 'the menu opens on right-click').to.be.true;
 
         await (el as unknown as { refresh: () => unknown }).refresh();
         // A load that happens to produce identical state re-renders nothing, so
@@ -193,7 +202,12 @@ describe('sidebar context menus across a repository switch', () => {
         (el as unknown as { requestUpdate: () => void }).requestUpdate();
         await flush(el);
 
-        expect(menuCount(el), 'a same-repo refresh leaves the menu alone').to.equal(1);
+        // Every menu re-renders or persists through the refresh: the inline
+        // menus (tag, stash) rebuild their `.context-menu` from
+        // `contextMenu.visible`, and the branch list's shared primitive sits
+        // at a stable template position outside the loading placeholder, so
+        // its instance (and open state) survives.
+        expect(menuIsOpen(el), 'a same-repo refresh leaves the menu alone').to.be.true;
         expect(
           (el as unknown as { contextMenu: { visible: boolean } }).contextMenu.visible,
           'a same-repo refresh leaves the menu armed'
@@ -210,7 +224,7 @@ describe('sidebar context menus across a repository switch', () => {
         const el = await mounted();
         rightClickRow(el, c.row);
         await el.updateComplete;
-        expect(menuCount(el), 'the menu opens on right-click').to.equal(1);
+        expect(menuIsOpen(el), 'the menu opens on right-click').to.be.true;
 
         failing.add(c.command);
         el.repositoryPath = '/repo/b';

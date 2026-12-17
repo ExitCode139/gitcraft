@@ -171,8 +171,6 @@ describe('ui-branch-list operationInProgress guards', () => {
 
     (el as unknown as { contextMenu: unknown }).contextMenu = {
       visible: true,
-      x: 0,
-      y: 0,
       branch: makeBranch({ name: 'feature/x', shorthand: 'feature/x' }),
     };
     (el as unknown as { handleInteractiveRebase: () => void }).handleInteractiveRebase();
@@ -190,8 +188,6 @@ describe('ui-branch-list operationInProgress guards', () => {
 
     (el as unknown as { contextMenu: unknown }).contextMenu = {
       visible: true,
-      x: 0,
-      y: 0,
       branch: makeBranch({ name: 'feature/x', shorthand: 'feature/x' }),
     };
     (el as unknown as { handleInteractiveRebase: () => void }).handleInteractiveRebase();
@@ -301,8 +297,8 @@ describe('ui-branch-list operationInProgress guards', () => {
 
     // Set context menu with a branch
     const branch = makeBranch({ name: 'feature/rename-me', isHead: false, isRemote: false });
-    (el as unknown as { contextMenu: { visible: boolean; x: number; y: number; branch: typeof branch | null } }).contextMenu = {
-      visible: true, x: 0, y: 0, branch,
+    (el as unknown as { contextMenu: { visible: boolean; branch: typeof branch | null } }).contextMenu = {
+      visible: true, branch,
     };
     tryAcquireRefOp(REPO_PATH);
 
@@ -318,8 +314,8 @@ describe('ui-branch-list operationInProgress guards', () => {
     const el = await createComponent();
 
     const branch = makeBranch({ name: 'feature/delete-me', isHead: false });
-    (el as unknown as { contextMenu: { visible: boolean; x: number; y: number; branch: typeof branch | null } }).contextMenu = {
-      visible: true, x: 0, y: 0, branch,
+    (el as unknown as { contextMenu: { visible: boolean; branch: typeof branch | null } }).contextMenu = {
+      visible: true, branch,
     };
     tryAcquireRefOp(REPO_PATH);
 
@@ -335,8 +331,8 @@ describe('ui-branch-list operationInProgress guards', () => {
     const el = await createComponent();
 
     const branch = makeBranch({ name: 'feature/merge-me', isHead: false });
-    (el as unknown as { contextMenu: { visible: boolean; x: number; y: number; branch: typeof branch | null } }).contextMenu = {
-      visible: true, x: 0, y: 0, branch,
+    (el as unknown as { contextMenu: { visible: boolean; branch: typeof branch | null } }).contextMenu = {
+      visible: true, branch,
     };
     tryAcquireRefOp(REPO_PATH);
 
@@ -352,8 +348,8 @@ describe('ui-branch-list operationInProgress guards', () => {
     const el = await createComponent();
 
     const branch = makeBranch({ name: 'feature/rebase-me', isHead: false });
-    (el as unknown as { contextMenu: { visible: boolean; x: number; y: number; branch: typeof branch | null } }).contextMenu = {
-      visible: true, x: 0, y: 0, branch,
+    (el as unknown as { contextMenu: { visible: boolean; branch: typeof branch | null } }).contextMenu = {
+      visible: true, branch,
     };
     tryAcquireRefOp(REPO_PATH);
 
@@ -502,9 +498,9 @@ describe('ui-branch-list operationInProgress guards', () => {
     const branch = makeBranch({ name: 'origin/feature/x', shorthand: 'feature/x', isRemote: true });
     (
       el as unknown as {
-        contextMenu: { visible: boolean; x: number; y: number; branch: typeof branch | null };
+        contextMenu: { visible: boolean; branch: typeof branch | null };
       }
-    ).contextMenu = { visible: true, x: 0, y: 0, branch };
+    ).contextMenu = { visible: true, branch };
 
     invokeCalls.length = 0;
     const promise = (
@@ -537,9 +533,9 @@ describe('ui-branch-list operationInProgress guards', () => {
     const branch = makeBranch({ name: 'feature/old', shorthand: 'feature/old', isHead: false, isRemote: false });
     (
       el as unknown as {
-        contextMenu: { visible: boolean; x: number; y: number; branch: typeof branch | null };
+        contextMenu: { visible: boolean; branch: typeof branch | null };
       }
-    ).contextMenu = { visible: true, x: 0, y: 0, branch };
+    ).contextMenu = { visible: true, branch };
 
     invokeCalls.length = 0;
     const promise = (
@@ -589,9 +585,9 @@ describe('ui-branch-list operationInProgress guards', () => {
     const branch = makeBranch({ name: 'feature/m', shorthand: 'feature/m', isHead: false });
     (
       el as unknown as {
-        contextMenu: { visible: boolean; x: number; y: number; branch: typeof branch | null };
+        contextMenu: { visible: boolean; branch: typeof branch | null };
       }
-    ).contextMenu = { visible: true, x: 0, y: 0, branch };
+    ).contextMenu = { visible: true, branch };
 
     invokeCalls.length = 0;
     const promise = (
@@ -634,9 +630,9 @@ describe('ui-branch-list operationInProgress guards', () => {
     const branch = makeBranch({ name: 'feature/up', isRemote: false, upstream: 'origin/feature/up' });
     (
       el as unknown as {
-        contextMenu: { visible: boolean; x: number; y: number; branch: typeof branch | null };
+        contextMenu: { visible: boolean; branch: typeof branch | null };
       }
-    ).contextMenu = { visible: true, x: 0, y: 0, branch };
+    ).contextMenu = { visible: true, branch };
 
     const promise = (
       el as unknown as { handleUnsetUpstream: () => Promise<void> }
@@ -692,8 +688,8 @@ describe('ui-branch-list delete feedback', () => {
   it('confirms the branch is gone', async () => {
     const el = await createComponent();
     const branch = makeBranch({ name: 'feature/gone', shorthand: 'feature/gone' });
-    (el as unknown as { contextMenu: { visible: boolean; x: number; y: number; branch: typeof branch | null } }).contextMenu = {
-      visible: true, x: 0, y: 0, branch,
+    (el as unknown as { contextMenu: { visible: boolean; branch: typeof branch | null } }).contextMenu = {
+      visible: true, branch,
     };
     uiStore.setState({ toasts: [] });
 
@@ -713,8 +709,8 @@ describe('ui-branch-list delete feedback', () => {
       return defaultMockInvoke(command);
     };
     const branch = makeBranch({ name: 'feature/busy', shorthand: 'feature/busy' });
-    (el as unknown as { contextMenu: { visible: boolean; x: number; y: number; branch: typeof branch | null } }).contextMenu = {
-      visible: true, x: 0, y: 0, branch,
+    (el as unknown as { contextMenu: { visible: boolean; branch: typeof branch | null } }).contextMenu = {
+      visible: true, branch,
     };
     uiStore.setState({ toasts: [] });
 

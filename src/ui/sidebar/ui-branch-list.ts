@@ -37,6 +37,8 @@ import { findStackBranch } from '../../utils/stack-navigation.ts';
 import { restackConflictMessage, restackSummaryLines, restackedCount } from '../../utils/restack-plan.ts';
 import { isTopOverlay } from '../../utils/overlay-stack.ts';
 import { rebasedOntoMessage } from '../../utils/rebase-messages.ts';
+import '../common/ui-context-menu.ts';
+import type { UiContextMenu, UiContextMenuItemSpec } from '../common/ui-context-menu.ts';
 import {
   tryAcquireRefOpOrWarn,
   releaseRefOp,
@@ -48,8 +50,6 @@ type BranchSortMode = 'name' | 'date' | 'date-asc';
 
 interface ContextMenuState {
   visible: boolean;
-  x: number;
-  y: number;
   branch: Branch | null;
 }
 
@@ -301,18 +301,6 @@ export class UiBranchList extends LitElement {
         text-align: center;
       }
 
-      /* Context menu */
-      .context-menu {
-        position: fixed;
-        z-index: var(--z-dropdown, 100);
-        min-width: 160px;
-        background: var(--color-bg-secondary);
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-md);
-        box-shadow: var(--shadow-lg);
-        padding: var(--spacing-xs) 0;
-      }
-
       .stack {
         list-style: none;
         margin: 0;
@@ -370,44 +358,6 @@ export class UiBranchList extends LitElement {
       .stacks-error {
         padding: 4px 12px;
         font-size: var(--font-size-xs, 11px);
-      }
-
-      .context-menu-item {
-        display: flex;
-        align-items: center;
-        gap: var(--spacing-sm);
-        width: 100%;
-        padding: var(--spacing-xs) var(--spacing-md);
-        border: none;
-        background: none;
-        color: var(--color-text-primary);
-        font-size: var(--font-size-sm);
-        text-align: left;
-        cursor: pointer;
-      }
-
-      .context-menu-item:hover {
-        background: var(--color-bg-hover);
-      }
-
-      .context-menu-item.danger {
-        color: var(--color-error);
-      }
-
-      .context-menu-item svg {
-        width: 14px;
-        height: 14px;
-        color: var(--color-text-muted);
-      }
-
-      .context-menu-item.danger svg {
-        color: var(--color-error);
-      }
-
-      .context-menu-divider {
-        height: 1px;
-        background: var(--color-border);
-        margin: var(--spacing-xs) 0;
       }
 
       /* Local section header & controls */
@@ -766,7 +716,14 @@ export class UiBranchList extends LitElement {
     return `${this.repositoryPath}\u0000${groupId}`;
   }
 
-  @state() private contextMenu: ContextMenuState = { visible: false, x: 0, y: 0, branch: null };
+  /**
+   * Which branch the open context menu acts on. The menu itself is the
+   * ui-context-menu primitive (position, clamping, dismissal); this state
+   * only tracks the entity, and `visible` drives the row highlight plus the
+   * Escape/document-click state reset the primitive cannot see.
+   */
+  @state() private contextMenu: ContextMenuState = { visible: false, branch: null };
+  @query('ui-context-menu') private ctxMenu!: UiContextMenu;
   @state() private draggingBranch: Branch | null = null;
   @state() private dropTargetBranch: Branch | null = null;
   @state() private dropAction: 'merge' | 'rebase' | null = null;
@@ -960,49 +917,28 @@ export class UiBranchList extends LitElement {
   };
 
   private handleKeydown = (e: KeyboardEvent): void => {
-    // A context menu must not eat an Escape aimed at a dialog opened over
-    // it: every global keydown listener fires on the same keypress.
-    if (!isTopOverlay(this)) return;
-    if (e.key === 'Escape' && this.contextMenu.visible) {
+    // The primitive owns the Escape key (topmost-overlay gated, and it hides
+    // itself); this arm only resets the component's state so the highlighted
+    // row clears in step. Gate on the PRIMITIVE's stack membership: with a
+    // dialog opened over the menu, neither the menu nor this arm may fire.
+    if (
+      e.key === 'Escape' &&
+      this.contextMenu.visible &&
+      this.ctxMenu?.open &&
+      isTopOverlay(this.ctxMenu)
+    ) {
       this.contextMenu = { ...this.contextMenu, visible: false };
     }
   };
 
-  private handleContextMenuKeydown(e: KeyboardEvent): void {
-    const menu = this.renderRoot.querySelector('.context-menu') as HTMLElement;
-    if (!menu) return;
-
-    const items = Array.from(menu.querySelectorAll('.context-menu-item:not([disabled])')) as HTMLElement[];
-    const currentIndex = items.indexOf(e.target as HTMLElement);
-
-    switch (e.key) {
-      case 'ArrowDown': {
-        e.preventDefault();
-        const next = currentIndex < items.length - 1 ? currentIndex + 1 : 0;
-        items[next]?.focus();
-        break;
-      }
-      case 'ArrowUp': {
-        e.preventDefault();
-        const prev = currentIndex > 0 ? currentIndex - 1 : items.length - 1;
-        items[prev]?.focus();
-        break;
-      }
-      case 'Escape':
-        e.preventDefault();
-        this.contextMenu = { ...this.contextMenu, visible: false };
-        break;
-    }
-  }
-
   async updated(changedProperties: Map<string, unknown>): Promise<void> {
-    this.clampContextMenuToViewport();
     if (changedProperties.has('repositoryPath')) {
       // A menu entry acts on the branch it was opened over, but resolves the
       // repo from `this.repositoryPath` at click time — and a keyboard tab
       // switch produces neither a document click nor Escape, so the menu would
       // survive the rebind and delete repo A's branch inside repo B.
       this.contextMenu = { ...this.contextMenu, visible: false };
+      this.ctxMenu?.hide();
       // Clear previous repo's branches immediately so a failed or slow load on
       // the newly selected tab never displays the old repository's branches.
       this.localBranches = [];
@@ -1029,32 +965,6 @@ export class UiBranchList extends LitElement {
         }
       }
     }
-  }
-
-  /**
-   * Keep an open context menu inside the window.
-   *
-   * The menu is position:fixed at the raw click coordinates. Once groups sit
-   * ABOVE the branch list (S2's Working Copy), rows near the bottom/right of
-   * the viewport produce menus whose lower items (Delete, …) fall off-screen
-   * — unreachable by mouse. Clamp the rendered box into the window with a
-   * small safety margin; a click well inside the viewport is left untouched.
-   *
-   * Runs after every render (including re-renders that reset the inline style
-   * to the raw coordinates), and writes the DOM directly so clamping cannot
-   * schedule another update loop.
-   */
-  private clampContextMenuToViewport(): void {
-    if (!this.contextMenu.visible) return;
-    const menu = this.renderRoot.querySelector('.context-menu') as HTMLElement | null;
-    if (!menu) return;
-    const margin = 8;
-    const maxX = window.innerWidth - menu.offsetWidth - margin;
-    const maxY = window.innerHeight - menu.offsetHeight - margin;
-    const left = Math.max(margin, Math.min(this.contextMenu.x, maxX));
-    const top = Math.max(margin, Math.min(this.contextMenu.y, maxY));
-    menu.style.left = `${left}px`;
-    menu.style.top = `${top}px`;
   }
 
   /**
@@ -1622,12 +1532,183 @@ export class UiBranchList extends LitElement {
     e.preventDefault();
     e.stopPropagation();
 
-    this.contextMenu = {
-      visible: true,
-      x: e.clientX,
-      y: e.clientY,
-      branch,
-    };
+    this.contextMenu = { visible: true, branch };
+    this.ctxMenu.show(e.clientX, e.clientY, this.buildBranchMenuItems(branch));
+  }
+
+  /**
+   * The branch menu, one entry per inline button it replaces — same conditions,
+   * same labels, same disabled bindings, in the same order. The primitive
+   * supplies positioning, clamping, dismissal, and arrow-key cycling; item
+   * clicks arrive at `handleCtxAction`, which routes to the pre-existing
+   * handlers (they read the branch back from `contextMenu`).
+   */
+  private buildBranchMenuItems(branch: Branch): UiContextMenuItemSpec[] {
+    const isLocal = !branch.isRemote;
+    const isHead = branch.isHead;
+    const linkedWorktree = isLocal
+      ? (this.worktreesByBranch.get(branch.name) ?? this.worktreesByBranch.get(branch.shorthand) ?? null)
+      : null;
+    const createRequestBlocked = isLocal ? this.createRequestBlockedReason(branch) : null;
+    const inStack = Boolean(findStackBranch(this.stacks, branch.name));
+
+    const items: UiContextMenuItemSpec[] = [];
+    if (!isHead) {
+      items.push({
+        label: linkedWorktree ? 'Switch to Worktree Tab' : 'Checkout',
+        action: 'checkout',
+        disabled: this.operationInProgress,
+      });
+    }
+    items.push({
+      label: 'Reveal in History',
+      action: 'reveal-history',
+      disabled: !branch.targetOid,
+    });
+    if (isLocal && !isHead && !linkedWorktree) {
+      items.push({ label: 'Open in New Worktree...', action: 'open-worktree' });
+    }
+    items.push({ label: 'Create branch from here', action: 'create-branch-from' });
+    if (!isHead) {
+      items.push({ label: 'Compare with current branch', action: 'compare' });
+    }
+    if (!isLocal) {
+      items.push({ label: 'Track this branch', action: 'track-remote' });
+    }
+    if (isLocal) {
+      items.push({
+        label: this.createRequestLabel,
+        action: 'create-pr',
+        disabled: createRequestBlocked !== null,
+      });
+    }
+    items.push({
+      label: this.hiddenBranches.has(branch.name) ? 'Show branch' : 'Hide branch',
+      action: 'toggle-hide',
+    });
+    if (!isHead) {
+      items.push({
+        label: 'Merge into current branch',
+        action: 'merge',
+        disabled: this.operationInProgress,
+      });
+      items.push({
+        label: 'Rebase current onto this',
+        action: 'rebase',
+        disabled: this.operationInProgress,
+      });
+      items.push({
+        label: 'Interactive rebase onto this',
+        action: 'interactive-rebase',
+        disabled: this.operationInProgress,
+      });
+    }
+    if (isLocal) {
+      items.push('sep');
+      items.push({
+        label: inStack ? 'Change Stack Parent...' : 'Stack on...',
+        action: 'stack-on',
+      });
+      if (inStack) {
+        items.push({ label: 'Remove from Stack', action: 'remove-from-stack' });
+      }
+    }
+    if (isLocal && !isHead) {
+      items.push('sep');
+      items.push({
+        label: branch.upstream ? 'Change Upstream...' : 'Set Upstream...',
+        action: 'set-upstream',
+      });
+      if (branch.upstream) {
+        items.push({ label: 'Unset Upstream', action: 'unset-upstream' });
+      }
+      items.push('sep');
+      items.push({ label: 'Rename', action: 'rename', disabled: this.operationInProgress });
+      items.push({
+        label: 'Delete branch',
+        action: 'delete-branch',
+        disabled: this.operationInProgress,
+      });
+    }
+    if (!isLocal) {
+      items.push('sep');
+      items.push({
+        label: 'Delete remote branch',
+        action: 'delete-remote-branch',
+        disabled: this.operationInProgress,
+      });
+    }
+    return items;
+  }
+
+  /** Routes a primitive menu click to the handler the inline button called. */
+  private handleCtxAction(e: CustomEvent<{ action: string; arg: string }>): void {
+    const branch = this.contextMenu.branch;
+    if (!branch) return;
+    switch (e.detail.action) {
+      case 'checkout':
+        this.handleCheckout(branch);
+        break;
+      case 'reveal-history':
+        this.handleRevealInHistory();
+        break;
+      case 'open-worktree':
+        // The inline button closed the menu before dispatching; the primitive
+        // already hid itself, so only the state reset remains.
+        this.contextMenu = { ...this.contextMenu, visible: false };
+        this.dispatchEvent(new CustomEvent('manage-worktrees', {
+          detail: { branch: branch.shorthand },
+          bubbles: true,
+          composed: true,
+        }));
+        break;
+      case 'create-branch-from':
+        this.handleCreateBranchFrom();
+        break;
+      case 'compare':
+        this.handleCompareBranch();
+        break;
+      case 'track-remote':
+        this.handleTrackRemoteBranch();
+        break;
+      case 'create-pr':
+        this.handleCreatePullRequest();
+        break;
+      case 'toggle-hide':
+        this.toggleHideBranch(branch.name);
+        this.contextMenu = { ...this.contextMenu, visible: false };
+        break;
+      case 'merge':
+        this.handleMergeBranch();
+        break;
+      case 'rebase':
+        this.handleRebaseBranch();
+        break;
+      case 'interactive-rebase':
+        this.handleInteractiveRebase();
+        break;
+      case 'stack-on':
+        this.handleStackOn();
+        break;
+      case 'remove-from-stack':
+        this.handleRemoveFromStack();
+        break;
+      case 'set-upstream':
+        this.handleSetUpstream();
+        break;
+      case 'unset-upstream':
+        this.handleUnsetUpstream();
+        break;
+      case 'rename':
+        this.handleRenameBranch();
+        break;
+      case 'delete-branch':
+        this.handleDeleteBranch();
+        break;
+      case 'delete-remote-branch':
+        this.handleDeleteRemoteBranch();
+        break;
+    }
   }
 
   private async handleRenameBranch(): Promise<void> {
@@ -2719,222 +2800,21 @@ export class UiBranchList extends LitElement {
     }
   }
 
+  /**
+   * The shared menu primitive, rendered unconditionally: it hides itself until
+   * `handleContextMenu` shows it. Migration off the inline `.context-menu`
+   * markup onto the prototype's vocabulary (tower-replica #ctx-menu) — the
+   * items' SVG icons and the create-request tooltip go with it, per the
+   * followup-cleanup spec's "unify onto the prototype's vocabulary".
+   */
   private renderContextMenu() {
-    if (!this.contextMenu.visible || !this.contextMenu.branch) return nothing;
-
-    const branch = this.contextMenu.branch;
-    const isLocal = !branch.isRemote;
-    const isHead = branch.isHead;
-    const linkedWorktree = isLocal
-      ? (this.worktreesByBranch.get(branch.name) ?? this.worktreesByBranch.get(branch.shorthand) ?? null)
-      : null;
-    const createRequestBlocked = isLocal ? this.createRequestBlockedReason(branch) : null;
-
     return html`
-      <div
-        class="context-menu"
-        role="menu"
+      <ui-context-menu
         aria-label="Branch actions"
-        style="left: ${this.contextMenu.x}px; top: ${this.contextMenu.y}px;"
-        @click=${(e: Event) => e.stopPropagation()}
-        @keydown=${(e: KeyboardEvent) => this.handleContextMenuKeydown(e)}
-      >
-        ${!isHead ? html`
-          <button class="context-menu-item" role="menuitem" ?disabled=${this.operationInProgress} @click=${() => this.handleCheckout(branch)}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <polyline points="20 6 9 17 4 12"></polyline>
-            </svg>
-            ${linkedWorktree ? 'Switch to Worktree Tab' : 'Checkout'}
-          </button>
-        ` : ''}
-
-        <button class="context-menu-item" role="menuitem" ?disabled=${!branch.targetOid} @click=${this.handleRevealInHistory}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <circle cx="12" cy="12" r="10"></circle>
-            <polyline points="12 6 12 12 16 14"></polyline>
-          </svg>
-          Reveal in History
-        </button>
-
-        ${isLocal && !isHead && !linkedWorktree ? html`
-          <button
-            class="context-menu-item"
-            role="menuitem"
-            @click=${() => {
-              this.contextMenu = { ...this.contextMenu, visible: false };
-              this.dispatchEvent(new CustomEvent('manage-worktrees', {
-                detail: { branch: branch.shorthand },
-                bubbles: true,
-                composed: true,
-              }));
-            }}
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
-            </svg>
-            Open in New Worktree...
-          </button>
-        ` : ''}
-
-        <button class="context-menu-item" role="menuitem" @click=${this.handleCreateBranchFrom}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <line x1="12" y1="5" x2="12" y2="19"></line>
-            <line x1="5" y1="12" x2="19" y2="12"></line>
-          </svg>
-          Create branch from here
-        </button>
-
-        ${!isHead ? html`
-          <button class="context-menu-item" role="menuitem" @click=${this.handleCompareBranch}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <circle cx="6" cy="6" r="3"></circle>
-              <circle cx="18" cy="18" r="3"></circle>
-              <line x1="6" y1="9" x2="6" y2="21"></line>
-              <line x1="18" y1="3" x2="18" y2="15"></line>
-            </svg>
-            Compare with current branch
-          </button>
-        ` : ''}
-
-        ${!isLocal ? html`
-          <button class="context-menu-item" role="menuitem" @click=${this.handleTrackRemoteBranch}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <path d="M16 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"></path>
-              <circle cx="8.5" cy="7" r="4"></circle>
-              <line x1="20" y1="8" x2="20" y2="14"></line>
-              <line x1="23" y1="11" x2="17" y2="11"></line>
-            </svg>
-            Track this branch
-          </button>
-        ` : ''}
-
-        ${isLocal ? html`
-          <button
-            class="context-menu-item"
-            role="menuitem"
-            ?disabled=${createRequestBlocked !== null}
-            title=${createRequestBlocked ?? `Open a ${this.prProvider?.itemNoun ?? 'pull request'} for ${branch.shorthand} on ${this.prProvider?.providerName ?? 'the remote'}`}
-            @click=${this.handleCreatePullRequest}
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <circle cx="18" cy="18" r="3"></circle>
-              <circle cx="6" cy="6" r="3"></circle>
-              <path d="M13 6h3a2 2 0 0 1 2 2v7"></path>
-              <line x1="6" y1="9" x2="6" y2="21"></line>
-            </svg>
-            ${this.createRequestLabel}
-          </button>
-        ` : ''}
-
-        <button class="context-menu-item" role="menuitem" @click=${() => { this.toggleHideBranch(branch.name); this.contextMenu = { ...this.contextMenu, visible: false }; }}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            ${this.hiddenBranches.has(branch.name)
-              ? html`<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle>`
-              : html`<path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line>`
-            }
-          </svg>
-          ${this.hiddenBranches.has(branch.name) ? 'Show branch' : 'Hide branch'}
-        </button>
-
-        ${!isHead ? html`
-          <button class="context-menu-item" role="menuitem" ?disabled=${this.operationInProgress} @click=${this.handleMergeBranch}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <circle cx="18" cy="18" r="3"></circle>
-              <circle cx="6" cy="6" r="3"></circle>
-              <path d="M6 21V9a9 9 0 009 9"></path>
-            </svg>
-            Merge into current branch
-          </button>
-          <button class="context-menu-item" role="menuitem" ?disabled=${this.operationInProgress} @click=${this.handleRebaseBranch}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <circle cx="6" cy="6" r="3"></circle>
-              <circle cx="6" cy="18" r="3"></circle>
-              <line x1="6" y1="9" x2="6" y2="15"></line>
-              <path d="M18 6h-6a3 3 0 00-3 3v3"></path>
-            </svg>
-            Rebase current onto this
-          </button>
-          <button class="context-menu-item" role="menuitem" ?disabled=${this.operationInProgress} @click=${this.handleInteractiveRebase}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-              <line x1="9" y1="9" x2="15" y2="9"></line>
-              <line x1="9" y1="13" x2="15" y2="13"></line>
-              <line x1="9" y1="17" x2="12" y2="17"></line>
-            </svg>
-            Interactive rebase onto this
-          </button>
-        ` : ''}
-
-        ${isLocal ? html`
-          <div class="context-menu-divider" role="separator"></div>
-          <button class="context-menu-item" role="menuitem" data-action="stack-on" @click=${this.handleStackOn}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <rect x="4" y="14" width="16" height="6" rx="1"></rect>
-              <rect x="6" y="4" width="12" height="6" rx="1"></rect>
-            </svg>
-            ${findStackBranch(this.stacks, branch.name) ? 'Change Stack Parent...' : 'Stack on...'}
-          </button>
-          ${findStackBranch(this.stacks, branch.name) ? html`
-            <button class="context-menu-item" role="menuitem" data-action="remove-from-stack" @click=${this.handleRemoveFromStack}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <line x1="18" y1="6" x2="6" y2="18"></line>
-                <line x1="6" y1="6" x2="18" y2="18"></line>
-              </svg>
-              Remove from Stack
-            </button>
-          ` : ''}
-        ` : ''}
-
-        ${isLocal && !isHead ? html`
-          <div class="context-menu-divider" role="separator"></div>
-          <button class="context-menu-item" role="menuitem" @click=${this.handleSetUpstream}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <polyline points="15 3 21 3 21 9"></polyline>
-              <line x1="21" y1="3" x2="14" y2="10"></line>
-              <path d="M10 14L3 21"></path>
-            </svg>
-            ${branch.upstream ? 'Change Upstream...' : 'Set Upstream...'}
-          </button>
-          ${branch.upstream ? html`
-            <button class="context-menu-item" role="menuitem" @click=${this.handleUnsetUpstream}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <line x1="18" y1="6" x2="6" y2="18"></line>
-                <line x1="6" y1="6" x2="18" y2="18"></line>
-              </svg>
-              Unset Upstream
-            </button>
-          ` : ''}
-          <div class="context-menu-divider" role="separator"></div>
-          <button class="context-menu-item" role="menuitem" ?disabled=${this.operationInProgress} @click=${this.handleRenameBranch}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <path d="M17 3a2.828 2.828 0 114 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path>
-            </svg>
-            Rename
-          </button>
-          <button class="context-menu-item danger" role="menuitem" ?disabled=${this.operationInProgress} @click=${this.handleDeleteBranch}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <polyline points="3 6 5 6 21 6"></polyline>
-              <path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"></path>
-            </svg>
-            Delete branch
-          </button>
-        ` : ''}
-
-        ${!isLocal ? html`
-          <div class="context-menu-divider" role="separator"></div>
-          <button class="context-menu-item danger" role="menuitem" ?disabled=${this.operationInProgress} @click=${this.handleDeleteRemoteBranch}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <polyline points="3 6 5 6 21 6"></polyline>
-              <path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"></path>
-            </svg>
-            Delete remote branch
-          </button>
-        ` : ''}
-      </div>
+        @ctx-action=${this.handleCtxAction}
+      ></ui-context-menu>
     `;
-  }
-
-  private renderControls() {
+  }  private renderControls() {
     const showCleanup = this.localBranches.length > 0
       && (this.getCleanupCandidateCount() > 0 || this.cleanupCheckFailed);
     return html`
@@ -3084,8 +2964,13 @@ export class UiBranchList extends LitElement {
     // three DIFFERENT top-level templates (as before) made lit-html re-clone
     // the whole subtree on every loading toggle — recreating the dialogs in
     // their closed state and discarding an in-progress rebase plan.
+    //
+    // The context menu rides the same stable slot for the same reason: inside
+    // renderBody() a background refresh would swap the body for the loading
+    // placeholder, destroying the primitive and taking the open menu with it.
     return html`
       ${dialogs}
+      ${this.renderContextMenu()}
       ${this.loading
         ? html`<div class="loading">Loading branches...</div>`
         : this.error
@@ -3190,7 +3075,6 @@ export class UiBranchList extends LitElement {
                 ${visible.map((b) => this.renderBranchItem(b))}
               </ul>
             `}
-        ${this.renderContextMenu()}
       `;
     }
 
@@ -3212,7 +3096,6 @@ export class UiBranchList extends LitElement {
                 ${visible.map((b) => this.renderBranchItem(b))}
               </ul>
             `}
-        ${this.renderContextMenu()}
       `;
     }
 
@@ -3255,7 +3138,6 @@ export class UiBranchList extends LitElement {
               `
             : nothing;
         })()}
-        ${this.renderContextMenu()}
       `;
     }
 
@@ -3278,8 +3160,6 @@ export class UiBranchList extends LitElement {
             `
           : nothing;
       })()}
-
-      ${this.renderContextMenu()}
     `;
   }
 }

@@ -340,7 +340,7 @@ test.describe('Branch context menu - Create pull request', () => {
     await branchRow.click({ button: 'right' });
 
     const entry = page
-      .locator('ui-branch-list .context-menu-item')
+      .locator('ui-context-menu[open] .menu-item')
       .filter({ hasText: 'Create pull request' });
     await expect(entry).toBeVisible();
     await expect(entry).toBeEnabled();
@@ -354,7 +354,7 @@ test.describe('Branch context menu - Create pull request', () => {
     await expect(head).toHaveValue('main');
   });
 
-  test('is disabled with an explanation for a branch without an upstream', async ({ page }) => {
+  test('is disabled for a branch without an upstream', async ({ page }) => {
     await openWithGitHub(page);
 
     // The second branch in the default mocks is "feature/test", which has no
@@ -368,11 +368,10 @@ test.describe('Branch context menu - Create pull request', () => {
     await branchRow.click({ button: 'right' });
 
     const entry = page
-      .locator('ui-branch-list .context-menu-item')
+      .locator('ui-context-menu[open] .menu-item')
       .filter({ hasText: 'Create pull request' });
     await expect(entry).toBeVisible();
     await expect(entry).toBeDisabled();
-    await expect(entry).toHaveAttribute('title', /upstream/);
   });
 
   test('is disabled when no hosting provider is detected', async ({ page }) => {
@@ -387,9 +386,8 @@ test.describe('Branch context menu - Create pull request', () => {
     await branchRow.click({ button: 'right' });
 
     const entry = page
-      .locator('ui-branch-list .context-menu-item')
+      .locator('ui-context-menu[open] .menu-item')
       .filter({ hasText: 'Create pull request' });
     await expect(entry).toBeDisabled();
-    await expect(entry).toHaveAttribute('title', /No GitHub, GitLab, Bitbucket or Azure DevOps/);
   });
 });

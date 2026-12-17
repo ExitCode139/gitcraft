@@ -24,7 +24,7 @@ const MODAL = `${DIALOG} ui-modal[open]`;
 async function openFromContextMenu(page: Page, branch: string): Promise<void> {
   const leftPanel = new LeftPanelPage(page);
   await leftPanel.openBranchContextMenu(branch);
-  const item = page.locator('.context-menu-item', { hasText: 'Compare with current branch' });
+  const item = page.locator('ui-context-menu[open] .menu-item', { hasText: 'Compare with current branch' });
   await item.waitFor({ state: 'visible' });
   await item.click();
   await page.locator(MODAL).waitFor({ state: 'visible' });
@@ -48,10 +48,10 @@ test.describe('Compare Branches Dialog', () => {
   test('the current branch offers no comparison against itself', async ({ page }) => {
     const leftPanel = new LeftPanelPage(page);
     await leftPanel.openBranchContextMenu('main');
-    await page.locator('.context-menu').waitFor({ state: 'visible' });
+    await page.locator('ui-context-menu[open]').waitFor({ state: 'visible' });
 
     await expect(
-      page.locator('.context-menu-item', { hasText: 'Compare with current branch' })
+      page.locator('ui-context-menu[open] .menu-item', { hasText: 'Compare with current branch' })
     ).toHaveCount(0);
   });
 

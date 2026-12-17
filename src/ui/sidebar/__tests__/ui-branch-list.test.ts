@@ -24,6 +24,7 @@ let mockInvoke: MockInvoke = () => Promise.resolve(null);
 import { expect, fixture, html } from '@open-wc/testing';
 import type { Branch } from '../../../types/git.types.ts';
 import type { UiBranchList } from '../ui-branch-list.ts';
+import type { UiContextMenu } from '../../common/ui-context-menu.ts';
 
 // Import the actual component — registers <ui-branch-list> custom element
 import '../ui-branch-list.ts';
@@ -173,6 +174,23 @@ async function renderRemoteView(): Promise<UiBranchList> {
   await new Promise((r) => setTimeout(r, 50));
   await el.updateComplete;
   return el;
+}
+
+/**
+ * The branch menu is the shared ui-context-menu primitive, rendered ALWAYS
+ * (hidden until shown) in the component's shadow root; its items live in the
+ * primitive's OWN shadow root as .menu-item buttons. Returns them in order.
+ */
+function menuButtons(el: UiBranchList): HTMLButtonElement[] {
+  const menu = el.shadowRoot!.querySelector('ui-context-menu') as UiContextMenu | null;
+  return menu
+    ? Array.from(menu.shadowRoot!.querySelectorAll('.menu-item')) as HTMLButtonElement[]
+    : [];
+}
+
+/** Label texts of the open menu's items, in order. */
+function menuLabels(el: UiBranchList): (string | undefined)[] {
+  return menuButtons(el).map((b) => b.textContent?.trim());
 }
 
 // ── Tests ──────────────────────────────────────────────────────────────────
@@ -525,7 +543,7 @@ describe('ui-branch-list', () => {
 
   // ── 5. Context menu ──────────────────────────────────────────────────
   describe('context menu', () => {
-    it('right-click branch shows .context-menu', async () => {
+    it('right-click branch opens the ui-context-menu primitive', async () => {
       const el = await renderBranchList();
 
       const branchItems = el.shadowRoot!.querySelectorAll('.branch-item');
@@ -533,8 +551,10 @@ describe('ui-branch-list', () => {
       firstItem.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 100, clientY: 100 }));
       await el.updateComplete;
 
-      const contextMenu = el.shadowRoot!.querySelector('.context-menu');
-      expect(contextMenu).to.not.be.null;
+      const menu = el.shadowRoot!.querySelector('ui-context-menu') as UiContextMenu;
+      expect(menu, 'the shared menu primitive is present').to.not.be.null;
+      expect(menu.open, 'right-click opens it').to.be.true;
+      expect(firstItem.classList.contains('context-target'), 'the row is highlighted').to.be.true;
     });
 
     it('right-click non-HEAD local branch shows Checkout, Merge, Rebase, Delete', async () => {
@@ -550,8 +570,7 @@ describe('ui-branch-list', () => {
       nonHeadItem!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 100, clientY: 100 }));
       await el.updateComplete;
 
-      const menuItems = el.shadowRoot!.querySelectorAll('.context-menu-item');
-      const menuTexts = Array.from(menuItems).map((item) => item.textContent?.trim());
+      const menuTexts = menuLabels(el);
 
       expect(menuTexts.some((t) => t?.includes('Checkout'))).to.be.true;
       expect(menuTexts.some((t) => t?.includes('Merge'))).to.be.true;
@@ -568,8 +587,8 @@ describe('ui-branch-list', () => {
       activeItem!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 100, clientY: 100 }));
       await el.updateComplete;
 
-      const menuItems = el.shadowRoot!.querySelectorAll('.context-menu-item');
-      const menuTexts = Array.from(menuItems).map((item) => item.textContent?.trim());
+      const menuTexts = menuLabels(el);
+      expect(menuButtons(el).length, 'the menu still renders for HEAD').to.be.greaterThan(0);
 
       expect(menuTexts.some((t) => t?.includes('Checkout'))).to.be.false;
       expect(menuTexts.some((t) => t?.includes('Delete'))).to.be.false;
@@ -588,8 +607,7 @@ describe('ui-branch-list', () => {
       remoteItem!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 100, clientY: 100 }));
       await el.updateComplete;
 
-      const menuItems = el.shadowRoot!.querySelectorAll('.context-menu-item');
-      const menuTexts = Array.from(menuItems).map((item) => item.textContent?.trim());
+      const menuTexts = menuLabels(el);
 
       expect(menuTexts.some((t) => t?.includes('Track this branch'))).to.be.true;
     });
@@ -606,24 +624,24 @@ describe('ui-branch-list', () => {
       );
       await el.updateComplete;
 
-      const compareItem = Array.from(
-        el.shadowRoot!.querySelectorAll('.context-menu-item')
-      ).find((item) => item.textContent?.includes('Compare with current branch'));
+      const compareItem = menuButtons(el).find((item) =>
+        item.textContent?.includes('Compare with current branch')
+      );
       expect(compareItem, 'the branch menu offers a comparison').to.not.be.undefined;
 
       let detail: { compareRef?: string } | null = null;
       el.addEventListener('compare-branch', (e) => {
         detail = (e as CustomEvent<{ compareRef?: string }>).detail;
       });
-      (compareItem as HTMLElement).click();
+      compareItem!.click();
       await el.updateComplete;
 
       expect(detail, 'compare-branch reached the host').to.not.be.null;
       expect(detail!.compareRef).to.equal('feature-x');
       expect(
-        el.shadowRoot!.querySelector('.context-menu'),
+        (el.shadowRoot!.querySelector('ui-context-menu') as UiContextMenu).open,
         'the menu closes behind the action'
-      ).to.be.null;
+      ).to.be.false;
     });
 
     it('compare-branch carries the FULL remote name for a remote branch', async () => {
@@ -641,10 +659,11 @@ describe('ui-branch-list', () => {
       el.addEventListener('compare-branch', (e) => {
         detail = (e as CustomEvent<{ compareRef?: string }>).detail;
       });
-      const compareItem = Array.from(
-        el.shadowRoot!.querySelectorAll('.context-menu-item')
-      ).find((item) => item.textContent?.includes('Compare with current branch'));
-      (compareItem as HTMLElement).click();
+      const compareItem = menuButtons(el).find((item) =>
+        item.textContent?.includes('Compare with current branch')
+      );
+      expect(compareItem, 'the remote menu offers a comparison').to.not.be.undefined;
+      compareItem!.click();
       await el.updateComplete;
 
       expect(detail!.compareRef, 'not the shorthand, which can collide with a local branch')
@@ -660,9 +679,8 @@ describe('ui-branch-list', () => {
       );
       await el.updateComplete;
 
-      const menuTexts = Array.from(el.shadowRoot!.querySelectorAll('.context-menu-item')).map(
-        (item) => item.textContent?.trim()
-      );
+      const menuTexts = menuLabels(el);
+      expect(menuButtons(el).length, 'the menu still renders for HEAD').to.be.greaterThan(0);
       expect(menuTexts.some((t) => t?.includes('Compare with current branch'))).to.be.false;
     });
 
@@ -674,15 +692,14 @@ describe('ui-branch-list', () => {
       branchItems[0].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 100, clientY: 100 }));
       await el.updateComplete;
 
-      let contextMenu = el.shadowRoot!.querySelector('.context-menu');
-      expect(contextMenu).to.not.be.null;
+      const menu = el.shadowRoot!.querySelector('ui-context-menu') as UiContextMenu;
+      expect(menu.open, 'the menu is open').to.be.true;
 
       // Click on document to close
       document.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       await el.updateComplete;
 
-      contextMenu = el.shadowRoot!.querySelector('.context-menu');
-      expect(contextMenu).to.be.null;
+      expect(menu.open, 'the primitive hides').to.be.false;
     });
   });
 
@@ -709,8 +726,7 @@ describe('ui-branch-list', () => {
       trackedItem!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 100, clientY: 100 }));
       await el.updateComplete;
 
-      const menuItems = el.shadowRoot!.querySelectorAll('.context-menu-item');
-      const menuTexts = Array.from(menuItems).map((item) => item.textContent?.trim());
+      const menuTexts = menuLabels(el);
 
       expect(menuTexts.some((t) => t?.includes('Change Upstream...'))).to.be.true;
       expect(menuTexts.some((t) => t?.includes('Unset Upstream'))).to.be.true;
@@ -729,8 +745,7 @@ describe('ui-branch-list', () => {
       untrackedItem!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 100, clientY: 100 }));
       await el.updateComplete;
 
-      const menuItems = el.shadowRoot!.querySelectorAll('.context-menu-item');
-      const menuTexts = Array.from(menuItems).map((item) => item.textContent?.trim());
+      const menuTexts = menuLabels(el);
 
       expect(menuTexts.some((t) => t?.includes('Set Upstream...'))).to.be.true;
       expect(menuTexts.some((t) => t?.includes('Unset Upstream'))).to.be.false;
@@ -778,12 +793,11 @@ describe('ui-branch-list', () => {
       await el.updateComplete;
 
       // Find and click "Hide branch"
-      let menuItems = el.shadowRoot!.querySelectorAll('.context-menu-item');
-      const hideBtn = Array.from(menuItems).find(
+      const hideBtn = menuButtons(el).find(
         (btn) => btn.textContent?.trim().includes('Hide branch')
-      ) as HTMLButtonElement;
-      expect(hideBtn).to.not.be.undefined;
-      hideBtn.click();
+      );
+      expect(hideBtn, 'the menu offers Hide branch').to.not.be.undefined;
+      hideBtn!.click();
       await el.updateComplete;
 
       // Re-open context menu on same branch
@@ -795,11 +809,10 @@ describe('ui-branch-list', () => {
       updatedFeatureItem!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 100, clientY: 100 }));
       await el.updateComplete;
 
-      menuItems = el.shadowRoot!.querySelectorAll('.context-menu-item');
-      const showBtn = Array.from(menuItems).find(
+      const showBtn = menuButtons(el).find(
         (btn) => btn.textContent?.trim().includes('Show branch')
       );
-      expect(showBtn).to.not.be.undefined;
+      expect(showBtn, 'the menu now offers Show branch').to.not.be.undefined;
     });
 
     it('clicking Show branch on hidden branch restores it', async () => {
@@ -813,11 +826,11 @@ describe('ui-branch-list', () => {
       featureItem!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 100, clientY: 100 }));
       await el.updateComplete;
 
-      let menuItems = el.shadowRoot!.querySelectorAll('.context-menu-item');
-      const hideBtn = Array.from(menuItems).find(
+      const hideBtn = menuButtons(el).find(
         (btn) => btn.textContent?.trim().includes('Hide branch')
-      ) as HTMLButtonElement;
-      hideBtn.click();
+      );
+      expect(hideBtn, 'the menu offers Hide branch').to.not.be.undefined;
+      hideBtn!.click();
       await el.updateComplete;
 
       // Now show it again
@@ -828,12 +841,11 @@ describe('ui-branch-list', () => {
       updatedFeatureItem!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 100, clientY: 100 }));
       await el.updateComplete;
 
-      menuItems = el.shadowRoot!.querySelectorAll('.context-menu-item');
-      const showBtn = Array.from(menuItems).find(
+      const showBtn = menuButtons(el).find(
         (btn) => btn.textContent?.trim().includes('Show branch')
-      ) as HTMLButtonElement;
-      expect(showBtn).to.not.be.undefined;
-      showBtn.click();
+      );
+      expect(showBtn, 'the hidden branch is offered for restoration').to.not.be.undefined;
+      showBtn!.click();
       await el.updateComplete;
 
       // Re-open context menu, should now say "Hide branch" again
@@ -844,11 +856,10 @@ describe('ui-branch-list', () => {
       finalFeatureItem!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 100, clientY: 100 }));
       await el.updateComplete;
 
-      menuItems = el.shadowRoot!.querySelectorAll('.context-menu-item');
-      const hideBtnAgain = Array.from(menuItems).find(
+      const hideBtnAgain = menuButtons(el).find(
         (btn) => btn.textContent?.trim().includes('Hide branch')
       );
-      expect(hideBtnAgain).to.not.be.undefined;
+      expect(hideBtnAgain, 'the branch is visible again').to.not.be.undefined;
     });
   });
 
@@ -1029,12 +1040,11 @@ describe('ui-branch-list', () => {
       await el.updateComplete;
 
       // Click Delete branch
-      const menuItems = el.shadowRoot!.querySelectorAll('.context-menu-item');
-      const deleteBtn = Array.from(menuItems).find(
+      const deleteBtn = menuButtons(el).find(
         (btn) => btn.textContent?.trim().includes('Delete branch')
-      ) as HTMLButtonElement;
-      expect(deleteBtn).to.not.be.undefined;
-      deleteBtn.click();
+      );
+      expect(deleteBtn, 'the menu offers Delete branch').to.not.be.undefined;
+      deleteBtn!.click();
 
       await new Promise((r) => setTimeout(r, 200));
       await el.updateComplete;
@@ -1083,11 +1093,11 @@ describe('ui-branch-list', () => {
       );
       await el.updateComplete;
 
-      const menuItems = el.shadowRoot!.querySelectorAll('.context-menu-item');
-      const deleteBtn = Array.from(menuItems).find((btn) =>
+      const deleteBtn = menuButtons(el).find((btn) =>
         btn.textContent?.trim().includes('Delete branch'),
-      ) as HTMLButtonElement;
-      deleteBtn.click();
+      );
+      expect(deleteBtn, 'the menu offers Delete branch').to.not.be.undefined;
+      deleteBtn!.click();
 
       await new Promise((r) => setTimeout(r, 250));
       await el.updateComplete;

@@ -544,7 +544,7 @@ test.describe('Output Panel - In-app integration', () => {
     const { LeftPanelPage } = await import('../pages/panels.page');
     const leftPanel = new LeftPanelPage(page);
     await leftPanel.openBranchContextMenu(name);
-    const mergeMenuItem = page.locator('.context-menu-item', { hasText: 'Merge into current branch' });
+    const mergeMenuItem = page.locator('ui-context-menu[open] .menu-item', { hasText: 'Merge into current branch' });
     await expect(mergeMenuItem).toBeVisible();
     await mergeMenuItem.click();
   }

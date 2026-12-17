@@ -189,8 +189,6 @@ describe('ui-branch-list track remote branch', () => {
     const el = await createList();
     (el as any).contextMenu = {
       visible: true,
-      x: 0,
-      y: 0,
       branch: { name: 'origin/feature', shorthand: 'feature', isRemote: true, isHead: false },
     };
     await el.updateComplete;
@@ -219,8 +217,6 @@ describe('ui-branch-list track remote branch', () => {
     const el = await createList();
     (el as any).contextMenu = {
       visible: true,
-      x: 0,
-      y: 0,
       branch: { name: 'origin/feature', shorthand: 'feature', isRemote: true, isHead: false },
     };
     await el.updateComplete;

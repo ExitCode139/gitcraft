@@ -34,7 +34,7 @@ test.describe('Interactive Rebase Dialog', () => {
     const developBranch = page.locator('ui-branch-list li.branch-item[title*="feature"]');
     await developBranch.click({ button: 'right' });
 
-    const rebaseMenuItem = page.locator('.context-menu-item', { hasText: 'Interactive rebase onto this' });
+    const rebaseMenuItem = page.locator('ui-context-menu[open] .menu-item', { hasText: 'Interactive rebase onto this' });
     await rebaseMenuItem.waitFor({ state: 'visible' });
     await rebaseMenuItem.click();
 
@@ -51,7 +51,7 @@ test.describe('Interactive Rebase Dialog', () => {
     // Open dialog
     const developBranch = page.locator('ui-branch-list li.branch-item[title*="feature"]');
     await developBranch.click({ button: 'right' });
-    await page.locator('.context-menu-item', { hasText: 'Interactive rebase onto this' }).click();
+    await page.locator('ui-context-menu[open] .menu-item', { hasText: 'Interactive rebase onto this' }).click();
 
     await page.locator('ui-interactive-rebase-dialog ui-modal[open]').waitFor({ state: 'visible' });
 
@@ -68,7 +68,7 @@ test.describe('Interactive Rebase Dialog', () => {
     // Open dialog
     const developBranch = page.locator('ui-branch-list li.branch-item[title*="feature"]');
     await developBranch.click({ button: 'right' });
-    await page.locator('.context-menu-item', { hasText: 'Interactive rebase onto this' }).click();
+    await page.locator('ui-context-menu[open] .menu-item', { hasText: 'Interactive rebase onto this' }).click();
 
     await page.locator('ui-interactive-rebase-dialog ui-modal[open]').waitFor({ state: 'visible' });
 
@@ -88,7 +88,7 @@ test.describe('Interactive Rebase Dialog', () => {
     // Open dialog
     const developBranch = page.locator('ui-branch-list li.branch-item[title*="feature"]');
     await developBranch.click({ button: 'right' });
-    await page.locator('.context-menu-item', { hasText: 'Interactive rebase onto this' }).click();
+    await page.locator('ui-context-menu[open] .menu-item', { hasText: 'Interactive rebase onto this' }).click();
 
     await page.locator('ui-interactive-rebase-dialog ui-modal[open]').waitFor({ state: 'visible' });
 
@@ -108,7 +108,7 @@ test.describe('Interactive Rebase Dialog', () => {
     // Open dialog
     const developBranch = page.locator('ui-branch-list li.branch-item[title*="feature"]');
     await developBranch.click({ button: 'right' });
-    await page.locator('.context-menu-item', { hasText: 'Interactive rebase onto this' }).click();
+    await page.locator('ui-context-menu[open] .menu-item', { hasText: 'Interactive rebase onto this' }).click();
 
     await page.locator('ui-interactive-rebase-dialog ui-modal[open]').waitFor({ state: 'visible' });
 
@@ -126,7 +126,7 @@ test.describe('Interactive Rebase Dialog', () => {
     // Open dialog
     const developBranch = page.locator('ui-branch-list li.branch-item[title*="feature"]');
     await developBranch.click({ button: 'right' });
-    await page.locator('.context-menu-item', { hasText: 'Interactive rebase onto this' }).click();
+    await page.locator('ui-context-menu[open] .menu-item', { hasText: 'Interactive rebase onto this' }).click();
 
     await page.locator('ui-interactive-rebase-dialog ui-modal[open]').waitFor({ state: 'visible' });
 
@@ -150,7 +150,7 @@ test.describe('Interactive Rebase Dialog', () => {
     // Open dialog
     const developBranch = page.locator('ui-branch-list li.branch-item[title*="feature"]');
     await developBranch.click({ button: 'right' });
-    await page.locator('.context-menu-item', { hasText: 'Interactive rebase onto this' }).click();
+    await page.locator('ui-context-menu[open] .menu-item', { hasText: 'Interactive rebase onto this' }).click();
 
     await page.locator('ui-interactive-rebase-dialog ui-modal[open]').waitFor({ state: 'visible' });
 
@@ -168,7 +168,7 @@ test.describe('Interactive Rebase Dialog', () => {
     // Open dialog
     const developBranch = page.locator('ui-branch-list li.branch-item[title*="feature"]');
     await developBranch.click({ button: 'right' });
-    await page.locator('.context-menu-item', { hasText: 'Interactive rebase onto this' }).click();
+    await page.locator('ui-context-menu[open] .menu-item', { hasText: 'Interactive rebase onto this' }).click();
 
     await page.locator('ui-interactive-rebase-dialog ui-modal[open]').waitFor({ state: 'visible' });
 
@@ -189,7 +189,7 @@ test.describe('Interactive Rebase Dialog', () => {
     // Open dialog
     const developBranch = page.locator('ui-branch-list li.branch-item[title*="feature"]');
     await developBranch.click({ button: 'right' });
-    await page.locator('.context-menu-item', { hasText: 'Interactive rebase onto this' }).click();
+    await page.locator('ui-context-menu[open] .menu-item', { hasText: 'Interactive rebase onto this' }).click();
 
     const dialog = page.locator('ui-interactive-rebase-dialog ui-modal[open]');
     await dialog.waitFor({ state: 'visible' });
@@ -208,7 +208,7 @@ test.describe('Interactive Rebase Dialog', () => {
     // Open dialog
     const developBranch = page.locator('ui-branch-list li.branch-item[title*="feature"]');
     await developBranch.click({ button: 'right' });
-    await page.locator('.context-menu-item', { hasText: 'Interactive rebase onto this' }).click();
+    await page.locator('ui-context-menu[open] .menu-item', { hasText: 'Interactive rebase onto this' }).click();
 
     await page.locator('ui-interactive-rebase-dialog ui-modal[open]').waitFor({ state: 'visible' });
 
@@ -226,7 +226,7 @@ test.describe('Interactive Rebase Dialog', () => {
     // Open dialog
     const developBranch = page.locator('ui-branch-list li.branch-item[title*="feature"]');
     await developBranch.click({ button: 'right' });
-    await page.locator('.context-menu-item', { hasText: 'Interactive rebase onto this' }).click();
+    await page.locator('ui-context-menu[open] .menu-item', { hasText: 'Interactive rebase onto this' }).click();
 
     await page.locator('ui-interactive-rebase-dialog ui-modal[open]').waitFor({ state: 'visible' });
 
@@ -264,7 +264,7 @@ test.describe('Interactive Rebase Autosquash', () => {
     // Open dialog
     const developBranch = page.locator('ui-branch-list li.branch-item[title*="feature"]');
     await developBranch.click({ button: 'right' });
-    await page.locator('.context-menu-item', { hasText: 'Interactive rebase onto this' }).click();
+    await page.locator('ui-context-menu[open] .menu-item', { hasText: 'Interactive rebase onto this' }).click();
 
     await page.locator('ui-interactive-rebase-dialog ui-modal[open]').waitFor({ state: 'visible' });
 
@@ -278,7 +278,7 @@ test.describe('Interactive Rebase Autosquash', () => {
     // Open dialog
     const developBranch = page.locator('ui-branch-list li.branch-item[title*="feature"]');
     await developBranch.click({ button: 'right' });
-    await page.locator('.context-menu-item', { hasText: 'Interactive rebase onto this' }).click();
+    await page.locator('ui-context-menu[open] .menu-item', { hasText: 'Interactive rebase onto this' }).click();
 
     await page.locator('ui-interactive-rebase-dialog ui-modal[open]').waitFor({ state: 'visible' });
 
@@ -335,7 +335,7 @@ test.describe('Interactive Rebase - Event Propagation', () => {
     // Open dialog
     const developBranch = page.locator('ui-branch-list li.branch-item[title*="feature"]');
     await developBranch.click({ button: 'right' });
-    await page.locator('.context-menu-item', { hasText: 'Interactive rebase onto this' }).click();
+    await page.locator('ui-context-menu[open] .menu-item', { hasText: 'Interactive rebase onto this' }).click();
 
     await page.locator('ui-interactive-rebase-dialog ui-modal[open]').waitFor({ state: 'visible' });
 
@@ -368,7 +368,7 @@ test.describe('Interactive Rebase - Error Handling', () => {
     // Open dialog
     const developBranch = page.locator('ui-branch-list li.branch-item[title*="feature"]');
     await developBranch.click({ button: 'right' });
-    await page.locator('.context-menu-item', { hasText: 'Interactive rebase onto this' }).click();
+    await page.locator('ui-context-menu[open] .menu-item', { hasText: 'Interactive rebase onto this' }).click();
 
     await page.locator('ui-interactive-rebase-dialog ui-modal[open]').waitFor({ state: 'visible' });
 
@@ -386,7 +386,7 @@ test.describe('Interactive Rebase - Error Handling', () => {
     // Open dialog
     const developBranch = page.locator('ui-branch-list li.branch-item[title*="feature"]');
     await developBranch.click({ button: 'right' });
-    await page.locator('.context-menu-item', { hasText: 'Interactive rebase onto this' }).click();
+    await page.locator('ui-context-menu[open] .menu-item', { hasText: 'Interactive rebase onto this' }).click();
 
     const dialog = page.locator('ui-interactive-rebase-dialog ui-modal[open]');
     await dialog.waitFor({ state: 'visible' });
@@ -416,7 +416,7 @@ test.describe('Interactive Rebase - Error Handling', () => {
     // Open dialog
     const developBranch = page.locator('ui-branch-list li.branch-item[title*="feature"]');
     await developBranch.click({ button: 'right' });
-    await page.locator('.context-menu-item', { hasText: 'Interactive rebase onto this' }).click();
+    await page.locator('ui-context-menu[open] .menu-item', { hasText: 'Interactive rebase onto this' }).click();
 
     await page.locator('ui-interactive-rebase-dialog ui-modal[open]').waitFor({ state: 'visible' });
 
@@ -451,7 +451,7 @@ test.describe('Interactive Rebase - Command Verification', () => {
     // Open dialog
     const developBranch = page.locator('ui-branch-list li.branch-item[title*="feature"]');
     await developBranch.click({ button: 'right' });
-    await page.locator('.context-menu-item', { hasText: 'Interactive rebase onto this' }).click();
+    await page.locator('ui-context-menu[open] .menu-item', { hasText: 'Interactive rebase onto this' }).click();
 
     await page.locator('ui-interactive-rebase-dialog ui-modal[open]').waitFor({ state: 'visible' });
 
@@ -497,7 +497,7 @@ test.describe('Interactive Rebase - Injected Error on Execute', () => {
     // Open dialog
     const developBranch = page.locator('ui-branch-list li.branch-item[title*="feature"]');
     await developBranch.click({ button: 'right' });
-    await page.locator('.context-menu-item', { hasText: 'Interactive rebase onto this' }).click();
+    await page.locator('ui-context-menu[open] .menu-item', { hasText: 'Interactive rebase onto this' }).click();
 
     const dialog = page.locator('ui-interactive-rebase-dialog ui-modal[open]');
     await dialog.waitFor({ state: 'visible' });

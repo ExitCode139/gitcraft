@@ -194,7 +194,7 @@ test.describe('Create Branch Dialog', () => {
     await leftPanel.openBranchContextMenu('main');
 
     // Wait for context menu to appear and click the create branch option
-    const contextMenuItem = page.locator('.context-menu-item', { hasText: 'Create branch from here' });
+    const contextMenuItem = page.locator('ui-context-menu[open] .menu-item', { hasText: 'Create branch from here' });
     await contextMenuItem.waitFor({ state: 'visible' });
     await contextMenuItem.click();
 
@@ -205,7 +205,7 @@ test.describe('Create Branch Dialog', () => {
   test('should allow entering branch name', async ({ page }) => {
     // Open dialog via context menu
     await leftPanel.openBranchContextMenu('main');
-    const contextMenuItem = page.locator('.context-menu-item', { hasText: 'Create branch from here' });
+    const contextMenuItem = page.locator('ui-context-menu[open] .menu-item', { hasText: 'Create branch from here' });
     await contextMenuItem.waitFor({ state: 'visible' });
     await contextMenuItem.click();
 
@@ -218,7 +218,7 @@ test.describe('Create Branch Dialog', () => {
 
   test('should have create button', async ({ page }) => {
     await leftPanel.openBranchContextMenu('main');
-    const contextMenuItem = page.locator('.context-menu-item', { hasText: 'Create branch from here' });
+    const contextMenuItem = page.locator('ui-context-menu[open] .menu-item', { hasText: 'Create branch from here' });
     await contextMenuItem.waitFor({ state: 'visible' });
     await contextMenuItem.click();
 
@@ -229,7 +229,7 @@ test.describe('Create Branch Dialog', () => {
 
   test('should close dialog with Escape', async ({ page }) => {
     await leftPanel.openBranchContextMenu('main');
-    const contextMenuItem = page.locator('.context-menu-item', { hasText: 'Create branch from here' });
+    const contextMenuItem = page.locator('ui-context-menu[open] .menu-item', { hasText: 'Create branch from here' });
     await contextMenuItem.waitFor({ state: 'visible' });
     await contextMenuItem.click();
 
@@ -292,7 +292,7 @@ test.describe('Branch Checkout via Context Menu', () => {
     await leftPanel.openBranchContextMenu('develop');
 
     // Checkout option should be visible for non-HEAD branch
-    const checkoutMenuItem = page.locator('.context-menu-item', { hasText: 'Checkout' });
+    const checkoutMenuItem = page.locator('ui-context-menu[open] .menu-item', { hasText: 'Checkout' });
     await expect(checkoutMenuItem).toBeVisible();
   });
 
@@ -301,10 +301,10 @@ test.describe('Branch Checkout via Context Menu', () => {
     await leftPanel.openBranchContextMenu('main');
 
     // Wait for context menu to appear
-    await page.locator('.context-menu').waitFor({ state: 'visible' });
+    await page.locator('ui-context-menu[open]').waitFor({ state: 'visible' });
 
     // Checkout option should NOT be visible for HEAD branch
-    const checkoutMenuItem = page.locator('.context-menu-item', { hasText: 'Checkout' });
+    const checkoutMenuItem = page.locator('ui-context-menu[open] .menu-item', { hasText: 'Checkout' });
     await expect(checkoutMenuItem).not.toBeVisible();
   });
 
@@ -313,12 +313,12 @@ test.describe('Branch Checkout via Context Menu', () => {
     await leftPanel.openBranchContextMenu('develop');
 
     // Click the Checkout option
-    const checkoutMenuItem = page.locator('.context-menu-item', { hasText: 'Checkout' });
+    const checkoutMenuItem = page.locator('ui-context-menu[open] .menu-item', { hasText: 'Checkout' });
     await checkoutMenuItem.waitFor({ state: 'visible' });
     await checkoutMenuItem.click();
 
     // Context menu should close after clicking
-    await expect(page.locator('.context-menu')).not.toBeVisible();
+    await expect(page.locator('ui-context-menu[open]')).not.toBeVisible();
   });
 
   test('should checkout branch and update all views', async ({ page }) => {
@@ -328,7 +328,7 @@ test.describe('Branch Checkout via Context Menu', () => {
     await leftPanel.openBranchContextMenu('develop');
 
     // Click the Checkout option
-    const checkoutMenuItem = page.locator('.context-menu-item', { hasText: 'Checkout' });
+    const checkoutMenuItem = page.locator('ui-context-menu[open] .menu-item', { hasText: 'Checkout' });
     await checkoutMenuItem.waitFor({ state: 'visible' });
     await checkoutMenuItem.click();
 
@@ -359,7 +359,7 @@ test.describe('Branch Checkout via Context Menu', () => {
     await leftPanel.openBranchContextMenu('feature/checkout-test');
 
     // Click the Checkout option
-    const checkoutMenuItem = page.locator('.context-menu-item', { hasText: 'Checkout' });
+    const checkoutMenuItem = page.locator('ui-context-menu[open] .menu-item', { hasText: 'Checkout' });
     await checkoutMenuItem.waitFor({ state: 'visible' });
     await checkoutMenuItem.click();
 
@@ -390,7 +390,7 @@ test.describe('Branch Checkout via Context Menu', () => {
       await leftPanel.openBranchContextMenu('feature/checkout-test');
 
       // Click the Checkout option
-      const checkoutMenuItem = page.locator('.context-menu-item', { hasText: 'Checkout' });
+      const checkoutMenuItem = page.locator('ui-context-menu[open] .menu-item', { hasText: 'Checkout' });
       await checkoutMenuItem.waitFor({ state: 'visible' });
       await checkoutMenuItem.click();
     });
@@ -460,7 +460,7 @@ test.describe('Branch Context Menu - Remote Branch Checkout', () => {
     await remoteBranch.click({ button: 'right' });
 
     // Click the Checkout option
-    const checkoutMenuItem = page.locator('.context-menu-item', { hasText: 'Checkout' });
+    const checkoutMenuItem = page.locator('ui-context-menu[open] .menu-item', { hasText: 'Checkout' });
     await checkoutMenuItem.waitFor({ state: 'visible' });
     await checkoutMenuItem.click();
 
@@ -502,7 +502,7 @@ test.describe('Branch Context Menu - Remote Branch Checkout', () => {
     await remoteBranch.click({ button: 'right' });
 
     // Click the Checkout option
-    const checkoutMenuItem = page.locator('.context-menu-item', { hasText: 'Checkout' });
+    const checkoutMenuItem = page.locator('ui-context-menu[open] .menu-item', { hasText: 'Checkout' });
     await checkoutMenuItem.waitFor({ state: 'visible' });
     await checkoutMenuItem.click();
 
@@ -536,7 +536,7 @@ test.describe('Branch Context Menu - Remote Branch Checkout', () => {
     await remoteBranch.click({ button: 'right' });
 
     // Click the Checkout option
-    const checkoutMenuItem = page.locator('.context-menu-item', { hasText: 'Checkout' });
+    const checkoutMenuItem = page.locator('ui-context-menu[open] .menu-item', { hasText: 'Checkout' });
     await checkoutMenuItem.waitFor({ state: 'visible' });
     await checkoutMenuItem.click();
 
@@ -603,7 +603,7 @@ test.describe('Branch Checkout - Error Handling', () => {
 
     // Attempt checkout
     await leftPanel.openBranchContextMenu('develop');
-    const checkoutMenuItem = page.locator('.context-menu-item', { hasText: 'Checkout' });
+    const checkoutMenuItem = page.locator('ui-context-menu[open] .menu-item', { hasText: 'Checkout' });
     await checkoutMenuItem.waitFor({ state: 'visible' });
     await checkoutMenuItem.click();
 
@@ -619,7 +619,7 @@ test.describe('Branch Checkout - Error Handling', () => {
 
     // Attempt checkout
     await leftPanel.openBranchContextMenu('develop');
-    const checkoutMenuItem = page.locator('.context-menu-item', { hasText: 'Checkout' });
+    const checkoutMenuItem = page.locator('ui-context-menu[open] .menu-item', { hasText: 'Checkout' });
     await checkoutMenuItem.waitFor({ state: 'visible' });
     await checkoutMenuItem.click();
 
@@ -666,7 +666,7 @@ test.describe('Branch Delete via Context Menu', () => {
     });
 
     await leftPanel.openBranchContextMenu('feature/to-delete');
-    const deleteItem = page.locator('.context-menu-item', { hasText: /delete/i });
+    const deleteItem = page.locator('ui-context-menu[open] .menu-item', { hasText: /delete/i });
     await deleteItem.waitFor({ state: 'visible' });
     await deleteItem.click();
 
@@ -685,7 +685,7 @@ test.describe('Branch Delete via Context Menu', () => {
 
     const eventReceived = await waitForRepositoryChanged(page, async () => {
       await leftPanel.openBranchContextMenu('feature/to-delete');
-      const deleteItem = page.locator('.context-menu-item', { hasText: /delete/i });
+      const deleteItem = page.locator('ui-context-menu[open] .menu-item', { hasText: /delete/i });
       await deleteItem.waitFor({ state: 'visible' });
       await deleteItem.click();
     });
@@ -705,7 +705,7 @@ test.describe('Branch Delete via Context Menu', () => {
 
     // Attempt to delete the branch via context menu
     await leftPanel.openBranchContextMenu('feature/to-delete');
-    const deleteItem = page.locator('.context-menu-item', { hasText: /delete/i });
+    const deleteItem = page.locator('ui-context-menu[open] .menu-item', { hasText: /delete/i });
     await deleteItem.waitFor({ state: 'visible' });
     await deleteItem.click();
 
@@ -749,7 +749,7 @@ test.describe('Branch Create via Context Menu', () => {
 
     // Open create branch dialog
     await leftPanel.openBranchContextMenu('main');
-    const createMenuItem = page.locator('.context-menu-item', { hasText: 'Create branch from here' });
+    const createMenuItem = page.locator('ui-context-menu[open] .menu-item', { hasText: 'Create branch from here' });
     await createMenuItem.waitFor({ state: 'visible' });
     await createMenuItem.click();
 
@@ -772,7 +772,7 @@ test.describe('Branch Create via Context Menu', () => {
   test('should dispatch repository-changed event after branch creation', async ({ page }) => {
     const eventReceived = await waitForRepositoryChanged(page, async () => {
       await leftPanel.openBranchContextMenu('main');
-      const createMenuItem = page.locator('.context-menu-item', { hasText: 'Create branch from here' });
+      const createMenuItem = page.locator('ui-context-menu[open] .menu-item', { hasText: 'Create branch from here' });
       await createMenuItem.waitFor({ state: 'visible' });
       await createMenuItem.click();
 
@@ -791,7 +791,7 @@ test.describe('Branch Create via Context Menu', () => {
 
     // Open create branch dialog
     await leftPanel.openBranchContextMenu('main');
-    const createMenuItem = page.locator('.context-menu-item', { hasText: 'Create branch from here' });
+    const createMenuItem = page.locator('ui-context-menu[open] .menu-item', { hasText: 'Create branch from here' });
     await createMenuItem.waitFor({ state: 'visible' });
     await createMenuItem.click();
 
@@ -849,7 +849,7 @@ test.describe('Branch Checkout - HEAD Indicator Update', () => {
     await startCommandCapture(page);
 
     await leftPanel.openBranchContextMenu('develop');
-    const checkoutMenuItem = page.locator('.context-menu-item', { hasText: 'Checkout' });
+    const checkoutMenuItem = page.locator('ui-context-menu[open] .menu-item', { hasText: 'Checkout' });
     await checkoutMenuItem.waitFor({ state: 'visible' });
     await checkoutMenuItem.click();
 
@@ -876,7 +876,7 @@ test.describe('Branch Checkout - HEAD Indicator Update', () => {
     await startCommandCapture(page);
 
     await leftPanel.openBranchContextMenu('develop');
-    const checkoutMenuItem = page.locator('.context-menu-item', { hasText: 'Checkout' });
+    const checkoutMenuItem = page.locator('ui-context-menu[open] .menu-item', { hasText: 'Checkout' });
     await checkoutMenuItem.waitFor({ state: 'visible' });
     await checkoutMenuItem.click();
 
@@ -945,7 +945,7 @@ test.describe('Remote Branch Checkout - Creates Local Tracking Branch', () => {
     await remoteBranch.click({ button: 'right' });
 
     // Click Checkout
-    const checkoutMenuItem = page.locator('.context-menu-item', { hasText: 'Checkout' });
+    const checkoutMenuItem = page.locator('ui-context-menu[open] .menu-item', { hasText: 'Checkout' });
     await checkoutMenuItem.waitFor({ state: 'visible' });
     await checkoutMenuItem.click();
 
@@ -1073,7 +1073,7 @@ test.describe('Branches - UI Outcome Verification', () => {
 
     // Delete the feature/old-feature branch via context menu
     await leftPanel.openBranchContextMenu('feature/old-feature');
-    const deleteItem = page.locator('.context-menu-item', { hasText: /delete/i });
+    const deleteItem = page.locator('ui-context-menu[open] .menu-item', { hasText: /delete/i });
     await deleteItem.waitFor({ state: 'visible' });
     await deleteItem.click();
 
@@ -1090,7 +1090,7 @@ test.describe('Branches - UI Outcome Verification', () => {
 
     // Open create branch dialog from context menu
     await leftPanel.openBranchContextMenu('main');
-    const createMenuItem = page.locator('.context-menu-item', { hasText: 'Create branch from here' });
+    const createMenuItem = page.locator('ui-context-menu[open] .menu-item', { hasText: 'Create branch from here' });
     await createMenuItem.waitFor({ state: 'visible' });
     await createMenuItem.click();
 
@@ -1114,7 +1114,7 @@ test.describe('Branches - UI Outcome Verification', () => {
 
     // Open create branch dialog from context menu
     await leftPanel.openBranchContextMenu('main');
-    const createMenuItem = page.locator('.context-menu-item', { hasText: 'Create branch from here' });
+    const createMenuItem = page.locator('ui-context-menu[open] .menu-item', { hasText: 'Create branch from here' });
     await createMenuItem.waitFor({ state: 'visible' });
     await createMenuItem.click();
 
@@ -1141,7 +1141,7 @@ test.describe('Branches - UI Outcome Verification', () => {
 
     // Attempt to delete develop branch via context menu
     await leftPanel.openBranchContextMenu('develop');
-    const deleteItem = page.locator('.context-menu-item', { hasText: /delete/i });
+    const deleteItem = page.locator('ui-context-menu[open] .menu-item', { hasText: /delete/i });
     await deleteItem.waitFor({ state: 'visible' });
     await deleteItem.click();
 
@@ -1199,7 +1199,7 @@ test.describe('Drag-Drop Merge Error Toast', () => {
 
     // Right-click on feature-drag branch to merge via context menu instead of drag-drop
     await leftPanel.openBranchContextMenu('feature-drag');
-    const mergeMenuItem = page.locator('.context-menu-item', { hasText: 'Merge into current branch' });
+    const mergeMenuItem = page.locator('ui-context-menu[open] .menu-item', { hasText: 'Merge into current branch' });
     await mergeMenuItem.waitFor({ state: 'visible' });
     await mergeMenuItem.click();
 
@@ -1261,7 +1261,7 @@ test.describe('Merge Conflict Prediction', () => {
     });
 
     await leftPanel.openBranchContextMenu('feature-drag');
-    const mergeMenuItem = page.locator('.context-menu-item', { hasText: 'Merge into current branch' });
+    const mergeMenuItem = page.locator('ui-context-menu[open] .menu-item', { hasText: 'Merge into current branch' });
     await mergeMenuItem.waitFor({ state: 'visible' });
     await mergeMenuItem.click();
 
@@ -1308,7 +1308,7 @@ test.describe('Merge Conflict Prediction', () => {
     });
 
     await leftPanel.openBranchContextMenu('feature-drag');
-    const mergeMenuItem = page.locator('.context-menu-item', { hasText: 'Merge into current branch' });
+    const mergeMenuItem = page.locator('ui-context-menu[open] .menu-item', { hasText: 'Merge into current branch' });
     await mergeMenuItem.waitFor({ state: 'visible' });
     await mergeMenuItem.click();
 
@@ -1326,7 +1326,7 @@ test.describe('Merge Conflict Prediction', () => {
     await injectCommandError(page, 'preview_merge', 'preview unavailable');
 
     await leftPanel.openBranchContextMenu('feature-drag');
-    const mergeMenuItem = page.locator('.context-menu-item', { hasText: 'Merge into current branch' });
+    const mergeMenuItem = page.locator('ui-context-menu[open] .menu-item', { hasText: 'Merge into current branch' });
     await mergeMenuItem.waitFor({ state: 'visible' });
     await mergeMenuItem.click();
 

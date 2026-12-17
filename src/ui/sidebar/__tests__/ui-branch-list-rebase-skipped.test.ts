@@ -90,9 +90,9 @@ function successToast(): string | undefined {
 async function rebaseFromContextMenu(el: UiBranchList, branch: ReturnType<typeof makeBranch>) {
   (
     el as unknown as {
-      contextMenu: { visible: boolean; x: number; y: number; branch: typeof branch | null };
+      contextMenu: { visible: boolean; branch: typeof branch | null };
     }
-  ).contextMenu = { visible: true, x: 0, y: 0, branch };
+  ).contextMenu = { visible: true, branch };
   await (el as unknown as { handleRebaseBranch: () => Promise<void> }).handleRebaseBranch();
 }
 

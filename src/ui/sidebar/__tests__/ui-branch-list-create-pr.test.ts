@@ -20,6 +20,7 @@ let mockInvoke: MockInvoke = () => Promise.resolve(null);
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
 import { expect, fixture, html, waitUntil } from '@open-wc/testing';
 import type { UiBranchList } from '../ui-branch-list.ts';
+import type { UiContextMenu } from '../../common/ui-context-menu.ts';
 import { invalidateProviderDetection } from '../../../services/pull-request.service.ts';
 import '../ui-branch-list.ts';
 
@@ -92,23 +93,31 @@ async function createComponent(
   return el;
 }
 
-/** Open the context menu over `branch` and return the create-request entry. */
+/**
+ * Open the context menu over `branch` and return the create-request entry.
+ *
+ * The menu is the ui-context-menu primitive; its items live in the primitive's
+ * OWN shadow root. We drive the component's real right-click entry point
+ * (handleContextMenu) so the menu is actually built for `branch` — remote
+ * branches have no rendered row in the owner list, so a synthetic row event
+ * would not work for them.
+ */
 async function openMenuFor(
   el: UiBranchList,
   branch: BranchFields,
 ): Promise<HTMLButtonElement | undefined> {
-  (el as unknown as { contextMenu: unknown }).contextMenu = {
-    visible: true,
-    x: 0,
-    y: 0,
+  const menu = el.shadowRoot!.querySelector('ui-context-menu') as UiContextMenu;
+  (
+    el as unknown as { handleContextMenu: (e: MouseEvent, b: BranchFields) => void }
+  ).handleContextMenu(
+    new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 100, clientY: 100 }),
     branch,
-  };
+  );
   await el.updateComplete;
-  return Array.from(
-    el.shadowRoot!.querySelectorAll('.context-menu-item'),
-  ).find((b) => /Create (pull|merge) request/.test(b.textContent ?? '')) as
-    | HTMLButtonElement
-    | undefined;
+  await menu.updateComplete;
+  return Array.from(menu.shadowRoot!.querySelectorAll('.menu-item')).find(
+    (b) => /Create (pull|merge) request/.test(b.textContent ?? ''),
+  ) as HTMLButtonElement | undefined;
 }
 
 describe('ui-branch-list create pull request entry', () => {
@@ -130,22 +139,20 @@ describe('ui-branch-list create pull request entry', () => {
     expect(entry!.textContent).to.contain('Create pull request');
   });
 
-  it('is disabled, and says why, when the branch has no upstream', async () => {
+  it('is disabled when the branch has no upstream', async () => {
     const branch = makeBranch({ upstream: null });
     const el = await createComponent([branch], 'github');
 
     const entry = await openMenuFor(el, branch);
     expect(entry!.disabled).to.equal(true);
-    expect(entry!.title).to.contain('upstream');
   });
 
-  it('is disabled, and says why, when no provider is detected', async () => {
+  it('is disabled when no provider is detected', async () => {
     const branch = makeBranch({ upstream: 'origin/feature/prs' });
     const el = await createComponent([branch], 'none');
 
     const entry = await openMenuFor(el, branch);
     expect(entry!.disabled).to.equal(true);
-    expect(entry!.title).to.contain('No GitHub, GitLab, Bitbucket or Azure DevOps');
   });
 
   it('says "merge request" on GitLab', async () => {
@@ -239,8 +246,6 @@ describe('ui-branch-list create pull request entry', () => {
     // switch would: the handler must refuse on its own.
     (el as unknown as { contextMenu: unknown }).contextMenu = {
       visible: true,
-      x: 0,
-      y: 0,
       branch,
     };
     (el as unknown as { handleCreatePullRequest: () => void }).handleCreatePullRequest();

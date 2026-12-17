@@ -60,7 +60,7 @@ test.describe('Stacked branches', () => {
 
   test('Stack on… declares a parent and reports success', async ({ page }) => {
     await page.locator('ui-branch-list .branch-item:not(.stack-branch)', { hasText: 'loose' }).click({ button: 'right' });
-    await page.locator('.context-menu-item[data-action="stack-on"]').click();
+    await page.locator('ui-context-menu[open] .menu-item[data-action="stack-on"]').click();
 
     const input = page.locator('ui-prompt-dialog input');
     await expect(input).toBeVisible();
@@ -76,8 +76,8 @@ test.describe('Stacked branches', () => {
   test('Stack on… shows the backend refusal', async ({ page }) => {
     await injectCommandError(page, 'set_branch_parent', 'stacking feat-a on it would make a loop');
     await page.locator('ui-branch-list .stack-branch', { hasText: 'feat-a' }).click({ button: 'right' });
-    await expect(page.locator('.context-menu-item[data-action="stack-on"]')).toContainText('Change Stack Parent');
-    await page.locator('.context-menu-item[data-action="stack-on"]').click();
+    await expect(page.locator('ui-context-menu[open] .menu-item[data-action="stack-on"]')).toContainText('Change Stack Parent');
+    await page.locator('ui-context-menu[open] .menu-item[data-action="stack-on"]').click();
 
     const input = page.locator('ui-prompt-dialog input');
     await expect(input).toBeVisible();
@@ -94,7 +94,7 @@ test.describe('Stacked branches', () => {
       get_stacks: [{ base: 'main', branches: [STACKS[0].branches[0]] }],
       clear_branch_parent: null,
     });
-    await page.locator('.context-menu-item[data-action="remove-from-stack"]').click();
+    await page.locator('ui-context-menu[open] .menu-item[data-action="remove-from-stack"]').click();
 
     await waitForCommand(page, 'clear_branch_parent');
     expect((await findCommand(page, 'clear_branch_parent'))[0].args).toMatchObject({ branch: 'feat-b' });

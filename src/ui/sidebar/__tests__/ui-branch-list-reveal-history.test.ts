@@ -22,6 +22,7 @@ let mockInvoke: MockInvoke = () => Promise.resolve(null);
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
 import { expect, fixture, html } from '@open-wc/testing';
 import type { UiBranchList } from '../ui-branch-list.ts';
+import type { UiContextMenu } from '../../common/ui-context-menu.ts';
 import '../ui-branch-list.ts';
 
 const REPO_PATH = '/test/repo';
@@ -63,6 +64,9 @@ async function openMenu(el: UiBranchList): Promise<void> {
         new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
       );
       await el.updateComplete;
+      // The items live in the ui-context-menu primitive's OWN shadow root;
+      // wait for the primitive to render them.
+      await (el.shadowRoot!.querySelector('ui-context-menu') as UiContextMenu).updateComplete;
       return;
     }
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -71,7 +75,8 @@ async function openMenu(el: UiBranchList): Promise<void> {
 }
 
 function revealItem(el: UiBranchList): HTMLButtonElement | undefined {
-  return Array.from(el.shadowRoot!.querySelectorAll('.context-menu-item'))
+  const menu = el.shadowRoot!.querySelector('ui-context-menu') as UiContextMenu;
+  return Array.from(menu.shadowRoot!.querySelectorAll('.menu-item'))
     .map((b) => b as HTMLButtonElement)
     .find((b) => b.textContent!.trim() === 'Reveal in History');
 }
@@ -114,9 +119,9 @@ describe('ui-branch-list Reveal in History (G2)', () => {
     expect(detail!.refName).to.equal('main');
     expect(detail!.oid).to.equal('abc123def4567890');
     expect(
-      el.shadowRoot!.querySelector('.context-menu') === null,
+      (el.shadowRoot!.querySelector('ui-context-menu') as UiContextMenu).open,
       'the menu closes on reveal'
-    ).to.be.true;
+    ).to.be.false;
   });
 
   it('item is disabled for a branch without a target oid', async () => {

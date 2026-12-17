@@ -21,6 +21,7 @@ const invokeCalls: Array<{ command: string; args?: unknown }> = [];
 import { expect, fixture, html } from '@open-wc/testing';
 import { uiStore } from '../../../stores/ui.store.ts';
 import type { UiBranchList } from '../ui-branch-list.ts';
+import type { UiContextMenu } from '../../common/ui-context-menu.ts';
 import '../ui-branch-list.ts';
 import { resetRefOpLocks } from '../../../utils/ref-lock.ts';
 import { invalidateProviderDetection } from '../../../services/pull-request.service.ts';
@@ -72,14 +73,20 @@ async function createList(): Promise<UiBranchList> {
 }
 
 type Internals = {
-  contextMenu: { visible: boolean; x: number; y: number; branch: Branch | null };
+  contextMenu: { visible: boolean; branch: Branch | null };
+  handleContextMenu: (e: MouseEvent, branch: Branch) => void;
   handleStackOn: () => Promise<void>;
   handleRemoveFromStack: () => Promise<void>;
 };
 
+/** Open the branch menu over the named branch via the component's real
+ *  right-click entry point, so the primitive builds its items. */
 function openMenuFor(el: UiBranchList, name: string): void {
   const branch = BRANCHES.find((b) => b.name === name) as unknown as Branch;
-  (el as unknown as Internals).contextMenu = { visible: true, x: 0, y: 0, branch };
+  (el as unknown as Internals).handleContextMenu(
+    new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 100, clientY: 100 }),
+    branch,
+  );
 }
 
 async function answerPrompt(value: string | null): Promise<void> {
@@ -164,15 +171,19 @@ describe('ui-branch-list stacks', () => {
     const el = await createList();
     openMenuFor(el, 'feat-b');
     await el.updateComplete;
-    expect(el.shadowRoot!.querySelector('[data-action="stack-on"]')!.textContent).to.contain('Change Stack Parent');
-    expect(el.shadowRoot!.querySelector('[data-action="remove-from-stack"]')).to.not.be.null;
+    const menu = el.shadowRoot!.querySelector('ui-context-menu') as UiContextMenu;
+    await menu.updateComplete;
+    expect(menu.shadowRoot!.querySelector('[data-action="stack-on"]')!.textContent).to.contain('Change Stack Parent');
+    expect(menu.shadowRoot!.querySelector('[data-action="remove-from-stack"]')).to.not.be.null;
 
     mocks({ get_stacks: [] });
     const el2 = await createList();
     openMenuFor(el2, 'feat-a');
     await el2.updateComplete;
-    expect(el2.shadowRoot!.querySelector('[data-action="stack-on"]')!.textContent).to.contain('Stack on');
-    expect(el2.shadowRoot!.querySelector('[data-action="remove-from-stack"]')).to.be.null;
+    const menu2 = el2.shadowRoot!.querySelector('ui-context-menu') as UiContextMenu;
+    await menu2.updateComplete;
+    expect(menu2.shadowRoot!.querySelector('[data-action="stack-on"]')!.textContent).to.contain('Stack on');
+    expect(menu2.shadowRoot!.querySelector('[data-action="remove-from-stack"]')).to.be.null;
   });
 
   it('Stack on… sets the parent, toasts, reloads and dispatches branches-changed', async () => {
