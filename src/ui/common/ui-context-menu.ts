@@ -26,6 +26,7 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { sharedStyles } from '../../styles/shared-styles.ts';
+import { pushOverlay, removeOverlay, isTopOverlay } from '../../utils/overlay-stack.ts';
 
 /** One clickable entry. `'sep'` renders a divider, exactly like the prototype. */
 export interface UiContextMenuItem {
@@ -108,6 +109,9 @@ export class UiContextMenu extends LitElement {
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
+    // Withdraw overlay ownership on disconnect too, so a removed menu can't
+    // leave a stale entry sitting on top of the stack and swallowing Escape.
+    removeOverlay(this);
     this.detachDismissListeners();
   }
 
@@ -122,6 +126,9 @@ export class UiContextMenu extends LitElement {
     this.style.left = `${x}px`;
     this.style.top = `${y}px`;
     this.open = true;
+    // Claim Escape while open: the menu is an overlay, and without joining the
+    // stack a dialog opened over it would dismiss both on one keypress.
+    pushOverlay(this);
     this.attachDismissListeners();
     // Measure once the menu is actually displayed, then clamp. The prototype
     // estimated (items×32 + 20); measuring clamps exactly.
@@ -131,6 +138,7 @@ export class UiContextMenu extends LitElement {
   public hide(): void {
     if (!this.open) return;
     this.open = false;
+    removeOverlay(this);
     this.detachDismissListeners();
   }
 
@@ -169,7 +177,10 @@ export class UiContextMenu extends LitElement {
   };
 
   private handleDocumentKeyDown = (e: KeyboardEvent): void => {
-    if (e.key === 'Escape' && this.open) {
+    // Only the topmost overlay owns Escape. A dialog opened over this menu
+    // keeps the menu open when the key belongs to it — otherwise one keypress
+    // would dismiss both.
+    if (e.key === 'Escape' && this.open && isTopOverlay(this)) {
       e.preventDefault();
       this.hide();
     }

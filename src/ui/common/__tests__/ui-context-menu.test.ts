@@ -14,6 +14,7 @@
 import { expect, fixture, html, aTimeout } from '@open-wc/testing';
 import '../ui-context-menu.ts';
 import type { UiContextMenu, UiContextMenuItemSpec } from '../ui-context-menu.ts';
+import { pushOverlay, removeOverlay } from '../../../utils/overlay-stack.ts';
 
 async function mount(): Promise<UiContextMenu> {
   const el = await fixture<UiContextMenu>(html`<ui-context-menu></ui-context-menu>`);
@@ -142,6 +143,26 @@ describe('ui-context-menu', () => {
     await el.updateComplete;
 
     expect(el.open, 'Escape hides').to.be.false;
+  });
+
+  it('ignores Escape while another overlay is stacked on top', async () => {
+    const el = await mount();
+    el.show(50, 50, [{ label: 'Fetch', action: 'fetch' }]);
+    await el.updateComplete;
+
+    // A dialog opens over the menu and claims Escape ownership.
+    const topOverlay = {};
+    pushOverlay(topOverlay);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await el.updateComplete;
+    expect(el.open, 'a lower overlay does not dismiss the menu').to.be.true;
+
+    // With the dialog gone the menu is topmost again — and since it was never
+    // dismissed, the next Escape closes it (and tears it off the stack).
+    removeOverlay(topOverlay);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await el.updateComplete;
+    expect(el.open, 'topmost again: Escape closes the menu').to.be.false;
   });
 
   it('re-showing replaces the items', async () => {

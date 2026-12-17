@@ -67,7 +67,9 @@ describe('resolveBranchColor', () => {
       '#dce775', '#90a4ae', '#ffd54f', '#b39ddb',
     ];
     for (let i = 16; i < 30; i++) {
-      const hsl = requireHsl(resolveBranchColor(i, dense), `index ${i}`);
+      // requireHsl throws on a non-hsl() string; the loop only asserts every
+      // generated color parses, so the parsed result is deliberately dropped.
+      requireHsl(resolveBranchColor(i, dense), `index ${i}`);
     }
   });
 
