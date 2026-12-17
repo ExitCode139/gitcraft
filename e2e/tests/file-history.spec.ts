@@ -99,7 +99,7 @@ async function showFileHistory(
 /** Open context menu on the first commit item */
 async function openContextMenu(page: import('@playwright/test').Page): Promise<void> {
   await page.locator('ui-file-history .commit-item').first().click({ button: 'right' });
-  await expect(page.locator('ui-file-history .context-menu')).toBeVisible();
+  await expect(page.locator('ui-file-history ui-context-menu[open]')).toBeVisible();
 }
 
 // --------------------------------------------------------------------------
@@ -320,9 +320,9 @@ test.describe('File History - Renamed Files', () => {
 
   test('View blame at this commit on a pre-rename entry blames the old path', async ({ page }) => {
     await page.locator('ui-file-history .commit-item').nth(2).click({ button: 'right' });
-    await expect(page.locator('ui-file-history .context-menu')).toBeVisible();
+    await expect(page.locator('ui-file-history ui-context-menu[open]')).toBeVisible();
     await page
-      .locator('ui-file-history .context-menu-item')
+      .locator('ui-file-history ui-context-menu[open] .menu-item')
       .filter({ hasText: 'View blame' })
       .click();
 
@@ -357,40 +357,40 @@ test.describe('File History - Context Menu', () => {
 
   test('right-clicking a commit should show context menu', async ({ page }) => {
     await page.locator('ui-file-history .commit-item').first().click({ button: 'right' });
-    await expect(page.locator('ui-file-history .context-menu')).toBeVisible();
+    await expect(page.locator('ui-file-history ui-context-menu[open]')).toBeVisible();
   });
 
   test('context menu should have "View diff" option', async ({ page }) => {
     await openContextMenu(page);
     await expect(
-      page.locator('ui-file-history .context-menu-item').filter({ hasText: 'View diff' })
+      page.locator('ui-file-history ui-context-menu[open] .menu-item').filter({ hasText: 'View diff' })
     ).toBeVisible();
   });
 
   test('context menu should have "Show commit details" option', async ({ page }) => {
     await openContextMenu(page);
     await expect(
-      page.locator('ui-file-history .context-menu-item').filter({ hasText: 'Show commit details' })
+      page.locator('ui-file-history ui-context-menu[open] .menu-item').filter({ hasText: 'Show commit details' })
     ).toBeVisible();
   });
 
   test('context menu should have "View blame at this commit" option', async ({ page }) => {
     await openContextMenu(page);
     await expect(
-      page.locator('ui-file-history .context-menu-item').filter({ hasText: 'View blame' })
+      page.locator('ui-file-history ui-context-menu[open] .menu-item').filter({ hasText: 'View blame' })
     ).toBeVisible();
   });
 
   test('context menu should have "Copy commit hash" option', async ({ page }) => {
     await openContextMenu(page);
     await expect(
-      page.locator('ui-file-history .context-menu-item').filter({ hasText: 'Copy commit hash' })
+      page.locator('ui-file-history ui-context-menu[open] .menu-item').filter({ hasText: 'Copy commit hash' })
     ).toBeVisible();
   });
 
   test('context menu should have a divider separating Copy from other options', async ({ page }) => {
     await openContextMenu(page);
-    await expect(page.locator('ui-file-history .context-menu-divider')).toBeAttached();
+    await expect(page.locator('ui-file-history ui-context-menu[open] .menu-sep')).toBeAttached();
   });
 });
 
@@ -640,7 +640,7 @@ test.describe('File History - Error Scenarios', () => {
 // --------------------------------------------------------------------------
 test.describe('File History - Restore this version', () => {
   const restoreItem = (page: import('@playwright/test').Page) =>
-    page.locator('ui-file-history .context-menu .context-menu-item', {
+    page.locator('ui-file-history ui-context-menu[open] .menu-item', {
       hasText: 'Restore this version',
     });
 

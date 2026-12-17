@@ -4,17 +4,18 @@
  */
 
 import { LitElement, html, css, nothing } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
+import { customElement, property, state, query } from 'lit/decorators.js';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import { showToast } from '../../services/notification.service.ts';
 import type { FileHistoryEntry } from '../../types/git.types.ts';
 import { restoreFileFromCommit } from '../../utils/restore-file.ts';
+import { isTopOverlay } from '../../utils/overlay-stack.ts';
+import '../common/ui-context-menu.ts';
+import type { UiContextMenu, UiContextMenuItemSpec } from '../common/ui-context-menu.ts';
 
 interface HistoryContextMenuState {
   visible: boolean;
-  x: number;
-  y: number;
   entry: FileHistoryEntry | null;
 }
 
@@ -223,48 +224,6 @@ export class UiFileHistory extends LitElement {
         background: var(--bg-tertiary);
         border-radius: var(--radius-sm);
       }
-
-      /* Context menu */
-      .context-menu {
-        position: fixed;
-        z-index: var(--z-dropdown, 100);
-        min-width: 180px;
-        background: var(--bg-sidebar);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-md);
-        box-shadow: var(--shadow-lg);
-        padding: var(--spacing-xs) 0;
-      }
-
-      .context-menu-item {
-        display: flex;
-        align-items: center;
-        gap: var(--spacing-sm);
-        width: 100%;
-        padding: var(--spacing-xs) var(--spacing-md);
-        border: none;
-        background: none;
-        color: var(--text);
-        font-size: var(--font-size-sm);
-        text-align: left;
-        cursor: pointer;
-      }
-
-      .context-menu-item:hover {
-        background: var(--bg-hover);
-      }
-
-      .context-menu-item svg {
-        width: 14px;
-        height: 14px;
-        color: var(--text-3);
-      }
-
-      .context-menu-divider {
-        height: 1px;
-        background: var(--border);
-        margin: var(--spacing-xs) 0;
-      }
     `,
   ];
 
@@ -275,7 +234,8 @@ export class UiFileHistory extends LitElement {
   @state() private loading = false;
   @state() private error: string | null = null;
   @state() private selectedCommit: string | null = null;
-  @state() private contextMenu: HistoryContextMenuState = { visible: false, x: 0, y: 0, entry: null };
+  @state() private contextMenu: HistoryContextMenuState = { visible: false, entry: null };
+  @query('ui-context-menu') private ctxMenu!: UiContextMenu;
 
   private loadSeq = 0;
 
@@ -285,14 +245,31 @@ export class UiFileHistory extends LitElement {
     }
   };
 
+  private handleEscapeKeydown = (e: KeyboardEvent): void => {
+    // The primitive owns the Escape key (topmost-overlay gated, and it hides
+    // itself); this arm only resets the component state in step. Gate on the
+    // PRIMITIVE's stack membership: with a dialog opened over the menu,
+    // neither the menu nor this arm may fire.
+    if (
+      e.key === 'Escape' &&
+      this.contextMenu.visible &&
+      this.ctxMenu?.open &&
+      isTopOverlay(this.ctxMenu)
+    ) {
+      this.contextMenu = { ...this.contextMenu, visible: false };
+    }
+  };
+
   connectedCallback(): void {
     super.connectedCallback();
     document.addEventListener('click', this.handleDocumentClick);
+    document.addEventListener('keydown', this.handleEscapeKeydown);
   }
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
     document.removeEventListener('click', this.handleDocumentClick);
+    document.removeEventListener('keydown', this.handleEscapeKeydown);
   }
 
   async updated(changedProps: Map<string, unknown>): Promise<void> {
@@ -304,6 +281,7 @@ export class UiFileHistory extends LitElement {
         this.entries = [];
         this.selectedCommit = null;
         this.contextMenu = { ...this.contextMenu, visible: false };
+        this.ctxMenu?.hide();
         this.error = null;
         this.loading = false;
       }
@@ -319,6 +297,7 @@ export class UiFileHistory extends LitElement {
     this.entries = [];
     this.selectedCommit = null;
     this.contextMenu = { ...this.contextMenu, visible: false };
+    this.ctxMenu?.hide();
 
     try {
       const result = await gitService.getFileHistory(
@@ -397,7 +376,45 @@ export class UiFileHistory extends LitElement {
   private handleContextMenuOpen(e: MouseEvent, entry: FileHistoryEntry): void {
     e.preventDefault();
     e.stopPropagation();
-    this.contextMenu = { visible: true, x: e.clientX, y: e.clientY, entry };
+    this.contextMenu = { visible: true, entry };
+    this.ctxMenu.show(e.clientX, e.clientY, this.buildHistoryMenuItems());
+  }
+
+  /**
+   * The menu's entries, same labels, divider and order as the old inline
+   * markup (icons go with it per the spec's vocabulary unification). No
+   * disabled bindings: every entry works whenever the menu is open.
+   */
+  private buildHistoryMenuItems(): UiContextMenuItemSpec[] {
+    return [
+      { label: 'View diff', action: 'view-diff' },
+      { label: 'Show commit details', action: 'show-commit' },
+      { label: 'View blame at this commit', action: 'view-blame' },
+      { label: 'Restore this version', action: 'restore-file' },
+      'sep',
+      { label: 'Copy commit hash', action: 'copy-hash' },
+    ];
+  }
+
+  /** Routes a primitive menu click to the handler the inline button called. */
+  private handleCtxAction(e: CustomEvent<{ action: string; arg: string }>): void {
+    switch (e.detail.action) {
+      case 'view-diff':
+        this.handleContextViewDiff();
+        break;
+      case 'show-commit':
+        this.handleContextShowCommit();
+        break;
+      case 'view-blame':
+        this.handleContextViewBlame();
+        break;
+      case 'restore-file':
+        void this.handleContextRestoreFile();
+        break;
+      case 'copy-hash':
+        void this.handleContextCopyHash();
+        break;
+    }
   }
 
   private handleContextViewDiff(): void {
@@ -548,52 +565,17 @@ export class UiFileHistory extends LitElement {
     `;
   }
 
+  /**
+   * The shared menu primitive, rendered unconditionally: it hides itself
+   * until `handleContextMenuOpen` shows it. Migration off the inline
+   * `.context-menu` markup onto the prototype's vocabulary.
+   */
   private renderContextMenu() {
-    if (!this.contextMenu.visible || !this.contextMenu.entry) return nothing;
-
-    const { x, y } = this.contextMenu;
-
     return html`
-      <div class="context-menu" style="left: ${x}px; top: ${y}px">
-        <button class="context-menu-item" @click=${this.handleContextViewDiff}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M12 3v18M3 12h18"></path>
-          </svg>
-          View diff
-        </button>
-        <button class="context-menu-item" @click=${this.handleContextShowCommit}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="3"></circle>
-            <line x1="12" y1="3" x2="12" y2="9"></line>
-            <line x1="12" y1="15" x2="12" y2="21"></line>
-          </svg>
-          Show commit details
-        </button>
-        <button class="context-menu-item" @click=${this.handleContextViewBlame}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-            <polyline points="14 2 14 8 20 8"></polyline>
-            <line x1="16" y1="13" x2="8" y2="13"></line>
-            <line x1="16" y1="17" x2="8" y2="17"></line>
-          </svg>
-          View blame at this commit
-        </button>
-        <button class="context-menu-item" @click=${this.handleContextRestoreFile}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
-            <polyline points="3 3 3 8 8 8"></polyline>
-          </svg>
-          Restore this version
-        </button>
-        <div class="context-menu-divider"></div>
-        <button class="context-menu-item" @click=${this.handleContextCopyHash}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-          </svg>
-          Copy commit hash
-        </button>
-      </div>
+      <ui-context-menu
+        aria-label="File history actions"
+        @ctx-action=${this.handleCtxAction}
+      ></ui-context-menu>
     `;
   }
 }

@@ -144,7 +144,7 @@ describe('ui-file-history', () => {
       });
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (el as any).contextMenu = { visible: true, x: 0, y: 0, entry: preRename };
+      (el as any).contextMenu = { visible: true, entry: preRename };
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (el as any).handleContextViewBlame();
 
@@ -162,7 +162,7 @@ describe('ui-file-history', () => {
       });
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (el as any).contextMenu = { visible: true, x: 0, y: 0, entry: postRename };
+      (el as any).contextMenu = { visible: true, entry: postRename };
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (el as any).handleContextViewBlame();
 
@@ -218,7 +218,7 @@ describe('ui-file-history', () => {
       });
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (el as any).contextMenu = { visible: true, x: 0, y: 0, entry: postRename };
+      (el as any).contextMenu = { visible: true, entry: postRename };
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       await (el as any).handleContextCopyHash();
 
@@ -235,7 +235,7 @@ describe('ui-file-history', () => {
       });
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (el as any).contextMenu = { visible: true, x: 0, y: 0, entry: postRename };
+      (el as any).contextMenu = { visible: true, entry: postRename };
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       await (el as any).handleContextCopyHash();
 
@@ -267,7 +267,14 @@ describe('ui-file-history', () => {
       expect(rows.length, 'no commit row rendered').to.be.greaterThan(rowIndex);
       rows[rowIndex].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
       await el.updateComplete;
-      return Array.from(el.shadowRoot!.querySelectorAll('.context-menu .context-menu-item'));
+      // The menu is the shared primitive; its items live in its own shadow root.
+      const menu = el.shadowRoot!.querySelector('ui-context-menu') as unknown as {
+        open: boolean;
+        updateComplete: Promise<unknown>;
+        shadowRoot: ShadowRoot;
+      };
+      await menu.updateComplete;
+      return Array.from(menu.shadowRoot.querySelectorAll('.menu-item'));
     }
 
     function restoreCalls(): Array<{ command: string; args?: unknown }> {
