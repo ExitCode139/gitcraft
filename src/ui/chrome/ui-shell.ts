@@ -443,6 +443,16 @@ export class AppShell extends LitElement {
         background: var(--color-bg-secondary);
         border-right: 1px solid var(--color-border);
         overflow: hidden;
+        /* The left panel is the only .main-content column without a floor
+           (center: 400px, dock: 240px), so when stored widths captured on a
+           large screen overflow a smaller window (un-maximized 343 + 1858 in
+           a 1280px window), flex-shrink squashed THIS column — measured
+           136px, far below the 200px drag floor, truncating branch/tag text
+           (e2e panel-layout.spec.ts). The 200px floor matches the drag
+           minimum, so no column ever renders narrower than a width the user
+           could deliberately choose; overflow lands on the dock's 240px
+           floor first. */
+        min-width: 200px;
       }
 
       /* Hidden, NOT unmounted. The panel owns the interactive-rebase,
