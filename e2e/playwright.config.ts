@@ -15,10 +15,6 @@ export default defineConfig({
     ? [['github'], ['html', { outputFolder: path.join(e2eDir, 'playwright-report'), open: 'never' }]]
     : [['html', { outputFolder: path.join(e2eDir, 'playwright-report') }]],
   timeout: 30000,
-  // Perf specs (50k-commit dataset, CDP profiling) run under their own config
-  // (playwright.perf.config.ts) — keeping them out of the default suite so
-  // routine e2e runs stay fast and deterministic.
-  testIgnore: ['**/perf/**'],
 
   use: {
     baseURL: 'http://localhost:1420',
