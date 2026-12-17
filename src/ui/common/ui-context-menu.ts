@@ -105,6 +105,12 @@ export class UiContextMenu extends LitElement {
     if (!this.hasAttribute('role')) {
       this.setAttribute('role', 'menu');
     }
+    // Arrow-key focus cycling rides on the HOST, not the document: a keydown
+    // only reaches here when it originates inside this menu's shadow (a focused
+    // .menu-item bubbling out), which is exactly when the inline menus'
+    // container-level @keydown fired. With focus elsewhere the event never
+    // crosses this host, so arrows stay with whatever owns them.
+    this.addEventListener('keydown', this.handleHostKeyDown);
   }
 
   disconnectedCallback(): void {
@@ -112,6 +118,7 @@ export class UiContextMenu extends LitElement {
     // Withdraw overlay ownership on disconnect too, so a removed menu can't
     // leave a stale entry sitting on top of the stack and swallowing Escape.
     removeOverlay(this);
+    this.removeEventListener('keydown', this.handleHostKeyDown);
     this.detachDismissListeners();
   }
 
@@ -184,6 +191,33 @@ export class UiContextMenu extends LitElement {
       e.preventDefault();
       this.hide();
     }
+  };
+
+  /**
+   * ArrowUp/ArrowDown move focus between the enabled items, wrapping at the
+   * ends — the same cycle the sidebar lists' inline menus implemented. Only
+   * fires when focus is inside this menu (the listener is on the host, and a
+   * keydown reaches it only by bubbling out of a focused .menu-item), so
+   * arrows pressed anywhere else keep their normal meaning.
+   */
+  private handleHostKeyDown = (e: KeyboardEvent): void => {
+    if (!this.open) return;
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const items = Array.from(
+      this.shadowRoot!.querySelectorAll<HTMLButtonElement>('.menu-item:not([disabled])')
+    );
+    if (items.length === 0) return;
+    const currentIndex = items.indexOf(this.shadowRoot!.activeElement as HTMLButtonElement);
+    e.preventDefault();
+    const next =
+      e.key === 'ArrowDown'
+        ? currentIndex < items.length - 1
+          ? currentIndex + 1
+          : 0
+        : currentIndex > 0
+          ? currentIndex - 1
+          : items.length - 1;
+    items[next]?.focus();
   };
 
   private handleItemClick(item: UiContextMenuItem): void {

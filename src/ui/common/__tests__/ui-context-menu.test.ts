@@ -165,6 +165,55 @@ describe('ui-context-menu', () => {
     expect(el.open, 'topmost again: Escape closes the menu').to.be.false;
   });
 
+  it('ArrowDown/ArrowUp cycle focus between enabled items, wrapping at the ends', async () => {
+    const el = await mount();
+    el.show(50, 50, [
+      { label: 'One', action: 'one' },
+      { label: 'Two', action: 'two', disabled: true },
+      { label: 'Three', action: 'three' },
+    ]);
+    await el.updateComplete;
+
+    const buttons = itemButtons(el);
+    // Keyboard events are composed, so a key pressed on a focused .menu-item
+    // bubbles out of the shadow root to the host listener — mirror that here.
+    const press = (key: string): void => {
+      const active = el.shadowRoot!.activeElement as HTMLElement;
+      active.dispatchEvent(
+        new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, composed: true })
+      );
+    };
+
+    buttons[0].focus();
+    press('ArrowDown'); // One -> Three (the disabled Two is skipped)
+    expect(el.shadowRoot!.activeElement, 'skips disabled items').to.equal(buttons[2]);
+
+    press('ArrowDown'); // Three -> One (wrap forward)
+    expect(el.shadowRoot!.activeElement, 'wraps forward').to.equal(buttons[0]);
+
+    press('ArrowUp'); // One -> Three (wrap backward)
+    expect(el.shadowRoot!.activeElement, 'wraps backward').to.equal(buttons[2]);
+  });
+
+  it('does not steal Arrow keys when focus is outside the menu', async () => {
+    const el = await mount();
+    el.show(50, 50, [{ label: 'One', action: 'one' }]);
+    await el.updateComplete;
+
+    // Focus something OUTSIDE the menu; a keydown there never crosses the menu
+    // host, so the cycle must not engage.
+    const outside = document.createElement('button');
+    document.body.appendChild(outside);
+    outside.focus();
+    outside.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, composed: true })
+    );
+    expect(el.shadowRoot!.activeElement, 'no item stolen into the menu').to.not.equal(
+      el.shadowRoot!.querySelector('.menu-item')
+    );
+    outside.remove();
+  });
+
   it('re-showing replaces the items', async () => {
     const el = await mount();
     el.show(50, 50, [{ label: 'One', action: 'one' }]);
