@@ -1,6 +1,6 @@
 # P2b 拖拽系统设计(Tower 式拖拽,生产实现)
 
-状态:**待用户批准**
+状态:**已批准(用户,2026-12-17)**——builder-check Q1 裁决 = HEAD-only,选定即批准定稿。
 日期:2026-12-17
 前置:P0+P1 收官(tag `v0.1.0` @ `ab40eb9`);P2a spike 结论(2026-12-12 spec §8);Tower 重写(gn-graph-canvas 删除,DOM 提交列表接管);2026-12-17 布局批次(增长列互换 / 等比缩放 / 深色主题 token / 左栏 200px 地板)。
 
@@ -31,6 +31,7 @@ Q2(资源管理器原生文件拖入 WebView2)仍待手测——**仅门控切�
 - 不恢复 canvas;不为详情 dock 增加拖拽源(P2b 不在 dock 上发起拖拽)。
 - **不动既有在产拖拽**:分支→分支 drag-merge(ui-branch-list `activeDragBranch` 模式)、交互式 rebase 对话框内拖拽排序——已工作,回归风险隔离;不迁移到共享层(后续切片可选)。
 - 不做拖拽式取消暂存(Staged 组→Changes 方向);暂存为单向,取消暂存走既有按钮。需要时另立切片。
+- 不做非 HEAD 分支的 checkout-first 落点(Q1 用户裁决 HEAD-only;跟进片另议)。
 - 子模块拖拽不支持(子模块分组本身按 S2 设计隐藏)。
 
 ## 3. 现状布局锚点(2026-12-17 侦察)
@@ -72,8 +73,7 @@ Q2(资源管理器原生文件拖入 WebView2)仍待手测——**仅门控切�
 
 - 服务扩展(stash 类型可此片就位,切片 4 消费)+ affordance 辅助(token 化 CSS:落点高亮、禁止态光标、拖影)。
 - **拖源**:`ui-commit-list` 行 `draggable="true"`;dragstart 写 `{ type: 'commit', oid, summary }`。HEAD 提交可拖(cherry-pick 任意提交合法);操作进行中(rebase/merge/cherry-pick in progress)拖源禁用或落点禁止态。
-- **落点**:分支列表本地分支行(dragover 高亮;drop → 打开 `ui-cherry-pick-dialog` 复用既有确认流 → `cherry_pick` 服务)。远程分支落点不在本片(后续可选)。
-- **⚠ 待用户决策(builder-check Q1)**:后端 `cherry_pick(path, commit_oid, ...)` 只作用于**当前分支**(无分支参数,§2 禁改 Rust);`ui-cherry-pick-dialog.open(commit)` 也不带分支。拖到**非 HEAD 分支行**的语义未定:HEAD-only(非 HEAD 行禁止态,「提交→分支」收窄为「提交→当前分支」)vs checkout-first(确认 → 切到目标分支 → cherry-pick,branch-list drag-merge 先例 ui-branch-list.ts:2691-2758,但切片变大:脏树守卫/两段锁/确认文案)。决策前本片按占位设计,落点行为标注「待定」。
+- **落点**(**HEAD-only,builder-check Q1 用户裁决 2026-12-17**):分支列表本地分支行中**仅当前 HEAD 分支行**为有效落点(dragover 高亮);其余分支行为禁止态(`dropEffect='none'` + `not-allowed` 光标)。drop → 打开 `ui-cherry-pick-dialog`(切片 1 是它的第一个调用者)→ `cherry_pick` 服务。后端 `cherry_pick` 只作用当前分支、无分支参数,HEAD-only 与后端契约一致。checkout-first(确认→切分支→cherry-pick)为**可选跟进片**,不在本片范围。远程分支落点也不在本片(后续可选)。
 - **护栏**:drop 处理走 `claimOperation` 操作锁(同分支列表 drop 模式);冲突时复用既有冲突对话框入口。
 - **spike 清理**:跨 shadow 探针蒸馏为正式回归测试入本片;`spike-drag-probe.test.ts` 的 canvas 探针部分删除。
 - e2e:graph 模式,Playwright HTML5 拖拽(真实输入驱动)行→分支行→cherry-pick 对话框出现/执行。
@@ -97,7 +97,7 @@ Q2(资源管理器原生文件拖入 WebView2)仍待手测——**仅门控切�
 ### 切片 4:stash→分支应用
 
 - **拖源**:`ui-stash-list` 行(`{ type: 'stash', ... }`)。**落点**:分支列表行 → 既有 `applyStash` 流(含冲突处理)。
-- **⚠ 待用户决策(builder-check Q1 关联)**:后端 `apply_stash(path, index, drop_after)` 按**索引**作用于当前 checkout(无分支参数)。若切片 1 选 checkout-first,本片有具体陷阱:脏树下 `checkoutWithAutoStash` 会压入新 stash,索引整体移位,按索引 apply 会命中错误的 stash(代码库已知索引不稳:冲突事件用 `stashOid` 定位);oid 化 apply 需改 Rust(§2 禁止)。因此若选 checkout-first,本片只能 clean-tree-only——产品决策,随 Q1 一并定。
+- **落点**(**HEAD-only,同切片 1 裁决**):仅当前 HEAD 分支行为有效落点 → 对当前 checkout 走既有 `applyStash` 流(含冲突处理)。不切分支,故 stash 索引移位陷阱(脏树下 `checkoutWithAutoStash` 压入新 stash、索引 apply 命中错误 stash)在本片不存在;未来若做 checkout-first 跟进片,stash 侧只能 clean-tree-only。
 - 护栏:操作锁;stash 面板条件挂载不影响拖源(拖拽发生时面板必可见);drop 后走既有 refresh 通道。
 
 ## 6. 横切约束(布局批次 + 既有护栏)
@@ -130,17 +130,14 @@ Q2(资源管理器原生文件拖入 WebView2)仍待手测——**仅门控切�
 
 ## 10. 开放问题
 
-**待用户决策:**
-
-1. **builder-check Q1:非 HEAD 分支落点语义**(切片 1/4)——HEAD-only vs checkout-first,详见切片 1/4 的「⚠ 待用户决策」段;checkout-first 会连带切片 4 变为 clean-tree-only(stash 索引移位陷阱)。
-
 **builder 实施时定(不阻塞批准):**
 
-2. `reorder_commits` 的 `has_conflicts` 精确语义(冲突时工作区状态/恢复路径)——切片 2 以 Rust 测试 + 实跑复核。
-3. `ui-commit-list` 虚拟化形态——builder-check 已证分页加载(`INITIAL_LIMIT=1000`/`PAGE_LIMIT=500`)+ 客户端过滤;切片 1 实施时确认渲染形态,reorder 插入位置按可见窗口计算。
-4. 服务扩展的 `DropAction` 命名与 affordance CSS 落点(服务级 class vs 组件级)——切片 1 实施时定;**约束:纯增量,branch-list 受保护**(§4)。
+1. `reorder_commits` 的 `has_conflicts` 精确语义(冲突时工作区状态/恢复路径)——切片 2 以 Rust 测试 + 实跑复核。
+2. `ui-commit-list` 虚拟化形态——builder-check 已证分页加载(`INITIAL_LIMIT=1000`/`PAGE_LIMIT=500`)+ 客户端过滤;切片 1 实施时确认渲染形态,reorder 插入位置按可见窗口计算。
+3. 服务扩展的 `DropAction` 命名与 affordance CSS 落点(服务级 class vs 组件级)——切片 1 实施时定;**约束:纯增量,branch-list 受保护**(§4)。
 
-**已由 builder-check 核验关闭:**
+**已由 builder-check / 用户裁决关闭:**
 
+- **builder-check Q1:非 HEAD 分支落点 → HEAD-only**(用户裁决 2026-12-17):切片 1/4 仅当前分支行可落,其余禁止态;checkout-first 为可选跟进片。stash 索引移位陷阱随之消解(不切分支)。
 - ~~`ui-cherry-pick-dialog` open API 参数形态~~ → `.open(commit)` 不带分支,`currentBranch` 仅用于标签;shell 从未 `.open()` 过它,切片 1 是首个调用者。
 - 切片 3 工作副本面(单选模型、`stage_files` 按路径、S5c 乐观移动)与模式/布局锚点——核验与文档一致。
