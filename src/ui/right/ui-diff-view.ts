@@ -1,5 +1,5 @@
 import { LitElement, html, css, nothing, type TemplateResult } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
+import { customElement, property, state, query } from 'lit/decorators.js';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { codeStyles } from '../../styles/code-styles.ts';
 import * as gitService from '../../services/git.service.ts';
@@ -15,6 +15,9 @@ import {
 import type { DiffWhitespaceMode } from '../../types/api.types.ts';
 import { CodeRenderMixin } from '../../mixins/code-render-mixin.ts';
 import type { DiffFile, DiffHunk, DiffLine, StatusEntry } from '../../types/git.types.ts';
+import { isTopOverlay } from '../../utils/overlay-stack.ts';
+import '../common/ui-context-menu.ts';
+import type { UiContextMenu, UiContextMenuItemSpec } from '../common/ui-context-menu.ts';
 import {
   findWhitespaceOnlyPairs,
   computeInlineWhitespaceDiff,
@@ -147,8 +150,6 @@ interface SplitLine {
 
 interface DiffContextMenuState {
   visible: boolean;
-  x: number;
-  y: number;
   line: DiffLine | null;
   hunk: DiffHunk | null;
 }
@@ -904,56 +905,6 @@ export class UiDiffView extends CodeRenderMixin(LitElement) {
         text-align: center;
       }
 
-      /* Context menu */
-      .context-menu {
-        position: fixed;
-        z-index: var(--z-dropdown, 100);
-        min-width: 180px;
-        background: var(--bg-sidebar);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-md);
-        box-shadow: var(--shadow-lg);
-        padding: var(--spacing-xs) 0;
-      }
-
-      .context-menu-item {
-        display: flex;
-        align-items: center;
-        gap: var(--spacing-sm);
-        width: 100%;
-        padding: var(--spacing-xs) var(--spacing-md);
-        border: none;
-        background: none;
-        color: var(--text);
-        font-size: var(--font-size-sm);
-        font-family: inherit;
-        text-align: left;
-        cursor: pointer;
-      }
-
-      .context-menu-item:hover {
-        background: var(--bg-hover);
-      }
-
-      .context-menu-item:disabled,
-      .context-menu-item:disabled:hover {
-        opacity: 0.6;
-        cursor: not-allowed;
-        background: none;
-      }
-
-      .context-menu-item svg {
-        width: 14px;
-        height: 14px;
-        color: var(--text-3);
-      }
-
-      .context-menu-divider {
-        height: 1px;
-        background: var(--border);
-        margin: var(--spacing-xs) 0;
-      }
-
       /* Word wrap mode */
       .diff-content.word-wrap .line-content,
       .diff-content.word-wrap .split-line-content {
@@ -1069,7 +1020,8 @@ export class UiDiffView extends CodeRenderMixin(LitElement) {
   private editRequestId = 0;
   @state() private saving = false;
   private saveContextChanged = false;
-  @state() private contextMenu: DiffContextMenuState = { visible: false, x: 0, y: 0, line: null, hunk: null };
+  @state() private contextMenu: DiffContextMenuState = { visible: false, line: null, hunk: null };
+  @query('ui-context-menu') private ctxMenu!: UiContextMenu;
   @state() private selectedLines: Set<LineKey> = new Set();
   @state() private lineSelectionMode = false;
   @state() private currentHunkIndex = 0;
@@ -1100,6 +1052,19 @@ export class UiDiffView extends CodeRenderMixin(LitElement) {
   };
 
   private handleKeydown = (e: KeyboardEvent): void => {
+    // The primitive owns the Escape key (topmost-overlay gated, and it hides
+    // itself); this arm only resets the component state in step. Gate on the
+    // PRIMITIVE's stack membership: with a dialog opened over the menu,
+    // neither the menu nor this arm may fire.
+    if (
+      e.key === 'Escape' &&
+      this.contextMenu.visible &&
+      this.ctxMenu?.open &&
+      isTopOverlay(this.ctxMenu)
+    ) {
+      this.contextMenu = { ...this.contextMenu, visible: false };
+      return;
+    }
     if (e.altKey && e.key === 'ArrowDown') {
       e.preventDefault();
       this.goToNextHunk();
@@ -1163,6 +1128,18 @@ export class UiDiffView extends CodeRenderMixin(LitElement) {
   }
 
   async updated(changedProperties: Map<string, unknown>): Promise<void> {
+    // The primitive's items are snapshots: re-derive them for the OPEN menu
+    // when the mutation-in-flight flag they bind `disabled` to moves, so a
+    // mutation finishing elsewhere live-enables the entries the inline menu
+    // re-bound for free (the stash fix, 47bb052).
+    if (
+      changedProperties.has('diffMutationInProgress') &&
+      this.contextMenu.visible &&
+      this.ctxMenu?.open
+    ) {
+      this.ctxMenu.setItems(this.buildDiffMenuItems());
+    }
+
     // A <select>'s `.value` is applied before its <option> children exist, so
     // the property binding alone cannot select the stored mode on first render.
     // Push it in after the options are in the DOM.
@@ -1211,6 +1188,7 @@ export class UiDiffView extends CodeRenderMixin(LitElement) {
       if (replacedExistingContext) {
         this.selectedLines = new Set();
         this.contextMenu = { ...this.contextMenu, visible: false, line: null, hunk: null };
+        this.ctxMenu?.hide();
         this.currentHunkIndex = 0;
       }
 
@@ -2326,7 +2304,71 @@ export class UiDiffView extends CodeRenderMixin(LitElement) {
   private handleLineContextMenu(e: MouseEvent, line: DiffLine, hunk: DiffHunk): void {
     e.preventDefault();
     e.stopPropagation();
-    this.contextMenu = { visible: true, x: e.clientX, y: e.clientY, line, hunk };
+    this.contextMenu = { visible: true, line, hunk };
+    this.ctxMenu.show(e.clientX, e.clientY, this.buildDiffMenuItems());
+  }
+
+  /**
+   * The menu's entries, mirroring the old inline markup's conditions, labels,
+   * disabled bindings and order: the two copy entries always; the line stage/
+   * unstage entry only over a changeable line (addition/deletion) in a working
+   * file; the hunk entry in any working file. Staged files get the unstage
+   * spelling. Icons go with the inline markup per the spec's vocabulary
+   * unification.
+   */
+  private buildDiffMenuItems(): UiContextMenuItemSpec[] {
+    const { line, hunk } = this.contextMenu;
+    const showStageButton = this.file !== null && !this.commitFile && hunk;
+    const isStaged = this.file?.isStaged ?? false;
+    const isChangeableLine = line && (line.origin === 'addition' || line.origin === 'deletion');
+    const busy = this.diffMutationInProgress;
+
+    const items: UiContextMenuItemSpec[] = [
+      { label: 'Copy selection', action: 'copy-selection' },
+      { label: 'Copy line', action: 'copy-line' },
+    ];
+
+    if (showStageButton && isChangeableLine) {
+      items.push('sep');
+      items.push(
+        isStaged
+          ? { label: 'Unstage line', action: 'unstage-line', disabled: busy }
+          : { label: 'Stage line', action: 'stage-line', disabled: busy }
+      );
+    }
+    if (showStageButton) {
+      items.push('sep');
+      items.push(
+        isStaged
+          ? { label: 'Unstage hunk', action: 'unstage-hunk', disabled: busy }
+          : { label: 'Stage hunk', action: 'stage-hunk', disabled: busy }
+      );
+    }
+    return items;
+  }
+
+  /** Routes a primitive menu click to the handler the inline button called. */
+  private handleCtxAction(e: CustomEvent<{ action: string; arg: string }>): void {
+    switch (e.detail.action) {
+      case 'copy-selection':
+        void this.handleContextCopySelection();
+        break;
+      case 'copy-line':
+        void this.handleContextCopyLine();
+        break;
+      case 'stage-line':
+        void this.handleContextStageLine();
+        break;
+      case 'unstage-line':
+        void this.handleContextUnstageLine();
+        break;
+      case 'stage-hunk':
+        void this.handleContextStageHunk();
+        break;
+      case 'unstage-hunk':
+        void this.handleContextUnstageHunk();
+        break;
+    }
   }
 
   private async handleContextCopyLine(): Promise<void> {
@@ -3138,85 +3180,17 @@ export class UiDiffView extends CodeRenderMixin(LitElement) {
     `;
   }
 
+  /**
+   * The shared menu primitive, rendered unconditionally: it hides itself
+   * until `handleLineContextMenu` shows it. Migration off the inline
+   * `.context-menu` markup onto the prototype's vocabulary.
+   */
   private renderContextMenu() {
-    if (!this.contextMenu.visible) return nothing;
-
-    const { x, y, line, hunk } = this.contextMenu;
-    const showStageButton = this.file !== null && !this.commitFile && hunk;
-    const isStaged = this.file?.isStaged ?? false;
-    const isChangeableLine = line && (line.origin === 'addition' || line.origin === 'deletion');
-
     return html`
-      <div class="context-menu" style="left: ${x}px; top: ${y}px">
-        <button class="context-menu-item" @click=${this.handleContextCopySelection}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-          </svg>
-          Copy selection
-        </button>
-        <button class="context-menu-item" @click=${this.handleContextCopyLine}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-          </svg>
-          Copy line
-        </button>
-        ${showStageButton && isChangeableLine ? html`
-          <div class="context-menu-divider"></div>
-          ${isStaged ? html`
-            <button
-              class="context-menu-item"
-              @click=${this.handleContextUnstageLine}
-              ?disabled=${this.diffMutationInProgress}
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <line x1="5" y1="12" x2="19" y2="12"></line>
-              </svg>
-              Unstage line
-            </button>
-          ` : html`
-            <button
-              class="context-menu-item"
-              @click=${this.handleContextStageLine}
-              ?disabled=${this.diffMutationInProgress}
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <line x1="12" y1="5" x2="12" y2="19"></line>
-                <line x1="5" y1="12" x2="19" y2="12"></line>
-              </svg>
-              Stage line
-            </button>
-          `}
-        ` : nothing}
-        ${showStageButton ? html`
-          <div class="context-menu-divider"></div>
-          ${isStaged ? html`
-            <button
-              class="context-menu-item"
-              @click=${this.handleContextUnstageHunk}
-              ?disabled=${this.diffMutationInProgress}
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <line x1="5" y1="12" x2="19" y2="12"></line>
-              </svg>
-              Unstage hunk
-            </button>
-          ` : html`
-            <button
-              class="context-menu-item"
-              @click=${this.handleContextStageHunk}
-              ?disabled=${this.diffMutationInProgress}
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <line x1="12" y1="5" x2="12" y2="19"></line>
-                <line x1="5" y1="12" x2="19" y2="12"></line>
-              </svg>
-              Stage hunk
-            </button>
-          `}
-        ` : nothing}
-      </div>
+      <ui-context-menu
+        aria-label="Diff line actions"
+        @ctx-action=${this.handleCtxAction}
+      ></ui-context-menu>
     `;
   }
 

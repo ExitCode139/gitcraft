@@ -783,7 +783,7 @@ test.describe('Diff View - Stage Hunk', () => {
 
     // Stage a different line through the context menu.
     await page.locator('ui-diff-view .line.code-addition').last().click({ button: 'right' });
-    await page.locator('ui-diff-view .context-menu-item', { hasText: 'Stage line' }).click();
+    await page.locator('ui-diff-view ui-context-menu[open] .menu-item', { hasText: 'Stage line' }).click();
 
     // The reloaded diff invalidated the old keys, so the selection bar is gone.
     await expect(page.locator('ui-diff-view .selection-actions')).toHaveCount(0);

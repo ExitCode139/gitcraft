@@ -210,6 +210,32 @@ function clickWordWrapButton(el: UiDiffView): void {
   btn!.click();
 }
 
+/** The context-menu primitive inside the component's shadow root. */
+function menuOf(el: UiDiffView): HTMLElement & { open: boolean } {
+  return el.shadowRoot!.querySelector('ui-context-menu') as unknown as HTMLElement & {
+    open: boolean;
+  };
+}
+
+/** The menu's item buttons, from the primitive's OWN shadow root. */
+function menuButtons(el: UiDiffView): HTMLButtonElement[] {
+  return Array.from(
+    (menuOf(el).shadowRoot as unknown as ShadowRoot).querySelectorAll('.menu-item')
+  ) as HTMLButtonElement[];
+}
+
+/** Await the component's AND the primitive's update cycles, so opened or
+ *  re-fed items (setItems()) have painted. */
+async function settleMenu(el: UiDiffView): Promise<void> {
+  await el.updateComplete;
+  await (menuOf(el) as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+}
+
+/** The menu item labelled `label` (exact, trimmed text), if rendered. */
+function findMenuItem(el: UiDiffView, label: string): HTMLButtonElement | undefined {
+  return menuButtons(el).find((item) => item.textContent?.trim() === label);
+}
+
 // ── Tests ──────────────────────────────────────────────────────────────────
 describe('ui-diff-view', () => {
   beforeEach(() => {
@@ -433,8 +459,6 @@ describe('ui-diff-view', () => {
         selectedLines: Set<string>;
         contextMenu: {
           visible: boolean;
-          x: number;
-          y: number;
           line: DiffLine | null;
           hunk: DiffHunk | null;
         };
@@ -445,8 +469,6 @@ describe('ui-diff-view', () => {
       view.selectedLines = new Set(['0-2']);
       view.contextMenu = {
         visible: true,
-        x: 0,
-        y: 0,
         line: oldHunk.lines[1],
         hunk: oldHunk,
       };
@@ -518,8 +540,6 @@ describe('ui-diff-view', () => {
         selectedLines: Set<string>;
         contextMenu: {
           visible: boolean;
-          x: number;
-          y: number;
           line: DiffLine | null;
           hunk: DiffHunk | null;
         };
@@ -531,8 +551,6 @@ describe('ui-diff-view', () => {
       view.selectedLines = new Set(['0-2']);
       view.contextMenu = {
         visible: true,
-        x: 0,
-        y: 0,
         line: oldHunk.lines[1],
         hunk: oldHunk,
       };
@@ -905,32 +923,31 @@ describe('ui-diff-view', () => {
 
     it('disables the context-menu stage items while a stage is in flight', async () => {
       const el = await renderDiffView({ file: makeStatusEntry({ isStaged: false }) });
-      const stage = deferred<unknown>();
-      mockInvoke = async (command: string) => {
-        if (command === 'stage_hunk') return stage.promise;
-        if (command === 'get_file_diff') return makeDiffFile();
-        if (command === 'get_diff_tool') return { tool: null };
-        return null;
-      };
 
-      clearHistory();
-      (el.shadowRoot!.querySelector('.stage-btn.stage') as HTMLButtonElement).click();
-      await el.updateComplete;
-
-      // A contextmenu event never reaches the document click handler, so the
-      // menu still opens while the stage is in flight.
+      // Open the menu the way the user does — on a changeable line of a
+      // working file — so the primitive has items for updated() to re-feed.
       (el.shadowRoot!.querySelector('.line.code-addition') as HTMLElement).dispatchEvent(
         new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
       );
-      await el.updateComplete;
+      await settleMenu(el);
 
       const menuItem = (label: string): HTMLButtonElement => {
-        const item = Array.from(el.shadowRoot!.querySelectorAll('.context-menu-item')).find(
-          (b) => (b.textContent ?? '').includes(label)
-        ) as HTMLButtonElement | undefined;
+        const item = findMenuItem(el, label);
         expect(item, `the "${label}" context-menu item renders`).to.not.be.undefined;
         return item!;
       };
+
+      expect(menuItem('Stage hunk').disabled, 'no mutation in flight yet').to.be.false;
+      expect(menuItem('Stage line').disabled, 'no mutation in flight yet').to.be.false;
+
+      // A mutation starting elsewhere flips the in-flight flag. The primitive's
+      // items are snapshots taken at show(), so updated() re-feeds the OPEN
+      // menu when the flag moves — the live-disable the inline markup had for
+      // free. (A SUCCESSFUL stage reloads the diff, which replaces the whole
+      // branch the primitive lives in; the re-feed is exercised here through
+      // the flag itself, the same value handleStageHunk sets.)
+      (el as unknown as { diffMutationInProgress: boolean }).diffMutationInProgress = true;
+      await settleMenu(el);
 
       expect(
         menuItem('Stage hunk').disabled,
@@ -942,9 +959,9 @@ describe('ui-diff-view', () => {
       ).to.be.true;
       expect(menuItem('Copy line').disabled, 'copy stays usable during a stage').to.be.false;
 
-      stage.resolve(undefined);
-      await flushAsyncUpdates(el);
-      await el.updateComplete;
+      // ...and finishing live-enables them again.
+      (el as unknown as { diffMutationInProgress: boolean }).diffMutationInProgress = false;
+      await settleMenu(el);
 
       expect(menuItem('Stage hunk').disabled, 're-enabled once the stage completes').to.be.false;
       expect(menuItem('Stage line').disabled, 're-enabled once the stage completes').to.be.false;
@@ -967,12 +984,10 @@ describe('ui-diff-view', () => {
       (el.shadowRoot!.querySelector('.line.code-addition') as HTMLElement).dispatchEvent(
         new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
       );
-      await el.updateComplete;
+      await settleMenu(el);
 
       const menuItem = (label: string): HTMLButtonElement => {
-        const item = Array.from(el.shadowRoot!.querySelectorAll('.context-menu-item')).find(
-          (b) => (b.textContent ?? '').includes(label)
-        ) as HTMLButtonElement | undefined;
+        const item = findMenuItem(el, label);
         expect(item, `the "${label}" context-menu item renders`).to.not.be.undefined;
         return item!;
       };
@@ -988,7 +1003,7 @@ describe('ui-diff-view', () => {
 
       unstage.reject(new Error('patch does not apply'));
       await flushAsyncUpdates(el);
-      await el.updateComplete;
+      await settleMenu(el);
 
       expect(
         menuItem('Unstage hunk').disabled,
@@ -3049,12 +3064,16 @@ describe('ui-diff-view', () => {
       addition!.dispatchEvent(
         new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true, clientX: 10, clientY: 10 })
       );
-      await el.updateComplete;
+      await settleMenu(el);
 
-      const menu = el.shadowRoot!.querySelector('.context-menu');
-      expect(menu, 'right-clicking a virtualized line should open the context menu').to.not.be.null;
-      expect(menu!.textContent).to.contain('Stage hunk');
-      expect(menu!.textContent).to.contain('Stage line');
+      // The menu is the ui-context-menu primitive: always rendered, hidden
+      // until shown — `.open` is the shown state, and the items live in the
+      // primitive's own shadow root.
+      const menu = menuOf(el);
+      expect(menu.open, 'right-clicking a virtualized line should open the context menu').to.be.true;
+      const labels = menuButtons(el).map((item) => item.textContent?.trim());
+      expect(labels).to.include('Stage hunk');
+      expect(labels).to.include('Stage line');
     });
 
     it('does not offer staging in the virtualized view of a commit diff', async () => {
@@ -3072,12 +3091,13 @@ describe('ui-diff-view', () => {
       line!.dispatchEvent(
         new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true, clientX: 10, clientY: 10 })
       );
-      await el.updateComplete;
+      await settleMenu(el);
 
-      const menu = el.shadowRoot!.querySelector('.context-menu');
-      expect(menu, 'the copy actions should still be available on a commit diff').to.not.be.null;
-      expect(menu!.textContent).to.contain('Copy line');
-      expect(menu!.textContent).to.not.contain('Stage hunk');
+      const menu = menuOf(el);
+      expect(menu.open, 'the copy actions should still be available on a commit diff').to.be.true;
+      const labels = menuButtons(el).map((item) => item.textContent?.trim());
+      expect(labels).to.include('Copy line');
+      expect(labels).to.not.include('Stage hunk');
     });
   });
 
@@ -3127,7 +3147,7 @@ describe('ui-diff-view', () => {
       selectedLines: Set<string>;
       lineSelectionMode: boolean;
       diff: DiffFile;
-      contextMenu: { visible: boolean; x: number; y: number; line: DiffLine | null; hunk: DiffHunk | null };
+      contextMenu: { visible: boolean; line: DiffLine | null; hunk: DiffHunk | null };
     };
 
     /**
@@ -3176,8 +3196,6 @@ describe('ui-diff-view', () => {
       // The objects MUST come from el.diff — the handler locates them by indexOf.
       view.contextMenu = {
         visible: true,
-        x: 0,
-        y: 0,
         line: loaded.hunks[0].lines[1],
         hunk: loaded.hunks[0],
       };
