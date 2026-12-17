@@ -476,6 +476,25 @@ export class AppShell extends LitElement {
         position: relative;
       }
 
+      /* Non-graph modes (working-copy / stashes / pull-requests): Tower-style
+         split. The commit column keeps its content width and the detail dock
+         (third column) absorbs extra window width. With the plain flex:1
+         above, a wide window handed every extra pixel to the commit column
+         and turned it into a wall of whitespace, while the reference app
+         (Tower) expands only the third column. Graph mode keeps flex:1 — the
+         graph canvas wants the width. */
+      .center-panel.center-hidden-graph {
+        flex: 0 1 auto;
+      }
+
+      /* The dock is the growth column in non-graph modes; its inline stored
+         width stays the preferred base and the 240px floor above still wins
+         under horizontal pressure. Higher specificity than the
+         .main-content > ui-right-pane rule, which keeps flex-shrink: 1. */
+      .center-panel.center-hidden-graph ~ ui-right-pane {
+        flex-grow: 1;
+      }
+
 
 
       /* S4b-1/S5a: non-graph modes hide the graph pane — display:none, never

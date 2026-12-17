@@ -79,4 +79,44 @@ test.describe('Panel layout — windowed mode with wide-screen stored widths', (
       })
       .toBeGreaterThanOrEqual(400);
   });
+
+  test('widening the window gives the extra width to the detail dock, not the commit column', async ({
+    page,
+  }) => {
+    // Dock stored at the small default, so a 1280px window has POSITIVE free
+    // space and the growth-column question is live. This is exactly the old
+    // bug's condition: with the dock width discarded (1600 cap) the dock fell
+    // back to 360 and the flex:1 center column ate every extra pixel, while
+    // Tower's layout keeps the commit column stable and lets the third column
+    // expand (user's Tower comparison, 2026-12-17).
+    await setupTauriMocks(page);
+    await page.addInitScript(() => {
+      localStorage.setItem('gn-left-panel-width', '343');
+      localStorage.setItem('gn-detail-dock-width', '360');
+    });
+    await page.goto('/');
+    await page.waitForLoadState('domcontentloaded');
+    await expect(page.locator('ui-welcome')).toBeVisible();
+    await initializeRepositoryStore(page);
+    await page.setViewportSize({ width: 1280, height: 800 });
+
+    const center = page.locator('ui-shell .center-panel');
+    const dock = page.locator('ui-shell .main-content > ui-right-pane');
+    await expect(center).toBeVisible();
+    await expect(dock).toBeVisible();
+    const beforeCenter = (await center.boundingBox())!.width;
+    const beforeDock = (await dock.boundingBox())!.width;
+
+    await page.setViewportSize({ width: 1580, height: 800 });
+    await expect
+      .poll(
+        async () => {
+          const c = (await center.boundingBox())?.width ?? 0;
+          const d = (await dock.boundingBox())?.width ?? 0;
+          return c - beforeCenter <= 50 && d - beforeDock >= 250;
+        },
+        { message: 'the +300px lands on the dock while the commit column stays put' }
+      )
+      .toBe(true);
+  });
 });
