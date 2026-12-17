@@ -35,6 +35,7 @@ import { expect, waitUntil } from '@open-wc/testing';
 import type { UiCommitList } from '../ui-commit-list.ts';
 import '../ui-commit-list.ts';
 import type { Commit, RefInfo, RefsByCommit } from '../../../types/git.types.ts';
+import { dragDropService } from '../../../services/drag-drop.service.ts';
 
 function mockCommit(index: number, parents: number[]): Commit {
   // parents: indices of the commits ONE GENERATION TOWARDS THE ROOTS, i.e.
@@ -114,6 +115,9 @@ describe('ui-commit-list', () => {
 
   afterEach(() => {
     document.querySelectorAll('ui-commit-list').forEach((n) => n.remove());
+    // Drag-source tests arm the shared service; never let a stale drag leak
+    // into the next test (or into the branch-list drop tests).
+    dragDropService.endDrag();
   });
 
   it('loads the full all-refs history on mount and renders a row per commit', async () => {
@@ -359,5 +363,61 @@ describe('ui-commit-list', () => {
     let fired = 0;
     el.addEventListener('graph-commits-changed', () => fired++);
     await waitUntil(() => fired > 0, 'the mirror event fires');
+  });
+
+  // ── P2b slice 1: drag source (commit → branch cherry-pick) ──────────────
+  // Template-bound drag handlers, NOT makeDraggable: the list is virtualized
+  // (rows re-render on scroll), so imperative listener binding would leak.
+
+  it('commit rows carry draggable="true"', async () => {
+    const el = await mountList({ repositoryPath: '/repo/demo' });
+    expect(rows(el)[0].getAttribute('draggable'), 'row is draggable').to.equal('true');
+  });
+
+  it('dragstart writes the commit drag payload', async () => {
+    const el = await mountList({ repositoryPath: '/repo/demo' });
+    const row = rows(el)[0]; // oid0, the tip
+    const dt = new DataTransfer();
+    row.dispatchEvent(
+      new DragEvent('dragstart', { dataTransfer: dt, bubbles: true, cancelable: true }),
+    );
+
+    const raw = dt.getData('application/json');
+    expect(raw, 'payload written').to.not.be.empty;
+    const item = JSON.parse(raw) as { type: string; data: { oid: string } };
+    expect(item.type).to.equal('commit');
+    expect(item.data.oid, 'carries the dragged commit').to.equal('oid0');
+    expect(dragDropService.getCurrentDrag()?.type, 'service state armed').to.equal('commit');
+  });
+
+  it('dragend clears the drag service state', async () => {
+    const el = await mountList({ repositoryPath: '/repo/demo' });
+    // Arm the service directly so the assertion is about the row's dragend
+    // handler itself (dragstart coverage lives in the test above).
+    dragDropService.startDrag({ type: 'commit', data: { oid: 'oid0' } });
+    expect(dragDropService.getCurrentDrag(), 'armed').to.not.be.null;
+    rows(el)[0].dispatchEvent(new DragEvent('dragend', { bubbles: true }));
+    expect(dragDropService.getCurrentDrag(), 'row dragend clears the state').to.be.null;
+  });
+
+  it('payload is written even under an active filter', async () => {
+    mockResponses.get_commit_history = () => [
+      { ...mockCommit(0, [1]), summary: 'fix the parser' } as Commit,
+      { ...mockCommit(1, []), summary: 'refactor graph' } as Commit,
+    ];
+    const el = await mountList({
+      repositoryPath: '/repo/demo',
+      searchFilter: { query: 'fix', author: '', dateFrom: '', dateTo: '', filePath: '', branch: '' },
+    });
+    expect(rows(el), 'filtered to one row').to.have.lengthOf(1);
+    const dt = new DataTransfer();
+    rows(el)[0].dispatchEvent(
+      new DragEvent('dragstart', { dataTransfer: dt, bubbles: true, cancelable: true }),
+    );
+    const item = JSON.parse(dt.getData('application/json')) as {
+      type: string;
+      data: { oid: string };
+    };
+    expect(item.data.oid, 'the visible row drags').to.equal('oid0');
   });
 });

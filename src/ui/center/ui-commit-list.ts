@@ -27,6 +27,8 @@ import { sharedStyles } from '../../styles/shared-styles.ts';
 import { getCommitHistory, getCommitTotal } from '../../services/git/repository.ts';
 import { getRefsByCommit } from '../../services/git/diff-blame.ts';
 import type { Commit, RefInfo, RefsByCommit } from '../../types/git.types.ts';
+import { dragDropService } from '../../services/drag-drop.service.ts';
+import type { DragItem } from '../../services/drag-drop.service.ts';
 
 /** The graph filter shape, mirrored from ui-shell's SearchFilter. */
 export interface UiSearchFilter {
@@ -869,6 +871,19 @@ export class UiCommitList extends LitElement {
     return 'var(--text-3)';
   }
 
+  /** P2b slice 1 drag source: template-bound, NOT makeDraggable — the list is
+   *  virtualized (rows re-render on scroll), so imperative listener binding
+   *  would leak. Payload contract: { type: 'commit', data: Commit } on the
+   *  'application/json' channel; consumed by the branch list's HEAD-row drop
+   *  (cherry-pick). The browser's default drag image (the row snapshot) is the
+   *  drag preview; custom setDragImage is out of scope (spec §5 slice 1). */
+  private handleRowDragStart(e: DragEvent, commit: Commit): void {
+    const item: DragItem = { type: 'commit', data: commit };
+    e.dataTransfer?.setData('application/json', dragDropService.createDragData(item));
+    if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+    dragDropService.startDrag(item);
+  }
+
   private renderRow(commit: Commit) {
     const refs = this.refsByCommit[commit.oid] ?? [];
     const selected = commit.oid === this.selectedOid;
@@ -879,6 +894,9 @@ export class UiCommitList extends LitElement {
         role="option"
         aria-selected=${selected ? 'true' : 'false'}
         title=${commit.oid}
+        draggable="true"
+        @dragstart=${(e: DragEvent) => this.handleRowDragStart(e, commit)}
+        @dragend=${() => dragDropService.endDrag()}
         @click=${(e: MouseEvent) => this.handleRowClick(e, commit.oid)}
         @dblclick=${(e: MouseEvent) => this.handleRowDblClick(e, commit.oid)}
       >
