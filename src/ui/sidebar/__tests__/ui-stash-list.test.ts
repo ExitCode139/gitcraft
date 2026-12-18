@@ -30,6 +30,7 @@ import '../../../ui/dialogs/ui-prompt-dialog.ts';
 import type { UiPromptDialog } from '../../../ui/dialogs/ui-prompt-dialog.ts';
 import { resetRefOpLocks } from '../../../utils/ref-lock.ts';
 import { dragDropService } from '../../../services/drag-drop.service.ts';
+import { uiStore } from '../../../stores/ui.store.ts';
 
 /**
  * handleCreateStash now asks for an optional stash message, so these tests
@@ -459,6 +460,7 @@ describe('stash drag → apply (P2b slice 4)', () => {
   beforeEach(() => {
     resetRefOpLocks();
     clearHistory();
+    uiStore.setState({ toasts: [] });
     setupDefaultMocks(dragStashes);
     setupMockPrompt('');
   });
@@ -497,5 +499,91 @@ describe('stash drag → apply (P2b slice 4)', () => {
     row.dispatchEvent(new DragEvent('dragend', { bubbles: true, cancelable: true }));
     expect(dragDropService.getCurrentDrag(), 'the session ended').to.be.null;
     expect(row.classList.contains('dragging'), 'the drag state cleared').to.be.false;
+  });
+
+  // ── execution: applyStashFromDrag (S4-R4) ─────────────────────────────────
+
+  it('applyStashFromDrag runs the context-menu apply flow', async () => {
+    const el = await renderStashList();
+    let applied = false;
+    el.addEventListener('stash-applied', () => {
+      applied = true;
+    });
+
+    await el.applyStashFromDrag(dragStashes[1]);
+    await new Promise((r) => setTimeout(r, 100));
+    await el.updateComplete;
+
+    const applyCalls = findCommands('apply_stash');
+    expect(applyCalls, 'apply_stash ran once').to.have.lengthOf(1);
+    // The index comes from the oid-resolved LIVE list (resolveStashIndex),
+    // not from the payload's stale index.
+    expect(applyCalls[0].args).to.deep.include({
+      path: REPO_PATH,
+      index: 1,
+      dropAfter: false,
+    });
+    expect(applied, 'stash-applied fired for the refresh channel').to.be.true;
+  });
+
+  it('applyStashFromDrag resolves the index from the live list, not the payload', async () => {
+    // The dragged stash was renumbered mid-flight (a newer stash pushed in
+    // front): oid1 is now at live index 2.
+    const live = [
+      { index: 0, message: 'NEWEST', oid: 'oidNew', branchName: 'main' },
+      { index: 1, message: 'WIP on main: abc123 first', oid: 'oid0', branchName: 'main' },
+      { index: 2, message: 'WIP on feature: def456', oid: 'oid1', branchName: 'feature' },
+    ];
+    let reloaded = false;
+    mockInvoke = async (command: string) => {
+      if (command === 'get_stashes') {
+        reloaded = true;
+        return live;
+      }
+      return null;
+    };
+    const el = await renderStashList();
+    // The component's own list still holds the PRE-renumber entries.
+    await el.applyStashFromDrag({ index: 1, message: 'WIP on feature: def456', oid: 'oid1' });
+    await new Promise((r) => setTimeout(r, 100));
+
+    const applyCalls = findCommands('apply_stash');
+    expect(applyCalls, 'apply_stash ran once').to.have.lengthOf(1);
+    expect(
+      (applyCalls[0].args as { index?: number })?.index,
+      'the live index (2), not the payload index (1)',
+    ).to.equal(2);
+    expect(reloaded, 'the resolve read the live list').to.be.true;
+  });
+
+  it('applyStashFromDrag conflict warns and opens the resolution dialog', async () => {
+    mockInvoke = async (command: string) => {
+      if (command === 'get_stashes') return dragStashes;
+      if (command === 'apply_stash') {
+        return Promise.reject({
+          code: 'MERGE_CONFLICT',
+          message: 'Merge conflict in src/app.ts',
+        });
+      }
+      return null;
+    };
+    const el = await renderStashList();
+    let conflictDetail: Record<string, unknown> | null = null;
+    el.addEventListener('open-conflict-dialog', ((e: CustomEvent) => {
+      conflictDetail = e.detail as Record<string, unknown>;
+    }) as EventListener);
+
+    await el.applyStashFromDrag(dragStashes[0]);
+    await new Promise((r) => setTimeout(r, 100));
+    await el.updateComplete;
+
+    const toasts = uiStore.getState().toasts;
+    const warning = toasts.find((t) => t.type === 'warning');
+    expect(warning, 'a warning (not an error) surfaced').to.exist;
+    expect(warning!.message).to.contain('conflict');
+    expect(conflictDetail, 'the resolution dialog was requested').to.exist;
+    expect(conflictDetail!.operationType).to.equal('stash');
+    expect(conflictDetail!.stashOid).to.equal('oid0');
+    expect(conflictDetail!.dropStashOnComplete).to.be.false;
   });
 });

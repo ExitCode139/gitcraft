@@ -793,6 +793,20 @@ export class UiStashList extends LitElement {
   private async handleApplyStash(): Promise<void> {
     const stash = this.contextMenu.stash;
     if (!stash) return;
+    await this.runApplyStash(stash);
+  }
+
+  /**
+   * P2b slice 4 (S4-R4): the drag-apply entry. The shell relays
+   * 'stash-apply-request' drops from the HEAD branch row here; the flow is
+   * the context menu's Apply verbatim (lock, oid-resolved index, apply,
+   * conflict dialog, refresh event) — one implementation, two callers.
+   */
+  async applyStashFromDrag(stash: Stash): Promise<void> {
+    await this.runApplyStash(stash);
+  }
+
+  private async runApplyStash(stash: Stash): Promise<void> {
     const lockedRepo = this.repositoryPath;
     if (!this.claimOperation(lockedRepo)) return;
 
