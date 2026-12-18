@@ -117,10 +117,10 @@ test.describe('Pull Requests center mode', () => {
     await expect(item).toContainText('#42');
     await expect(item).toContainText('Octo Cat');
     // The row is a real link, so assistive tech gets an activatable control
-    // with a name that says where activating it goes.
+    // with a name that says where activating it goes — P3-c: the detail view.
     await expect(
       prList(page).getByRole('link', {
-        name: 'Add the pull request sidebar, #42, opens in browser',
+        name: 'Add the pull request sidebar, #42, opens the detail view',
       }),
     ).toBeVisible();
     // RETIRED with tombstone: the old sidebar section header carried a .count
