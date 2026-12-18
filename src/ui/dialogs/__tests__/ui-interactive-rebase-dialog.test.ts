@@ -1066,3 +1066,129 @@ describe('ui-interactive-rebase-dialog (fixture)', () => {
     });
   });
 });
+
+// ── P3-d R1: resume mode — the todo list of an in-progress rebase ─────────
+// get_rebase_state + get_rebase_todo get their first consumer: openInProgress()
+// shows the done entries read-only, the pending entries editable, and
+// Save & Continue rewrites git-rebase-todo (done entries carried back verbatim,
+// S5D-R1c) before continuing.
+describe('interactive rebase dialog — resume mode (P3-d R1)', () => {
+  const REBASE_STATE = {
+    inProgress: true,
+    headName: 'feature/test',
+    onto: 'main',
+    currentCommit: 'bbb2222222222',
+    doneCount: 1,
+    totalCount: 3,
+    hasConflicts: false,
+  };
+  const DONE_ENTRIES = [
+    { action: 'pick', commitOid: 'aaa1111111111', commitShort: 'aaa1111', message: 'Add feature A' },
+  ];
+  const PENDING_ENTRIES = [
+    { action: 'pick', commitOid: 'bbb2222222222', commitShort: 'bbb2222', message: 'Fix bug in feature A' },
+    { action: 'pick', commitOid: 'ccc3333333333', commitShort: 'ccc3333', message: 'Add feature B' },
+  ];
+
+  function setupResumeMocks(overrides: { hasConflicts?: boolean; todoError?: string } = {}): void {
+    mockInvoke = async (command: string) => {
+      switch (command) {
+        case 'get_rebase_state':
+          return { ...REBASE_STATE, hasConflicts: overrides.hasConflicts ?? false };
+        case 'get_rebase_todo':
+          if (overrides.todoError) throw new Error(overrides.todoError);
+          return { entries: PENDING_ENTRIES, done: DONE_ENTRIES };
+        case 'update_rebase_todo':
+          return undefined;
+        case 'continue_rebase':
+          return 1;
+        default:
+          return null;
+      }
+    };
+  }
+
+  async function openResume(el: UiInteractiveRebaseDialog): Promise<void> {
+    await el.openInProgress();
+    await el.updateComplete;
+    await new Promise((r) => setTimeout(r, 50));
+    await el.updateComplete;
+  }
+
+  beforeEach(() => {
+    clearHistory();
+    setupResumeMocks();
+  });
+
+  it('openInProgress loads state+todo and renders done read-only and pending editable', async () => {
+    const el = await createDialog();
+    await openResume(el);
+
+    expect(
+      findCommands('get_rebase_state').length,
+      'the state was read',
+    ).to.equal(1);
+    expect(findCommands('get_rebase_todo').length, 'the todo was read').to.equal(1);
+
+    const doneRows = el.shadowRoot!.querySelectorAll('.done-entry');
+    expect(doneRows.length, 'the done entry rendered').to.equal(1);
+    expect(doneRows[0].querySelector('select'), 'done rows are read-only').to.equal(null);
+
+    const pendingRows = el.shadowRoot!.querySelectorAll('.commits-list .commit-row');
+    expect(pendingRows.length, 'both pending entries rendered').to.equal(2);
+    expect(pendingRows[0].querySelector('select'), 'pending rows keep the action select').to.exist;
+
+    expect(el.shadowRoot!.querySelector('.resume-header')?.textContent ?? '', 'progress header').to.contain('1/3');
+  });
+
+  it('Save & Continue rewrites the todo (done entries carried back) and continues', async () => {
+    const el = await createDialog();
+    await openResume(el);
+
+    // Squash the second pending entry.
+    const selects = el.shadowRoot!.querySelectorAll('.commits-list .commit-row select');
+    const second = selects[1] as HTMLSelectElement;
+    second.value = 'squash';
+    second.dispatchEvent(new Event('change', { bubbles: true }));
+    await el.updateComplete;
+
+    el.shadowRoot!.querySelector<HTMLButtonElement>('.resume-save')!.click();
+    await new Promise((r) => setTimeout(r, 80));
+    await el.updateComplete;
+
+    const updates = findCommands('update_rebase_todo');
+    expect(updates.length, 'the todo was written once').to.equal(1);
+    const entries = (updates[0].args as { entries?: Array<{ action: string }> }).entries!;
+    expect(entries.map((e) => e.action), 'done carried back + edited pending').to.deep.equal([
+      'pick',
+      'pick',
+      'squash',
+    ]);
+    expect(findCommands('continue_rebase').length, 'the rebase continued').to.equal(1);
+    const modal = el.shadowRoot!.querySelector('ui-modal') as HTMLElement & { open: boolean };
+    expect(modal.open, 'the dialog closed after continuing').to.equal(false);
+  });
+
+  it('a paused-on-conflicts rebase refuses to edit the todo', async () => {
+    setupResumeMocks({ hasConflicts: true });
+    const el = await createDialog();
+    await openResume(el);
+
+    expect(
+      el.shadowRoot!.querySelector('.resume-conflict-warning'),
+      'the conflict refusal rendered',
+    ).to.exist;
+    expect(
+      el.shadowRoot!.querySelector('.resume-save'),
+      'and there is no save button',
+    ).to.equal(null);
+  });
+
+  it('a todo read failure shows the error, not a blank dialog', async () => {
+    setupResumeMocks({ todoError: 'todo missing' });
+    const el = await createDialog();
+    await openResume(el);
+
+    expect(el.shadowRoot!.querySelector('.error-message')?.textContent ?? '').to.contain('todo missing');
+  });
+});

@@ -11,7 +11,7 @@ import * as gitService from '../../services/git.service.ts';
 import { showToast } from '../../services/notification.service.ts';
 import '../common/ui-modal.ts';
 import type { UiModal } from '../common/ui-modal.ts';
-import type { RebaseCommit, RebaseAction } from '../../types/git.types.ts';
+import type { RebaseCommit, RebaseAction, RebaseState, RebaseTodoEntry } from '../../types/git.types.ts';
 import {
   tryAcquireRefOp,
   releaseRefOp,
@@ -474,6 +474,37 @@ export class UiInteractiveRebaseDialog extends LitElement {
         font-weight: var(--font-weight-semibold);
         color: var(--text-2);
       }
+
+      /* P3-d R1: resume mode */
+      .resume-header {
+        font-size: var(--font-size-sm);
+        color: var(--text-2);
+        margin-bottom: var(--spacing-sm);
+      }
+
+      .done-entry {
+        display: flex;
+        align-items: center;
+        gap: var(--spacing-sm);
+        padding: var(--spacing-xs) var(--spacing-sm);
+        font-size: var(--font-size-xs);
+        color: var(--text-3);
+        opacity: 0.7;
+      }
+
+      .done-entry .done-action {
+        font-family: var(--font-mono);
+        min-width: 44px;
+      }
+
+      .resume-conflict-warning {
+        margin-top: var(--spacing-md);
+        padding: var(--spacing-sm) var(--spacing-md);
+        border: 1px solid var(--warning, #b58900);
+        border-radius: 6px;
+        color: var(--text-2);
+        font-size: var(--font-size-sm);
+      }
     `,
   ];
 
@@ -507,6 +538,18 @@ export class UiInteractiveRebaseDialog extends LitElement {
   @state() private draggedIndex: number | null = null;
   @state() private dropTargetIndex: number | null = null;
   @state() private showPreview = true;
+
+  /**
+   * P3-d R1: resume mode. openInProgress() loads the todo list of an
+   * ALREADY-running rebase (get_rebase_state + get_rebase_todo); done entries
+   * render read-only, pending entries reuse the plan rows, and Save & Continue
+   * rewrites git-rebase-todo (done entries carried back verbatim — the backend
+   * rewrites the whole file, S5D-R1c) before continue_rebase. The planning
+   * mode above is untouched.
+   */
+  @state() private resumeMode = false;
+  @state() private rebaseState: RebaseState | null = null;
+  @state() private doneEntries: RebaseTodoEntry[] = [];
   /** Repo captured at open. This dialog is long-lived (open → reorder →
    * a separate Execute click); the reactive `repositoryPath` prop rebinds
    * the moment the user Ctrl+Tabs to another repo, so loadCommits AND the
@@ -637,6 +680,121 @@ export class UiInteractiveRebaseDialog extends LitElement {
     this.draggedIndex = null;
     this.dropTargetIndex = null;
     this.showPreview = true;
+    this.resumeMode = false;
+    this.rebaseState = null;
+    this.doneEntries = [];
+  }
+
+  /**
+   * P3-d R1: open the todo list of a rebase that is ALREADY paused. Same
+   * ownership rules as open(): a running rebase owns the component, and
+   * re-entering an open dialog must not discard the edits.
+   */
+  public async openInProgress(): Promise<void> {
+    if (this.executing) return;
+    if (this.modal?.open) return;
+
+    this.reset();
+    this.resumeMode = true;
+    this.pinnedRepoPath = this.repositoryPath;
+    // The resume branch renders a DIFFERENT lit template instance, so the
+    // ui-modal it contains is a new element — opening the old one would be
+    // overwritten by the branch swap. Set open only after the swap landed.
+    await this.updateComplete;
+    this.modal.open = true;
+    console.log('openInProgress modal opened');
+    this.loading = true;
+    this.error = '';
+
+    try {
+      const stateResult = await gitService.getRebaseState(this.pinnedRepoPath);
+      if (!stateResult.success || !stateResult.data) {
+        this.error = stateResult.error?.message ?? 'No rebase is in progress in this repository';
+        return;
+      }
+      this.rebaseState = stateResult.data;
+
+      const todoResult = await gitService.getRebaseTodo(this.pinnedRepoPath);
+      if (!todoResult.success || !todoResult.data) {
+        this.error = todoResult.error?.message ?? 'Failed to load the rebase todo list';
+        return;
+      }
+      this.doneEntries = todoResult.data.done ?? [];
+      this.commits = (todoResult.data.entries ?? []).map((e) => ({
+        oid: e.commitOid,
+        shortId: e.commitShort,
+        summary: e.message,
+        body: '',
+        action: e.action as RebaseAction,
+      }));
+    } catch (err) {
+      this.error = err instanceof Error ? err.message : 'Failed to load the rebase state';
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  /**
+   * P3-d R1: write the edited pending entries back (done entries first,
+   * verbatim) and continue. A continue that conflicts again routes to the
+   * conflict dialog exactly like the planning-mode execute does.
+   */
+  private async handleResumeSave(): Promise<void> {
+    if (this.executing) return;
+    const lockedRepo = this.pinnedRepoPath || this.repositoryPath;
+    if (!tryAcquireRefOp(lockedRepo)) {
+      this.error = 'Another operation is already running in this repository.';
+      return;
+    }
+
+    this.executing = true;
+    this.error = '';
+
+    try {
+      const entries: RebaseTodoEntry[] = [
+        ...this.doneEntries,
+        ...this.commits.map((c) => ({
+          action: c.action,
+          commitOid: c.oid,
+          commitShort: c.shortId,
+          message: c.summary,
+        })),
+      ];
+      const written = await gitService.updateRebaseTodo(lockedRepo, entries);
+      if (!written.success) {
+        this.error = written.error?.message ?? 'Failed to save the todo list';
+        return;
+      }
+
+      const continued = await gitService.continueRebase({ path: lockedRepo });
+      if (!continued.success) {
+        if (continued.error?.code === 'REBASE_CONFLICT') {
+          this.close();
+          this.dispatchEvent(new CustomEvent('open-conflict-dialog', {
+            bubbles: true,
+            composed: true,
+            detail: { operationType: 'rebase', repositoryPath: lockedRepo },
+          }));
+          showToast('Rebase paused — resolve conflicts to continue', 'warning');
+        } else {
+          this.error = continued.error?.message ?? 'Failed to continue the rebase';
+        }
+        return;
+      }
+
+      showToast('Rebase continued', 'success');
+      this.dispatchEvent(new CustomEvent('rebase-complete', {
+        detail: { repositoryPath: lockedRepo },
+        bubbles: true,
+        composed: true,
+      }));
+      this.close();
+    } catch (err) {
+      this.error = err instanceof Error ? err.message : 'Unknown error occurred';
+    } finally {
+      this.executing = false;
+      releaseRefOp(lockedRepo);
+    }
   }
 
   private async loadCommits(): Promise<void> {
@@ -1146,6 +1304,9 @@ export class UiInteractiveRebaseDialog extends LitElement {
   }
 
   render() {
+    if (this.resumeMode) {
+      return this.renderResume();
+    }
     const stats = this.getStats();
 
     return html`
@@ -1284,6 +1445,92 @@ export class UiInteractiveRebaseDialog extends LitElement {
           >
             ${this.executing ? 'Rebasing...' : 'Start Rebase'}
           </button>
+        </div>
+      </ui-modal>
+    `;
+  }
+
+  /**
+   * P3-d R1: the todo list of a paused rebase. Done entries are history —
+   * rendered read-only; pending entries reuse the plan rows (action select,
+   * drag order, reword) so the editing surface is ONE implementation.
+   */
+  private renderResume(): ReturnType<LitElement['render']> {
+    const st = this.rebaseState;
+    const hasConflicts = st?.hasConflicts === true;
+    return html`
+      <ui-modal
+        modalTitle="Rebase in progress"
+        @close=${this.handleModalClose}
+      >
+        <div class="form">
+          ${st ? html`
+            <div class="resume-header">
+              Rebasing <strong>${st.headName ?? 'HEAD'}</strong> onto
+              <strong>${st.onto ?? '?'}</strong> — ${st.doneCount}/${st.totalCount} done
+            </div>
+          ` : nothing}
+
+          ${this.loading ? html`
+            <div class="loading">Loading todo list...</div>
+          ` : html`
+            ${this.doneEntries.length > 0 ? html`
+              <div class="editor-section">
+                <div class="section-title">Done</div>
+                <div class="commits-list">
+                  ${this.doneEntries.map((e) => html`
+                    <div class="done-entry">
+                      <span class="done-action">${e.action}</span>
+                      <span class="commit-hash">${e.commitShort}</span>
+                      <span class="commit-message">${e.message}</span>
+                    </div>
+                  `)}
+                </div>
+              </div>
+            ` : nothing}
+
+            <div class="editor-section">
+              <div class="section-title">Remaining</div>
+              ${this.commits.length === 0 ? html`
+                <div class="empty">No commits left in the todo list</div>
+              ` : html`
+                <div class="commits-list">
+                  ${this.commits.map((commit, index) => this.renderCommitRow(commit, index))}
+                </div>
+              `}
+            </div>
+
+            ${hasConflicts ? html`
+              <div class="resume-conflict-warning">
+                This rebase is paused on conflicts. Resolve them with the
+                Resolve Conflicts button first — the todo list cannot be
+                edited while a conflict is unresolved.
+              </div>
+            ` : nothing}
+          `}
+
+          ${this.error ? html`
+            <div class="error-message">${this.error}</div>
+          ` : nothing}
+        </div>
+
+        <div slot="footer">
+          <button
+            class="btn btn-secondary"
+            @click=${this.close}
+            ?disabled=${this.executing}
+          >
+            Close
+          </button>
+          ${!hasConflicts && !this.loading ? html`
+            <button
+              class="btn btn-primary resume-save"
+              @click=${this.handleResumeSave}
+              ?disabled=${this.executing || this.lock.busy}
+            >
+              ${this.executing ? 'Continuing...' : 'Save & Continue'}
+            </button>
+          ` : nothing}
         </div>
       </ui-modal>
     `;

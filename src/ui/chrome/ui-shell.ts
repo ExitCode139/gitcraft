@@ -61,6 +61,14 @@ const ABORTABLE_STATES: readonly RepositoryState[] = [
 const SKIPPABLE_STATES: readonly RepositoryState[] = ['cherrypick', 'revert'];
 
 /**
+ * P3-d R1: the rebase states that carry the "Manage Todo" banner button —
+ * the same set the banner's "Rebase in progress" text keys on. The dialog's
+ * openInProgress() refuses a conflict-paused rebase itself (it reads
+ * get_rebase_state), so the button needs no conflict condition here.
+ */
+const REBASE_STATES: readonly RepositoryState[] = ['rebase', 'rebase-interactive', 'rebase-merge'];
+
+/**
  * The palette query that turns the command palette into a branch switcher.
  *
  * Matches the label ui-command-palette gives every branch entry
@@ -4463,6 +4471,15 @@ export class AppShell extends LitElement {
     void this.dispatchToWorkingCopy('stage-all');
   }
 
+  /**
+   * P3-d R1: the banner's Manage Todo button. Resume mode reads the
+   * rebase's own todo list; the dialog refuses a conflict-paused rebase
+   * inside openInProgress (it is the surface that knows the state).
+   */
+  private handleManageRebaseTodo(): void {
+    void this.interactiveRebaseDialog?.openInProgress();
+  }
+
   handleUnstageAll(): void {
     void this.dispatchToWorkingCopy('unstage-all');
   }
@@ -5975,6 +5992,21 @@ export class AppShell extends LitElement {
                                   @click=${() => { dialogs.open('bisect'); }}
                                 >
                                   Manage Bisect
+                                </button>
+                              `
+                            : ''}
+                          ${REBASE_STATES.includes(this.activeRepository.repository.state)
+                            ? html`
+                                <!-- P3-d R1: the way back to Tower's todo view.
+                                     The conflict guard lives in the dialog
+                                     (openInProgress reads get_rebase_state),
+                                     so the button renders for every rebase
+                                     state. -->
+                                <button
+                                  class="operation-btn manage-todo-btn"
+                                  @click=${() => this.handleManageRebaseTodo()}
+                                >
+                                  Manage Todo
                                 </button>
                               `
                             : ''}

@@ -266,6 +266,42 @@ describe('app-shell center-pane mode', () => {
     expect((prHost as any).repositoryPath).to.equal('/repo/active');
   });
 
+  // P3-d R1: the rebase banner carries the way back to the todo list. The
+  // conflict guard lives in the dialog (it reads get_rebase_state), so the
+  // button itself renders for every rebase state.
+  it('the rebase banner offers Manage Todo, which opens the dialog in resume mode', async () => {
+    const el = await mountShell();
+    // Seed the repo through the store too: the tab-close sweep dismisses any
+    // repo-scoped dialog pinned to a repo that is not in openRepositories,
+    // and openInProgress pins exactly this path.
+    const repo = { ...mockRepo('/repo/active', 'active'), state: 'rebase-interactive' };
+    repositoryStore.getState().addRepository(repo as any);
+    repositoryStore.getState().setActiveByPath('/repo/active');
+    (el as any).activeRepository = { repository: repo };
+    await el.updateComplete;
+
+    const button = el.shadowRoot!.querySelector('.manage-todo-btn');
+    expect(button, 'the banner carries the todo entry').to.exist;
+    expect(button!.textContent, 'spelled like the dialog mode').to.contain('Todo');
+
+    button!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await el.updateComplete;
+    await new Promise((r) => setTimeout(r, 50));
+    await el.updateComplete;
+
+    const dialog = el.shadowRoot!.querySelector('ui-interactive-rebase-dialog') as any;
+    expect(dialog, 'the dialog exists').to.exist;
+    expect(
+      dialog.shadowRoot!.querySelector('ui-modal')?.open,
+      'it opened in resume mode',
+    ).to.equal(true);
+  });
+
+  it('a clean repository shows no todo button', async () => {
+    const el = await mountShell();
+    expect(el.shadowRoot!.querySelector('.manage-todo-btn'), 'no banner, no button').to.equal(null);
+  });
+
   // ── P3-c: list → detail drill-down inside the pull-requests mode ────────
   const PR_ROW = {
     key: 'github-7',
