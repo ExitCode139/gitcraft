@@ -100,19 +100,19 @@
 
   | 用例 | 输入(老→新链) | 期望 |
   |------|----------------|------|
-  | 上移一格 | [A,B,C](新→老 = [C,B,A]);拖 B,目标 C,side 'above' | `{ok:true, base:A.oid, commitOrder:[C,B]}`(老→新) |
-  | 下移一格 | [A,B,C,D];拖 C,目标 B,side 'below' | `{ok:true, base:B.oid… 即 parent(C)=B, commitOrder:[C,B]}` — 按算法表核算 |
-  | 拖到顶 | [A,B,C,D];拖 D,目标 A,side 'above' | base = parent(B),commitOrder = [D,B,C] 按算法核算 |
-  | 拖到底 | [A,B,C,D];拖 A,目标 D,side 'below' | base = parent(B)…按算法核算 |
-  | no-op(相邻同位) | [A,B,C];拖 C,目标 B,side 'above'(C 本就在 B 之上) | `{ok:false, reason:'noop'}` |
-  | no-op(自拖) | [A,B,C];拖 C,目标 C | `{ok:false, reason:'noop'}` |
-  | 段内 merge | [A,M(2 亲),B];拖 B,目标 A | `{ok:false, reason:'merge-in-range'}` |
-  | merge 在段外(更老) | [X(2 亲),A,B];base 选在 X 之上时拖 B→A | `{ok:true,…}`(X 不在宇宙内) |
-  | 根提交入段 | [A(根,0 亲),B];拖 A 或拖 B 使 oldestAffected=0 | `{ok:false, reason:'no-base'}` |
+  | 上移一格 | old=[A,B,C](新→老 = [C,B,A]);拖 B,目标 C,side 'above' | `{ok:true, base:A.oid, commitOrder:[C,B]}`(老→新;new=[A,C,B],首差 k=1) |
+  | 下移一格 | old=[A,B,C,D];拖 C,目标 B,side 'below' | `{ok:true, base:A.oid, commitOrder:[C,B,D]}`(new=[A,C,B,D],首差 k=1,base=parent(B)=A;段含 D——base 之上全段重写) |
+  | 拖到顶 | old=[A,B,C,D];拖 D,目标 A,side 'above' | `{ok:true, base:A.oid, commitOrder:[D,B,C]}`(new=[A,D,B,C],首差 k=1,base=parent(B)=A) |
+  | 拖到底(根入段) | old=[A(根),B,C,D];拖 A,目标 D,side 'below' | `{ok:false, reason:'no-base'}`(new=[B,C,A,D],首差 k=0,A 为根无父) |
+  | no-op(相邻同位) | old=[A,B,C];拖 C,目标 B,side 'above'(C 本就在 B 之上) | `{ok:false, reason:'noop'}`(new=old) |
+  | no-op(自拖) | old=[A,B,C];拖 C,目标 C | `{ok:false, reason:'noop'}` |
+  | 段内 merge | old=[A,M(2 亲),B];拖 B,目标 A | `{ok:false, reason:'merge-in-range'}`(new=[A,B,M],k=1,段含 M) |
+  | merge 在段外(更老) | old=[X(2 亲),A,B,C];拖 C,目标 A,side 'above' | `{ok:true, base:A.oid, commitOrder:[C,B]}`(new=[X,A,C,B],k=2;X 在 base 之下不被重放) |
+  | 根提交上移 | old=[A(根),B];拖 A,目标 B,side 'above' | `{ok:false, reason:'no-base'}`(new=[B,A],k=0,A 无父) |
   | side tip 不可达 | 加载 [C,B,A,S(side tip,非 HEAD 可达)];拖 S | `{ok:false, reason:'not-reachable'}` |
-  | 目标不可达 | 同上,目标 S | `{ok:false, reason:'not-reachable'}` |
+  | 目标不可达 | 同上,拖 B 目标 S | `{ok:false, reason:'not-reachable'}` |
   | headOid null | 任意 | `{ok:false, reason:'not-reachable'}` |
-  | 集合/方向 sanity | 5 提交链,拖第 2 个到顶 | `commitOrder` 集合 == 宇宙集合,且为老→新(与 sequenceNewestFirst 反转一致) |
+  | 集合/方向 sanity | 5 提交链 old=[A,B,C,D,E];拖 D,目标 E,side 'above' | `{ok:true, base:C.oid, commitOrder:[E,D]}`(new=[A,B,C,E,D],k=3;集合 == 段集合,老→新) |
 
   算法(实现者按此写 body;上表具体期望值以算法为准逐例核算后写死进断言):
   1. `headOid === null` → not-reachable。
@@ -120,10 +120,10 @@
   3. `old = [...reachableInOrder].reverse()`(老→新);`p = old.indexOf(dragged)`;`t = old.indexOf(target)`。
   4. `insertIdx = insertSide === 'above' ? t + 1 : t`(老→新坐标;'above'=视觉上更高=更年轻=老→新中更靠后)。
   5. 移除 dragged;若 `p < insertIdx` 则 `insertIdx--`;`new = 插入 dragged at insertIdx`。
-  6. `oldestAffected = Math.min(p, t)`;merge 守卫:`new.slice(oldestAffected)` 任一 `parentIds.length > 1` → merge-in-range。
-  7. `base = old[oldestAffected].parentIds[0]`;不存在(根)→ no-base。
-  8. `changed = new.slice(oldestAffected).map(oid).join() !== old.slice(oldestAffected).map(oid).join()`;false → noop。
-  9. 返回 `{ok:true, base, commitOrder: new.slice(oldestAffected).map(c => c.oid)}`(老→新,服务契约)。
+  6. **`k = 首个使 new[i] !== old[i] 的索引`**(无差异 → noop;⚠️ 不用 min(p,t)——反例:old=[A,B,C,D],拖 C 到 A 之上 → new=[A,C,B,D],min(p,t)=0 会误把根提交 A 划入受影响段;首差 k=1 正确,base=parent(B)=A)。
+  7. merge 守卫:`new.slice(k)` 任一 `parentIds.length > 1` → merge-in-range(Q2;段外的 merge 不拦——base 以下不被重放)。
+  8. `base = old[k].parentIds[0]`;不存在(根提交入段)→ no-base。
+  9. 返回 `{ok:true, base, commitOrder: new.slice(k).map(c => c.oid)}`(老→新,服务契约;集合 == revwalk(HEAD).hide(base),后端校验必过——单亲线性段)。
 
 - [ ] **Step 2: 跑测试确认 RED** — Run: `npx.cmd web-test-runner src/ui/center/__tests__/commit-reorder.test.ts --static-logging` → Expected: 失败(模块不存在/函数未定义)。
 - [ ] **Step 3: 实现 `commit-reorder.ts`** — 按上述算法;纯函数,零依赖(只 import type Commit)。JSDoc 头注明:宇宙 = HEAD 可达(R5 依据)、单亲链良定义论证、老→新契约。
