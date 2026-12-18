@@ -2387,10 +2387,12 @@ export class AppShell extends LitElement {
       // same handlers the buttons emit nav-back/nav-forward for.
       navBack: () => this.handleNavBack(),
       navForward: () => this.handleNavForward(),
-      selectCommit: () => {/* handled by graph canvas */},
+      // P3-a K1: the former selectCommit/commit no-op handlers are gone —
+      // Enter/Ctrl+Enter are handled by the focused component (commit list,
+      // working-copy composer) or vim mode; the global registrations only
+      // swallowed the combos.
       stageAll: this.requiresRepository(() => this.handleStageAll()),
       unstageAll: this.requiresRepository(() => this.handleUnstageAll()),
-      commit: () => {/* handled by commit panel */},
       refresh: () => this.handleRefresh(),
       search: () => this.handleToggleSearch(),
       openSettings: () => { dialogs.open('settings'); },

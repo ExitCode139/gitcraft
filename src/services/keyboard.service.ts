@@ -714,10 +714,8 @@ export function registerDefaultShortcuts(actions: {
   /** History back/forward (the toolbar's Back/Forward; Alt+←/→). */
   navBack?: () => void;
   navForward?: () => void;
-  selectCommit: () => void;
   stageAll: () => void;
   unstageAll: () => void;
-  commit: () => void;
   refresh: () => void;
   search: () => void;
   openSettings: () => void;
@@ -745,7 +743,6 @@ export function registerDefaultShortcuts(actions: {
     pageUp: actions.pageUp,
     pageDown: actions.pageDown,
     openSearch: actions.search,
-    select: actions.selectCommit,
   });
 
   // Navigation
@@ -763,12 +760,13 @@ export function registerDefaultShortcuts(actions: {
     category: 'Navigation',
   });
 
-  keyboardService.register('select', {
-    key: 'Enter',
-    action: actions.selectCommit,
-    description: 'Select commit',
-    category: 'Navigation',
-  });
+  // P3-a K1: the former 'select' (Enter) and 'commit' (Ctrl+Enter)
+  // registrations are GONE. The shell wired both to empty handlers (the
+  // comments said "handled by graph canvas" / "handled by commit panel"),
+  // but the service still claimed the combos and preventDefault()'ed them —
+  // Enter and Ctrl+Enter were swallowed globally with no behavior. The real
+  // implementations are the component-local keys (commit list Enter, working
+  // copy composer Ctrl+Enter, vim mode), and they keep working untouched.
 
   if (actions.navigateFirst) {
     keyboardService.register('nav-first', {
@@ -832,15 +830,6 @@ export function registerDefaultShortcuts(actions: {
     action: actions.unstageAll,
     description: 'Unstage all changes',
     category: 'Staging',
-  });
-
-  // Commit
-  keyboardService.register('commit', {
-    key: 'Enter',
-    ctrl: true,
-    action: actions.commit,
-    description: 'Commit staged changes',
-    category: 'Commit',
   });
 
   // General

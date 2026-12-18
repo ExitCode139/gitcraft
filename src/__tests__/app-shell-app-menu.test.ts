@@ -278,10 +278,8 @@ describe('app-shell application menu routing', () => {
     registerDefaultShortcuts({
       navigateUp: noop,
       navigateDown: noop,
-      selectCommit: noop,
       stageAll: noop,
       unstageAll: noop,
-      commit: noop,
       refresh: noop,
       search: noop,
       openSettings: noop,

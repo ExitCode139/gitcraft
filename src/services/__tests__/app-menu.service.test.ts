@@ -38,10 +38,8 @@ function registerShortcuts(): void {
   registerDefaultShortcuts({
     navigateUp: noop,
     navigateDown: noop,
-    selectCommit: noop,
     stageAll: noop,
     unstageAll: noop,
-    commit: noop,
     refresh: noop,
     search: noop,
     openSettings: noop,

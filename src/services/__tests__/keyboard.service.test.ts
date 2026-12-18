@@ -210,10 +210,8 @@ describe('registerDefaultShortcuts', () => {
     const mockActions = {
       navigateUp: () => {},
       navigateDown: () => {},
-      selectCommit: () => {},
       stageAll: () => {},
       unstageAll: () => {},
-      commit: () => {},
       refresh: () => {},
       search: () => {},
       openSettings: () => {},
@@ -227,9 +225,37 @@ describe('registerDefaultShortcuts', () => {
 
     expect(categories).to.include('Navigation');
     expect(categories).to.include('Staging');
-    expect(categories).to.include('Commit');
     expect(categories).to.include('General');
     expect(categories).to.include('View');
+  });
+
+  it('does not register global select/commit bindings (P3-a K1)', async () => {
+    const { keyboardService, registerDefaultShortcuts } = await import('../keyboard.service.ts');
+
+    // K1 defect: the shell wired these two ids to EMPTY handlers (component
+    // local keys are the real implementations), yet the service still
+    // claimed the combos and preventDefault()'ed them — Enter and Ctrl+Enter
+    // were swallowed globally with no behavior. The registrations are gone;
+    // the combos belong to the focused component or the browser again.
+    registerDefaultShortcuts({
+      navigateUp: () => {},
+      navigateDown: () => {},
+      stageAll: () => {},
+      unstageAll: () => {},
+      refresh: () => {},
+      search: () => {},
+      openSettings: () => {},
+      toggleLeftPanel: () => {},
+    });
+
+    expect(
+      keyboardService.getBinding('select'),
+      'no global Enter binding',
+    ).to.be.undefined;
+    expect(
+      keyboardService.getBinding('commit'),
+      'no global Ctrl+Enter binding',
+    ).to.be.undefined;
   });
 
   it('binds Alt+ArrowLeft/Right to history back/forward when handlers are provided', async () => {
@@ -240,10 +266,8 @@ describe('registerDefaultShortcuts', () => {
     registerDefaultShortcuts({
       navigateUp: () => {},
       navigateDown: () => {},
-      selectCommit: () => {},
       stageAll: () => {},
       unstageAll: () => {},
-      commit: () => {},
       refresh: () => {},
       search: () => {},
       openSettings: () => {},
@@ -279,10 +303,8 @@ describe('registerDefaultShortcuts', () => {
     const mockActions = {
       navigateUp: () => { upCalled = true; },
       navigateDown: () => { downCalled = true; },
-      selectCommit: () => {},
       stageAll: () => {},
       unstageAll: () => {},
-      commit: () => {},
       refresh: () => {},
       search: () => {},
       openSettings: () => {},
@@ -304,10 +326,8 @@ describe('registerDefaultShortcuts', () => {
     const mockActions = {
       navigateUp: () => {},
       navigateDown: () => {},
-      selectCommit: () => {},
       stageAll: () => {},
       unstageAll: () => {},
-      commit: () => {},
       refresh: () => {},
       search: () => {},
       openSettings: () => {},
