@@ -66,38 +66,38 @@
 
 ## Tasks
 
-### Task 1:R1 — rebase 续作模式
+### Task 1:R1 — rebase 续作模式 ✅ `9e8e350`
 
-- [ ] RED:对话框续作测试 + shell 横幅按钮测试;跑确认失败。
-- [ ] GREEN:openInProgress + todo 加载/渲染(done 只读)+ updateRebaseTodo + continueRebase;横幅 Manage Todo(hasConflicts=false 才显示)。
-- [ ] 门禁:rebase 相关测试文件全绿 + 全量单测 + typecheck + eslint。
-- [ ] 提交:`feat: view and edit the todo list of an in-progress rebase`。
+- [x] RED:对话框续作测试 + shell 横幅按钮测试;跑确认失败。
+- [x] GREEN:openInProgress + todo 加载/渲染(done 只读)+ updateRebaseTodo + continueRebase;横幅 Manage Todo(hasConflicts=false 才显示)。
+- [x] 门禁:rebase 相关测试文件全绿 + 全量单测 + typecheck + eslint。
+- [x] 提交:`feat: view and edit the todo list of an in-progress rebase`。
 
-### Task 2:palette 四专项入口
+### Task 2:palette 四专项入口 ✅ `0f429e4`
 
-- [ ] RED:入口存在性 + rebase 无选中 toast + blame 三态 + PR/冲突转发;跑确认失败。
-- [ ] GREEN:host 方法 + 4 条入口。
-- [ ] 门禁:palette 相关文件全绿 + 全量 + typecheck + eslint。
-- [ ] 提交:`feat: add rebase, blame, pull requests and conflict wizard entries to the command palette`。
+- [x] RED:入口存在性 + rebase 无选中 toast + blame 三态 + PR/冲突转发;跑确认失败。
+- [x] GREEN:host 方法 + 4 条入口。
+- [x] 门禁:palette 相关文件全绿 + 全量 + typecheck + eslint。
+- [x] 提交:`feat: add rebase, blame, pull requests and conflict wizard entries to the command palette`。
 
-### Task 3:C1 — 合并编辑器块键
+### Task 3:C1 — 合并编辑器块键 ✅ `be623ff`
 
-- [ ] RED:游标/边界/o/t/b/滚动;跑确认失败。
-- [ ] GREEN:currentSegmentIndex + keydown + 高亮 + resolveConflictSegment 复用。
-- [ ] 门禁:merge-editor 测试全绿 + 全量 + typecheck + eslint。
-- [ ] 提交:`feat: keyboard control for conflict blocks in the merge editor`。
+- [x] RED:游标/边界/o/t/b/滚动;跑确认失败。
+- [x] GREEN:currentSegmentIndex + keydown + 高亮 + resolveConflictSegment 复用。
+- [x] 门禁:merge-editor 测试全绿 + 全量 + typecheck + eslint。
+- [x] 提交:`feat: keyboard control for conflict blocks in the merge editor`。
 
-### Task 4:K8+K9 — 快捷键对话框 a11y 与帮助面
+### Task 4:K8+K9 — 快捷键对话框 a11y 与帮助面 ✅ `fc06c52` + 修复 `fix: keep the shortcuts dialog host visible when open`
 
-- [ ] RED:role/aria/焦点/陷阱/button 化/sr-only/局部键段;跑确认失败。
-- [ ] GREEN:ui-modal 采纳 + 键记录行为不动 + 两段帮助内容。
-- [ ] 门禁:shortcuts 测试全绿 + 全量 + typecheck + eslint。
-- [ ] 提交:`feat: accessible shortcuts dialog with local-key help`。
+- [x] RED:role/aria/焦点/陷阱/button 化/sr-only/局部键段;跑确认失败。
+- [x] GREEN:ui-modal 采纳 + 键记录行为不动 + 两段帮助内容。
+- [x] 门禁:shortcuts 测试全绿 + 全量 + typecheck + eslint。
+- [x] 提交:`feat: accessible shortcuts dialog with local-key help`。
 
-### Task 5:e2e
+### Task 5:e2e ✅ `e2e/tests/p3d-alignment.spec.ts`(7 例绿)
 
-- [ ] 新建/扩展 spec(rebase todo、palette 入口、块键、a11y 抽查);存量核对。
-- [ ] 提交:`test: e2e for the P3-d polish batch`。
+- [x] 新建/扩展 spec(rebase todo、palette 入口、块键、a11y 抽查);存量核对(toolbar 快捷键 2 例随宿主盒修复复绿)。
+- [x] 提交:`test: e2e for the P3-d polish batch`。
 
 ### Task 6:全量门禁 + 构建 + 推送
 
