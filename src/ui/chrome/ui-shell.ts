@@ -2409,6 +2409,16 @@ export class AppShell extends LitElement {
       push: this.requiresRepository(() => this.handlePush()),
       createStash: this.requiresRepository(() => this.handleCreateStash()),
       createBranch: this.requiresRepository(() => this.createBranchDialog?.open()),
+      // P3-a K5: tag dialog, prefilled switch-branch palette (same constant
+      // the branch list's context menu uses), and redo. Ctrl+Z stays on
+      // reflog (Q-P3-4); undo-last-action remains palette-only.
+      createTag: this.requiresRepository(() => this.createTagDialog?.open()),
+      switchBranch: this.requiresRepository(() => {
+        void this.openCommandPalette(SWITCH_BRANCH_PALETTE_QUERY);
+      }),
+      redoLastAction: this.requiresRepository(() => {
+        void this.handleRedoLastGitAction();
+      }),
       closeDiff: () => this.handleCloseOverlay(),
       nextTab: () => this.cycleRepositoryTab(1),
       previousTab: () => this.cycleRepositoryTab(-1),
@@ -2805,6 +2815,52 @@ export class AppShell extends LitElement {
    *  work here. */
   private handleStashApplyRequest(e: CustomEvent<{ stash: Stash }>): void {
     this.stashList?.applyStashFromDrag(e.detail.stash);
+  }
+
+  /**
+   * P3-a K5 (S5A-R5): the undo/redo of the last git action, ONE implementation
+   * shared by the command palette entries and the Ctrl+Shift+Z binding. The
+   * bodies moved here verbatim from palette-commands.ts (claim the ref-op
+   * lock, run, toast, refresh); callers wrap with requiresRepository.
+   */
+  async handleUndoLastGitAction(): Promise<void> {
+    if (!this.activeRepository) return;
+    const repoPath = this.activeRepository.repository.path;
+    if (!this.claimRefOperation(repoPath)) {
+      this.warnRepositoryBusy();
+      return;
+    }
+    try {
+      const result = await gitService.undoLastAction(repoPath);
+      if (result.success && result.data) {
+        showToast(`Undid action: ${result.data.description}`, 'success');
+        await this.handleRefresh();
+      } else {
+        showToast(result.error?.message ?? 'Nothing to undo', 'info');
+      }
+    } finally {
+      this.releaseRefOperation(repoPath);
+    }
+  }
+
+  async handleRedoLastGitAction(): Promise<void> {
+    if (!this.activeRepository) return;
+    const repoPath = this.activeRepository.repository.path;
+    if (!this.claimRefOperation(repoPath)) {
+      this.warnRepositoryBusy();
+      return;
+    }
+    try {
+      const result = await gitService.redoLastAction(repoPath);
+      if (result.success && result.data) {
+        showToast(`Redid action: ${result.data.description}`, 'success');
+        await this.handleRefresh();
+      } else {
+        showToast(result.error?.message ?? 'Nothing to redo', 'info');
+      }
+    } finally {
+      this.releaseRefOperation(repoPath);
+    }
   }
 
   private handleCherryPickComplete(e: CustomEvent): void {

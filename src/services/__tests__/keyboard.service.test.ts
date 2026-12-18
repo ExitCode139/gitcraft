@@ -291,6 +291,74 @@ describe('registerDefaultShortcuts', () => {
     keyboardService.resetBinding('refresh');
   });
 
+  it('registers the P3-a bindings when their handlers are provided', async () => {
+    const { keyboardService, registerDefaultShortcuts } = await import('../keyboard.service.ts');
+
+    registerDefaultShortcuts({
+      navigateUp: () => {},
+      navigateDown: () => {},
+      stageAll: () => {},
+      unstageAll: () => {},
+      refresh: () => {},
+      search: () => {},
+      openSettings: () => {},
+      toggleLeftPanel: () => {},
+      openReflog: () => {},
+      createTag: () => {},
+      switchBranch: () => {},
+      redoLastAction: () => {},
+    });
+
+    // S5A-R3 keymap: T / B / Z are all free; Ctrl+Z stays on reflog (Q-P3-4).
+    const tag = keyboardService.getBinding('new-tag');
+    expect(tag?.key, 'new-tag key').to.equal('t');
+    expect(tag?.ctrl).to.be.true;
+    expect(tag?.shift).to.be.true;
+
+    const branch = keyboardService.getBinding('switch-branch');
+    expect(branch?.key, 'switch-branch key').to.equal('b');
+    expect(branch?.ctrl).to.be.true;
+    expect(branch?.shift).to.be.true;
+
+    const redo = keyboardService.getBinding('redo-last-action');
+    expect(redo?.key, 'redo key').to.equal('z');
+    expect(redo?.ctrl).to.be.true;
+    expect(redo?.shift).to.be.true;
+
+    // Ctrl+Z itself is still reflog, not undo (Q-P3-4 ruling).
+    const reflog = keyboardService.getBinding('reflog');
+    expect(reflog?.key).to.equal('z');
+    expect(reflog?.ctrl).to.be.true;
+    expect(reflog?.shift, 'reflog keeps no shift').to.be.undefined;
+  });
+
+  it('leaves the P3-a ids unregistered when no handlers are provided', async () => {
+    const { keyboardService, registerDefaultShortcuts } = await import('../keyboard.service.ts');
+
+    // The service is a singleton shared across this file's tests; clear the
+    // ids the previous test registered so absence is actually observable.
+    keyboardService.unregister('new-tag');
+    keyboardService.unregister('switch-branch');
+    keyboardService.unregister('redo-last-action');
+
+    registerDefaultShortcuts({
+      navigateUp: () => {},
+      navigateDown: () => {},
+      stageAll: () => {},
+      unstageAll: () => {},
+      refresh: () => {},
+      search: () => {},
+      openSettings: () => {},
+      toggleLeftPanel: () => {},
+    });
+
+    // Optional-parameter semantics (the openShortcuts precedent): no handler,
+    // no binding — the palette stays the only entry.
+    expect(keyboardService.getBinding('new-tag'), 'new-tag').to.be.undefined;
+    expect(keyboardService.getBinding('switch-branch'), 'switch-branch').to.be.undefined;
+    expect(keyboardService.getBinding('redo-last-action'), 'redo').to.be.undefined;
+  });
+
   it('binds Alt+ArrowLeft/Right to history back/forward when handlers are provided', async () => {
     const { keyboardService, registerDefaultShortcuts } = await import('../keyboard.service.ts');
 

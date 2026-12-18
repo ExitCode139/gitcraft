@@ -744,6 +744,12 @@ export function registerDefaultShortcuts(actions: {
   push?: () => void;
   createBranch?: () => void;
   createStash?: () => void;
+  /** P3-a K5: create tag (Ctrl+Shift+T). */
+  createTag?: () => void;
+  /** P3-a K5: switch branch — opens the palette prefilled (Ctrl+Shift+B). */
+  switchBranch?: () => void;
+  /** P3-a K5: redo the last git action (Ctrl+Shift+Z; Ctrl+Z stays reflog). */
+  redoLastAction?: () => void;
   closeDiff?: () => void;
   nextTab?: () => void;
   previousTab?: () => void;
@@ -955,6 +961,40 @@ export function registerDefaultShortcuts(actions: {
       action: actions.createStash,
       description: 'Create stash',
       category: 'Git',
+    });
+  }
+
+  // P3-a K5 (S5A-R3): T/B/Z are all free; Ctrl+Z stays on reflog per Q-P3-4.
+  if (actions.createTag) {
+    keyboardService.register('new-tag', {
+      key: 't',
+      ctrl: true,
+      shift: true,
+      action: actions.createTag,
+      description: 'Create tag',
+      category: 'Git',
+    });
+  }
+
+  if (actions.switchBranch) {
+    keyboardService.register('switch-branch', {
+      key: 'b',
+      ctrl: true,
+      shift: true,
+      action: actions.switchBranch,
+      description: 'Switch branch',
+      category: 'Git',
+    });
+  }
+
+  if (actions.redoLastAction) {
+    keyboardService.register('redo-last-action', {
+      key: 'z',
+      ctrl: true,
+      shift: true,
+      action: actions.redoLastAction,
+      description: 'Redo last git action',
+      category: 'General',
     });
   }
 

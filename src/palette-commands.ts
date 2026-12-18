@@ -55,6 +55,9 @@ export interface PaletteCommandHost {
   handleStageAll(): void;
   handleUnstageAll(): void;
   handleCreateStash(): Promise<void>;
+  /** P3-a K5: shared with the Ctrl+Shift+Z binding (S5A-R5). */
+  handleUndoLastGitAction(): Promise<void>;
+  handleRedoLastGitAction(): Promise<void>;
   handleToggleSearch(): void;
   handleRunGc(aggressive?: boolean): Promise<void>;
   handleRunFsck(): Promise<void>;
@@ -606,50 +609,16 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
       label: 'Undo Last Git Action',
       category: 'action',
       icon: 'undo',
-      action: shell.requiresRepository(async () => {
-        const repoPath = shell.activeRepository!.repository.path;
-        if (!shell.claimRefOperation(repoPath)) {
-          shell.warnRepositoryBusy();
-          return;
-        }
-        try {
-          const git = await import('./services/git.service.ts');
-          const result = await git.undoLastAction(repoPath);
-          if (result.success && result.data) {
-            showToast(`Undid action: ${result.data.description}`, 'success');
-            await shell.handleRefresh();
-          } else {
-            showToast(result.error?.message ?? 'Nothing to undo', 'info');
-          }
-        } finally {
-          shell.releaseRefOperation(repoPath);
-        }
-      }),
+      // P3-a K5 (S5A-R5): the body lives in the shell now — the Ctrl+Shift+Z
+      // binding and this entry are one implementation.
+      action: shell.requiresRepository(() => shell.handleUndoLastGitAction()),
     },
     {
       id: 'redo-last-action',
       label: 'Redo Last Git Action',
       category: 'action',
       icon: 'refresh',
-      action: shell.requiresRepository(async () => {
-        const repoPath = shell.activeRepository!.repository.path;
-        if (!shell.claimRefOperation(repoPath)) {
-          shell.warnRepositoryBusy();
-          return;
-        }
-        try {
-          const git = await import('./services/git.service.ts');
-          const result = await git.redoLastAction(repoPath);
-          if (result.success && result.data) {
-            showToast(`Redid action: ${result.data.description}`, 'success');
-            await shell.handleRefresh();
-          } else {
-            showToast(result.error?.message ?? 'Nothing to redo', 'info');
-          }
-        } finally {
-          shell.releaseRefOperation(repoPath);
-        }
-      }),
+      action: shell.requiresRepository(() => shell.handleRedoLastGitAction()),
     },
     {
       id: 'bookmark-repository',
