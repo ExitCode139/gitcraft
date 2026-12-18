@@ -1119,4 +1119,79 @@ describe('file drag → stage (P2b slice 3)', () => {
     expect(dragDropService.getCurrentDrag(), 'the session ended').to.be.null;
     expect(row.classList.contains('dragging'), 'the drag state cleared').to.be.false;
   });
+
+  // ── drop zone: the Staged group (S3-R2, S3-R7) ────────────────────────────
+
+  function stagedGroup(el: LitElement): HTMLElement {
+    return el.shadowRoot!.querySelector('.wc-group[data-group="staged"]')!;
+  }
+
+  function armFileDrag(el: LitElement, path: string): DataTransfer {
+    const dt = new DataTransfer();
+    fireDrag(el, 'dragstart', rowFor(el, path), dt);
+    return dt;
+  }
+
+  it('a file drag over the Staged group is accepted with the drop indicator', async () => {
+    const el = await mountView();
+    armFileDrag(el, 'a.txt');
+    const group = stagedGroup(el);
+    // The guard reads the SERVICE session (component self-wiring pattern):
+    // dataTransfer.getData() is empty during dragover by spec, so the armed
+    // session is the realistic probe — no dataTransfer on the event.
+    const e = new DragEvent('dragover', { bubbles: true, cancelable: true });
+    group.dispatchEvent(e);
+    expect(e.defaultPrevented, 'the group accepts the drop').to.be.true;
+    await el.updateComplete;
+    expect(
+      group.classList.contains('drop-target'),
+      'the group lights up',
+    ).to.be.true;
+  });
+
+  it('a file drag over the Changes group is refused (no reverse direction)', async () => {
+    const el = await mountView();
+    armFileDrag(el, 'a.txt');
+    const changes = el.shadowRoot!.querySelector('.wc-group[data-group="changes"]')!;
+    const e = new DragEvent('dragover', { bubbles: true, cancelable: true });
+    changes.dispatchEvent(e);
+    expect(e.defaultPrevented, 'the group stays forbidden').to.be.false;
+    await el.updateComplete;
+    expect(changes.classList.contains('drop-target'), 'no indicator').to.be.false;
+  });
+
+  it('a file drag over the Untracked group is refused', async () => {
+    const el = await mountView();
+    armFileDrag(el, 'n.txt');
+    const untracked = el.shadowRoot!.querySelector('.wc-group[data-group="untracked"]')!;
+    const e = new DragEvent('dragover', { bubbles: true, cancelable: true });
+    untracked.dispatchEvent(e);
+    expect(e.defaultPrevented, 'the group stays forbidden').to.be.false;
+  });
+
+  it('a branch drag over the Staged group is silently refused', async () => {
+    const el = await mountView();
+    // A branch session (slice 1's drag-merge source) must not light the wc pane.
+    dragDropService.startDrag({ type: 'branch', data: { name: 'main' } });
+    const group = stagedGroup(el);
+    const e = new DragEvent('dragover', { bubbles: true, cancelable: true });
+    group.dispatchEvent(e);
+    expect(e.defaultPrevented, 'non-file sessions are refused').to.be.false;
+    await el.updateComplete;
+    expect(group.classList.contains('drop-target'), 'no indicator').to.be.false;
+  });
+
+  it('dragleave clears the Staged group indicator', async () => {
+    const el = await mountView();
+    armFileDrag(el, 'a.txt');
+    const group = stagedGroup(el);
+    const enter = new DragEvent('dragover', { bubbles: true, cancelable: true });
+    group.dispatchEvent(enter);
+    await el.updateComplete;
+    expect(group.classList.contains('drop-target'), 'lit first').to.be.true;
+    const leave = new DragEvent('dragleave', { bubbles: true, cancelable: true });
+    group.dispatchEvent(leave);
+    await el.updateComplete;
+    expect(group.classList.contains('drop-target'), 'cleared on leave').to.be.false;
+  });
 });

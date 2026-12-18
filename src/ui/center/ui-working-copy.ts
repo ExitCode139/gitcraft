@@ -315,6 +315,18 @@ export class UiWorkingCopy extends LitElement {
       opacity: 0.5;
     }
 
+    /* P2b slice 3: the Staged group lights up while a file drag hovers it
+       (token colors only — dark theme is the default, design §6.1). */
+    .wc-group.drop-target > .wc-group-label {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+
+    .wc-group.drop-target {
+      outline: 1px dashed var(--accent);
+      outline-offset: -1px;
+    }
+
     .wc-file:hover .file-actions,
     .wc-file:focus-within .file-actions {
       display: flex;
@@ -422,6 +434,8 @@ export class UiWorkingCopy extends LitElement {
   @state() private committing = false;
   @state() private discarding = false;
   @state() private error: string | null = null;
+  /** P2b slice 3: the Staged group is lit while a file drag hovers it. */
+  @state() private dropTargetActive = false;
 
   private unsubStore: (() => void) | null = null;
 
@@ -620,6 +634,30 @@ export class UiWorkingCopy extends LitElement {
     (e.currentTarget as HTMLElement).classList.remove('dragging');
   }
 
+  /**
+   * Drop-zone guard (S3-R7): only THIS pane's file sessions land here. The
+   * guard reads the service session, not dataTransfer — getData() is empty
+   * during dragover by spec. Branch/commit sessions (the sidebar's drag-merge,
+   * the commit list's cherry-pick/reorder) passing over the pane stay
+   * forbidden, silently. Only the Staged group is a drop zone; the other
+   * groups never preventDefault (the browser's native no-drop look).
+   */
+  private handleGroupDragOver(e: DragEvent, group: string): void {
+    if (group !== 'staged') return;
+    const current = dragDropService.getCurrentDrag();
+    if (!current || current.type !== 'file') return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    this.dropTargetActive = true;
+  }
+
+  private handleGroupDragLeave(e: DragEvent): void {
+    const zone = e.currentTarget as HTMLElement;
+    const to = e.relatedTarget as Node | null;
+    if (to && zone.contains(to)) return; // moved onto a child, still inside
+    this.dropTargetActive = false;
+  }
+
   // ── Row actions (hover file-actions) ──────────────────────────────────────
 
   private handleRowClick(entry: StatusEntry): void {
@@ -810,23 +848,35 @@ export class UiWorkingCopy extends LitElement {
     entries: StatusEntry[],
     allButton: 'stage' | 'unstage' | null
   ): ReturnType<LitElement['render']> {
+    // P2b slice 3: the group wrapper is the drop-zone surface (S3-R2) — the
+    // label, its rows, and the empty state all accept a file drop when this
+    // is the Staged group. data-group stays on BOTH the wrapper and the label
+    // (e2e specs and the count helper query `.wc-group-label[data-group]`).
+    const isDropZone = group === 'staged';
     return html`
-      <div class="wc-group-label" data-group=${group}>
-        ${label} (<span class="wc-group-count">${entries.length}</span>)
-        ${entries.length > 0 && allButton === 'unstage'
-          ? html`<button class="wc-unstage-all-btn" @click=${() => void this.unstageAll()}>
-              Unstage all
-            </button>`
-          : entries.length > 0 && allButton === 'stage'
-            ? html`<button class="wc-stage-all-btn" @click=${() => void this.stageAll()}>
-                Stage all
+      <div
+        class="wc-group ${isDropZone && this.dropTargetActive ? 'drop-target' : ''}"
+        data-group=${group}
+        @dragover=${(e: DragEvent) => this.handleGroupDragOver(e, group)}
+        @dragleave=${(e: DragEvent) => this.handleGroupDragLeave(e)}
+      >
+        <div class="wc-group-label" data-group=${group}>
+          ${label} (<span class="wc-group-count">${entries.length}</span>)
+          ${entries.length > 0 && allButton === 'unstage'
+            ? html`<button class="wc-unstage-all-btn" @click=${() => void this.unstageAll()}>
+                Unstage all
               </button>`
-            : nothing}
+            : entries.length > 0 && allButton === 'stage'
+              ? html`<button class="wc-stage-all-btn" @click=${() => void this.stageAll()}>
+                  Stage all
+                </button>`
+              : nothing}
+        </div>
+        ${entries.length === 0 && allButton === 'unstage'
+          ? html`<div class="side-empty">Nothing staged</div>`
+          : nothing}
+        ${entries.map((entry) => this.renderRow(entry))}
       </div>
-      ${entries.length === 0 && allButton === 'unstage'
-        ? html`<div class="side-empty">Nothing staged</div>`
-        : nothing}
-      ${entries.map((entry) => this.renderRow(entry))}
     `;
   }
 
