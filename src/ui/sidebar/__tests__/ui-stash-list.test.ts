@@ -29,6 +29,7 @@ import '../ui-stash-list.ts';
 import '../../../ui/dialogs/ui-prompt-dialog.ts';
 import type { UiPromptDialog } from '../../../ui/dialogs/ui-prompt-dialog.ts';
 import { resetRefOpLocks } from '../../../utils/ref-lock.ts';
+import { dragDropService } from '../../../services/drag-drop.service.ts';
 
 /**
  * handleCreateStash now asks for an optional stash message, so these tests
@@ -441,5 +442,60 @@ describe('ui-stash-list', () => {
       await new Promise((r) => setTimeout(r, 100));
       await el.updateComplete;
     });
+  });
+});
+
+// ── P2b slice 4: stash drag → branch apply ──────────────────────────────────
+// Stash rows are drag sources ({type:'stash', data: Stash}); the HEAD branch
+// row (ui-branch-list) is the drop zone; the shell relays the drop to this
+// component's applyStashFromDrag, which runs the SAME flow as the context
+// menu's Apply (lock, oid-resolved index, apply_stash, conflict dialog).
+describe('stash drag → apply (P2b slice 4)', () => {
+  const dragStashes = [
+    { index: 0, message: 'WIP on main: abc123 first', oid: 'oid0', branchName: 'main' },
+    { index: 1, message: 'WIP on feature: def456', oid: 'oid1', branchName: 'feature' },
+  ];
+
+  beforeEach(() => {
+    resetRefOpLocks();
+    clearHistory();
+    setupDefaultMocks(dragStashes);
+    setupMockPrompt('');
+  });
+
+  afterEach(() => {
+    cleanupMockPrompt();
+    dragDropService.endDrag();
+  });
+
+  function rowOf(el: UiStashList, index: number): HTMLElement {
+    return el.shadowRoot!.querySelectorAll('.stash-item')[index] as HTMLElement;
+  }
+
+  it('a stash row is a drag source announcing the stash', async () => {
+    const el = await renderStashList();
+    const row = rowOf(el, 0);
+    expect(row.draggable, 'the row is a drag source').to.be.true;
+    const dt = new DataTransfer();
+    row.dispatchEvent(
+      new DragEvent('dragstart', { dataTransfer: dt, bubbles: true, cancelable: true }),
+    );
+    expect(
+      dragDropService.getCurrentDrag(),
+      'the session carries the stash payload',
+    ).to.deep.equal({ type: 'stash', data: dragStashes[0] });
+  });
+
+  it('dragend ends the session and clears the dragging class', async () => {
+    const el = await renderStashList();
+    const row = rowOf(el, 0);
+    const dt = new DataTransfer();
+    row.dispatchEvent(
+      new DragEvent('dragstart', { dataTransfer: dt, bubbles: true, cancelable: true }),
+    );
+    expect(row.classList.contains('dragging'), 'the source shows its drag state').to.be.true;
+    row.dispatchEvent(new DragEvent('dragend', { bubbles: true, cancelable: true }));
+    expect(dragDropService.getCurrentDrag(), 'the session ended').to.be.null;
+    expect(row.classList.contains('dragging'), 'the drag state cleared').to.be.false;
   });
 });

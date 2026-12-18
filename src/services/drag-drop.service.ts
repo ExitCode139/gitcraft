@@ -3,7 +3,7 @@
  * Manages drag-and-drop operations across the application
  */
 
-export type DragItemType = 'branch' | 'commit' | 'file';
+export type DragItemType = 'branch' | 'commit' | 'file' | 'stash';
 
 export interface DragItem {
   type: DragItemType;

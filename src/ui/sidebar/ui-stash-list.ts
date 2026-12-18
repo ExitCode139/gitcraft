@@ -19,6 +19,7 @@ import {
   isRefOpRunning,
   subscribeRefOps,
 } from '../../utils/ref-lock.ts';
+import { dragDropService } from '../../services/drag-drop.service.ts';
 
 interface ContextMenuState {
   visible: boolean;
@@ -54,6 +55,12 @@ export class UiStashList extends LitElement {
 
       .stash-item:hover {
         background: var(--color-bg-hover);
+      }
+
+      /* P2b slice 4: the drag source dims while its row is being dragged
+         (same visual language as the commit list and working copy). */
+      .stash-item.dragging {
+        opacity: 0.5;
       }
 
       .stash-icon {
@@ -759,6 +766,30 @@ export class UiStashList extends LitElement {
     }
   }
 
+  // ── P2b slice 4: drag source (stash → HEAD branch row) ────────────────────
+
+  /**
+   * Drag source: a stash row announces {type:'stash', data: Stash} (S4-R1 —
+   * the whole Stash; apply resolves the live index from the oid, so a stale
+   * index in the payload is harmless). The busy guard lives on the DROP side
+   * (S4-R5, slice-1 pattern): the source stays draggable so a forbidden
+   * landing never looks like a dead row.
+   */
+  private handleStashDragStart(e: DragEvent, stash: Stash): void {
+    const item = { type: 'stash' as const, data: stash };
+    if (e.dataTransfer) {
+      e.dataTransfer.setData('application/json', dragDropService.createDragData(item));
+      e.dataTransfer.effectAllowed = 'move';
+    }
+    dragDropService.startDrag(item);
+    (e.currentTarget as HTMLElement).classList.add('dragging');
+  }
+
+  private handleStashDragEnd(e: DragEvent): void {
+    dragDropService.endDrag();
+    (e.currentTarget as HTMLElement).classList.remove('dragging');
+  }
+
   private async handleApplyStash(): Promise<void> {
     const stash = this.contextMenu.stash;
     if (!stash) return;
@@ -1043,6 +1074,9 @@ export class UiStashList extends LitElement {
                     aria-label="Stash: ${stash.message}"
                     aria-expanded=${this.expandedOid === stash.oid ? 'true' : 'false'}
                     title=${stash.message}
+                    .draggable=${true}
+                    @dragstart=${(e: DragEvent) => this.handleStashDragStart(e, stash)}
+                    @dragend=${this.handleStashDragEnd}
                     @click=${() => this.handleToggleDetails(stash)}
                     @contextmenu=${(e: MouseEvent) => this.handleContextMenu(e, stash)}
                     @keydown=${(e: KeyboardEvent) => this.handleStashItemKeydown(e, stash)}
