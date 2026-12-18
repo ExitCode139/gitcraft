@@ -5961,6 +5961,7 @@ export class AppShell extends LitElement {
                 <ui-sidebar
                   .centerMode=${this.centerMode}
                   .activeRef=${this.activeRefFilter}
+                  @toggle-left-panel=${() => this.toggleLeftPanel()}
                 ></ui-sidebar>
               </aside>
 

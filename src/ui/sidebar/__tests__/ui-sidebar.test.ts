@@ -146,7 +146,11 @@ describe('ui-sidebar', () => {
       expect(idx.every((at, i) => at === idx[0] + i), 'the four mode rows are consecutive').to.be.true;
       expect(idx[0], 'the block starts at the very top, under its label').to.equal(1);
       const label = kids[0] as HTMLElement;
-      expect(label.textContent?.trim(), 'a Workspace group label heads the block').to.equal('Workspace');
+      // startsWith, not equality: the label also carries the Hide button.
+      expect(
+        label.textContent?.trim().startsWith('Workspace'),
+        'a Workspace group label heads the block',
+      ).to.be.true;
     });
 
     it('clicking a mode row dispatches mode-change with the mode as detail', async () => {
@@ -199,17 +203,48 @@ describe('ui-sidebar', () => {
 
   // ── Branches section ─────────────────────────────────────────────────────
   describe('branches section', () => {
-    it('renders Local and Remote toggles under a Branches label', async () => {
+    // Tower full-sidebar reference (user screenshot 2026-12-18): refs sections
+    // run Branches / Tags / Remotes as TOP-LEVEL peers (Submodules and
+    // Worktrees deferred to a roadmap iteration). Remote used to nest inside
+    // the Branches block; this pin catches regressions of either order or
+    // nesting. Index-free: labels are located by content.
+    it('orders the refs sections Tower-style: Branches, Tags, Remotes', async () => {
       const el = await renderPanel();
       const labels = Array.from(el.shadowRoot!.querySelectorAll('.sec-label'));
-      // Locate by content, not by index: the Workspace label heads the block
-      // (Tower grouping, 2026-12-18), so Branches is not labels[0] anymore.
+      const texts = labels.map((l) => (l.textContent ?? '').trim());
+      // The Workspace label also carries the Hide button's text, so match by
+      // containment, not equality.
+      const idxOf = (t: string): number => texts.findIndex((x) => x.includes(t));
       expect(
-        labels.some((l) => l.textContent?.includes('Branches')),
-        'a Branches label exists',
+        idxOf('Workspace') < idxOf('Branches'),
+        'Workspace heads the block',
       ).to.be.true;
-      expect(sectionRow(el, 'local')).to.exist;
-      expect(sectionRow(el, 'remote')).to.exist;
+      expect(
+        idxOf('Branches') < idxOf('Tags'),
+        'Branches before Tags',
+      ).to.be.true;
+      expect(
+        idxOf('Tags') < idxOf('Remotes'),
+        'Tags before Remotes (top-level peer, not nested)',
+      ).to.be.true;
+      expect(idxOf('Remotes'), 'a Remotes label exists').to.be.greaterThan(-1);
+      expect(sectionRow(el, 'local'), 'local row').to.exist;
+      expect(sectionRow(el, 'remote'), 'remote row').to.exist;
+    });
+
+    // Tower's Workspace head carries a "Hide" link that collapses the sidebar.
+    it('the Workspace label carries a Hide control that asks the shell to collapse', async () => {
+      const el = await renderPanel();
+      let fired = 0;
+      el.addEventListener('toggle-left-panel', () => { fired++; });
+
+      const labels = Array.from(el.shadowRoot!.querySelectorAll('.sec-label'));
+      const hide = labels[0].querySelector('button') as HTMLElement | null;
+      expect(hide, 'a Hide control heads the Workspace block').to.exist;
+      expect(hide!.textContent?.trim(), 'labelled Hide, Tower wording').to.equal('Hide');
+      hide!.click();
+      await el.updateComplete;
+      expect(fired, 'toggle-left-panel dispatched (bubbles + composed)').to.equal(1);
     });
 
     it('Local and Tags start expanded, Remote collapsed (prototype default)', async () => {

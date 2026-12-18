@@ -175,6 +175,15 @@ export class UiSidebar extends LitElement {
       color: var(--text);
     }
 
+    /* Tower's "Hide" link: pushed to the label's right edge, sentence case
+       (the label itself is uppercase). */
+    .sec-label .sec-hide {
+      margin-left: auto;
+      text-transform: none;
+      font-weight: 500;
+      font-size: 11px;
+    }
+
     /* Collapsed bodies stay mounted (guardrail 1): hidden, never unmounted. */
     .side-body.collapsed {
       display: none;
@@ -413,7 +422,16 @@ export class UiSidebar extends LitElement {
 
     return html`
       <div class="side-scroll">
-        <div class="sec-label">Workspace</div>
+        <div class="sec-label">
+          Workspace
+          <button
+            class="sec-hide"
+            title="Hide the sidebar"
+            @click=${this.handleHideSidebar}
+          >
+            Hide
+          </button>
+        </div>
         <button
           class="side-row ${this.centerMode === 'working-copy' ? 'active' : ''}"
           data-view="working-copy"
@@ -474,23 +492,6 @@ export class UiSidebar extends LitElement {
             @branches-changed=${this.handleBranchListRefresh}
           ></ui-branch-list>
         </div>
-        <button class="side-row" data-node="remote" @click=${() => this.toggleSection('remote')}>
-          ${this.chevron(remoteOpen)}
-          ${ICON.remote}
-          <span class="side-title">Remote</span>
-        </button>
-        <div class="side-body ${remoteOpen ? '' : 'collapsed'}">
-          <ui-branch-list
-            .repositoryPath=${this.repositoryPath}
-            .treeEmbed=${true}
-            .scope=${'remote'}
-            .filterQuery=${this.refFilterQuery}
-            .activeRef=${this.activeRef}
-            @branch-checkout=${this.handleBranchListRefresh}
-            @branches-changed=${this.handleBranchListRefresh}
-          ></ui-branch-list>
-        </div>
-
         <div class="sec-label">
           Tags
           <button title="Create tag…" aria-label="Create tag" @click=${this.handleCreateTag}>
@@ -511,6 +512,26 @@ export class UiSidebar extends LitElement {
             @tag-count-changed=${this.handleTagCountChanged}
           ></ui-tag-list>
         </div>
+
+        <!-- Tower full-sidebar reference (2026-12-18): Remotes is a TOP-LEVEL
+             section peer of Branches and Tags, not nested inside Branches. -->
+        <div class="sec-label">Remotes</div>
+        <button class="side-row" data-node="remote" @click=${() => this.toggleSection('remote')}>
+          ${this.chevron(remoteOpen)}
+          ${ICON.remote}
+          <span class="side-title">Remote</span>
+        </button>
+        <div class="side-body ${remoteOpen ? '' : 'collapsed'}">
+          <ui-branch-list
+            .repositoryPath=${this.repositoryPath}
+            .treeEmbed=${true}
+            .scope=${'remote'}
+            .filterQuery=${this.refFilterQuery}
+            .activeRef=${this.activeRef}
+            @branch-checkout=${this.handleBranchListRefresh}
+            @branches-changed=${this.handleBranchListRefresh}
+          ></ui-branch-list>
+        </div>
       </div>
       <div id="side-bottom">
         <div id="side-filter">
@@ -526,6 +547,13 @@ export class UiSidebar extends LitElement {
       </div>
     `;
   }
+
+  /** Tower's Workspace-head "Hide" link: ask the shell to collapse the panel. */
+  private handleHideSidebar = (): void => {
+    this.dispatchEvent(
+      new CustomEvent('toggle-left-panel', { bubbles: true, composed: true }),
+    );
+  };
 
   private chevron(open: boolean) {
     return html`

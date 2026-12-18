@@ -167,3 +167,18 @@ Lit 本身近零开销；交互顺滑度取决于上表工程手段。若将来�
 - **布局批次（2026-12-17）**：增长列互换（非 graph 模式 dock 为增长列）、窗口等比缩放、`gn-center-panel-width` 持久化、深色主题单一来源（settings.store）、左栏 200px 地板。P2b 横切约束：拖拽样式走主题 token、分隔线拖拽与行拖拽不冲突、拖源按模式可见性限定。
 - **§9 风险表「Tauri 拖拽 API 能力未知」已兑现**：P2a spike（2026-12-12/13）完成，Q1/Q3/Q4/Q5 结论在案，Q2（原生文件拖入）待手测。
 - **P3 范围相应收缩**：Tower 重写已提前落地部分专项 UI——交互式 rebase 对话框（含 DOM 拖拽排序）、PR 列表、blame 视图（dock view）、冲突入口（操作横幅 → Resolve Conflicts）。P3 从「新建专项 UI」收缩为「键盘流体系 + 既有专项差距对齐」，开工前先做差距盘点。
+
+## 12. Tower 侧栏延后项（2026-12-18 记录，排期入既有迭代）
+
+对照 Tower 完整左侧截图（用户提供）做的差距盘点。本轮（2026-12-18）只执行**布局对齐**：
+Workspace 模式块集中置顶、Remotes 顶层化（Branches / Tags / Remotes 三节并列）、
+Workspace 头加 Hide 收起入口。以下**新功能**延后，排期入既有阶段（不新开阶段）：
+
+| 延后项 | 内容 | 排期 | 备注 |
+|---|---|---|---|
+| Branches Review 模式行 | 侧栏模式块补 Tower 的 Branches Review 入口（分支变更审查视图） | **P4** | 与 PR 列表/详情既有能力部分重叠，开工前先盘点复用面 |
+| Submodules 节 | 侧栏 Submodules 顶层节（Tower 同款分区） | **P4** | 纯新功能：Rust 侧需列 submodule 的命令 |
+| Worktrees 节 | 侧栏 Worktrees 顶层节 | **P4** | 已有 `src/utils/worktree-tabs.ts` 打底，非零起点 |
+| 底栏 +/齿轮 | 侧栏底栏改 Tower 的 `+ ⌄` + 齿轮形态 | **P4**（视觉收尾） | 现底栏为 Filter refs 输入框，有用但非 Tower 形态；是否替换待 P4 视觉收尾时定 |
+
+记录原则：延后项只进本表与对应阶段实施计划，不在本轮夹带功能代码。
