@@ -123,8 +123,6 @@ import '../../ui/sidebar/ui-stash-list.ts';
 import '../../ui/sidebar/ui-pr-list.ts';
 // P3-c: the PR detail drill-down target of the list's pr-detail-request.
 import '../../ui/center/ui-pr-detail.ts';
-// SPIKE-PROBE: remove before P2b — P2a Q2 native file drag-in probe.
-import '../../__tests__/spike-dropzone-probe.ts';
 import '../dialogs/ui-settings-dialog.ts';
 import '../common/ui-modal.ts';
 import '../dialogs/ui-conflict-resolution-dialog.ts';
@@ -6793,10 +6791,6 @@ export class AppShell extends LitElement {
         .operations=${this.progressOperations}
         @cancel-operation=${this.handleCancelOperation}
       ></ui-progress-indicator>
-
-      <!-- SPIKE-PROBE: remove before P2b — P2a Q2 native file drag-in probe
-           (window dragenter overlay + Tauri drag-drop recorder). -->
-      <spike-dropzone-probe></spike-dropzone-probe>
     `;
   }
 }
