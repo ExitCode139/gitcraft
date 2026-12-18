@@ -46,6 +46,7 @@ import type { LitElement } from 'lit';
 import type { StatusEntry } from '../../../types/git.types.ts';
 import { resetRefOpLocks } from '../../../utils/ref-lock.ts';
 import { dragDropService } from '../../../services/drag-drop.service.ts';
+import { uiStore } from '../../../stores/ui.store.ts';
 import '../ui-working-copy.ts';
 
 const REPO_PATH = '/test/repo';
@@ -1193,5 +1194,128 @@ describe('file drag → stage (P2b slice 3)', () => {
     group.dispatchEvent(leave);
     await el.updateComplete;
     expect(group.classList.contains('drop-target'), 'cleared on leave').to.be.false;
+  });
+
+  // ── execution: drop → optimistic stage (S3-R6) ────────────────────────────
+
+  /**
+   * A stateful status mock: stage_files actually moves entries, so the
+   * background reconcile (loadStatus → get_status) confirms the flip instead
+   * of reverting it. (The describe-level mock is stateless and would.)
+   */
+  function statefulDrop(initial: StatusEntry[]) {
+    let entries = [...initial];
+    return {
+      mock: ((command: string, args?: Record<string, unknown>) => {
+        if (command === 'get_status') return Promise.resolve([...entries]);
+        if (command === 'stage_files') {
+          const paths = (args?.paths as string[]) ?? [];
+          entries = entries.map((e) =>
+            paths.includes(e.path) && !e.isStaged
+              ? {
+                  ...e,
+                  isStaged: true,
+                  status: e.status === 'untracked' ? ('new' as const) : e.status,
+                }
+              : e,
+          );
+        }
+        return Promise.resolve(null);
+      }) as MockInvoke,
+    };
+  }
+
+  const DROP_FIXTURE: StatusEntry[] = [
+    entry('a.txt', 'modified', false),
+    entry('n.txt', 'untracked', false),
+    entry('s.txt', 'modified', true),
+    entry('c.txt', 'modified', false, true), // conflicted, stays in Changes
+  ];
+
+  function dropOn(el: LitElement, target: HTMLElement, payload: unknown): void {
+    const dt = new DataTransfer();
+    dt.setData('application/json', JSON.stringify(payload));
+    target.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+  }
+
+  function counts(el: LitElement): { staged: number; changes: number } {
+    const read = (g: string): number =>
+      Number(
+        el.shadowRoot!.querySelector(`.wc-group[data-group="${g}"] .wc-group-count`)
+          ?.textContent ?? 0,
+      );
+    return { staged: read('staged'), changes: read('changes') };
+  }
+
+  it('a drop on the Staged group stages the file optimistically', async () => {
+    mockInvoke = statefulDrop(DROP_FIXTURE).mock;
+    const el = await mountView();
+    armFileDrag(el, 'a.txt');
+    const group = stagedGroup(el);
+    dropOn(el, group, { type: 'file', data: { path: 'a.txt' } });
+    await new Promise((r) => setTimeout(r, 50));
+    await el.updateComplete;
+
+    const call = invokeCalls.find((c) => c.command === 'stage_files');
+    expect(call, 'stage_files ran').to.exist;
+    expect(call!.args.paths).to.deep.equal(['a.txt']);
+    expect(call!.args.path).to.equal(REPO_PATH);
+    // a.txt joined s.txt in Staged; the conflicted c.txt stays in Changes.
+    expect(counts(el).staged, 'the row joined Staged').to.equal(2);
+    expect(counts(el).changes, 'only the conflicted row remains').to.equal(1);
+    expect(dragDropService.getCurrentDrag(), 'the session ended').to.be.null;
+    expect(group.classList.contains('drop-target'), 'the indicator cleared').to.be.false;
+  });
+
+  it('a drop on a row inside the Staged group stages too (container coverage)', async () => {
+    mockInvoke = statefulDrop(DROP_FIXTURE).mock;
+    const el = await mountView();
+    armFileDrag(el, 'n.txt');
+    // Drop on a Staged ROW (s.txt) — the wrapper zone covers its rows.
+    const group = stagedGroup(el);
+    const target = (group.querySelector('.wc-file') as HTMLElement | null) ?? group;
+    dropOn(el, target, { type: 'file', data: { path: 'n.txt' } });
+    await new Promise((r) => setTimeout(r, 50));
+    await el.updateComplete;
+    const call = invokeCalls.find((c) => c.command === 'stage_files');
+    expect(call, 'the drop bubbled into the zone').to.exist;
+    expect(call!.args.paths).to.deep.equal(['n.txt']);
+  });
+
+  it('a drop with a non-file payload is refused silently', async () => {
+    const el = await mountView();
+    armFileDrag(el, 'a.txt');
+    const group = stagedGroup(el);
+    dropOn(el, group, { type: 'branch', data: { name: 'main' } });
+    await new Promise((r) => setTimeout(r, 50));
+    await el.updateComplete;
+    expect(
+      invokeCalls.some((c) => c.command === 'stage_files'),
+      'no command ran',
+    ).to.be.false;
+  });
+
+  it('a stage_files failure reverts the flip and toasts (existing contract)', async () => {
+    mockInvoke = (command: string) => {
+      if (command === 'get_status') {
+        return Promise.resolve([entry('a.txt', 'modified', false)]);
+      }
+      if (command === 'stage_files') {
+        return Promise.reject({ code: 'OPERATION_FAILED', message: 'index locked' });
+      }
+      return Promise.resolve(null);
+    };
+    const el = await mountView();
+    armFileDrag(el, 'a.txt');
+    const group = stagedGroup(el);
+    dropOn(el, group, { type: 'file', data: { path: 'a.txt' } });
+    await new Promise((r) => setTimeout(r, 50));
+    await el.updateComplete;
+
+    expect(counts(el).changes, 'the row is back in Changes').to.equal(1);
+    expect(counts(el).staged, 'nothing stayed staged').to.equal(0);
+    const toast = uiStore.getState().toasts.find((t) => t.type === 'error');
+    expect(toast, 'the failure surfaced').to.exist;
+    expect(toast!.message).to.contain('index locked');
   });
 });

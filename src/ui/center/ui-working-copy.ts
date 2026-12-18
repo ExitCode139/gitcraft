@@ -658,6 +658,36 @@ export class UiWorkingCopy extends LitElement {
     this.dropTargetActive = false;
   }
 
+  /**
+   * Drop execution (S3-R6): parse the wire payload first (the drop is the one
+   * phase where getData() works), require a file item, then run the SAME
+   * optimistic path as the row's Stage button — flip, mutate, reconcile in
+   * the background, revert + toast on failure. The drag session and the
+   * indicator always clear (finally).
+   */
+  private async handleGroupDrop(e: DragEvent, group: string): Promise<void> {
+    e.preventDefault();
+    try {
+      if (group !== 'staged') return;
+      const repoPath = this.repositoryPath;
+      if (!repoPath) return;
+      const raw = e.dataTransfer?.getData('application/json');
+      if (!raw) return;
+      const item = dragDropService.parseDragData(raw);
+      if (!item || item.type !== 'file') return;
+      const path = (item.data as { path?: string } | null)?.path;
+      if (!path) return;
+      await this.applyOptimistic(
+        optimisticStageEntries,
+        () => stageFiles(repoPath, { paths: [path] }),
+        'Failed to stage file',
+      );
+    } finally {
+      dragDropService.endDrag();
+      this.dropTargetActive = false;
+    }
+  }
+
   // ── Row actions (hover file-actions) ──────────────────────────────────────
 
   private handleRowClick(entry: StatusEntry): void {
@@ -859,6 +889,7 @@ export class UiWorkingCopy extends LitElement {
         data-group=${group}
         @dragover=${(e: DragEvent) => this.handleGroupDragOver(e, group)}
         @dragleave=${(e: DragEvent) => this.handleGroupDragLeave(e)}
+        @drop=${(e: DragEvent) => void this.handleGroupDrop(e, group)}
       >
         <div class="wc-group-label" data-group=${group}>
           ${label} (<span class="wc-group-count">${entries.length}</span>)
