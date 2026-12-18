@@ -36,6 +36,7 @@ import type { UiCommitList } from '../ui-commit-list.ts';
 import '../ui-commit-list.ts';
 import type { Commit, RefInfo, RefsByCommit } from '../../../types/git.types.ts';
 import { dragDropService } from '../../../services/drag-drop.service.ts';
+import { tryAcquireRefOp, resetRefOpLocks } from '../../../utils/ref-lock.ts';
 
 function mockCommit(index: number, parents: number[]): Commit {
   // parents: indices of the commits ONE GENERATION TOWARDS THE ROOTS, i.e.
@@ -419,5 +420,192 @@ describe('ui-commit-list', () => {
       data: { oid: string };
     };
     expect(item.data.oid, 'the visible row drags').to.equal('oid0');
+  });
+
+  // ── P2b slice 2: reorder drop targets + insertion indicator + guards ──────
+  // Same-component cross-row drag: dragstart arms `draggedOid`; dragover runs
+  // computeReorder and shows an insertion indicator; the Q4 guards forbid
+  // filter / incomplete / busy / merge / root / off-HEAD drops. Execution
+  // (the reorder_commits call) lands in Task 3 — drop is a placeholder here.
+  describe('commit reorder drop targets (P2b slice 2)', () => {
+    afterEach(() => {
+      // The busy-guard test claims the shared ref-op lock; never leak it.
+      resetRefOpLocks();
+    });
+
+    function armDrag(el: UiCommitList, sourceIndex: number): DataTransfer {
+      const dt = new DataTransfer();
+      rows(el)[sourceIndex].dispatchEvent(
+        new DragEvent('dragstart', { dataTransfer: dt, bubbles: true, cancelable: true }),
+      );
+      return dt;
+    }
+
+    /** Drag over `targetIndex`, aiming at the top or bottom half of the row. */
+    function dragOver(
+      el: UiCommitList,
+      targetIndex: number,
+      half: 'top' | 'bottom',
+      dt: DataTransfer,
+    ): DragEvent {
+      const row = rows(el)[targetIndex];
+      const rect = row.getBoundingClientRect();
+      const e = new DragEvent('dragover', {
+        dataTransfer: dt,
+        bubbles: true,
+        cancelable: true,
+        clientY: half === 'top' ? rect.top + 2 : rect.bottom - 2,
+      });
+      row.dispatchEvent(e);
+      return e;
+    }
+
+    function hasIndicator(row: HTMLElement): boolean {
+      return (
+        row.classList.contains('reorder-above') || row.classList.contains('reorder-below')
+      );
+    }
+
+    it('dragover the upper half shows the above indicator and accepts the drop', async () => {
+      const el = await mountList({ repositoryPath: '/repo/demo' });
+      const dt = armDrag(el, 1); // drag oid1 …
+      const e = dragOver(el, 0, 'top', dt); // … above oid0 (the tip)
+      expect(e.defaultPrevented, 'the drop is accepted').to.be.true;
+      await el.updateComplete;
+      const target = rows(el)[0];
+      expect(target.classList.contains('reorder-above'), 'above indicator').to.be.true;
+      expect(target.classList.contains('reorder-below'), 'not below').to.be.false;
+    });
+
+    it('dragover the lower half shows the below indicator', async () => {
+      const el = await mountList({ repositoryPath: '/repo/demo' });
+      const dt = armDrag(el, 2); // drag oid2 …
+      const e = dragOver(el, 3, 'bottom', dt); // … below oid3
+      expect(e.defaultPrevented, 'accepted').to.be.true;
+      await el.updateComplete;
+      const target = rows(el)[3];
+      expect(target.classList.contains('reorder-below'), 'below indicator').to.be.true;
+      expect(target.classList.contains('reorder-above'), 'not above').to.be.false;
+    });
+
+    it('the dragged row itself shows no indicator', async () => {
+      const el = await mountList({ repositoryPath: '/repo/demo' });
+      const dt = armDrag(el, 1);
+      const e = dragOver(el, 1, 'top', dt); // self
+      expect(e.defaultPrevented, 'a self drop is not accepted').to.be.false;
+      await el.updateComplete;
+      expect(hasIndicator(rows(el)[1]), 'no indicator on the source row').to.be.false;
+    });
+
+    it('an active filter forbids the drop and hints once', async () => {
+      mockResponses.get_commit_history = () => [
+        { ...mockCommit(0, [1]), summary: 'fix the parser' },
+        { ...mockCommit(1, []), summary: 'fix the renderer' },
+      ];
+      const el = await mountList({
+        repositoryPath: '/repo/demo',
+        searchFilter: {
+          query: 'fix',
+          author: '',
+          dateFrom: '',
+          dateTo: '',
+          filePath: '',
+          branch: '',
+        },
+      });
+      const notices = events(el, 'graph-notice');
+      const dt = armDrag(el, 0);
+      const e = dragOver(el, 1, 'top', dt);
+      expect(e.defaultPrevented, 'forbidden under the filter').to.be.false;
+      expect(notices, 'one hint').to.have.lengthOf(1);
+      expect(notices[0].message as string, 'points at the filter').to.contain('filter');
+      dragOver(el, 1, 'top', dt);
+      expect(notices, 'the hint is throttled per drag session').to.have.lengthOf(1);
+    });
+
+    it('an incomplete history forbids the drop', async () => {
+      mockResponses.get_commit_total = () => 50; // more than the 5 loaded
+      const el = await mountList({ repositoryPath: '/repo/demo' });
+      const notices = events(el, 'graph-notice');
+      const dt = armDrag(el, 1);
+      const e = dragOver(el, 0, 'top', dt);
+      expect(e.defaultPrevented, 'forbidden while the history is incomplete').to.be.false;
+      expect(notices, 'one hint').to.have.lengthOf(1);
+      expect(notices[0].message as string, 'points at the full load').to.contain('full history');
+    });
+
+    it('an operation in progress forbids silently', async () => {
+      const el = await mountList({ repositoryPath: '/repo/demo' });
+      expect(tryAcquireRefOp('/repo/demo'), 'the lock is claimed').to.be.true;
+      const notices = events(el, 'graph-notice');
+      const dt = armDrag(el, 1);
+      const e = dragOver(el, 0, 'top', dt);
+      expect(e.defaultPrevented, 'forbidden while an operation runs').to.be.false;
+      expect(notices, 'silent — the slice-1 busy pattern').to.have.lengthOf(0);
+      await el.updateComplete;
+      expect(hasIndicator(rows(el)[0]), 'no indicator').to.be.false;
+    });
+
+    it('a merge in the replayed range forbids and points at interactive rebase', async () => {
+      mockResponses.get_commit_history = () => [
+        { ...mockCommit(0, [1]) },
+        { ...mockCommit(1, [2]) },
+        { ...mockCommit(2, []), parentIds: ['oid3', 'oidX'] }, // the merge
+        { ...mockCommit(3, [4]) },
+        { ...mockCommit(4, []) },
+      ];
+      const el = await mountList({ repositoryPath: '/repo/demo' });
+      const notices = events(el, 'graph-notice');
+      const dt = armDrag(el, 0); // drag the tip …
+      const e = dragOver(el, 4, 'top', dt); // … above the root
+      expect(e.defaultPrevented, 'forbidden with a merge in range').to.be.false;
+      expect(notices, 'one hint').to.have.lengthOf(1);
+      expect(
+        notices[0].message as string,
+        'the Q2 hint names interactive rebase',
+      ).to.contain('interactive rebase');
+    });
+
+    it('a no-op slot shows no indicator', async () => {
+      const el = await mountList({ repositoryPath: '/repo/demo' });
+      const notices = events(el, 'graph-notice');
+      const dt = armDrag(el, 0); // drag the tip …
+      const e = dragOver(el, 1, 'top', dt); // … above oid1 — its current slot
+      expect(e.defaultPrevented, 'a no-op is not accepted (R9)').to.be.false;
+      expect(notices, 'silent').to.have.lengthOf(0);
+      await el.updateComplete;
+      expect(hasIndicator(rows(el)[1]), 'no indicator').to.be.false;
+    });
+
+    it('dragend clears the indicator and the drag state', async () => {
+      const el = await mountList({ repositoryPath: '/repo/demo' });
+      const dt = armDrag(el, 1);
+      dragOver(el, 0, 'top', dt); // light the indicator on oid0
+      await el.updateComplete;
+      expect(rows(el)[0].classList.contains('reorder-above'), 'indicator shown').to.be.true;
+      rows(el)[1].dispatchEvent(new DragEvent('dragend', { bubbles: true }));
+      await el.updateComplete;
+      expect(rows(el)[0].classList.contains('reorder-above'), 'indicator cleared').to.be.false;
+    });
+
+    it('a side-tip commit outside the HEAD history is not a valid target', async () => {
+      mockResponses.get_commit_history = () => [
+        { ...mockCommit(0, [1]) }, // tip, HEAD
+        { ...mockCommit(1, [2]) },
+        { ...mockCommit(2, [3]) },
+        { ...mockCommit(3, []) }, // main root
+        { ...mockCommit(4, []), parentIds: ['oid2'] }, // diverged side tip
+      ];
+      const el = await mountList({ repositoryPath: '/repo/demo' });
+      const notices = events(el, 'graph-notice');
+      const dt = armDrag(el, 0);
+      const e = dragOver(el, 4, 'top', dt); // target the side tip
+      expect(e.defaultPrevented, 'off-HEAD is not a valid target').to.be.false;
+      expect(notices, 'one hint').to.have.lengthOf(1);
+      expect(
+        notices[0].message as string,
+        'names the current-branch constraint',
+      ).to.contain('current branch');
+    });
   });
 });

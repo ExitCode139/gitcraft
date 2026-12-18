@@ -29,6 +29,8 @@ import { getRefsByCommit } from '../../services/git/diff-blame.ts';
 import type { Commit, RefInfo, RefsByCommit } from '../../types/git.types.ts';
 import { dragDropService } from '../../services/drag-drop.service.ts';
 import type { DragItem } from '../../services/drag-drop.service.ts';
+import { computeReorder } from './commit-reorder.ts';
+import { isRefOpRunning } from '../../utils/ref-lock.ts';
 
 /** The graph filter shape, mirrored from ui-shell's SearchFilter. */
 export interface UiSearchFilter {
@@ -119,6 +121,9 @@ export class UiCommitList extends LitElement {
       cursor: pointer;
       border-left: 2px solid transparent;
       box-sizing: border-box;
+      /* P2b slice 2: the insertion indicator is an absolute overlay anchored to
+         the row, so it never adds to the row's exact height. */
+      position: relative;
     }
 
     .commit-row:hover {
@@ -128,6 +133,32 @@ export class UiCommitList extends LitElement {
     .commit-row.selected {
       background: var(--bg-selected);
       border-left-color: var(--accent);
+    }
+
+    /* P2b slice 2: insertion indicator — a 2px accent line on the edge the
+       dragged commit would land against. Overlay only; row height untouched. */
+    .commit-row.reorder-above::before,
+    .commit-row.reorder-below::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: var(--accent);
+      pointer-events: none;
+    }
+
+    .commit-row.reorder-above::before {
+      top: 0;
+    }
+
+    .commit-row.reorder-below::after {
+      bottom: 0;
+    }
+
+    /* P2b slice 2: the row being dragged dims in place. */
+    .commit-row.dragging {
+      opacity: 0.5;
     }
 
     /* Tower's signature graph lane: a vertical stem with a commit dot, always
@@ -334,6 +365,19 @@ export class UiCommitList extends LitElement {
   @state() private selectedOid: string | null = null;
   @state() private listScrollTop = 0;
   @state() private viewportRows = 10;
+
+  /**
+   * P2b slice 2 — reorder drop targets. `draggedOid` is the commit this list
+   * started dragging (armed on dragstart, cleared on dragend); it is what lets
+   * a dragover tell "my commit is in flight" from an unrelated drag. The data
+   * Transfer wire is NOT readable during dragover (protected mode), so the
+   * component tracks its own drag the same way the branch list tracks its
+   * cherry-pick source. `reorderInsert` is the live insertion indicator.
+   */
+  @state() private draggedOid: string | null = null;
+  @state() private reorderInsert: { oid: string; side: 'above' | 'below' } | null = null;
+  /** Guard hints fire at most once per drag session (R6 throttling). */
+  private reorderHintShown = false;
 
   private loadVersion = 0;
   private commitTotal: number | null = null;
@@ -882,21 +926,125 @@ export class UiCommitList extends LitElement {
     e.dataTransfer?.setData('application/json', dragDropService.createDragData(item));
     if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
     dragDropService.startDrag(item);
+    // P2b slice 2: arm the reorder drop targets. The wire payload above is for
+    // OTHER drop zones (the branch list's cherry-pick); within this list the
+    // dragover handler reads `draggedOid` because dataTransfer is protected
+    // during dragover. A fresh session also re-arms the once-per-drag hint.
+    this.draggedOid = commit.oid;
+    this.reorderHintShown = false;
+  }
+
+  /**
+   * P2b slice 2 — reorder drop target. Runs the pure computation on every
+   * dragover: when it yields a valid insertion, accept the drop (preventDefault
+   * + move effect) and light the indicator; otherwise stay forbidden and, per
+   * the guard, either say nothing (busy — the slice-1 pattern, no-op — same
+   * forbidden look, R9) or hint once (filter / incomplete / merge / root /
+   * off-HEAD). The reorder itself executes on drop (Task 3); this handler only
+   * decides accept/refuse and shows the indicator.
+   */
+  private handleRowDragOver(e: DragEvent, commit: Commit): void {
+    const dragged = this.draggedOid;
+    if (dragged === null) return; // not this list's drag session
+    if (commit.oid === dragged) return; // a self drop is never an insertion
+    // Q4 guards — a filtered or partially-loaded list does not show the whole
+    // reorderable history, so refuse and say why (hint throttled per session).
+    if (this.searchFilter?.query?.trim() || this.refFilter) {
+      this.reorderHint('Reorder needs the full history — clear the filter first');
+      return;
+    }
+    if (!this.hasCompletedLoad || this.hasMore) {
+      this.reorderHint('Reorder needs the full history — keep scrolling until it is fully loaded');
+      return;
+    }
+    // Slice-1 busy pattern: a running operation forbids SILENTLY (no hint) —
+    // the whole-repo lock is already reported by whoever holds it.
+    if (isRefOpRunning(this.repositoryPath)) return;
+
+    const side = this.reorderSideAt(e, e.currentTarget as HTMLElement);
+    const result = computeReorder(this.commits, this.getHeadOid(), dragged, commit.oid, side);
+    if (!result.ok) {
+      if (result.reason === 'merge-in-range') {
+        this.reorderHint('History contains merges — use interactive rebase');
+      } else if (result.reason === 'no-base') {
+        this.reorderHint('Cannot reorder from the root commit');
+      } else if (result.reason === 'not-reachable') {
+        this.reorderHint('Only commits on the current branch history can be reordered');
+      }
+      // 'noop' stays silent (R9): the forbidden look, no hint.
+      return;
+    }
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    this.reorderInsert = { oid: commit.oid, side };
+  }
+
+  /** Clear the indicator when the pointer leaves the row it was lit on. */
+  private handleRowDragLeave(e: DragEvent, commit: Commit): void {
+    const row = e.currentTarget as HTMLElement;
+    const to = e.relatedTarget as Node | null;
+    if (to && row.contains(to)) return; // moved onto a child, still inside
+    if (this.reorderInsert?.oid === commit.oid) this.reorderInsert = null;
+  }
+
+  /**
+   * P2b slice 2 — drop placeholder. Task 2 stops at "accept + indicator"; the
+   * reorder_commits execution replaces this in Task 3. Preventing default here
+   * keeps the browser from navigating to the drag data on a refused-then-
+   * accepted drop.
+   */
+  private handleRowDrop(e: DragEvent): void {
+    e.preventDefault();
+    this.reorderInsert = null;
+  }
+
+  /** End of the drag session: clear every piece of reorder state. */
+  private handleRowDragEnd(): void {
+    this.draggedOid = null;
+    this.reorderInsert = null;
+    this.reorderHintShown = false;
+    dragDropService.endDrag();
+  }
+
+  /** Which half of the row the pointer is over: 'above' = the top half. */
+  private reorderSideAt(e: DragEvent, row: HTMLElement): 'above' | 'below' {
+    const rect = row.getBoundingClientRect();
+    return e.clientY < rect.top + rect.height / 2 ? 'above' : 'below';
+  }
+
+  /** Emit a guard hint at most once per drag session (R6). */
+  private reorderHint(message: string): void {
+    if (this.reorderHintShown) return;
+    this.reorderHintShown = true;
+    this.notify({ message, type: 'info' });
   }
 
   private renderRow(commit: Commit) {
     const refs = this.refsByCommit[commit.oid] ?? [];
     const selected = commit.oid === this.selectedOid;
+    // P2b slice 2: the insertion indicator rides on the row's class list. The
+    // indicator itself is an absolute overlay (::before/::after), so the
+    // windowed list's exact row height never changes.
+    const insertClass =
+      this.reorderInsert?.oid === commit.oid
+        ? this.reorderInsert.side === 'above'
+          ? 'reorder-above'
+          : 'reorder-below'
+        : '';
+    const draggingClass = this.draggedOid === commit.oid ? 'dragging' : '';
     return html`
       <button
-        class="commit-row ${selected ? 'selected' : ''}"
+        class="commit-row ${selected ? 'selected' : ''} ${insertClass} ${draggingClass}"
         data-oid=${commit.oid}
         role="option"
         aria-selected=${selected ? 'true' : 'false'}
         title=${commit.oid}
         draggable="true"
         @dragstart=${(e: DragEvent) => this.handleRowDragStart(e, commit)}
-        @dragend=${() => dragDropService.endDrag()}
+        @dragover=${(e: DragEvent) => this.handleRowDragOver(e, commit)}
+        @dragleave=${(e: DragEvent) => this.handleRowDragLeave(e, commit)}
+        @drop=${(e: DragEvent) => this.handleRowDrop(e)}
+        @dragend=${() => this.handleRowDragEnd()}
         @click=${(e: MouseEvent) => this.handleRowClick(e, commit.oid)}
         @dblclick=${(e: MouseEvent) => this.handleRowDblClick(e, commit.oid)}
       >
