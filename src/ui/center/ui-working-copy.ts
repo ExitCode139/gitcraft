@@ -609,6 +609,113 @@ export class UiWorkingCopy extends LitElement {
     );
   }
 
+  // ── P3-b: keyboard staging (selection-aware s/u) ──────────────────────────
+
+  /** The flat row list in RENDER order (Staged, Changes, Untracked). */
+  private flatRows(): StatusEntry[] {
+    return [...this.stagedEntries, ...this.changesEntries, ...this.untrackedEntries];
+  }
+
+  /**
+   * Local keyboard handler on the list container (data-keyboard-nav — the
+   * service carve-out keeps s/u and the arrows local while focus is inside).
+   * Arrows move the selection AND focus (S5B-R2: focus keeps later s/u on
+   * this path, and Enter/Space on the focused button still opens the diff
+   * natively). s/u delegate to handleStageKey.
+   */
+  private handleListKeydown(e: KeyboardEvent): void {
+    const rows = this.flatRows();
+    if (rows.length === 0) return;
+
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const current = this.selectedFile
+        ? rows.findIndex((r) => r.path === this.selectedFile!.path)
+        : -1;
+      const delta = e.key === 'ArrowDown' ? 1 : -1;
+      const next =
+        current < 0
+          ? (e.key === 'ArrowDown' ? 0 : rows.length - 1)
+          : Math.min(rows.length - 1, Math.max(0, current + delta));
+      const entry = rows[next];
+      if (!entry) return;
+      this.selectedFile = entry;
+      // Focus + scroll AFTER the re-render: the selected class paints with
+      // it, and the focused button stays inside the carve-out surface.
+      void this.updateComplete.then(() => {
+        const rowEl = this.shadowRoot?.querySelector<HTMLElement>(
+          `.wc-file[data-path='${entry.path}']`,
+        );
+        rowEl?.focus();
+        rowEl?.scrollIntoView({ block: 'nearest' });
+      });
+      return;
+    }
+
+    if (e.key === 's' || e.key === 'u') {
+      e.preventDefault();
+      void this.handleStageKey(e.key);
+    }
+  }
+
+  /**
+   * s/u with a selection acts on the SELECTED row (S5B-R1). A selection that
+   * went stale falls back to the all-files semantics (S5B-R4); a row already
+   * in the target state (staged + s, unstaged + u) is a no-op; a conflicted
+   * selection + s is refused with a warning (S5B-R3, symmetric to stageAll's
+   * conflict exclusion). The optimistic path and feedback channels are the
+   * stageAll ones — zero new surfaces.
+   */
+  private async handleStageKey(key: 's' | 'u'): Promise<void> {
+    const repoPath = this.repositoryPath;
+    if (!repoPath) return;
+    await this.loadStatus();
+
+    const selected = this.selectedFile;
+    if (selected) {
+      if (key === 's') {
+        const fresh = this.entries.find((x) => x.path === selected.path && !x.isStaged);
+        if (fresh) {
+          if (fresh.isConflicted) {
+            showToast(
+              `"${fresh.path}" is conflicted — resolve it in the merge editor first`,
+              'warning',
+            );
+            return;
+          }
+          await this.applyOptimistic(
+            optimisticStageEntries,
+            () => stageFiles(repoPath, { paths: [fresh.path] }),
+            'Failed to stage files',
+          );
+          return;
+        }
+        // Stale or already staged: s on a staged selection is a no-op (the
+        // row IS the target state); a vanished selection falls through.
+        if (this.entries.some((x) => x.path === selected.path && x.isStaged)) return;
+      } else {
+        const fresh = this.entries.find((x) => x.path === selected.path && x.isStaged);
+        if (fresh) {
+          await this.applyOptimistic(
+            optimisticUnstageEntries,
+            () => unstageFiles(repoPath, { paths: [fresh.path] }),
+            'Failed to unstage files',
+          );
+          return;
+        }
+        // Unstaged selection + u is a no-op; a vanished selection falls through.
+        if (this.entries.some((x) => x.path === selected.path)) return;
+      }
+    }
+
+    // No selection, or the selection went stale: the all-files semantics.
+    if (key === 's') {
+      await this.stageAll();
+    } else {
+      await this.unstageAll();
+    }
+  }
+
   // ── File drag → stage (P2b slice 3) ───────────────────────────────────────
 
   /**
@@ -956,7 +1063,11 @@ export class UiWorkingCopy extends LitElement {
     return html`
       <div class="wc-main">
         <div class="wc-table-wrap">
-          <div class="view-body">
+          <div
+            class="view-body"
+            data-keyboard-nav
+            @keydown=${this.handleListKeydown}
+          >
             ${this.error
               ? html`<div class="error" role="alert">${this.error}</div>`
               : html`

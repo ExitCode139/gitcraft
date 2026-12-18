@@ -1319,3 +1319,173 @@ describe('file drag â†’ stage (P2b slice 3)', () => {
     expect(toast!.message).to.contain('index locked');
   });
 });
+// ©¤©¤ P3-b: keyboard staging (selection-aware s/u + arrow navigation) ©¤©¤©¤©¤©¤©¤©¤©¤©¤
+// The list container is a local keyboard-nav surface (data-keyboard-nav):
+// ArrowUp/Down move the selection (and focus) down the rendered rows, and
+// s/u act on the SELECTED row ¡ª falling back to the all-files semantics when
+// nothing is selected or the selection went stale (S5B-R1/R4). The public
+// stageAll()/unstageAll() contract is untouched.
+describe('keyboard staging (P3-b)', () => {
+  const threeChanges = [
+    entry('a.txt', 'modified', false),
+    entry('b.txt', 'modified', false),
+    entry('c.txt', 'modified', false),
+  ];
+
+  function statusMock(entries: StatusEntry[]): void {
+    mockInvoke = (command: string) => {
+      if (command === 'get_status') return Promise.resolve(entries);
+      return Promise.resolve(null);
+    };
+  }
+
+  function pressKey(el: LitElement, key: string, on?: HTMLElement): void {
+    const target = on ?? el.shadowRoot!.querySelector('.view-body')!;
+    target.dispatchEvent(
+      new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+    );
+  }
+
+  function selectedPath(el: LitElement): string | null {
+    const sel = el.shadowRoot!.querySelector('.wc-file.selected');
+    return sel?.getAttribute('data-path') ?? null;
+  }
+
+  beforeEach(() => {
+    invokeCalls.length = 0;
+    resetRefOpLocks();
+    uiStore.setState({ toasts: [] });
+  });
+
+  it('the list container is a local keyboard-nav surface', async () => {
+    statusMock(threeChanges);
+    const el = await mountView();
+    expect(
+      el.shadowRoot!.querySelector('.view-body[data-keyboard-nav]'),
+      'the carve-out contract attribute is present',
+    ).to.exist;
+  });
+
+  it('ArrowDown selects the first row, then walks down; focus follows', async () => {
+    statusMock(threeChanges);
+    const el = await mountView();
+    expect(selectedPath(el), 'nothing selected initially').to.be.null;
+
+    pressKey(el, 'ArrowDown');
+    await el.updateComplete;
+    expect(selectedPath(el), 'first press selects the first row').to.equal('a.txt');
+
+    pressKey(el, 'ArrowDown', rowFor(el, 'a.txt'));
+    await el.updateComplete;
+    expect(selectedPath(el), 'second press moves to the second row').to.equal('b.txt');
+    expect(
+      el.shadowRoot!.activeElement === rowFor(el, 'b.txt'),
+      'focus follows the selection',
+    ).to.be.true;
+  });
+
+  it('ArrowUp on the first row keeps the selection at the boundary', async () => {
+    statusMock(threeChanges);
+    const el = await mountView();
+    pressKey(el, 'ArrowDown');
+    await el.updateComplete;
+    pressKey(el, 'ArrowUp', rowFor(el, 'a.txt'));
+    await el.updateComplete;
+    expect(selectedPath(el), 'the boundary holds').to.equal('a.txt');
+  });
+
+  it('s stages the selected row only', async () => {
+    statusMock(threeChanges);
+    const el = await mountView();
+    pressKey(el, 'ArrowDown');
+    await el.updateComplete;
+    invokeCalls.length = 0;
+
+    pressKey(el, 's', rowFor(el, 'a.txt'));
+    await new Promise((r) => setTimeout(r, 50));
+    await el.updateComplete;
+
+    const stageCalls = invokeCalls.filter((c) => c.command === 'stage_files');
+    expect(stageCalls, 'stage_files ran once').to.have.lengthOf(1);
+    expect((stageCalls[0].args as { paths?: string[] }).paths).to.deep.equal(['a.txt']);
+  });
+
+  it('u unstages the selected staged row only', async () => {
+    statusMock([entry('a.txt', 'modified', true), entry('b.txt', 'modified', false)]);
+    const el = await mountView();
+    pressKey(el, 'ArrowDown'); // first rendered row = the staged a.txt
+    await el.updateComplete;
+    invokeCalls.length = 0;
+
+    pressKey(el, 'u', rowFor(el, 'a.txt'));
+    await new Promise((r) => setTimeout(r, 50));
+    await el.updateComplete;
+
+    const unstageCalls = invokeCalls.filter((c) => c.command === 'unstage_files');
+    expect(unstageCalls, 'unstage_files ran once').to.have.lengthOf(1);
+    expect((unstageCalls[0].args as { paths?: string[] }).paths).to.deep.equal(['a.txt']);
+  });
+
+  it('s on a conflicted selection warns and stages nothing', async () => {
+    statusMock([entry('c.txt', 'modified', false, true)]);
+    const el = await mountView();
+    pressKey(el, 'ArrowDown');
+    await el.updateComplete;
+    invokeCalls.length = 0;
+
+    pressKey(el, 's', rowFor(el, 'c.txt'));
+    await new Promise((r) => setTimeout(r, 50));
+    await el.updateComplete;
+
+    expect(
+      invokeCalls.some((c) => c.command === 'stage_files'),
+      'no command ran',
+    ).to.be.false;
+    const warning = uiStore.getState().toasts.find((t) => t.type === 'warning');
+    expect(warning, 'the conflicted refusal surfaced').to.exist;
+    expect(warning!.message).to.contain('merge editor');
+  });
+
+  it('s with a selection that went stale falls back to the full set', async () => {
+    // a.txt was selected, then vanished from the working tree externally.
+    let live = [...threeChanges];
+    mockInvoke = (command: string) => {
+      if (command === 'get_status') return Promise.resolve(live);
+      return Promise.resolve(null);
+    };
+    const el = await mountView();
+    pressKey(el, 'ArrowDown');
+    await el.updateComplete;
+
+    live = [entry('b.txt', 'modified', false), entry('c.txt', 'modified', false)];
+    invokeCalls.length = 0;
+    pressKey(el, 's');
+    await new Promise((r) => setTimeout(r, 50));
+    await el.updateComplete;
+
+    const stageCalls = invokeCalls.filter((c) => c.command === 'stage_files');
+    expect(stageCalls, 'the fallback ran').to.have.lengthOf(1);
+    expect((stageCalls[0].args as { paths?: string[] }).paths).to.deep.equal([
+      'b.txt',
+      'c.txt',
+    ]);
+  });
+
+  it('s without a selection stages everything (global-path parity)', async () => {
+    statusMock(threeChanges);
+    const el = await mountView();
+    invokeCalls.length = 0;
+
+    pressKey(el, 's');
+    await new Promise((r) => setTimeout(r, 50));
+    await el.updateComplete;
+
+    const stageCalls = invokeCalls.filter((c) => c.command === 'stage_files');
+    expect(stageCalls, 'the full-set path ran').to.have.lengthOf(1);
+    expect((stageCalls[0].args as { paths?: string[] }).paths).to.deep.equal([
+      'a.txt',
+      'b.txt',
+      'c.txt',
+    ]);
+  });
+});
