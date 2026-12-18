@@ -27,10 +27,28 @@ export class UiKeyboardShortcutsDialog extends LitElement {
     css`
       /* P3-d K8: the dialog adopts <ui-modal> for its chrome (role=dialog,
          aria-modal, Tab trap, focus save/restore, overlay-stack). The host
-         generates no box of its own — ui-modal is fixed-positioned and shows
-         or hides itself off its bound open property. */
+         still owns the open/closed box contract the e2e suite asserts on
+         ([open] must be visible): when open it is a viewport-sized fixed
+         box, but pointer-events:none so it never swallows a click — the
+         nested ui-modal restores pointer-events for itself (the property
+         inherits, so without this the backdrop would be dead). */
       :host {
-        display: contents;
+        display: none;
+      }
+
+      :host([open]) {
+        display: block;
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: var(--z-modal, 200);
+        pointer-events: none;
+      }
+
+      :host([open]) ui-modal {
+        pointer-events: auto;
       }
 
       /* P3-d K8: ui-modal renders the title bar and close button, so the
