@@ -163,3 +163,106 @@ describe('ui-keyboard-shortcuts-dialog recording mode', () => {
     }
   });
 });
+
+/**
+ * P3-d K8/K9: the dialog was a bare overlay — no role, no aria-modal, no Tab
+ * trap, no focus save/restore, mouse-only rebind targets (a <div>), and a
+ * reset button visible only on hover. It also documented none of the keys
+ * that work INSIDE a view (hunk navigation, hunk stage/unstage, Ctrl+C SHA),
+ * so those keys were invisible to every user who never guessed to try them.
+ */
+describe('ui-keyboard-shortcuts-dialog a11y & local-key help (P3-d)', () => {
+  afterEach(() => {
+    keyboardService.setEnabled(true);
+    resetOverlayStack();
+  });
+
+  it('renders through ui-modal, so it has role=dialog and aria-modal', async () => {
+    const el = await openDialog();
+    const modal = el.shadowRoot?.querySelector('ui-modal');
+    expect(modal, 'the dialog must adopt the ui-modal primitive').to.exist;
+    const inner = modal?.shadowRoot?.querySelector('.modal') as HTMLElement | null;
+    expect(inner?.getAttribute('role'), 'role=dialog').to.equal('dialog');
+    expect(inner?.getAttribute('aria-modal'), 'aria-modal=true').to.equal('true');
+  });
+
+  it('exposes a real button as the rebind target (keyboard reachable)', async () => {
+    // The dialog renders one row per REGISTERED binding; the shell registers
+    // the real shortcuts, a bare test fixture has none — register a probe so
+    // there is a row to inspect.
+    keyboardService.register('test-rebind-target', {
+      key: 'y',
+      action: () => undefined,
+      description: 'rebind target probe',
+      category: 'Test',
+    });
+    const el = await openDialog();
+    try {
+      const btn = el.shadowRoot?.querySelector('button.shortcut-keys.editable');
+      // String comparison, never the element: a failing chai assertion holding
+      // a live DOM node hangs mocha's error formatter (circular refs).
+      expect(btn !== null, 'the rebind target must be a <button>, not a <div>').to.be.true;
+      expect(btn?.tagName, 'it really is a BUTTON').to.equal('BUTTON');
+    } finally {
+      keyboardService.unregister('test-rebind-target');
+    }
+  });
+
+  it('documents the keys that work inside a view (K9)', async () => {
+    const el = await openDialog();
+    const text = el.shadowRoot?.textContent ?? '';
+    expect(text.includes('Within views'), 'a Within views section').to.be.true;
+    expect(text.includes('Next hunk'), 'hunk navigation documented').to.be.true;
+    expect(text.includes('Copy commit SHA'), 'Ctrl+C documented').to.be.true;
+  });
+
+  it('documents the vim local keys / and o when vim mode is on (K9)', async () => {
+    const el = await openDialog();
+    (el as unknown as { vimMode: boolean }).vimMode = true;
+    await el.updateComplete;
+    const text = el.shadowRoot?.textContent ?? '';
+    expect(text.includes('Search'), 'vim / search documented').to.be.true;
+    expect(text.includes('Open selection'), 'vim o select documented').to.be.true;
+  });
+
+  it('Escape during recording cancels the recording but keeps the dialog open', async () => {
+    keyboardService.register('test-esc-recording', {
+      key: 'y',
+      action: () => undefined,
+      description: 'recording-escape probe',
+      category: 'Test',
+    });
+    const el = await openDialog();
+    try {
+      internalOf(el).startEditing('test-esc-recording');
+      await el.updateComplete;
+
+      // Escape means "cancel the capture" while recording — it must NOT fall
+      // through to ui-modal's Escape-close. The dialog's listener registers
+      // first (connectedCallback before the nested ui-modal exists) and shields
+      // with stopImmediatePropagation.
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      await el.updateComplete;
+
+      expect(internalOf(el).editingId, 'recording cancelled').to.be.null;
+      expect(el.open, 'the dialog must stay open').to.be.true;
+    } finally {
+      keyboardService.unregister('test-esc-recording');
+    }
+  });
+
+  it('closes through the modal close button and dispatches close', async () => {
+    const el = await openDialog();
+    let closed = 0;
+    el.addEventListener('close', () => closed++);
+
+    const modal = el.shadowRoot?.querySelector('ui-modal');
+    const closeBtn = modal?.shadowRoot?.querySelector('.close-btn') as HTMLButtonElement | null;
+    expect(closeBtn !== null, 'ui-modal renders a close button').to.be.true;
+    closeBtn?.click();
+    await el.updateComplete;
+
+    expect(el.open, 'the dialog closed').to.be.false;
+    expect(closed, 'the host close event fired once').to.equal(1);
+  });
+});

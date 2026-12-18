@@ -1,3 +1,11 @@
+/* eslint-disable gitcraft/overlay-stack-membership -- P3-d K8: this dialog
+   delegates Escape ownership to its nested <ui-modal>, which joins the overlay
+   stack itself (push on open, remove on close/disconnect, topmost gate). The
+   dialog's own document keydown listener only CAPTURES keys during rebind
+   recording — it never dismisses on Escape — and shields ui-modal's handlers
+   with stopImmediatePropagation while recording, so a stale stack check here
+   would be dead code at best and a second close path at worst. */
+
 /**
  * Keyboard Shortcuts Help Dialog
  * Shows all available keyboard shortcuts organized by category
@@ -9,102 +17,29 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { keyboardService, type Shortcut, type ShortcutBinding } from '../../services/keyboard.service.ts';
 import { showConfirm } from '../../services/dialog.service.ts';
-import { pushOverlay, removeOverlay, isTopOverlay } from '../../utils/overlay-stack.ts';
 import '../common/ui-toggle.ts';
+import '../common/ui-modal.ts';
 
 @customElement('ui-keyboard-shortcuts-dialog')
 export class UiKeyboardShortcutsDialog extends LitElement {
   static styles = [
     sharedStyles,
     css`
+      /* P3-d K8: the dialog adopts <ui-modal> for its chrome (role=dialog,
+         aria-modal, Tab trap, focus save/restore, overlay-stack). The host
+         generates no box of its own — ui-modal is fixed-positioned and shows
+         or hides itself off its bound open property. */
       :host {
-        display: none;
-        position: fixed;
-        top: 0;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        z-index: var(--z-modal, 200);
+        display: contents;
       }
 
-      :host([open]) {
+      /* P3-d K8: ui-modal renders the title bar and close button, so the
+         dialog's own header styles are gone. Reset All moved to the top of
+         the body (it was a header action before). */
+      .body-actions {
         display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-
-      .overlay {
-        position: absolute;
-        top: 0;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        background: rgba(10, 14, 20, 0.45);
-      }
-
-      .dialog {
-        position: relative;
-        display: flex;
-        flex-direction: column;
-        width: 600px;
-        max-width: 90vw;
-        max-height: 80vh;
-        background: var(--bg);
-        border: 1px solid var(--border);
-        border-radius: 11px;
-        box-shadow: var(--shadow);
-        overflow: hidden;
-      }
-
-      .header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 13px 16px;
-        border-bottom: 1px solid var(--border);
-        background: var(--bg-tertiary);
-      }
-
-      .header-left {
-        display: flex;
-        align-items: center;
-        gap: var(--spacing-sm);
-      }
-
-      .header-icon {
-        width: 20px;
-        height: 20px;
-        color: var(--accent);
-      }
-
-      .title {
-        font-size: 13px;
-        font-weight: 600;
-        color: var(--text);
-      }
-
-      .close-btn {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        width: 28px;
-        height: 28px;
-        border: none;
-        border-radius: var(--radius-sm);
-        background: transparent;
-        color: var(--text-2);
-        cursor: pointer;
-        transition: all var(--transition-fast);
-      }
-
-      .close-btn:hover {
-        background: var(--bg-hover);
-        color: var(--text);
-      }
-
-      .close-btn svg {
-        width: 16px;
-        height: 16px;
+        justify-content: flex-end;
+        padding-bottom: var(--spacing-sm);
       }
 
       .content {
@@ -183,13 +118,14 @@ export class UiKeyboardShortcutsDialog extends LitElement {
         color: var(--text-3);
       }
 
+      /* The footer now lives in ui-modal's .modal-foot slot, which already
+         draws the border-top and padding — only the layout stays here. */
       .footer {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        padding: 12px 16px;
-        border-top: 1px solid var(--border);
-        background: var(--bg-tertiary);
+        gap: var(--spacing-md);
+        width: 100%;
         font-size: var(--font-size-xs);
         color: var(--text-3);
       }
@@ -224,6 +160,22 @@ export class UiKeyboardShortcutsDialog extends LitElement {
 
       .shortcut-keys.editable:hover {
         background: var(--bg-hover);
+      }
+
+      /* P3-d K8: the rebind target is a real <button> now (keyboard
+         reachable, announced by screen readers). Reset the UA chrome so it
+         keeps the old inline look, and make focus visible — the old <div>
+         could not be focused at all. */
+      button.shortcut-keys.editable {
+        background: none;
+        border: none;
+        font: inherit;
+        color: inherit;
+      }
+
+      button.shortcut-keys.editable:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
       }
 
       .shortcut-keys.recording {
@@ -265,7 +217,8 @@ export class UiKeyboardShortcutsDialog extends LitElement {
         margin-left: 8px;
       }
 
-      .shortcut-row:hover .reset-btn {
+      .shortcut-row:hover .reset-btn,
+      .reset-btn:focus-visible {
         opacity: 1;
       }
 
@@ -277,12 +230,6 @@ export class UiKeyboardShortcutsDialog extends LitElement {
       .reset-btn svg {
         width: 14px;
         height: 14px;
-      }
-
-      .header-actions {
-        display: flex;
-        align-items: center;
-        gap: var(--spacing-sm);
       }
 
       .reset-all-btn {
@@ -326,14 +273,10 @@ export class UiKeyboardShortcutsDialog extends LitElement {
 
   private settingsUnsubscribe?: () => void;
 
-  updated(changedProps: Map<string, unknown>): void {
-    // Announce/withdraw overlay ownership of Escape. Missing this made a
-    // dialog opened over another one dismiss BOTH on a single keypress:
-    // the one underneath was still stack-top, so its own guard passed.
-    if (changedProps.has('open')) {
-      if (this.open) { pushOverlay(this); } else { removeOverlay(this); }
-    }
-  }
+  // P3-d K8: overlay-stack ownership (pushOverlay/removeOverlay) now belongs
+  // to the nested <ui-modal>, which registers itself when its bound `open`
+  // flips. The dialog must NOT also register — two owners on one stack would
+  // let a single Escape dismiss both this dialog and whatever is underneath.
 
   connectedCallback(): void {
     super.connectedCallback();
@@ -351,18 +294,30 @@ export class UiKeyboardShortcutsDialog extends LitElement {
     if (this.editingId) {
       keyboardService.setEnabled(true);
     }
-    removeOverlay(this);
+    // The nested <ui-modal> removes ITS overlay registration in its own
+    // disconnectedCallback; the dialog is no longer a stack owner.
     document.removeEventListener('keydown', this.handleKeyDown);
     this.settingsUnsubscribe?.();
   }
 
   private handleKeyDown = (e: KeyboardEvent): void => {
-    // Handle recording mode. Gated on `open` as well as editingId: close()
-    // cancels recording, but a stale flag must never let a closed dialog eat
-    // keystrokes and rewrite bindings.
+    // P3-d K8: RECORDING MODE ONLY. In normal mode this dialog no longer owns
+    // Escape — the nested <ui-modal> closes itself (topmost-overlay gated),
+    // so a stale `isTopOverlay(this)` check here would be both dead and, worse,
+    // a SECOND close path racing the modal's.
+    //
+    // During capture this dialog owns the keyboard, and it must be able to
+    // keep ui-modal's Escape-close and Tab-trap from firing underneath the
+    // recording. This listener registers in connectedCallback; ui-modal's
+    // registers when the dialog first renders it — parent before child — so
+    // on the shared `document` node this handler runs FIRST, and
+    // stopImmediatePropagation keeps the modal's handlers from running at all.
+    // (Plain stopPropagation cannot: listeners on the same node all fire.)
+    // keyboardService is already disabled for the capture, so silencing it
+    // here too changes nothing.
     if (this.editingId && this.open) {
       e.preventDefault();
-      e.stopPropagation();
+      e.stopImmediatePropagation();
 
       // Cancel on Escape
       if (e.key === 'Escape') {
@@ -403,17 +358,6 @@ export class UiKeyboardShortcutsDialog extends LitElement {
       }
       return;
     }
-
-    // Normal mode: close on Escape, but only when this dialog is the topmost
-    // overlay. Without that, pressing ? over the clean dialog and then Escape
-    // dismissed BOTH — the clean dialog was still stack-top, so its own guard
-    // passed and it discarded the user's file selection.
-    //
-    // The recording branch above is deliberately NOT gated: it is an explicit
-    // capture mode inside this dialog and already stops propagation.
-    if (e.key === 'Escape' && this.open && isTopOverlay(this)) {
-      this.close();
-    }
   };
 
   private startEditing(id: string): void {
@@ -452,23 +396,21 @@ export class UiKeyboardShortcutsDialog extends LitElement {
     }
   }
 
-  private handleOverlayClick(e: MouseEvent): void {
-    if (e.target === e.currentTarget) {
-      this.close();
-    }
-  }
-
-  private close(): void {
-    // Recording MUST be cancelled here. The recording branch of handleKeyDown
-    // is gated on editingId alone, and this element is rendered
-    // unconditionally, so its document listener stays live forever. Dismissing
-    // mid-recording via the x or the backdrop (neither of which went through
-    // cancelEditing) left editingId set — and every subsequent keystroke
-    // anywhere in the app was then swallowed AND silently rebound that
-    // shortcut, persisted to localStorage, with no dialog on screen to show it.
+  /**
+   * P3-d K8: ui-modal's close paths (its × button, backdrop click, Escape)
+   * all land here. Recording MUST be cancelled — the recording branch of
+   * handleKeyDown is gated on editingId alone and this element's document
+   * listener stays live forever, so dismissing mid-recording without it left
+   * editingId set and every subsequent keystroke anywhere in the app silently
+   * rebound a shortcut.
+   *
+   * NO re-dispatch of 'close': ui-modal's own 'close' is composed and bubbles
+   * to this host, so the shell's @close listener already hears it. Dispatching
+   * again here fired the listener twice per dismissal.
+   */
+  private handleModalClose(): void {
     this.cancelEditing();
     this.open = false;
-    this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }));
   }
 
   private toggleVimMode(): void {
@@ -539,10 +481,12 @@ export class UiKeyboardShortcutsDialog extends LitElement {
       <div class="shortcut-row ${item.isCustomized ? 'customized' : ''}">
         <span class="shortcut-description">${item.description}</span>
         <div class="shortcut-actions" style="display: flex; align-items: center;">
-          <div
+          <button
+            type="button"
             class="shortcut-keys editable ${isEditing ? 'recording' : ''}"
             @click=${() => this.startEditing(item.id)}
-            title="Click to change shortcut"
+            title="Click or press Enter to change shortcut"
+            aria-label="Change shortcut for ${item.description}"
           >
             ${isEditing ? html`
               <span class="key recording-hint">Press a key... (Esc to cancel)</span>
@@ -550,7 +494,7 @@ export class UiKeyboardShortcutsDialog extends LitElement {
               <span class="key">${key}</span>
               ${i < keys.length - 1 ? html`<span class="key-separator"></span>` : ''}
             `)}
-          </div>
+          </button>
           ${item.isCustomized ? html`
             <button
               class="reset-btn"
@@ -615,37 +559,15 @@ export class UiKeyboardShortcutsDialog extends LitElement {
     const categories = Array.from(byCategory.entries());
 
     return html`
-      <div class="overlay" @click=${this.handleOverlayClick}></div>
-      <div class="dialog">
-        <div class="header">
-          <div class="header-left">
-            <svg class="header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="2" y="4" width="20" height="16" rx="2"></rect>
-              <line x1="6" y1="8" x2="6" y2="8"></line>
-              <line x1="10" y1="8" x2="10" y2="8"></line>
-              <line x1="14" y1="8" x2="14" y2="8"></line>
-              <line x1="18" y1="8" x2="18" y2="8"></line>
-              <line x1="6" y1="12" x2="18" y2="12"></line>
-              <line x1="6" y1="16" x2="6" y2="16"></line>
-              <line x1="10" y1="16" x2="14" y2="16"></line>
-              <line x1="18" y1="16" x2="18" y2="16"></line>
-            </svg>
-            <span class="title">Keyboard Shortcuts</span>
-          </div>
-          <div class="header-actions">
-            ${hasCustomBindings ? html`
-              <button class="reset-all-btn" @click=${this.resetAllBindings}>
-                Reset All
-              </button>
-            ` : ''}
-            <button class="close-btn" @click=${this.close}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <line x1="18" y1="6" x2="6" y2="18"></line>
-                <line x1="6" y1="6" x2="18" y2="18"></line>
-              </svg>
+      <ui-modal .open=${this.open} modalTitle="Keyboard Shortcuts" @close=${this.handleModalClose}>
+        ${hasCustomBindings ? html`
+          <div class="body-actions">
+            <button class="reset-all-btn" @click=${this.resetAllBindings}>
+              Reset All
             </button>
           </div>
-        </div>
+        ` : ''}
+
 
         <div class="content">
           ${categories.map(([category, items]) => html`
@@ -681,13 +603,59 @@ export class UiKeyboardShortcutsDialog extends LitElement {
                     <span class="key">Shift</span><span class="key">G</span>
                   </div>
                 </div>
+                <div class="shortcut-row">
+                  <span class="shortcut-description">Search</span>
+                  <div class="shortcut-keys"><span class="key">/</span></div>
+                </div>
+                <div class="shortcut-row">
+                  <span class="shortcut-description">Open selection</span>
+                  <div class="shortcut-keys"><span class="key">o</span></div>
+                </div>
               </div>
             </div>
           ` : ''}
+
+          <!-- P3-d K9: keys that work INSIDE a view. They never appear in the
+          customizable binding list, so documenting them here is the whole point
+          of the section. Verified against ui-diff-view local keydown handler
+          and ui-commit-list Ctrl+C copy-sha. -->
+          <div class="category">
+            <div class="category-title">Within views</div>
+            <div class="shortcuts-list">
+              <div class="shortcut-row">
+                <span class="shortcut-description">Next hunk (diff)</span>
+                <div class="shortcut-keys">
+                  <span class="key">]</span><span class="key-separator"></span>
+                  <span class="key">Alt</span><span class="key">↓</span>
+                </div>
+              </div>
+              <div class="shortcut-row">
+                <span class="shortcut-description">Previous hunk (diff)</span>
+                <div class="shortcut-keys">
+                  <span class="key">[</span><span class="key-separator"></span>
+                  <span class="key">Alt</span><span class="key">↑</span>
+                </div>
+              </div>
+              <div class="shortcut-row">
+                <span class="shortcut-description">Stage current hunk (diff)</span>
+                <div class="shortcut-keys"><span class="key">s</span></div>
+              </div>
+              <div class="shortcut-row">
+                <span class="shortcut-description">Unstage current hunk (diff)</span>
+                <div class="shortcut-keys"><span class="key">u</span></div>
+              </div>
+              <div class="shortcut-row">
+                <span class="shortcut-description">Copy commit SHA (commit list)</span>
+                <div class="shortcut-keys">
+                  <span class="key">Ctrl</span><span class="key">C</span>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
 
-        <div class="footer">
-          <span>Click a shortcut to edit • Press <span class="key">Esc</span> to cancel</span>
+        <div slot="footer" class="footer">
+          <span>Select a shortcut to edit • Press <span class="key">Esc</span> to cancel</span>
           <div class="vim-toggle">
             <label @click=${this.toggleVimMode}>Vim-style navigation</label>
             <ui-toggle
@@ -697,7 +665,7 @@ export class UiKeyboardShortcutsDialog extends LitElement {
             ></ui-toggle>
           </div>
         </div>
-      </div>
+      </ui-modal>
     `;
   }
 }
