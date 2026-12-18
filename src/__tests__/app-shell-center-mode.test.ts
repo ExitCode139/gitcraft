@@ -266,6 +266,90 @@ describe('app-shell center-pane mode', () => {
     expect((prHost as any).repositoryPath).to.equal('/repo/active');
   });
 
+  // ── P3-c: list → detail drill-down inside the pull-requests mode ────────
+  const PR_ROW = {
+    key: 'github-7',
+    number: 7,
+    title: 'A pull request',
+    author: 'octocat',
+    url: 'https://github.com/octo/gitcraft/pull/7',
+    sourceBranch: 'feature/x',
+    targetBranch: 'main',
+    draft: false,
+    status: null,
+  };
+
+  it('a pr-detail-request from the list swaps in the detail; back returns', async () => {
+    const el = await mountShell();
+    (el as any).handleModeChange(
+      new CustomEvent('mode-change', { detail: 'pull-requests' })
+    );
+    await el.updateComplete;
+
+    const prHost = el.shadowRoot!.querySelector('ui-pr-list')!;
+    prHost.dispatchEvent(
+      new CustomEvent('pr-detail-request', {
+        detail: { pr: PR_ROW },
+        bubbles: true,
+        composed: true,
+      })
+    );
+    await el.updateComplete;
+
+    const detail = el.shadowRoot!.querySelector('ui-pr-detail') as any;
+    expect(detail, 'the detail mounted').to.exist;
+    expect(detail.pullRequest).to.include({ number: 7 });
+    expect(detail.repositoryPath, 'pinned to the active repo').to.equal('/repo/active');
+    expect(
+      el.shadowRoot!.querySelector('ui-pr-list'),
+      'the list unmounted while the detail is open',
+    ).to.equal(null);
+
+    detail.dispatchEvent(
+      new CustomEvent('pr-detail-back', { bubbles: true, composed: true })
+    );
+    await el.updateComplete;
+
+    expect(el.shadowRoot!.querySelector('ui-pr-detail'), 'the detail left').to.equal(null);
+    expect(el.shadowRoot!.querySelector('ui-pr-list'), 'the list is back').to.exist;
+  });
+
+  it('a mode switch leaves the PR drill-down', async () => {
+    const el = await mountShell();
+    (el as any).handleModeChange(
+      new CustomEvent('mode-change', { detail: 'pull-requests' })
+    );
+    await el.updateComplete;
+    el.shadowRoot!
+      .querySelector('ui-pr-list')!
+      .dispatchEvent(
+        new CustomEvent('pr-detail-request', {
+          detail: { pr: PR_ROW },
+          bubbles: true,
+          composed: true,
+        })
+      );
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelector('ui-pr-detail'), 'drilled in').to.exist;
+
+    (el as any).handleModeChange(
+      new CustomEvent('mode-change', { detail: 'stashes' })
+    );
+    await el.updateComplete;
+    expect(
+      el.shadowRoot!.querySelector('ui-pr-detail'),
+      'the drill-down cleared with the mode',
+    ).to.equal(null);
+
+    // Coming back lands on the list, not the stale detail.
+    (el as any).handleModeChange(
+      new CustomEvent('mode-change', { detail: 'pull-requests' })
+    );
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelector('ui-pr-list'), 'the list on return').to.exist;
+    expect(el.shadowRoot!.querySelector('ui-pr-detail'), 'no stale detail').to.equal(null);
+  });
+
   // Tower layout (G3): the tags CENTER mode is retired — 'tags' is no longer
   // a valid mode, so a mode-change announcement carrying it is rejected
   // (handleModeChange's CENTER_MODE_SET guard) and nothing changes. The tag

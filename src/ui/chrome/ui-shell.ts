@@ -113,6 +113,8 @@ import '../../ui/sidebar/ui-stash-list.ts';
 // ui-tag-list: no longer imported here — since the Tower-layout G3 tags-pane
 // retirement the left panel imports and hosts it (its Tags tree child).
 import '../../ui/sidebar/ui-pr-list.ts';
+// P3-c: the PR detail drill-down target of the list's pr-detail-request.
+import '../../ui/center/ui-pr-detail.ts';
 // SPIKE-PROBE: remove before P2b — P2a Q2 native file drag-in probe.
 import '../../__tests__/spike-dropzone-probe.ts';
 import '../dialogs/ui-settings-dialog.ts';
@@ -182,7 +184,7 @@ import type { UiGitHubDialog } from '../dialogs/ui-github-dialog.ts';
 import type { UiGitLabDialog } from '../dialogs/ui-gitlab-dialog.ts';
 import type { UiBitbucketDialog } from '../dialogs/ui-bitbucket-dialog.ts';
 import type { UiAzureDevOpsDialog } from '../dialogs/ui-azure-devops-dialog.ts';
-import type { PullRequestProviderId } from '../../services/pull-request.service.ts';
+import type { PullRequestProviderId, SidebarPullRequest } from '../../services/pull-request.service.ts';
 import type { SearchDialogMode } from '../dialogs/ui-search-dialog.ts';
 import type { UiCleanDialog } from '../dialogs/ui-clean-dialog.ts';
 import type { UiExportImportDialog } from '../dialogs/ui-export-import-dialog.ts';
@@ -1025,6 +1027,11 @@ export class AppShell extends LitElement {
   // button, any valid mode switch, and the repo-switch block. NOT persisted —
   // a drill-down is a session gesture, like the selection.
   @state() private openCommitOid: string | null = null;
+
+  // P3-c: the PR drill-down inside the pull-requests center mode. Set by the
+  // list's `pr-detail-request`, cleared by the detail's `pr-detail-back` and
+  // by any valid mode switch (same lifecycle as openCommitOid). NOT persisted.
+  @state() private openPr: SidebarPullRequest | null = null;
 
   // Tower rewrite Task 4: the toolbar's Back/Forward stack (the prototype's
   // pushHistory/hIndex). One entry per nav-relevant state — center mode,
@@ -4201,6 +4208,9 @@ export class AppShell extends LitElement {
     // (all of them announce a mode). Invalid modes return earlier and must NOT
     // clear: a rejected announcement changes nothing.
     this.openCommitOid = null;
+    // P3-c: the PR drill-down dies with the mode too — coming back to
+    // pull-requests lands on the list, not a stale detail.
+    this.openPr = null;
     // A mode switch also leaves the commit-browsing context: drop the selected
     // commit and any pinned diff so the detail dock never shows a STALE commit
     // from the previous mode (the dock's content follows the active mode — e.g.
@@ -6060,11 +6070,26 @@ export class AppShell extends LitElement {
                 ${this.centerMode === 'pull-requests'
                   ? html`
                       <div class="center-mode-pane">
-                        <ui-pr-list
-                          .repositoryPath=${this.activeRepository.repository.path}
-                          .expanded=${true}
-                          @open-provider-connection=${this.handleOpenProviderConnection}
-                        ></ui-pr-list>
+                        ${this.openPr
+                          ? html`
+                              <ui-pr-detail
+                                .repositoryPath=${this.activeRepository.repository.path}
+                                .pullRequest=${this.openPr}
+                                @pr-detail-back=${() => {
+                                  this.openPr = null;
+                                }}
+                              ></ui-pr-detail>
+                            `
+                          : html`
+                              <ui-pr-list
+                                .repositoryPath=${this.activeRepository.repository.path}
+                                .expanded=${true}
+                                @open-provider-connection=${this.handleOpenProviderConnection}
+                                @pr-detail-request=${(e: CustomEvent) => {
+                                  this.openPr = e.detail?.pr ?? null;
+                                }}
+                              ></ui-pr-list>
+                            `}
                       </div>
                     `
                   : ''}

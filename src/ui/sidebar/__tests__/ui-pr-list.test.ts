@@ -140,11 +140,6 @@ async function settle(el: UiPullRequestList): Promise<void> {
   await el.updateComplete;
 }
 
-/** The row handlers hand off to openExternalUrl, which reaches IPC asynchronously. */
-function browserOpened(): Promise<void> {
-  return waitUntil(() => openedUrls().length > 0, 'the pull request to be opened in the browser');
-}
-
 /** Rendered text with template whitespace collapsed, for prose assertions. */
 function text(el: UiPullRequestList): string {
   return (el.shadowRoot!.textContent ?? '').replace(/\s+/g, ' ').trim();
@@ -540,45 +535,70 @@ describe('ui-pr-list', () => {
   });
 
   // ── Click-through ──────────────────────────────────────────────────────
+  // P3-c: a row click no longer goes straight to the browser — it announces
+  // `pr-detail-request` and the shell drills down to ui-pr-detail in the
+  // center pane (the browser path lives in the detail's View-on-provider
+  // button now, S5C-R4).
   describe('click-through', () => {
-    it('opens the pull request in the browser on click', async () => {
+    /** The pr-detail-request announcements the element made. */
+    function detailRequests(el: HTMLElement): Array<Record<string, unknown>> {
+      return (el as unknown as { __prRequests?: Array<Record<string, unknown>> }).__prRequests ?? [];
+    }
+
+    function armRequestCapture(el: UiPullRequestList): void {
+      const seen: Array<Record<string, unknown>> = [];
+      (el as unknown as { __prRequests: Array<Record<string, unknown>> }).__prRequests = seen;
+      el.addEventListener('pr-detail-request', (e: Event) => {
+        seen.push((e as CustomEvent).detail);
+      });
+    }
+
+    it('announces pr-detail-request with the row on click', async () => {
       setupMocks({ pullRequests: [makePr()] });
       const el = await renderList();
+      armRequestCapture(el);
 
       (el.shadowRoot!.querySelector('.pr-item') as HTMLElement).click();
-      await browserOpened();
+      await new Promise((r) => setTimeout(r, 20));
 
-      // openExternalUrl hands the URL to the Tauri shell plugin - the same
-      // route the graph's PR badges take.
-      expect(openedUrls()).to.contain('https://github.com/octo/gitcraft/pull/42');
+      expect(detailRequests(el), 'the event fired').to.have.lengthOf(1);
+      expect(detailRequests(el)[0].pr).to.include({ number: 42, title: 'Add the pull request sidebar' });
+      expect(
+        openedUrls(),
+        'and the browser was NOT opened directly',
+      ).to.not.contain('https://github.com/octo/gitcraft/pull/42');
     });
 
-    it('opens the pull request on Enter', async () => {
+    it('announces pr-detail-request on Enter', async () => {
       setupMocks({ pullRequests: [makePr()] });
       const el = await renderList();
+      armRequestCapture(el);
 
       const item = el.shadowRoot!.querySelector('.pr-item') as HTMLElement;
       item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-      await browserOpened();
+      await new Promise((r) => setTimeout(r, 20));
 
-      expect(openedUrls()).to.contain('https://github.com/octo/gitcraft/pull/42');
+      expect(detailRequests(el), 'the event fired').to.have.lengthOf(1);
+      expect(detailRequests(el)[0].pr).to.include({ number: 42 });
     });
 
-    it('opens the pull request on Space', async () => {
+    it('announces pr-detail-request on Space', async () => {
       setupMocks({ pullRequests: [makePr()] });
       const el = await renderList();
+      armRequestCapture(el);
 
       const item = el.shadowRoot!.querySelector('.pr-item') as HTMLElement;
       item.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
-      await browserOpened();
+      await new Promise((r) => setTimeout(r, 20));
 
-      expect(openedUrls()).to.contain('https://github.com/octo/gitcraft/pull/42');
+      expect(detailRequests(el), 'the event fired').to.have.lengthOf(1);
+      expect(detailRequests(el)[0].pr).to.include({ number: 42 });
     });
   });
 
   // ── Semantics ──────────────────────────────────────────────────────────
   describe('row semantics', () => {
-    it('renders each row as a link whose accessible name says it opens in the browser', async () => {
+    it('renders each row as a link whose accessible name says it opens the detail view', async () => {
       setupMocks({ pullRequests: [makePr()] });
       const el = await renderList();
 
@@ -586,9 +606,11 @@ describe('ui-pr-list', () => {
       // A real control, not a static list item dressed up with a click
       // handler: assistive tech has to announce something activatable.
       expect(row.tagName).to.equal('A');
+      // The href stays real (copy-link works) even though the click now
+      // drills down instead of opening the browser (P3-c, S5C-R4).
       expect(row.getAttribute('href')).to.equal('https://github.com/octo/gitcraft/pull/42');
       expect(row.getAttribute('aria-label')).to.equal(
-        'Add the pull request sidebar, #42, opens in browser',
+        'Add the pull request sidebar, #42, opens the detail view',
       );
 
       // The <li> keeps the list semantics and stops pretending to be clickable.
@@ -605,10 +627,10 @@ describe('ui-pr-list', () => {
       const row = el.shadowRoot!.querySelector('.pr-item') as HTMLAnchorElement;
       const click = new MouseEvent('click', { bubbles: true, cancelable: true });
       row.dispatchEvent(click);
-      await browserOpened();
+      await new Promise((r) => setTimeout(r, 20));
 
-      expect(click.defaultPrevented).to.equal(true);
-      expect(openedUrls()).to.contain('https://github.com/octo/gitcraft/pull/42');
+      expect(click.defaultPrevented, 'the default was cancelled').to.equal(true);
+      expect(openedUrls(), 'and no navigation OR browser handoff happened').to.have.lengthOf(0);
     });
 
     it('cancels Enter so the anchor cannot also open the pull request', async () => {
@@ -622,10 +644,10 @@ describe('ui-pr-list', () => {
         cancelable: true,
       });
       row.dispatchEvent(key);
-      await browserOpened();
+      await new Promise((r) => setTimeout(r, 20));
 
-      expect(key.defaultPrevented).to.equal(true);
-      expect(openedUrls().filter((u) => u.endsWith('/pull/42')).length).to.equal(1);
+      expect(key.defaultPrevented, 'the key was cancelled').to.equal(true);
+      expect(openedUrls(), 'and nothing went to the browser').to.have.lengthOf(0);
     });
   });
 });

@@ -2,9 +2,9 @@
  * Pull Requests sidebar section.
  *
  * Lists the OPEN pull/merge requests for the active repository's detected
- * hosting provider. Deliberately read-only: clicking a row opens the request in
- * the browser, which is exactly what clicking a PR badge on a graph row already
- * does (`gn-graph-canvas.handleClick`), so the two surfaces behave the same.
+ * hosting provider. P3-c: clicking a row drills down — it announces
+ * `pr-detail-request` and the shell swaps in ui-pr-detail in the center pane
+ * (the browser path lives in the detail's View-on-provider button).
  *
  * Loading is lazy and cached. The provider APIs are real network calls behind
  * the offline/allowlist gate, so this element fetches ONLY when its section is
@@ -19,7 +19,6 @@ import { repeat } from 'lit/directives/repeat.js';
 import { sharedStyles, buttonStyles } from '../../styles/shared-styles.ts';
 import { settingsStore } from '../../stores/settings.store.ts';
 import { unifiedProfileStore } from '../../stores/unified-profile.store.ts';
-import { openExternalUrl } from '../../utils/external-link.ts';
 import {
   detectPullRequestProvider,
   getProviderToken,
@@ -484,8 +483,20 @@ export class UiPullRequestList extends LitElement {
     this.handleOpen(pr);
   }
 
+  /**
+   * P3-c (S5C-R4): a row click no longer goes straight to the browser — it
+   * announces the row and the shell drills down to ui-pr-detail in the
+   * center pane. The browser path lives in the detail's View-on-provider
+   * button, so no URL leaves from here anymore.
+   */
   private handleOpen(pr: SidebarPullRequest): void {
-    void openExternalUrl(pr.url);
+    this.dispatchEvent(
+      new CustomEvent('pr-detail-request', {
+        detail: { pr },
+        bubbles: true,
+        composed: true,
+      })
+    );
   }
 
   /**
@@ -610,8 +621,8 @@ export class UiPullRequestList extends LitElement {
                     class="pr-item"
                     href=${pr.url}
                     rel="noreferrer noopener"
-                    aria-label="${pr.title}, #${pr.number}, opens in browser"
-                    title="${pr.title} (${pr.sourceBranch} → ${pr.targetBranch}) - opens in your browser"
+                    aria-label="${pr.title}, #${pr.number}, opens the detail view"
+                    title="${pr.title} (${pr.sourceBranch} → ${pr.targetBranch}) - opens the detail view"
                     @click=${(e: MouseEvent) => this.handleItemClick(e, pr)}
                     @keydown=${(e: KeyboardEvent) => this.handleItemKeydown(e, pr)}
                   >
