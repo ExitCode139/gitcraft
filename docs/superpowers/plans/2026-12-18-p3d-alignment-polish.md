@@ -99,10 +99,10 @@
 - [x] 新建/扩展 spec(rebase todo、palette 入口、块键、a11y 抽查);存量核对(toolbar 快捷键 2 例随宿主盒修复复绿)。
 - [x] 提交:`test: e2e for the P3-d polish batch`。
 
-### Task 6:全量门禁 + 构建 + 推送
+### Task 6:全量门禁 + 构建 + 推送 ✅
 
-- [ ] 全量单测 + typecheck + eslint;全量 e2e sweep(基线 1512 + 新增)。
-- [ ] 三步构建 + NSIS 哈希/静装;`git push origin master`;ledger 收尾。
+- [x] 全量单测 6762/0 + typecheck 0 + eslint 0(12 个改动文件);全量 e2e sweep **1519/1519**(基线 1512 + 新增 7)。
+- [x] 三步构建(vite 1.49s → cargo release 10m39s → tauri bundle "Finished 2 bundles")+ NSIS `/S` 静装(`%LOCALAPPDATA%\GitCraft\gitcraft.exe`,37066752 字节与新构建精确一致);`git push origin master` `4a6a77f..feddc4a`;ledger 收尾。
 
 ## 验收标准(本片)
 
