@@ -191,6 +191,73 @@ describe('ui-branch-list commit drop (P2b slice 1, HEAD-only)', () => {
     }
   });
 
+  it('commit dragover/dragenter on the HEAD row is a forbidden state while an operation runs', async () => {
+    // Slice-1 review (Important #1): spec §5 slice 1 says "操作进行中……落点
+    // 禁止态" — during an operation the HEAD row must NOT show an affirmative
+    // affordance (move cursor / highlight / "Cherry-pick" indicator), because
+    // handleDrop then refuses silently: a promise followed by nothing. The
+    // native no-drop cursor IS the forbidden state (same mechanism as the
+    // non-HEAD rows).
+    expect(tryAcquireRefOp(REPO_PATH), 'lock acquired for the simulated operation').to.be.true;
+    try {
+      const commit = makeCommit('oid-busy-afford');
+      dragDropService.startDrag({ type: 'commit', data: commit });
+      const state = el as unknown as {
+        handleDragOver: Handler;
+        handleDragEnter: Handler;
+        cherryDropTarget: string | null;
+      };
+
+      const over = fakeDragEvent({ type: 'commit', data: commit });
+      state.handleDragOver(over.e, head);
+      expect(over.probe.prevented, 'dragover: no affirmative affordance while busy').to.be.false;
+      expect(state.cherryDropTarget, 'dragover: no highlight while busy').to.be.null;
+
+      const enter = fakeDragEvent({ type: 'commit', data: commit });
+      state.handleDragEnter(enter.e, head);
+      expect(enter.probe.prevented, 'dragenter: no affirmative affordance while busy').to.be.false;
+      expect(state.cherryDropTarget, 'dragenter: no highlight while busy').to.be.null;
+    } finally {
+      releaseRefOp(REPO_PATH);
+    }
+  });
+
+  it('drop reads the commit from the dataTransfer wire channel (design §4 authoritative)', async () => {
+    // Slice-1 review (Minor #2): design §4 (L68) rules the dataTransfer wire
+    // channel authoritative at drop time — "服务状态仅作 affordance 判定".
+    // Here the wire carries the commit while the SERVICE is not armed (a drag
+    // source that skipped startDrag): the drop must still act on the wire.
+    const wireCommit = makeCommit('oid-wire');
+    let detail: CherryPickRequestDetail | null = null;
+    el.addEventListener('cherry-pick-request', (e) => {
+      detail = (e as CustomEvent<CherryPickRequestDetail>).detail;
+    });
+    // Service deliberately NOT armed: getCurrentDrag() is null.
+    const { e } = fakeDragEvent({ type: 'commit', data: wireCommit });
+    await (el as unknown as { handleDrop: AsyncHandler }).handleDrop(e, head);
+
+    expect(detail, 'drop acted on the wire payload').to.not.be.null;
+    expect(detail!.commit.oid, 'with the commit the wire carried').to.equal('oid-wire');
+    expect(dragDropService.getCurrentDrag(), 'drag state cleared').to.be.null;
+  });
+
+  it('drop falls back to the service state when the wire channel is empty', async () => {
+    // The fallback keeps a service-only session working (the pattern the
+    // protected branch path relies on for cross-instance drags).
+    const commit = makeCommit('oid-service-only');
+    dragDropService.startDrag({ type: 'commit', data: commit });
+    let detail: CherryPickRequestDetail | null = null;
+    el.addEventListener('cherry-pick-request', (e) => {
+      detail = (e as CustomEvent<CherryPickRequestDetail>).detail;
+    });
+
+    const { e } = fakeDragEvent(); // no payload on the wire
+    await (el as unknown as { handleDrop: AsyncHandler }).handleDrop(e, head);
+
+    expect(detail, 'fallback to service state').to.not.be.null;
+    expect(detail!.commit.oid, 'with the commit the service carried').to.equal('oid-service-only');
+  });
+
   it('branch-to-branch drag-merge path is unchanged (protected consumer)', async () => {
     // The service-carried branch drag (the cross-instance fallback the branch
     // list relies on): dragover on a non-HEAD row still prevents default and

@@ -2563,6 +2563,14 @@ export class UiBranchList extends LitElement {
     // branch-source path below (the service carries one type per session),
     // so the protected branch→branch flow is untouched.
     if (this.activeCommitDrag) {
+      // Slice-1 review fix: during an operation the drop target is in the
+      // FORBIDDEN state (spec §5 slice 1 "落点禁止态") — no affirmative
+      // affordance, since handleDrop would then refuse silently. The native
+      // no-drop cursor is the forbidden state, same as the non-HEAD rows.
+      if (this.operationInProgress) {
+        this.cherryDropTarget = null;
+        return;
+      }
       if (!branch.isHead) return;
       e.preventDefault();
       e.dataTransfer!.dropEffect = 'move';
@@ -2604,6 +2612,11 @@ export class UiBranchList extends LitElement {
   private handleDragEnter(e: DragEvent, branch: Branch): void {
     // P2b slice 1: commit drop highlight (HEAD-only, see handleDragOver).
     if (this.activeCommitDrag) {
+      // Forbidden state while an operation runs (see handleDragOver).
+      if (this.operationInProgress) {
+        this.cherryDropTarget = null;
+        return;
+      }
       if (!branch.isHead) return;
       e.preventDefault();
       this.cherryDropTarget = branch.name;
@@ -2643,8 +2656,21 @@ export class UiBranchList extends LitElement {
     // when executing (with its own refusal toast), so this guard only refuses
     // while an operation is already running. A refused drop STILL ends the
     // drag session — a stale service state would mis-arm later drop targets.
-    if (this.activeCommitDrag) {
-      const commit = this.activeCommitDrag;
+    //
+    // Slice-1 review fix (design §4 L68): the dataTransfer wire channel is
+    // AUTHORITATIVE at drop time ("服务状态仅作 affordance 判定"). Parse the
+    // wire first; a wire item that is not a commit is NOT a commit drop (the
+    // branch path below owns it). The service state is the fallback for a
+    // service-only session — the pattern the protected branch path relies on.
+    const wire = e.dataTransfer
+      ? dragDropService.parseDragData(e.dataTransfer.getData('application/json'))
+      : null;
+    const commit = wire
+      ? wire.type === 'commit'
+        ? (wire.data as Commit)
+        : null
+      : this.activeCommitDrag;
+    if (commit) {
       if (targetBranch.isHead && !this.operationInProgress) {
         this.dispatchEvent(
           new CustomEvent('cherry-pick-request', {
