@@ -1188,3 +1188,40 @@ describe('ui-branch-list', () => {
     });
   });
 });
+
+// ©¤©¤ Active ref filter highlight (user-reported 2026-12-18) ©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤
+describe('ui-branch-list active ref filter highlight', () => {
+  it('highlights the local branch row matching the filter, leaving HEAD alone', async () => {
+    setupDefaultMocks();
+    const el = await renderBranchList();
+    el.activeRef = { refType: 'localBranch', name: 'feature-x', oid: 'bbb222' };
+    await el.updateComplete;
+
+    const rows = Array.from(el.shadowRoot!.querySelectorAll('.branch-item'));
+    const names = rows.map((r) => r.querySelector('.branch-name')?.textContent ?? '');
+    const active = rows.map((r) => r.classList.contains('filter-active'));
+    const head = rows.map((r) => r.classList.contains('active'));
+    const at = names.indexOf('feature-x');
+    const headAt = names.indexOf('main');
+    expect(at, 'the feature-x row renders').to.be.greaterThan(-1);
+    expect(headAt, 'the HEAD row renders').to.be.greaterThan(-1);
+    expect(active[at], 'the matched row carries filter-active').to.be.true;
+    expect(active.filter((a) => a).length, 'exactly one row highlighted').to.equal(1);
+    expect(head[headAt], 'HEAD keeps its own active class').to.be.true;
+    expect(active[headAt], 'HEAD is not filter-highlighted').to.be.false;
+  });
+
+  it('matches a remote branch by full name in the remote view', async () => {
+    setupDefaultMocks();
+    const el = await renderRemoteView();
+    el.activeRef = { refType: 'remoteBranch', name: 'origin/develop', oid: 'hhh888' };
+    await el.updateComplete;
+
+    const rows = Array.from(el.shadowRoot!.querySelectorAll('.branch-item'));
+    const names = rows.map((r) => r.querySelector('.branch-name')?.textContent ?? '');
+    const active = rows.map((r) => r.classList.contains('filter-active'));
+    const at = names.findIndex((n) => n.includes('develop'));
+    expect(at, 'the develop row renders').to.be.greaterThan(-1);
+    expect(active[at], 'the matched remote row carries filter-active').to.be.true;
+  });
+});

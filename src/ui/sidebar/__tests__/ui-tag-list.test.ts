@@ -629,3 +629,33 @@ describe('ui-tag-list', () => {
     });
   });
 });
+
+// ©¤©¤ Active ref filter highlight (user-reported 2026-12-18) ©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤
+describe('ui-tag-list active ref filter highlight', () => {
+  it('highlights exactly the row matching the active tag filter', async () => {
+    setupDefaultMocks();
+    const el = await renderTagList();
+    el.activeRef = { refType: 'tag', name: 'v1.0.0', oid: 'ccc' };
+    await el.updateComplete;
+
+    const rows = Array.from(el.shadowRoot!.querySelectorAll('.tag-item'));
+    const names = rows.map((r) => r.querySelector('.tag-name')?.textContent ?? '');
+    const active = rows.map((r) => r.classList.contains('filter-active'));
+    const at = names.indexOf('v1.0.0');
+    expect(at, 'the v1.0.0 row renders').to.be.greaterThan(-1);
+    expect(active[at], 'the matched row carries filter-active').to.be.true;
+    expect(active.filter((a) => a).length, 'exactly one row highlighted').to.equal(1);
+  });
+
+  it('clears the highlight when the filter is cleared', async () => {
+    setupDefaultMocks();
+    const el = await renderTagList();
+    el.activeRef = { refType: 'tag', name: 'beta', oid: 'ddd' };
+    await el.updateComplete;
+    el.activeRef = null;
+    await el.updateComplete;
+    const rows = Array.from(el.shadowRoot!.querySelectorAll('.tag-item'));
+    const active = rows.map((r) => r.classList.contains('filter-active'));
+    expect(active.filter((a) => a).length, 'no row highlighted after clearing').to.equal(0);
+  });
+});

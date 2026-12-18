@@ -5958,7 +5958,10 @@ export class AppShell extends LitElement {
                 @mode-change=${this.handleModeChange}
                 @open-settings=${() => { dialogs.open('settings'); }}
               >
-                <ui-sidebar .centerMode=${this.centerMode}></ui-sidebar>
+                <ui-sidebar
+                  .centerMode=${this.centerMode}
+                  .activeRef=${this.activeRefFilter}
+                ></ui-sidebar>
               </aside>
 
               <div

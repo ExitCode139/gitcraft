@@ -40,6 +40,7 @@ import { repositoryStore } from '../../stores/index.ts';
 import { loadJson, saveJson } from '../../utils/panel-persistence.ts';
 import { getStashes } from '../../services/git/branches-tags.ts';
 import type { Branch, Tag } from '../../types/git.types.ts';
+import type { RefFilter } from './ref-filter.ts';
 import './ui-branch-list.ts';
 import './ui-tag-list.ts';
 
@@ -225,6 +226,13 @@ export class UiSidebar extends LitElement {
   /** Which pane the center shows; the shell owns persistence. */
   @property({ type: String })
   centerMode: SidebarMode = 'graph';
+
+  /**
+   * The shell's active ref filter, passed straight through to the branch/tag
+   * lists so the row that produced the filter gets marked (user-reported
+   * 2026-12-18: clicking a tag left the tree without selection feedback).
+   */
+  @property({ attribute: false }) activeRef: RefFilter | null = null;
 
   @state() private repositoryPath: string | null = null;
   @state() private expandedSections = new Set<string>(DEFAULT_SECTIONS);
@@ -441,6 +449,7 @@ export class UiSidebar extends LitElement {
             .repositoryPath=${this.repositoryPath}
             .treeEmbed=${true}
             .filterQuery=${this.refFilterQuery}
+            .activeRef=${this.activeRef}
             @branch-checkout=${this.handleBranchListRefresh}
             @branches-changed=${this.handleBranchListRefresh}
           ></ui-branch-list>
@@ -456,6 +465,7 @@ export class UiSidebar extends LitElement {
             .treeEmbed=${true}
             .scope=${'remote'}
             .filterQuery=${this.refFilterQuery}
+            .activeRef=${this.activeRef}
             @branch-checkout=${this.handleBranchListRefresh}
             @branches-changed=${this.handleBranchListRefresh}
           ></ui-branch-list>
@@ -477,6 +487,7 @@ export class UiSidebar extends LitElement {
           <ui-tag-list
             .repositoryPath=${this.repositoryPath}
             .filterQuery=${this.refFilterQuery}
+            .activeRef=${this.activeRef}
             @tag-count-changed=${this.handleTagCountChanged}
           ></ui-tag-list>
         </div>

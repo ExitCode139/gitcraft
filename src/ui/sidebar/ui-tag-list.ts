@@ -11,6 +11,7 @@ import { showConfirm } from '../../services/dialog.service.ts';
 import { showToast } from '../../services/notification.service.ts';
 import { showErrorWithSuggestion } from '../../services/error-suggestion.service.ts';
 import type { Tag, Remote } from '../../types/git.types.ts';
+import type { RefFilter } from './ref-filter.ts';
 import { isTopOverlay } from '../../utils/overlay-stack.ts';
 import { confirmDeleteTag, offerRemoteTagDelete } from '../../utils/tag-delete.ts';
 import '../common/ui-context-menu.ts';
@@ -68,6 +69,18 @@ export class UiTagList extends LitElement {
 
       .tag-item:hover {
         background: var(--color-bg-hover);
+      }
+
+      /* Selected-state for the ref filter (user-reported 2026-12-18): a left
+         accent bar, NOT the full band — the band is the mode-row/HEAD language
+         and would read as "this tag is checked out". */
+      .tag-item.filter-active {
+        color: var(--color-primary);
+        box-shadow: inset 2px 0 0 var(--color-primary);
+      }
+
+      .tag-item.filter-active .tag-icon {
+        color: var(--color-primary);
       }
 
       .tag-icon {
@@ -292,6 +305,13 @@ export class UiTagList extends LitElement {
   ];
 
   @property({ type: String }) repositoryPath: string = '';
+
+  /**
+   * The sidebar's active ref filter (shell-owned), passed straight through.
+   * Read to mark the row that produced the filter — without it, clicking a
+   * tag filtered the history but left the tree with no selection feedback.
+   */
+  @property({ attribute: false }) activeRef: RefFilter | null = null;
 
   /** Tower Task 8: the sidebar's bottom filter box narrows every ref row. */
   @property({ type: String }) filterQuery = '';
@@ -1100,7 +1120,7 @@ export class UiTagList extends LitElement {
   private renderTagItem(tag: Tag) {
     return html`
       <li
-        class="tag-item"
+        class="tag-item ${this.activeRef?.refType === 'tag' && this.activeRef.name === tag.name ? 'filter-active' : ''}"
         role="listitem"
         tabindex="0"
         @click=${() => this.handleTagClick(tag)}

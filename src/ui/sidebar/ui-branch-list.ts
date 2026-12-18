@@ -12,6 +12,7 @@ import { showToast } from '../../services/notification.service.ts';
 import { sweepRepoScopedDialogs } from '../../utils/repo-scoped-dialogs.ts';
 import { showErrorWithSuggestion } from '../../services/error-suggestion.service.ts';
 import { dragDropService, type DragItem } from '../../services/drag-drop.service.ts';
+import type { RefFilter } from './ref-filter.ts';
 import { settingsStore } from '../../stores/settings.store.ts';
 import {
   detectPullRequestProvider,
@@ -169,6 +170,18 @@ export class UiBranchList extends LitElement {
 
       :host([tree-embed]) .branch-item.active {
         background: var(--color-bg-hover);
+      }
+
+      /* Selected-state for the ref filter (user-reported 2026-12-18): left
+         accent bar + primary text; HEAD keeps its own band, so the two never
+         read as the same thing. */
+      .branch-item.filter-active {
+        color: var(--color-primary);
+        box-shadow: inset 2px 0 0 var(--color-primary);
+      }
+
+      .branch-item.filter-active .branch-icon {
+        color: var(--color-primary);
       }
 
       /* The default 28px offset is tuned for the toolbar row; the tree-embed
@@ -642,6 +655,14 @@ export class UiBranchList extends LitElement {
   ];
 
   @property({ type: String }) repositoryPath: string = '';
+
+  /**
+   * The sidebar's active ref filter (shell-owned), passed straight through.
+   * Read to mark the row that produced the filter; refType picks the scope
+   * (localBranch vs remoteBranch) so the local and remote blocks never
+   * cross-highlight.
+   */
+  @property({ attribute: false }) activeRef: RefFilter | null = null;
 
   /**
    * VIEW MODE: when set, this instance renders exactly ONE remote's branches
@@ -2500,7 +2521,12 @@ export class UiBranchList extends LitElement {
 
     return html`
       <li
-        class="branch-item ${branch.isHead ? 'active' : ''} ${isDragging ? 'dragging' : ''} ${dropClass} ${cherryClass} ${staleClass} ${hiddenClass} ${this.contextMenu.visible && this.contextMenu.branch?.name === branch.name ? 'context-target' : ''}"
+        class="branch-item ${branch.isHead ? 'active' : ''} ${this.activeRef &&
+        this.activeRef.name === branch.name &&
+        ((this.activeRef.refType === 'localBranch' && !branch.isRemote) ||
+          (this.activeRef.refType === 'remoteBranch' && branch.isRemote))
+          ? 'filter-active'
+          : ''} ${isDragging ? 'dragging' : ''} ${dropClass} ${cherryClass} ${staleClass} ${hiddenClass} ${this.contextMenu.visible && this.contextMenu.branch?.name === branch.name ? 'context-target' : ''}"
         role="listitem"
         draggable=${!branch.isHead && !this.operationInProgress ? 'true' : 'false'}
         @click=${() => this.handleBranchClick(branch)}
