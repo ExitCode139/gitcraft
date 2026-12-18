@@ -4480,6 +4480,52 @@ export class AppShell extends LitElement {
     void this.interactiveRebaseDialog?.openInProgress();
   }
 
+  // ── P3-d: the four specialized palette entries (S5D-R2..R4) ─────────────
+
+  /**
+   * Interactive Rebase needs an `onto` ref and the dialog has no branch
+   * picker — the graph's selected commit IS the "rebase from here" anchor.
+   * Without one, guide instead of opening a dialog with an empty target.
+   */
+  handlePaletteInteractiveRebase(): void {
+    if (!this.selectedCommit) {
+      showToast('Select a commit in the graph first — the rebase plans from it', 'info');
+      return;
+    }
+    void this.interactiveRebaseDialog?.open(this.selectedCommit.oid);
+  }
+
+  /**
+   * Toggle Blame is three-state: the view is open → close it; a file diff is
+   * pinned → blame THAT file (the only file the keyboard flow has in hand);
+   * neither → guidance. There is no file-less blame.
+   */
+  handlePaletteToggleBlame(): void {
+    if (dialogs.isOpen('blame')) {
+      this.handleCloseBlame();
+      return;
+    }
+    if (this.diffFile) {
+      this.handleShowBlame(
+        new CustomEvent<{ filePath: string }>('blame-request', {
+          detail: { filePath: this.diffFile.path },
+        }),
+      );
+      return;
+    }
+    showToast('Open a file diff first — blame needs a file', 'info');
+  }
+
+  /** The pull-requests center mode, through the same announcement the sidebar makes. */
+  handlePaletteOpenPullRequests(): void {
+    this.handleModeChange(new CustomEvent('mode-change', { detail: 'pull-requests' }));
+  }
+
+  /** Forward to the conflict wizard opener (its own guards toast when there is nothing to resolve). */
+  handlePaletteResolveConflicts(): void {
+    this.handleOpenConflictDialog();
+  }
+
   handleUnstageAll(): void {
     void this.dispatchToWorkingCopy('unstage-all');
   }

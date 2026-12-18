@@ -74,6 +74,11 @@ export interface PaletteCommandHost {
   toggleLeftPanel(): void;
   toggleTerminalPanel(): void;
   openNewTerminal(): void;
+  /** P3-d: the four specialized entries (S5D-R2..R4). */
+  handlePaletteInteractiveRebase(): void;
+  handlePaletteToggleBlame(): void;
+  handlePaletteOpenPullRequests(): void;
+  handlePaletteResolveConflicts(): void;
 }
 
 /**
@@ -619,6 +624,37 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
       category: 'action',
       icon: 'refresh',
       action: shell.requiresRepository(() => shell.handleRedoLastGitAction()),
+    },
+    // ── P3-d: the four specialized entries (§2.5 — every specialized area
+    // was unreachable from the palette). Thin forwarders; the routing and
+    // guards live in the shell host methods.
+    {
+      id: 'interactive-rebase',
+      label: 'Interactive Rebase…',
+      category: 'action',
+      icon: 'branch',
+      action: shell.requiresRepository(() => shell.handlePaletteInteractiveRebase()),
+    },
+    {
+      id: 'toggle-blame',
+      label: 'Toggle Blame',
+      category: 'action',
+      icon: 'commit',
+      action: shell.requiresRepository(() => shell.handlePaletteToggleBlame()),
+    },
+    {
+      id: 'open-pull-requests',
+      label: 'Open Pull Requests',
+      category: 'navigation',
+      icon: 'pull',
+      action: () => shell.handlePaletteOpenPullRequests(),
+    },
+    {
+      id: 'resolve-conflicts',
+      label: 'Resolve Conflicts…',
+      category: 'action',
+      icon: 'commit',
+      action: shell.requiresRepository(() => shell.handlePaletteResolveConflicts()),
     },
     {
       id: 'bookmark-repository',
