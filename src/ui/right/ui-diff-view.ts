@@ -1081,6 +1081,33 @@ export class UiDiffView extends CodeRenderMixin(LitElement) {
       if (target.tagName === 'TEXTAREA' || target.tagName === 'INPUT') return;
       e.preventDefault();
       this.goToPrevHunk();
+    } else if (e.key === 's' || e.key === 'u') {
+      // P3-b: s/u stage/unstage the CURRENT hunk. This arm fills the
+      // carve-out black hole: ui-diff-view is in the keyboard service's
+      // local-handler list, so s/u inside the view never reached the global
+      // all-files path — they needed a local implementation. Composer-style
+      // fields keep their letters (same guard as the bracket arms).
+      const target = e.target as HTMLElement;
+      if (target.tagName === 'TEXTAREA' || target.tagName === 'INPUT') return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      e.preventDefault();
+      void this.handleStageCurrentHunk(e.key === 's' ? 's' : 'u');
+    }
+  }
+
+  /**
+   * P3-b: the s/u entry for the hunk cursor. Out-of-range indices (empty
+   * hunks, or a cursor left over from a previous file) are a silent no-op —
+   * the mutation path itself (lock-free optimistic context, toast on failure)
+   * is handleStageHunk/handleUnstageHunk's existing contract.
+   */
+  private async handleStageCurrentHunk(key: 's' | 'u'): Promise<void> {
+    const hunk = this.diff?.hunks[this.currentHunkIndex];
+    if (!hunk) return;
+    if (key === 's') {
+      await this.handleStageHunk(hunk, new Event('click'));
+    } else {
+      await this.handleUnstageHunk(hunk, new Event('click'));
     }
   };
 

@@ -3301,3 +3301,78 @@ describe('ui-diff-view', () => {
     });
   });
 });
+
+// ©¤©¤ P3-b: hunk keys ¡ª s/u stage/unstage the CURRENT hunk ©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤
+// The diff view is already in the keyboard service's local-handler carve-out
+// list, but it had no s/u arm: with focus inside the view those keys were
+// swallowed with no handler (a black hole). s stages diff.hunks[currentHunkIndex]
+// and u unstages it, through the existing handleStageHunk/handleUnstageHunk.
+describe('diff-view hunk keys (P3-b)', () => {
+  beforeEach(() => {
+    clearHistory();
+    setupDefaultMocks();
+  });
+
+  function pressDiffKey(el: UiDiffView, key: string): void {
+    el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  }
+
+  it('s stages the current hunk', async () => {
+    const el = await renderDiffView();
+    pressDiffKey(el, 's');
+    await settleAsyncUpdates(el);
+
+    const stages = findCommands('stage_hunk');
+    expect(stages, 'stage_hunk ran once').to.have.lengthOf(1);
+  });
+
+  it('u unstages the current hunk', async () => {
+    const el = await renderDiffView();
+    pressDiffKey(el, 'u');
+    await settleAsyncUpdates(el);
+
+    const unstages = findCommands('unstage_hunk');
+    expect(unstages, 'unstage_hunk ran once').to.have.lengthOf(1);
+  });
+
+  it('after ] the key stages the SECOND hunk', async () => {
+    const secondHunk = makeDiffHunk({
+      header: '@@ -50,5 +50,6 @@',
+      oldStart: 50,
+      newStart: 50,
+      lines: [
+        makeDiffLine({ content: 'second hunk context', origin: 'context', oldLineNo: 50, newLineNo: 50 }),
+        makeDiffLine({ content: 'second hunk old', origin: 'deletion', oldLineNo: 51, newLineNo: null }),
+        makeDiffLine({ content: 'second hunk new', origin: 'addition', oldLineNo: null, newLineNo: 51 }),
+      ],
+    });
+    setupDefaultMocks({
+      diff: makeDiffFile({ hunks: [makeDiffHunk(), secondHunk] }),
+    });
+    const el = await renderDiffView();
+
+    pressDiffKey(el, ']');
+    await flushAsyncUpdates(el);
+    expect(
+      (el as unknown as { currentHunkIndex: number }).currentHunkIndex,
+      'the cursor moved to the second hunk',
+    ).to.equal(1);
+
+    pressDiffKey(el, 's');
+    await settleAsyncUpdates(el);
+
+    const stages = findCommands('stage_hunk');
+    expect(stages, 'stage_hunk ran once').to.have.lengthOf(1);
+    const patch = (stages[0].args as { patch?: string })?.patch ?? '';
+    expect(patch, 'the patch is the SECOND hunk').to.contain('second hunk old');
+  });
+
+  it('s with no hunks is a silent no-op', async () => {
+    setupDefaultMocks({ diff: makeDiffFile({ hunks: [] }) });
+    const el = await renderDiffView();
+    pressDiffKey(el, 's');
+    await settleAsyncUpdates(el);
+
+    expect(findCommands('stage_hunk'), 'no command ran').to.have.lengthOf(0);
+  });
+});
