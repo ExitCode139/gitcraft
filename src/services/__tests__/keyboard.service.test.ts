@@ -258,6 +258,39 @@ describe('registerDefaultShortcuts', () => {
     ).to.be.undefined;
   });
 
+  it('getDisplayString reflects the live binding including rebinds (P3-a K2)', async () => {
+    const { keyboardService, registerDefaultShortcuts } = await import('../keyboard.service.ts');
+
+    registerDefaultShortcuts({
+      navigateUp: () => {},
+      navigateDown: () => {},
+      stageAll: () => {},
+      unstageAll: () => {},
+      refresh: () => {},
+      search: () => {},
+      openSettings: () => {},
+      toggleLeftPanel: () => {},
+    });
+
+    // The palette used to hardcode hints like `${mod}R`; a user rebind made
+    // the hint lie. The palette must read the LIVE binding instead.
+    const before = keyboardService.getDisplayString('refresh');
+    expect(before, 'a registered id formats').to.match(/R$/);
+
+    const rebound = keyboardService.rebind('refresh', { key: 'd', ctrl: true });
+    expect(rebound, 'the rebind succeeded').to.be.true;
+    const after = keyboardService.getDisplayString('refresh');
+    expect(after, 'the hint follows the rebind').to.match(/D$/);
+    expect(after, 'and no longer shows the old key').to.not.match(/R/);
+
+    expect(
+      keyboardService.getDisplayString('no-such-shortcut'),
+      'an unregistered id has no hint',
+    ).to.be.undefined;
+
+    keyboardService.resetBinding('refresh');
+  });
+
   it('binds Alt+ArrowLeft/Right to history back/forward when handlers are provided', async () => {
     const { keyboardService, registerDefaultShortcuts } = await import('../keyboard.service.ts');
 

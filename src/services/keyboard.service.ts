@@ -659,6 +659,21 @@ class KeyboardService {
   }
 
   /**
+   * Get the display string for a shortcut ID (custom binding wins over
+   * default), or undefined when the id is not registered. The palette's
+   * shortcut hints read this instead of hardcoding key strings: a hardcoded
+   * hint is a second table that drifts the moment the user rebinds — the
+   * exact failure this service's header comment warns about.
+   */
+  getDisplayString(id: string): string | undefined {
+    const binding = this.getBinding(id);
+    if (!binding) return undefined;
+    // formatShortcut only reads the modifier/key fields; the binding shape is
+    // a structural subset, so the cast is inert.
+    return this.formatShortcut(binding as Shortcut);
+  }
+
+  /**
    * Format a shortcut for display
    */
   formatShortcut(shortcut: Shortcut): string {

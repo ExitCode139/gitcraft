@@ -27,6 +27,7 @@ import type { AppShell } from '../ui/chrome/ui-shell.ts';
 import '../ui/chrome/ui-shell.ts';
 import { repositoryStore } from '../stores/index.ts';
 import { dialogs } from '../stores/dialog.store.ts';
+import { registerDefaultShortcuts } from '../services/keyboard.service.ts';
 import type { Commit, Repository } from '../types/git.types.ts';
 import type { PaletteCommand } from '../ui/dialogs/ui-command-palette.ts';
 
@@ -138,10 +139,27 @@ describe('app-shell render-path memoisation', () => {
     });
 
     it('IS rebuilt when the modifier-key label changes', () => {
+      // P3-a K2: the palette hints are no longer hardcoded strings — they
+      // read the LIVE keyboard binding (keyboardService.getDisplayString), so
+      // the service must have its defaults registered for the hints to exist
+      // (the real shell registers them in firstUpdated; makeShell does not).
+      registerDefaultShortcuts({
+        navigateUp: () => {},
+        navigateDown: () => {},
+        stageAll: () => {},
+        unstageAll: () => {},
+        refresh: () => {},
+        search: () => {},
+        openSettings: () => {},
+        toggleLeftPanel: () => {},
+      });
+
       const el = makeShell();
       stubPlatform('Win32');
       const windowsCommands = (el as any).getPaletteCommands() as PaletteCommand[];
-      expect(shortcutOf(windowsCommands, 'refresh')).to.equal('CtrlR');
+      // The service's formatter is the single format authority (S5A-R7):
+      // '+'-joined on Windows, glyph-joined on Mac.
+      expect(shortcutOf(windowsCommands, 'refresh')).to.equal('Ctrl+R');
 
       stubPlatform('MacIntel');
       const macCommands = (el as any).getPaletteCommands() as PaletteCommand[];

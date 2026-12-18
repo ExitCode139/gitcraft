@@ -12,6 +12,7 @@ import type { UiCompareBranchesDialog } from './ui/dialogs/ui-compare-branches-d
 import { dialogs } from './stores/dialog.store.ts';
 import { repositoryStore } from './stores/index.ts';
 import { showToast } from './services/notification.service.ts';
+import { keyboardService } from './services/keyboard.service.ts';
 import { showConfirm, showPrompt } from './services/dialog.service.ts';
 import {
   openRepositoryInEditor,
@@ -80,8 +81,8 @@ export interface PaletteCommandHost {
  * detail: renaming an id here silently unwires the menu item that points at it.
  */
 export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[] {
-  const isMac = navigator.platform.includes('Mac');
-  const mod = isMac ? '⌘' : 'Ctrl';
+  // P3-a K2: the mod glyph and key strings come from keyboardService's
+  // formatter (it carries the platform branch), not a local table.
 
   const commands: PaletteCommand[] = [
     {
@@ -110,7 +111,9 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
       label: 'Refresh repository',
       category: 'action',
       icon: 'refresh',
-      shortcut: `${mod}R`,
+      // P3-a K2: hints read the LIVE keyboard binding — a hardcoded key
+      // string is a second table that lies the moment the user rebinds.
+      shortcut: keyboardService.getDisplayString('refresh'),
       action: () => shell.handleRefresh(),
     },
     {
@@ -184,7 +187,7 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
       label: 'Create branch',
       category: 'action',
       icon: 'branch',
-      shortcut: `${mod}⇧N`,
+      shortcut: keyboardService.getDisplayString('new-branch'),
       action: shell.requiresRepository(() => shell.createBranchDialog?.open()),
     },
     {
@@ -246,7 +249,7 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
       label: 'Open settings',
       category: 'action',
       icon: 'settings',
-      shortcut: `${mod},`,
+      shortcut: keyboardService.getDisplayString('settings'),
       action: () => { dialogs.open('settings'); },
     },
     {
@@ -539,7 +542,7 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
       label: 'Search commits',
       category: 'action',
       icon: 'search',
-      shortcut: `${mod}F`,
+      shortcut: keyboardService.getDisplayString('search'),
       action: () => shell.handleToggleSearch(),
     },
     {
@@ -587,7 +590,7 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
       id: 'toggle-left-panel',
       label: 'Toggle left panel',
       category: 'navigation',
-      shortcut: `${mod}B`,
+      shortcut: keyboardService.getDisplayString('toggle-left'),
       action: () => shell.toggleLeftPanel(),
     },
     {
@@ -595,7 +598,7 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
       label: 'Undo (open reflog)',
       category: 'action',
       icon: 'refresh',
-      shortcut: `${mod}Z`,
+      shortcut: keyboardService.getDisplayString('reflog'),
       action: shell.requiresRepository(() => { dialogs.open('reflog'); }),
     },
     {
