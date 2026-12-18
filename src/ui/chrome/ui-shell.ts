@@ -2419,6 +2419,9 @@ export class AppShell extends LitElement {
       redoLastAction: this.requiresRepository(() => {
         void this.handleRedoLastGitAction();
       }),
+      // P3-b K4: F6 / Shift+F6 toggle focus between the center pane and the
+      // detail dock (S5B-R6 — two surfaces, one symmetric toggle).
+      cycleFocus: () => this.cycleCenterDockFocus(),
       closeDiff: () => this.handleCloseOverlay(),
       nextTab: () => this.cycleRepositoryTab(1),
       previousTab: () => this.cycleRepositoryTab(-1),
@@ -2860,6 +2863,46 @@ export class AppShell extends LitElement {
       }
     } finally {
       this.releaseRefOperation(repoPath);
+    }
+  }
+
+  /**
+   * P3-b K4 (S5B-R6): toggle focus between the center pane and the detail
+   * dock. Where focus already is decides the direction (no stored flag — a
+   * mid-cycle mouse click must not desynchronize a toggle). Landing on the
+   * center prefers the FIRST ROW so a following s/u stays on the working
+   * copy's local keyboard path; the hosts get tabindex="-1" as the
+   * no-rows/no-list fallback. Repository-independent: focus is view state.
+   */
+  cycleCenterDockFocus(): void {
+    const root = this.shadowRoot;
+    if (!root) return;
+    const dock = root.querySelector('ui-right-pane') as HTMLElement | null;
+    if (!dock) return;
+    const center = (this.centerMode === 'graph'
+      ? root.querySelector('ui-commit-list')
+      : root.querySelector('ui-working-copy')) as HTMLElement | null;
+    if (!center) return;
+
+    const active = root.activeElement;
+    const inCenter = !!active && (active === center || center.contains(active));
+    if (inCenter) {
+      // From the center to the dock.
+      dock.tabIndex = -1;
+      dock.focus();
+    } else {
+      // Landing on the center prefers the FIRST ROW so a following s/u stays
+      // on the working copy's local keyboard path; the hosts get
+      // tabindex="-1" as the no-rows/no-list fallback.
+      const firstRow =
+        center.querySelector<HTMLElement>('.wc-file') ??
+        center.querySelector<HTMLElement>('.commit-row');
+      if (firstRow) {
+        firstRow.focus();
+      } else {
+        center.tabIndex = -1;
+        center.focus();
+      }
     }
   }
 

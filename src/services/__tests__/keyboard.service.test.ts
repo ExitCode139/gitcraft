@@ -359,6 +359,53 @@ describe('registerDefaultShortcuts', () => {
     expect(keyboardService.getBinding('redo-last-action'), 'redo').to.be.undefined;
   });
 
+  it('registers the P3-b focus-cycle bindings when provided', async () => {
+    const { keyboardService, registerDefaultShortcuts } = await import('../keyboard.service.ts');
+
+    keyboardService.unregister('focus-cycle');
+    keyboardService.unregister('focus-cycle-back');
+
+    registerDefaultShortcuts({
+      navigateUp: () => {},
+      navigateDown: () => {},
+      stageAll: () => {},
+      unstageAll: () => {},
+      refresh: () => {},
+      search: () => {},
+      openSettings: () => {},
+      toggleLeftPanel: () => {},
+      cycleFocus: () => {},
+    });
+
+    // S5B-R6: F6 / Shift+F6 cycle the center pane and the detail dock.
+    const fwd = keyboardService.getBinding('focus-cycle');
+    expect(fwd?.key, 'focus-cycle key').to.equal('F6');
+    const back = keyboardService.getBinding('focus-cycle-back');
+    expect(back?.key, 'focus-cycle-back key').to.equal('F6');
+    expect(back?.shift, 'the reverse direction carries shift').to.be.true;
+  });
+
+  it('leaves the focus-cycle ids unregistered when no handler is provided', async () => {
+    const { keyboardService, registerDefaultShortcuts } = await import('../keyboard.service.ts');
+
+    keyboardService.unregister('focus-cycle');
+    keyboardService.unregister('focus-cycle-back');
+
+    registerDefaultShortcuts({
+      navigateUp: () => {},
+      navigateDown: () => {},
+      stageAll: () => {},
+      unstageAll: () => {},
+      refresh: () => {},
+      search: () => {},
+      openSettings: () => {},
+      toggleLeftPanel: () => {},
+    });
+
+    expect(keyboardService.getBinding('focus-cycle'), 'focus-cycle').to.be.undefined;
+    expect(keyboardService.getBinding('focus-cycle-back'), 'focus-cycle-back').to.be.undefined;
+  });
+
   it('binds Alt+ArrowLeft/Right to history back/forward when handlers are provided', async () => {
     const { keyboardService, registerDefaultShortcuts } = await import('../keyboard.service.ts');
 

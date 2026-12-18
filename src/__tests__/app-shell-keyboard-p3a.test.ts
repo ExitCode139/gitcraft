@@ -159,6 +159,44 @@ describe('app-shell P3-a keyboard wiring', () => {
     }
   });
 
+  it('F6 cycles focus between the center pane and the dock (P3-b)', async () => {
+    const el = makeShell();
+    document.body.appendChild(el);
+    try {
+      await el.updateComplete;
+
+      const root = el.shadowRoot!;
+      const workingCopy = root.querySelector('ui-working-copy');
+      const dock = root.querySelector('ui-right-pane');
+      expect(workingCopy, 'the center pane is mounted').to.not.equal(null);
+      expect(dock, 'the dock is mounted').to.not.equal(null);
+
+      // First press: center (the first Changes row, so s/u stay local).
+      pressCombo('F6');
+      const firstRow = workingCopy!.shadowRoot!.querySelector('.wc-file');
+      expect(
+        root.activeElement === firstRow || root.activeElement === workingCopy,
+        'focus landed on the center surface',
+      ).to.be.true;
+
+      // Second press: the dock.
+      pressCombo('F6');
+      expect(
+        dock!.contains(root.activeElement) || root.activeElement === dock,
+        'focus moved to the dock',
+      ).to.be.true;
+
+      // Third press: back to the center.
+      pressCombo('F6');
+      expect(
+        workingCopy!.contains(root.activeElement) || root.activeElement === workingCopy,
+        'focus returned to the center',
+      ).to.be.true;
+    } finally {
+      await collectUnhandledRejections(() => { el.remove(); });
+    }
+  });
+
   it('handleRedoLastGitAction refuses while the repo is busy', async () => {
     const el = makeShell();
     document.body.appendChild(el);

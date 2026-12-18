@@ -750,6 +750,8 @@ export function registerDefaultShortcuts(actions: {
   switchBranch?: () => void;
   /** P3-a K5: redo the last git action (Ctrl+Shift+Z; Ctrl+Z stays reflog). */
   redoLastAction?: () => void;
+  /** P3-b K4: cycle focus between the center pane and the detail dock (F6). */
+  cycleFocus?: () => void;
   closeDiff?: () => void;
   nextTab?: () => void;
   previousTab?: () => void;
@@ -995,6 +997,25 @@ export function registerDefaultShortcuts(actions: {
       action: actions.redoLastAction,
       description: 'Redo last git action',
       category: 'General',
+    });
+  }
+
+  // P3-b K4 (S5B-R6): F6 / Shift+F6 cycle focus between the center pane and
+  // the detail dock. Two surfaces make the toggle symmetric, so both combos
+  // route to the same handler.
+  if (actions.cycleFocus) {
+    keyboardService.register('focus-cycle', {
+      key: 'F6',
+      action: actions.cycleFocus,
+      description: 'Focus the center pane or the detail dock',
+      category: 'View',
+    });
+    keyboardService.register('focus-cycle-back', {
+      key: 'F6',
+      shift: true,
+      action: actions.cycleFocus,
+      description: 'Focus the center pane or the detail dock (reverse)',
+      category: 'View',
     });
   }
 
