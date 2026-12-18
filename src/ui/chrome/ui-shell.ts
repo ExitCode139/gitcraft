@@ -2779,6 +2779,15 @@ export class AppShell extends LitElement {
     }
   }
 
+  /** P2b slice 1: a commit dropped on the HEAD branch row (ui-branch-list,
+   *  'cherry-pick-request' bubbling composed out of the sidebar aside). Open
+   *  the cherry-pick dialog with the carried commit — slice 1 is the dialog's
+   *  first caller. The dialog pins repo/branch at open and claims the ref-op
+   *  lock itself when executing (with its own refusal toast). */
+  private handleCherryPickRequest(e: CustomEvent<{ commit: Commit }>): void {
+    this.cherryPickDialog?.open(e.detail.commit);
+  }
+
   private handleCherryPickComplete(e: CustomEvent): void {
     const { sourceCommit, noCommit, repositoryPath } = e.detail;
     if (noCommit) {
@@ -5710,6 +5719,8 @@ export class AppShell extends LitElement {
                 class="left-panel ${this.leftPanelVisible ? '' : 'hidden'}"
                 style="width: ${this.leftPanelWidth}px"
                 @branch-selected=${this.handleBranchSelected}
+                @cherry-pick-request=${(e: CustomEvent<{ commit: Commit }>) =>
+                  this.handleCherryPickRequest(e)}
                 @reveal-in-history=${this.handleRevealInHistory}
                 @tag-selected=${this.handleSidebarTagSelected}
                 @create-tag=${(e: CustomEvent<{ targetRef?: string }>) =>
