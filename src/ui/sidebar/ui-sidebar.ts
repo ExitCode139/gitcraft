@@ -413,6 +413,7 @@ export class UiSidebar extends LitElement {
 
     return html`
       <div class="side-scroll">
+        <div class="sec-label">Workspace</div>
         <button
           class="side-row ${this.centerMode === 'working-copy' ? 'active' : ''}"
           data-view="working-copy"
@@ -431,6 +432,25 @@ export class UiSidebar extends LitElement {
         >
           ${ICON.hist}
           <span class="side-title">History</span>
+        </button>
+        <button
+          class="side-row ${this.centerMode === 'stashes' ? 'active' : ''}"
+          data-view="stashes"
+          title="Show stashes in the center pane"
+          @click=${() => this.handleModeChange('stashes')}
+        >
+          ${ICON.stash}
+          <span class="side-title">Stashes</span>
+          ${this.stashCount > 0 ? html`<span class="badge">${this.stashCount}</span>` : nothing}
+        </button>
+        <button
+          class="side-row ${this.centerMode === 'pull-requests' ? 'active' : ''}"
+          data-view="pull-requests"
+          title="Show pull requests in the center pane"
+          @click=${() => this.handleModeChange('pull-requests')}
+        >
+          ${ICON.pr}
+          <span class="side-title">Pull Requests</span>
         </button>
 
         <div class="sec-label">
@@ -491,26 +511,6 @@ export class UiSidebar extends LitElement {
             @tag-count-changed=${this.handleTagCountChanged}
           ></ui-tag-list>
         </div>
-
-        <button
-          class="side-row ${this.centerMode === 'stashes' ? 'active' : ''}"
-          data-view="stashes"
-          title="Show stashes in the center pane"
-          @click=${() => this.handleModeChange('stashes')}
-        >
-          ${ICON.stash}
-          <span class="side-title">Stashes</span>
-          ${this.stashCount > 0 ? html`<span class="badge">${this.stashCount}</span>` : nothing}
-        </button>
-        <button
-          class="side-row ${this.centerMode === 'pull-requests' ? 'active' : ''}"
-          data-view="pull-requests"
-          title="Show pull requests in the center pane"
-          @click=${() => this.handleModeChange('pull-requests')}
-        >
-          ${ICON.pr}
-          <span class="side-title">Pull Requests</span>
-        </button>
       </div>
       <div id="side-bottom">
         <div id="side-filter">

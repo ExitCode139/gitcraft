@@ -129,6 +129,26 @@ describe('ui-sidebar', () => {
       ]);
     });
 
+    // Tower reference (user screenshot 2026-12-18): Tower keeps EVERY workspace
+    // mode switch in one contiguous block at the sidebar top, refs trees below.
+    // Ours interleaved the block (Stashes/PR rows sat under the Tags section),
+    // so the switches read as two unrelated things flanking the trees. The
+    // order pin above cannot catch that — it only compares the rows to each
+    // other — hence this contiguity pin. Numbers and strings only.
+    it('groups the four mode rows contiguously at the top under a Workspace label', async () => {
+      const el = await renderPanel();
+      const scroll = el.shadowRoot!.querySelector('.side-scroll')!;
+      const kids = Array.from(scroll.children);
+      const views = ['working-copy', 'history', 'stashes', 'pull-requests'];
+      const idx = views.map((v) =>
+        kids.findIndex((k) => k.getAttribute('data-view') === v),
+      );
+      expect(idx.every((at, i) => at === idx[0] + i), 'the four mode rows are consecutive').to.be.true;
+      expect(idx[0], 'the block starts at the very top, under its label').to.equal(1);
+      const label = kids[0] as HTMLElement;
+      expect(label.textContent?.trim(), 'a Workspace group label heads the block').to.equal('Workspace');
+    });
+
     it('clicking a mode row dispatches mode-change with the mode as detail', async () => {
       const el = await renderPanel();
       const details: unknown[] = [];
@@ -182,7 +202,12 @@ describe('ui-sidebar', () => {
     it('renders Local and Remote toggles under a Branches label', async () => {
       const el = await renderPanel();
       const labels = Array.from(el.shadowRoot!.querySelectorAll('.sec-label'));
-      expect(labels[0].textContent).to.include('Branches');
+      // Locate by content, not by index: the Workspace label heads the block
+      // (Tower grouping, 2026-12-18), so Branches is not labels[0] anymore.
+      expect(
+        labels.some((l) => l.textContent?.includes('Branches')),
+        'a Branches label exists',
+      ).to.be.true;
       expect(sectionRow(el, 'local')).to.exist;
       expect(sectionRow(el, 'remote')).to.exist;
     });
@@ -235,7 +260,10 @@ describe('ui-sidebar', () => {
       let fired = 0;
       el.addEventListener('create-branch', () => { fired++; });
 
-      const label = Array.from(el.shadowRoot!.querySelectorAll('.sec-label'))[0];
+      const label = Array.from(el.shadowRoot!.querySelectorAll('.sec-label')).find(
+        (l) => l.textContent?.includes('Branches'),
+      ) as HTMLElement;
+      expect(label, 'Branches label exists').to.exist;
       (label.querySelector('button') as HTMLElement).click();
       await el.updateComplete;
 
@@ -288,7 +316,9 @@ describe('ui-sidebar', () => {
       el.addEventListener('create-tag', () => { fired++; });
 
       const labels = Array.from(el.shadowRoot!.querySelectorAll('.sec-label'));
-      (labels[1].querySelector('button') as HTMLElement).click();
+      const tagsLabel = labels.find((l) => l.textContent?.includes('Tags')) as HTMLElement;
+      expect(tagsLabel, 'Tags label exists').to.exist;
+      (tagsLabel.querySelector('button') as HTMLElement).click();
       await el.updateComplete;
       expect(fired).to.equal(1);
     });
