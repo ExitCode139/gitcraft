@@ -30,7 +30,8 @@ import type { Commit, RefInfo, RefsByCommit } from '../../types/git.types.ts';
 import { dragDropService } from '../../services/drag-drop.service.ts';
 import type { DragItem } from '../../services/drag-drop.service.ts';
 import { computeReorder } from './commit-reorder.ts';
-import { isRefOpRunning } from '../../utils/ref-lock.ts';
+import { isRefOpRunning, tryAcquireRefOpOrWarn, releaseRefOp } from '../../utils/ref-lock.ts';
+import { reorderCommits } from '../../services/git/branches-tags.ts';
 
 /** The graph filter shape, mirrored from ui-shell's SearchFilter. */
 export interface UiSearchFilter {
@@ -988,14 +989,79 @@ export class UiCommitList extends LitElement {
   }
 
   /**
-   * P2b slice 2 — drop placeholder. Task 2 stops at "accept + indicator"; the
-   * reorder_commits execution replaces this in Task 3. Preventing default here
-   * keeps the browser from navigating to the drag data on a refused-then-
-   * accepted drop.
+   * P2b slice 2 — reorder execution. The drop runs the operation directly (the
+   * repo's dominant pattern, R8): recompute the insertion defensively (the
+   * guards or the history may have moved mid-drag), claim the ref-op lock,
+   * call reorderCommits, and surface the outcome. Success AND conflict both
+   * dispatch reorder-complete so the shell refetches through the canonical
+   * path; an invoke-level guard error changed nothing, so it only toasts. The
+   * drag session always ends and the indicator always clears (finally).
    */
-  private handleRowDrop(e: DragEvent): void {
+  private async handleRowDrop(e: DragEvent, commit: Commit): Promise<void> {
     e.preventDefault();
-    this.reorderInsert = null;
+    const dragged = this.draggedOid;
+    const repo = this.repositoryPath;
+    let locked = false;
+    try {
+      if (dragged === null || !repo || dragged === commit.oid) return;
+      // Defense in depth: recompute at drop time — dragover accepted a slot,
+      // but a guard state or the loaded history may have changed since.
+      const side = this.reorderSideAt(e, e.currentTarget as HTMLElement);
+      const computation = computeReorder(
+        this.commits,
+        this.getHeadOid(),
+        dragged,
+        commit.oid,
+        side,
+      );
+      if (!computation.ok) return;
+      // tryAcquireRefOpOrWarn raises the one standard busy toast on refusal; a
+      // refused drop still falls through to the finally and ends the session.
+      if (!tryAcquireRefOpOrWarn(repo)) return;
+      locked = true;
+
+      const result = await reorderCommits(repo, computation.base, computation.commitOrder);
+      if (!result.success) {
+        // Invoke-level guard (dirty tree, mid-operation, set mismatch): the
+        // backend changed nothing, so surface its message and do NOT refetch.
+        this.notify({
+          message: result.error?.message ?? 'Failed to reorder commits',
+          type: 'error',
+        });
+      } else {
+        const data = result.data;
+        if (data?.hasConflicts) {
+          // Conflict: the backend restored HEAD and left the ref unmoved.
+          this.notify({
+            message: 'Reorder hit a conflict — history left unchanged',
+            type: 'error',
+          });
+        } else if (data?.success) {
+          this.notify({
+            message: `Reordered ${data.reorderedCount} commit${data.reorderedCount === 1 ? '' : 's'}`,
+            type: 'success',
+          });
+        } else {
+          this.notify({ message: 'Failed to reorder commits', type: 'error' });
+        }
+        // Success and conflict both refetch: the rewrite (or the restore) can
+        // leave the loaded list stale, and the shell's refresh revalidates the
+        // selection (R8 canonical path).
+        this.dispatchEvent(
+          new CustomEvent('reorder-complete', {
+            detail: { repositoryPath: repo },
+            bubbles: true,
+            composed: true,
+          }),
+        );
+      }
+    } finally {
+      if (locked) releaseRefOp(repo);
+      dragDropService.endDrag();
+      this.draggedOid = null;
+      this.reorderInsert = null;
+      this.reorderHintShown = false;
+    }
   }
 
   /** End of the drag session: clear every piece of reorder state. */
@@ -1043,7 +1109,7 @@ export class UiCommitList extends LitElement {
         @dragstart=${(e: DragEvent) => this.handleRowDragStart(e, commit)}
         @dragover=${(e: DragEvent) => this.handleRowDragOver(e, commit)}
         @dragleave=${(e: DragEvent) => this.handleRowDragLeave(e, commit)}
-        @drop=${(e: DragEvent) => this.handleRowDrop(e)}
+        @drop=${(e: DragEvent) => this.handleRowDrop(e, commit)}
         @dragend=${() => this.handleRowDragEnd()}
         @click=${(e: MouseEvent) => this.handleRowClick(e, commit.oid)}
         @dblclick=${(e: MouseEvent) => this.handleRowDblClick(e, commit.oid)}

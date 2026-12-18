@@ -2811,6 +2811,16 @@ export class AppShell extends LitElement {
     this.refreshConflictDialogRepo(detail?.repositoryPath ?? null);
   };
 
+  // P2b slice 2: commit→commit reorder. The commit list runs the reorder
+  // itself (claiming the ref-op lock) and dispatches reorder-complete carrying
+  // the repo it operated on. Route it to the same canonical refresh as the
+  // rebase: the pinned path refreshes the ORIGINATING repo when a mid-operation
+  // tab switch left it backgrounded.
+  private handleReorderComplete = (e: Event): void => {
+    const detail = (e as CustomEvent<{ repositoryPath?: string }>).detail;
+    this.refreshConflictDialogRepo(detail?.repositoryPath ?? null);
+  };
+
   private handleCherryPickConflict(e: Event): void {
     const detail = (e as CustomEvent<{ repositoryPath?: string }>).detail;
     this.showCherryPickConflict(detail?.repositoryPath);
@@ -5875,6 +5885,7 @@ export class AppShell extends LitElement {
                     @copy-sha=${this.handleCopySha}
                     @graph-notice=${this.handleGraphNotice}
                     @graph-commits-changed=${this.handleGraphCommitsChanged}
+                    @reorder-complete=${this.handleReorderComplete}
                   ></ui-commit-list>
                   ${this.openCommitOid
                     ? html`

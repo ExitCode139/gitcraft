@@ -608,4 +608,173 @@ describe('ui-commit-list', () => {
       ).to.contain('current branch');
     });
   });
+
+  // ── P2b slice 2: reorder execution (drop → reorder_commits → feedback) ────
+  // The drop handler runs the operation directly (the repo's dominant pattern:
+  // claim the ref-op lock, call the service, toast via graph-notice, dispatch
+  // reorder-complete for the shell's canonical refresh). Feedback channels:
+  // success/conflict/invoke-error all surface as graph-notice; the busy
+  // refusal rides tryAcquireRefOpOrWarn's standard warning toast.
+  describe('reorder execution (P2b slice 2)', () => {
+    afterEach(() => {
+      resetRefOpLocks();
+    });
+
+    /** A 3-commit linear history: oid0 (tip, HEAD) ← oid1 ← oid2 (root). */
+    async function mountReorderable(): Promise<UiCommitList> {
+      mockResponses.get_commit_history = () => [
+        mockCommit(0, [1]),
+        mockCommit(1, [2]),
+        mockCommit(2, []),
+      ];
+      mockResponses.get_refs_by_commit = () =>
+        ({ oid0: [ref('refs/heads/main', 'main', 'localBranch', true)] }) as RefsByCommit;
+      return mountList({ repositoryPath: '/repo/demo' });
+    }
+
+    function startDrag(el: UiCommitList, sourceIndex: number): DataTransfer {
+      const dt = new DataTransfer();
+      rows(el)[sourceIndex].dispatchEvent(
+        new DragEvent('dragstart', { dataTransfer: dt, bubbles: true, cancelable: true }),
+      );
+      return dt;
+    }
+
+    function dropOn(el: UiCommitList, targetIndex: number, half: 'top' | 'bottom', dt: DataTransfer): void {
+      const row = rows(el)[targetIndex];
+      const rect = row.getBoundingClientRect();
+      row.dispatchEvent(
+        new DragEvent('drop', {
+          dataTransfer: dt,
+          bubbles: true,
+          cancelable: true,
+          clientY: half === 'top' ? rect.top + 2 : rect.bottom - 2,
+        }),
+      );
+    }
+
+    it('drop executes reorder_commits with the base and the oldest-to-newest order', async () => {
+      const el = await mountReorderable();
+      mockResponses.reorder_commits = () => ({
+        success: true,
+        newTip: 'oid1',
+        reorderedCount: 2,
+        hasConflicts: false,
+      });
+      const dt = startDrag(el, 1); // drag oid1 …
+      dropOn(el, 0, 'top', dt); // … above oid0
+      await waitUntil(
+        () => invokeCalls.some((c) => c.command === 'reorder_commits'),
+        'the reorder ran',
+      );
+      const call = invokeCalls.find((c) => c.command === 'reorder_commits')!;
+      expect(call.args.path).to.equal('/repo/demo');
+      // oid1's parent (oid2) is the exclusive base; the segment above it is
+      // oid0 then oid1, oldest→newest.
+      expect(call.args.baseCommit).to.equal('oid2');
+      expect(call.args.commitOrder).to.deep.equal(['oid0', 'oid1']);
+    });
+
+    it('success toasts and dispatches reorder-complete', async () => {
+      const el = await mountReorderable();
+      mockResponses.reorder_commits = () => ({
+        success: true,
+        newTip: 'new-tip',
+        reorderedCount: 2,
+        hasConflicts: false,
+      });
+      const notices = events(el, 'graph-notice');
+      const completed = events(el, 'reorder-complete');
+      const dt = startDrag(el, 1);
+      dropOn(el, 0, 'top', dt);
+      await waitUntil(() => completed.length > 0, 'reorder-complete dispatched');
+      expect(notices, 'a success notice').to.have.lengthOf(1);
+      expect(notices[0].type).to.equal('success');
+      expect(notices[0].message as string, 'names the reorder').to.contain('Reordered');
+      expect(completed[0].repositoryPath).to.equal('/repo/demo');
+    });
+
+    it('conflict toasts error and still dispatches for refetch', async () => {
+      const el = await mountReorderable();
+      // The backend's conflict return: invoke succeeds, the inner ReorderResult
+      // reports success:false + hasConflicts (HEAD restored, ref unmoved).
+      mockResponses.reorder_commits = () => ({
+        success: false,
+        newTip: 'oid0',
+        reorderedCount: 0,
+        hasConflicts: true,
+      });
+      const notices = events(el, 'graph-notice');
+      const completed = events(el, 'reorder-complete');
+      const dt = startDrag(el, 1);
+      dropOn(el, 0, 'top', dt);
+      await waitUntil(() => completed.length > 0, 'still dispatched for refetch');
+      expect(notices, 'an error notice').to.have.lengthOf(1);
+      expect(notices[0].type).to.equal('error');
+      expect(notices[0].message as string, 'names the conflict').to.contain('conflict');
+    });
+
+    it('invoke-level error toasts the backend message and does not refetch', async () => {
+      const el = await mountReorderable();
+      // A guard refusal (dirty tree, mid-operation) rejects the invoke.
+      mockResponses.reorder_commits = () =>
+        Promise.reject({
+          code: 'OPERATION_FAILED',
+          message: 'Working directory has uncommitted changes.',
+        });
+      const notices = events(el, 'graph-notice');
+      const completed = events(el, 'reorder-complete');
+      const dt = startDrag(el, 1);
+      dropOn(el, 0, 'top', dt);
+      await waitUntil(() => notices.length > 0, 'an error notice');
+      expect(notices[0].type).to.equal('error');
+      expect(notices[0].message as string).to.contain('Working directory has uncommitted changes.');
+      expect(completed, 'a pre-mutation guard changed nothing — no refetch').to.have.lengthOf(0);
+    });
+
+    it('lock held at drop refuses with no command and cleans up', async () => {
+      const el = await mountReorderable();
+      mockResponses.reorder_commits = () => ({
+        success: true,
+        newTip: 'x',
+        reorderedCount: 2,
+        hasConflicts: false,
+      });
+      expect(tryAcquireRefOp('/repo/demo'), 'the lock is claimed elsewhere').to.be.true;
+      const dt = startDrag(el, 1);
+      dropOn(el, 0, 'top', dt);
+      await el.updateComplete;
+      await Promise.resolve();
+      expect(
+        invokeCalls.some((c) => c.command === 'reorder_commits'),
+        'the refused drop ran no command',
+      ).to.be.false;
+      expect(dragDropService.getCurrentDrag(), 'the drag session ended').to.be.null;
+      await el.updateComplete;
+      expect(
+        rows(el).some((r) => r.classList.contains('reorder-above') || r.classList.contains('reorder-below')),
+        'no indicator lingers',
+      ).to.be.false;
+    });
+
+    it('drag state is fully cleared after a successful drop', async () => {
+      const el = await mountReorderable();
+      mockResponses.reorder_commits = () => ({
+        success: true,
+        newTip: 'new',
+        reorderedCount: 2,
+        hasConflicts: false,
+      });
+      const completed = events(el, 'reorder-complete');
+      const dt = startDrag(el, 1);
+      dropOn(el, 0, 'top', dt);
+      await waitUntil(() => completed.length > 0, 'the reorder completed');
+      expect(dragDropService.getCurrentDrag(), 'the drag session ended').to.be.null;
+      await el.updateComplete;
+      expect(
+        rows(el).some((r) => r.classList.contains('reorder-above') || r.classList.contains('reorder-below')),
+        'no indicator lingers',
+      ).to.be.false;
+    });
+  });
 });
