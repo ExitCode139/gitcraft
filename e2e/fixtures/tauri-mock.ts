@@ -65,6 +65,14 @@ export interface MockRemote {
   pushUrl: string | null;
 }
 
+export interface MockRefInfo {
+  name: string;
+  shorthand: string;
+  type: 'localBranch' | 'remoteBranch' | 'tag' | 'detachedHead';
+  targetOid: string;
+  isHead: boolean;
+}
+
 export interface MockNote {
   commitOid: string;
   message: string;
@@ -204,6 +212,10 @@ export const defaultMockData = {
     wordWrap: false,
     confirmBeforeDiscard: true,
   },
+
+  // Commit→ref map for the tower list's HEAD detection (P2b slice 2 reorder
+  // targets are HEAD-only). Keyed by commit oid → RefInfo[].
+  refsByCommit: {} as Record<string, MockRefInfo[]>,
 };
 
 /**
@@ -326,7 +338,9 @@ export async function setupTauriMocks(
               state.commits[0]
             );
           case 'get_refs_by_commit':
-            return {};
+            // The tower list asks for the WHOLE commit→refs map (keyed by oid)
+            // to find HEAD; the service passes { path } only.
+            return state.refsByCommit;
           case 'get_status':
             return [...state.status.staged, ...state.status.unstaged];
           case 'get_staged_files':
@@ -643,6 +657,15 @@ export async function setupTauriMocks(
           }
 
           // === Rewrite commands ===
+          case 'reorder_commits':
+            // P2b slice 2: commit→commit reorder. Returns the backend's
+            // ReorderResult shape (camelCase over the wire).
+            return {
+              success: true,
+              newTip: 'reordered-tip',
+              reorderedCount: (args as { commitOrder?: unknown[] })?.commitOrder?.length ?? 0,
+              hasConflicts: false,
+            };
           case 'cherry_pick':
           case 'revert':
           case 'reset':
