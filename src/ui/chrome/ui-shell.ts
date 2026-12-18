@@ -169,6 +169,7 @@ import type { ProgressOperation } from '../common/ui-progress-indicator.ts';
 import type { CommitSelectedEvent } from '../center/ui-commit-list.ts';
 import { evictGraphCache } from '../../graph/graph-cache.ts';
 import type { UiCommitList } from '../center/ui-commit-list.ts';
+import type { UiStashList } from '../sidebar/ui-stash-list.ts';
 import type { UiCreateTagDialog } from '../dialogs/ui-create-tag-dialog.ts';
 import type { UiCreateBranchDialog } from '../dialogs/ui-create-branch-dialog.ts';
 import type { UiCherryPickDialog } from '../dialogs/ui-cherry-pick-dialog.ts';
@@ -189,7 +190,7 @@ import type { UiRemoteDialog } from '../dialogs/ui-remote-dialog.ts';
 import type { UiRepositoryHealthDialog } from '../dialogs/ui-repository-health-dialog.ts';
 import type { UiChangelogDialog } from '../dialogs/ui-changelog-dialog.ts';
 import type { IntegrationOpenContext, IntegrationType } from '../../types/integration-accounts.types.ts';
-import type { Commit, RefInfo, StatusEntry, Tag, Branch, RepositoryState } from '../../types/git.types.ts';
+import type { Commit, RefInfo, StatusEntry, Tag, Branch, RepositoryState, Stash } from '../../types/git.types.ts';
 // The commit-graph search filter. It used to live in gn-search-bar, whose
 // filter UI the prototype's plain search box replaces; the shape itself is
 // still what gn-graph-canvas reads, so it stays — defined here now.
@@ -1064,6 +1065,13 @@ export class AppShell extends LitElement {
   private resizeRafId: number | null = null;
 
   @query('ui-commit-list') commitList?: UiCommitList;
+  /**
+   * P2b slice 4 (S4-R3): the stashes center pane, the relay target for
+   * 'stash-apply-request' drops from the HEAD branch row. Conditionally
+   * mounted (stashes mode only) — and a stash drag can only START in that
+   * mode, so the query hits exactly when a drop is possible.
+   */
+  @query('ui-stash-list') private stashList?: UiStashList;
   /**
    * The diff view lives INSIDE the detail dock's shadow root now (it used to
    * be a direct child found by `@query('ui-diff-view')`). A shell-level query
@@ -2786,6 +2794,15 @@ export class AppShell extends LitElement {
    *  lock itself when executing (with its own refusal toast). */
   private handleCherryPickRequest(e: CustomEvent<{ commit: Commit }>): void {
     this.cherryPickDialog?.open(e.detail.commit);
+  }
+
+  /** P2b slice 4: a stash dropped on the HEAD branch row ('stash-apply-request'
+   *  bubbling composed out of the sidebar aside). Relay to the stashes center
+   *  pane's public entry — the panel runs the whole flow (lock, oid-resolved
+   *  index, apply, conflict dialog, refresh) itself; the shell does no git
+   *  work here. */
+  private handleStashApplyRequest(e: CustomEvent<{ stash: Stash }>): void {
+    this.stashList?.applyStashFromDrag(e.detail.stash);
   }
 
   private handleCherryPickComplete(e: CustomEvent): void {
@@ -5731,6 +5748,8 @@ export class AppShell extends LitElement {
                 @branch-selected=${this.handleBranchSelected}
                 @cherry-pick-request=${(e: CustomEvent<{ commit: Commit }>) =>
                   this.handleCherryPickRequest(e)}
+                @stash-apply-request=${(e: CustomEvent<{ stash: Stash }>) =>
+                  this.handleStashApplyRequest(e)}
                 @reveal-in-history=${this.handleRevealInHistory}
                 @tag-selected=${this.handleSidebarTagSelected}
                 @create-tag=${(e: CustomEvent<{ targetRef?: string }>) =>
