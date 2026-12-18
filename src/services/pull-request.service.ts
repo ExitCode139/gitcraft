@@ -517,3 +517,53 @@ export async function updatePullRequestFor(
       return gitService.updateAdoPullRequest(target.ado!.organization, target.ado!.project, target.ado!.repository, pr.number, { description: change.body, targetRefName: change.base }, token);
   }
 }
+
+/**
+ * P3-c: review comments on one request, normalised.
+ *
+ * All four providers' comment commands already return the shared
+ * `PrReviewComment` shape, so this is pure routing — the same
+ * `(target, token, ...)` contract as the rest of this module (the caller
+ * resolves the token via `getProviderToken`). No threading model: the drawer
+ * this mirrors is a flat list on purpose.
+ */
+export async function getPrCommentsFor(
+  target: PullRequestProviderTarget,
+  token: string | null,
+  number: number,
+): Promise<CommandResult<import('./git.service.ts').PrReviewComment[]>> {
+  switch (target.provider) {
+    case 'github':
+      return gitService.getGitHubPrComments(target.github!.owner, target.github!.repo, number, token);
+    case 'gitlab':
+      return gitService.getGitLabMrComments(target.gitlab!.instanceUrl, target.gitlab!.projectPath, number, token);
+    case 'bitbucket':
+      return gitService.getBitbucketPrComments(target.bitbucket!.workspace, target.bitbucket!.repoSlug, number, token);
+    case 'azure-devops':
+      return gitService.getAdoPrComments(target.ado!.organization, target.ado!.project, target.ado!.repository, number, token);
+  }
+}
+
+/**
+ * P3-c: post one comment. `filePath`/`line` are optional everywhere (the
+ * detail pane's form posts plain comments); GitLab's API takes no location at
+ * all, and Bitbucket/ADO spell the body `content` — each branch digests its
+ * own API's spelling so callers never have to.
+ */
+export async function postPrCommentFor(
+  target: PullRequestProviderTarget,
+  token: string | null,
+  number: number,
+  comment: { body: string; filePath?: string; line?: number },
+): Promise<CommandResult<import('./git.service.ts').PrReviewComment>> {
+  switch (target.provider) {
+    case 'github':
+      return gitService.addGitHubPrComment(target.github!.owner, target.github!.repo, number, comment.body, comment.filePath, comment.line, undefined, token);
+    case 'gitlab':
+      return gitService.addGitLabMrComment(target.gitlab!.instanceUrl, target.gitlab!.projectPath, number, comment.body, token);
+    case 'bitbucket':
+      return gitService.addBitbucketPrComment(target.bitbucket!.workspace, target.bitbucket!.repoSlug, number, comment.body, comment.filePath, comment.line, token);
+    case 'azure-devops':
+      return gitService.addAdoPrComment(target.ado!.organization, target.ado!.project, target.ado!.repository, number, comment.body, comment.filePath, comment.line, token);
+  }
+}
