@@ -374,6 +374,12 @@ export class UiToolbar extends LitElement {
     this.addEventListener('focus-search', this.handleFocusSearch);
     this.addEventListener('clone-repository', this.handleCloneRepo);
     this.addEventListener('init-repository', this.handleInitRepo);
+
+    // User-reported (post-P3-d manual test): the repo dropdown only closed on
+    // the chip, Escape, or a row — a click anywhere else left it hanging over
+    // the app. Every other dropdown in the codebase carries a document-level
+    // light-dismiss; this one never had it.
+    document.addEventListener('click', this.handleDocumentClick);
   }
 
   disconnectedCallback(): void {
@@ -384,7 +390,20 @@ export class UiToolbar extends LitElement {
     this.removeEventListener('focus-search', this.handleFocusSearch);
     this.removeEventListener('clone-repository', this.handleCloneRepo);
     this.removeEventListener('init-repository', this.handleInitRepo);
+    document.removeEventListener('click', this.handleDocumentClick);
   }
+
+  /**
+   * Light-dismiss for the repo dropdown. composedPath, NOT contains(): a click
+   * on a descendant retargets to the host on `document`, so contains() would
+   * close the menu on its OWN controls.
+   */
+  private handleDocumentClick = (e: MouseEvent): void => {
+    if (!this.dropOpen) return;
+    if (!e.composedPath().includes(this)) {
+      this.dropOpen = false;
+    }
+  };
 
   private get activeRepo(): OpenRepository | undefined {
     return this.openRepositories[this.activeIndex];

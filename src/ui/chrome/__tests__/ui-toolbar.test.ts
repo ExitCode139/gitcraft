@@ -355,6 +355,60 @@ describe('ui-toolbar', () => {
     expect(el.shadowRoot!.querySelector('.repo-drop'), 'dropdown closes').to.be.null;
   });
 
+  // User-reported (post-P3-d manual test): the dropdown only closed on the
+  // chip, Escape, or a row — clicking anywhere else in the window left it
+  // hanging over the app. The codebase's dropdowns all carry a document-level
+  // light-dismiss; this one never had it.
+  it('a click outside the toolbar closes the dropdown', async () => {
+    repositoryStore.getState().addRepository(mockRepo('/repo/one', 'one'));
+    repositoryStore.getState().addRepository(mockRepo('/repo/two', 'two'));
+    const el = create();
+    document.body.appendChild(el);
+    await el.updateComplete;
+    try {
+      chip(el).click();
+      await el.updateComplete;
+      // Boolean comparisons, never elements: a FAILING assertion whose subject
+      // is a DOM node hangs chai's error formatter (circular refs) — the same
+      // trap the spike-probe regression test avoids.
+      const openFirst = el.shadowRoot!.querySelector('.repo-drop') !== null;
+      expect(openFirst, 'open first').to.be.true;
+
+      // A click anywhere else in the window (the sidebar, the graph…) dismisses.
+      document.body.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, composed: true }),
+      );
+      await el.updateComplete;
+      const closed = el.shadowRoot!.querySelector('.repo-drop') === null;
+      expect(closed, 'closed by an outside click').to.be.true;
+    } finally {
+      el.remove();
+    }
+  });
+
+  it('a click inside the toolbar keeps the dropdown open', async () => {
+    repositoryStore.getState().addRepository(mockRepo('/repo/one', 'one'));
+    repositoryStore.getState().addRepository(mockRepo('/repo/two', 'two'));
+    const el = create();
+    document.body.appendChild(el);
+    await el.updateComplete;
+    try {
+      chip(el).click();
+      await el.updateComplete;
+
+      // The shadow-DOM hazard: a click on a descendant retargets to the host
+      // on `document`, so the dismissal test must use composedPath — a plain
+      // contains() check would close the menu on its OWN controls.
+      const inside = el.shadowRoot!.querySelector('.repo-drop') as HTMLElement;
+      inside.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
+      await el.updateComplete;
+      const stillOpen = el.shadowRoot!.querySelector('.repo-drop') !== null;
+      expect(stillOpen, 'still open').to.be.true;
+    } finally {
+      el.remove();
+    }
+  });
+
   it('the row close button closes just that repo', async () => {
     repositoryStore.getState().addRepository(mockRepo('/repo/a', 'a'));
     repositoryStore.getState().addRepository(mockRepo('/repo/b', 'b'));
