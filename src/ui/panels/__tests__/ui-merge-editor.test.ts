@@ -28,6 +28,7 @@ import '../ui-merge-editor.ts';
 import type { UiMergeEditor } from '../ui-merge-editor.ts';
 import type { ConflictFile } from '../../../types/git.types.ts';
 import { uiStore } from '../../../stores/ui.store.ts';
+console.log('KB-MODULE-TOP');
 
 // ── Test data ──────────────────────────────────────────────────────────────
 const REPO_PATH = '/test/repo';
@@ -4814,6 +4815,169 @@ describe('ui-merge-editor', () => {
       await el.updateComplete;
 
       expect((el as unknown as { hasMergeTool: boolean }).hasMergeTool).to.be.false;
+    });
+  });
+
+  // ── Keyboard block control (P3-d) ─────────────────────────────────────────
+  describe('keyboard block control (P3-d)', () => {
+    const TWO_CONFLICTS = [
+      'line1',
+      '<<<<<<< HEAD',
+      'line2-ours',
+      '=======',
+      'line2-theirs',
+      '>>>>>>> feature',
+      'mid',
+      '<<<<<<< HEAD',
+      'line3-ours',
+      '=======',
+      'line3-theirs',
+      '>>>>>>> feature',
+      'line4',
+    ].join('\n');
+
+    async function renderTwoConflicts(): Promise<UiMergeEditor> {
+      setupDefaultMocks();
+      workdirContent = TWO_CONFLICTS;
+      // The default mocks return 3-line blobs that do not line up with the
+      // 13-line two-conflict workdir file — the hunk split falls back on
+      // every block. Serve matching blobs so each conflict splits cleanly.
+      const baseMock = mockInvoke;
+      mockInvoke = async (command: string, args?: unknown) => {
+        if (command === 'get_blob_content') {
+          const blobArgs = args as { oid: string };
+          if (blobArgs?.oid === 'base-oid') {
+            return 'line1\nline2\nmid\nline3\nline4';
+          }
+          if (blobArgs?.oid === 'ours-oid') {
+            return 'line1\nline2-ours\nmid\nline3-ours\nline4';
+          }
+          if (blobArgs?.oid === 'theirs-oid') {
+            return 'line1\nline2-theirs\nmid\nline3-theirs\nline4';
+          }
+          return '';
+        }
+        return baseMock(command, args);
+      };
+      const el = await renderLoadedEditor();
+      const conflicts = internalOf(el).segments.filter((s) => s.type === 'conflict');
+      expect(conflicts.length, 'two conflict blocks loaded').to.equal(2);
+      return el;
+    }
+
+    function blocks(el: UiMergeEditor): Element[] {
+      return Array.from(el.shadowRoot!.querySelectorAll('.code-conflict-block'));
+    }
+
+    // Index of the cursor-marked block (-1 when none). Compared as a NUMBER,
+    // never as an element: a failing chai assertion that holds a live DOM node
+    // makes mocha's error formatter walk the node's circular references and
+    // hang the whole browser. Numbers keep the RED failure instant and legible.
+    function currentIndex(el: UiMergeEditor): number {
+      const cur = el.shadowRoot!.querySelector('.code-conflict-block.current');
+      return cur ? blocks(el).indexOf(cur) : -1;
+    }
+
+    function key(el: UiMergeEditor, k: string, init?: KeyboardEventInit): void {
+      el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, ...init }));
+    }
+
+    it('the first conflict starts with the block cursor and arrows move it', async () => {
+      const el = await renderTwoConflicts();
+      expect(currentIndex(el), 'first block is current').to.equal(0);
+
+      key(el, 'ArrowDown');
+      await el.updateComplete;
+      expect(currentIndex(el), 'down moves to the second block').to.equal(1);
+
+      key(el, 'ArrowDown');
+      await el.updateComplete;
+      expect(currentIndex(el), 'down clamps at the last block').to.equal(1);
+
+      key(el, 'ArrowUp');
+      await el.updateComplete;
+      expect(currentIndex(el), 'up moves back').to.equal(0);
+    });
+
+    it('j and k are vim aliases for the same movement', async () => {
+      const el = await renderTwoConflicts();
+      key(el, 'j');
+      await el.updateComplete;
+      expect(currentIndex(el)).to.equal(1);
+      key(el, 'k');
+      await el.updateComplete;
+      expect(currentIndex(el)).to.equal(0);
+    });
+
+    it('o, t and b resolve the current block through the normal pick path', async () => {
+      const el = await renderTwoConflicts();
+      key(el, 'o');
+      await el.updateComplete;
+      expect(
+        internalOf(el).segments.filter((s) => s.type === 'conflict').length,
+        'one block resolved',
+      ).to.equal(1);
+      expect(
+        internalOf(el).segments.some((s) => s.origin === 'ours'),
+        'resolved as ours',
+      ).to.be.true;
+
+      key(el, 't');
+      await el.updateComplete;
+      expect(
+        internalOf(el).segments.filter((s) => s.type === 'conflict').length,
+        'the remaining block resolved',
+      ).to.equal(0);
+      expect(
+        internalOf(el).segments.some((s) => s.origin === 'theirs'),
+        'resolved as theirs',
+      ).to.be.true;
+    });
+
+    it('resolving every block leaves the keys inert, not crashing', async () => {
+      const el = await renderTwoConflicts();
+      key(el, 'o');
+      await el.updateComplete;
+      key(el, 'o');
+      await el.updateComplete;
+      key(el, 'ArrowDown');
+      await el.updateComplete;
+      key(el, 'b');
+      await el.updateComplete;
+      expect(
+        internalOf(el).segments.filter((s) => s.type === 'conflict').length,
+      ).to.equal(0);
+    });
+
+    it('an open inline edit keeps its typing — keys never hijack the draft', async () => {
+      const el = await renderTwoConflicts();
+      const internal = internalOf(el) as EditorInternal & {
+        editingSegmentId: number | null;
+        startEditSegment: (s: OutputSegmentShape) => Promise<void>;
+      };
+      await internal.startEditSegment(
+        internal.segments.find((s) => s.type === 'conflict')!,
+      );
+      await el.updateComplete;
+
+      key(el, 'o');
+      key(el, 'ArrowDown');
+      await el.updateComplete;
+      expect(
+        internal.segments.filter((s) => s.type === 'conflict').length,
+        'the draft is untouched',
+      ).to.equal(2);
+    });
+
+    it('modifier combinations are left to the rest of the app', async () => {
+      const el = await renderTwoConflicts();
+      key(el, 'o', { ctrlKey: true });
+      key(el, 'j', { metaKey: true });
+      await el.updateComplete;
+      expect(
+        internalOf(el).segments.filter((s) => s.type === 'conflict').length,
+      ).to.equal(2);
+      expect(currentIndex(el)).to.equal(0);
     });
   });
 });

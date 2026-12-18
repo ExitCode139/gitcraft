@@ -446,6 +446,13 @@ export class UiMergeEditor extends CodeRenderMixin(LitElement) {
         font-size: var(--font-size-xs);
       }
 
+      /* P3-d: the keyboard block cursor — an inset outline so the marked block
+         reads as "this is where o/t/b lands" without shifting layout. */
+      .code-conflict-block.current {
+        outline: 2px solid var(--accent);
+        outline-offset: -2px;
+      }
+
       /* Placeholder row for a resolution that removed all lines — keeps the
          segment hoverable so its Edit/Reset actions stay reachable */
       .segment-empty-note {
@@ -576,6 +583,12 @@ export class UiMergeEditor extends CodeRenderMixin(LitElement) {
   @state() private editingSegmentId: number | null = null;
   @state() private editDraft = '';
   @state() private aiExplanations: Map<number, string> = new Map();
+  /**
+   * P3-d: index of the conflict block the keyboard cursor is on (into the
+   * CURRENT list of unresolved conflicts). Reset on every file load; clamped
+   * on read so a resolve that shrinks the list can never leave it dangling.
+   */
+  @state() private currentConflictIndex = 0;
 
   private nextSegmentId = 1;
   /** Invalidates in-flight loads when a newer one starts (rapid file switches). */
@@ -609,11 +622,15 @@ export class UiMergeEditor extends CodeRenderMixin(LitElement) {
   connectedCallback(): void {
     super.connectedCallback();
     window.addEventListener('ai-settings-changed', this.boundHandleAiSettingsChanged);
+    // P3-d: block-cursor keys live on the host so they work wherever focus
+    // sits inside the editor (the panel, not a single row, is the unit).
+    this.addEventListener('keydown', this.boundHandleBlockKeys);
   }
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
     window.removeEventListener('ai-settings-changed', this.boundHandleAiSettingsChanged);
+    this.removeEventListener('keydown', this.boundHandleBlockKeys);
   }
 
   async updated(changedProperties: Map<string, unknown>): Promise<void> {
@@ -793,6 +810,8 @@ export class UiMergeEditor extends CodeRenderMixin(LitElement) {
     this.editingSegmentId = null;
     this.aiExplanations = new Map();
     this.suggestingSegment = null;
+    // P3-d: the block cursor starts on the first conflict of the new file.
+    this.currentConflictIndex = 0;
     // A resolve or resolve-all bound to the previous file must not keep the
     // new file's buttons disabled; bump the tokens so their finally blocks
     // can't clear state a newer operation owns.
@@ -1509,6 +1528,69 @@ export class UiMergeEditor extends CodeRenderMixin(LitElement) {
       this.resolvedInPlace
     );
   }
+
+  /**
+   * P3-d: the unresolved conflicts in render order, and the id the keyboard
+   * cursor currently marks. The index is clamped into range on every read so a
+   * resolve performed by BUTTON (which does not move the cursor) can never
+   * leave it pointing past the end of the list.
+   */
+  private get conflictSegments(): OutputSegment[] {
+    return this.segments.filter((s) => s.type === 'conflict');
+  }
+
+  private get currentConflictId(): number | null {
+    const conflicts = this.conflictSegments;
+    if (conflicts.length === 0) return null;
+    const idx = Math.min(Math.max(this.currentConflictIndex, 0), conflicts.length - 1);
+    return conflicts[idx].id;
+  }
+
+  /**
+   * P3-d: keyboard control for the conflict blocks. ArrowDown/j and ArrowUp/k
+   * move the block cursor; o/t/b resolve the marked block through the SAME
+   * resolveConflictSegment the buttons call — one resolution path, so the
+   * keyboard can never diverge from the mouse.
+   *
+   * Guards: modifier combinations belong to the rest of the app (palette,
+   * editor commands); an open inline edit owns the keyboard (the draft is
+   * sacred); while a resolve/external-tool session runs there is nothing to
+   * act on.
+   */
+  private boundHandleBlockKeys = (e: KeyboardEvent): void => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (this.editingSegmentId !== null) return;
+    if (this.actionsBlocked) return;
+
+    const conflicts = this.conflictSegments;
+    if (conflicts.length === 0) return;
+    const idx = Math.min(Math.max(this.currentConflictIndex, 0), conflicts.length - 1);
+
+    switch (e.key) {
+      case 'ArrowDown':
+      case 'j':
+        this.currentConflictIndex = Math.min(idx + 1, conflicts.length - 1);
+        e.preventDefault();
+        break;
+      case 'ArrowUp':
+      case 'k':
+        this.currentConflictIndex = Math.max(idx - 1, 0);
+        e.preventDefault();
+        break;
+      case 'o':
+        this.resolveConflictSegment(conflicts[idx].id, 'ours');
+        e.preventDefault();
+        break;
+      case 't':
+        this.resolveConflictSegment(conflicts[idx].id, 'theirs');
+        e.preventDefault();
+        break;
+      case 'b':
+        this.resolveConflictSegment(conflicts[idx].id, 'both');
+        e.preventDefault();
+        break;
+    }
+  };
 
   /** Serialized output of the last successful Mark Resolved for this file —
    * work matching it is on disk and safe to navigate away from. */
@@ -2425,6 +2507,9 @@ export class UiMergeEditor extends CodeRenderMixin(LitElement) {
 
     const labels = SIDE_LABELS[this.operationType] ?? SIDE_LABELS.merge;
     const isSuggesting = this.suggestingSegment === segment.id;
+    // P3-d: the keyboard block cursor marks exactly one conflict; the outline
+    // shows the user which block o/t/b would act on.
+    const isCurrent = this.currentConflictId === segment.id;
     // Surface the labels git recorded (branch names, commit refs) alongside
     // the generic role — they disambiguate the sides better than roles alone.
     const oursSideLabel = segment.oursLabel && segment.oursLabel !== 'OURS'
@@ -2449,7 +2534,7 @@ export class UiMergeEditor extends CodeRenderMixin(LitElement) {
           );
 
     return html`
-      <div class="code-conflict-block">
+      <div class="code-conflict-block ${isCurrent ? 'current' : ''}">
         <div class="code-conflict-header">
           <span>Conflict</span>
           <div class="code-conflict-header-actions">
