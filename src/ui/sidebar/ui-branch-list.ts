@@ -29,7 +29,7 @@ import { repositoryStore } from '../../stores/repository.store.ts';
 import { fuzzyScore } from '../../utils/fuzzy-search.ts';
 import '../dialogs/ui-branch-cleanup-dialog.ts';
 import type { UiBranchCleanupDialog } from '../dialogs/ui-branch-cleanup-dialog.ts';
-import type { Branch, Commit, Stack } from '../../types/git.types.ts';
+import type { Branch, Commit, Stash, Stack } from '../../types/git.types.ts';
 import type { Worktree } from '../../services/git.service.ts';
 import { samePath } from '../../utils/path-compare.ts';
 import { openOrSwitchWorktreeTab } from '../../utils/worktree-tabs.ts';
@@ -2558,11 +2558,13 @@ export class UiBranchList extends LitElement {
 
   private handleDragOver(e: DragEvent, branch: Branch): void {
     // P2b slice 1: commit drags (ui-commit-list → HEAD row only, Q1 ruling).
-    // Non-HEAD rows deliberately do NOT preventDefault — the browser's native
-    // no-drop cursor IS the forbidden state. Mutually exclusive with the
-    // branch-source path below (the service carries one type per session),
+    // P2b slice 4: stash drags (ui-stash-list → HEAD row only, S4-R6) share
+    // the same path and highlight state — the service carries one type per
+    // session, so the two can never overlap. Non-HEAD rows deliberately do
+    // NOT preventDefault — the browser's native no-drop cursor IS the
+    // forbidden state. Mutually exclusive with the branch-source path below,
     // so the protected branch→branch flow is untouched.
-    if (this.activeCommitDrag) {
+    if (this.activeCommitDrag || this.activeStashDrag) {
       // Slice-1 review fix: during an operation the drop target is in the
       // FORBIDDEN state (spec §5 slice 1 "落点禁止态") — no affirmative
       // affordance, since handleDrop would then refuse silently. The native
@@ -2609,9 +2611,17 @@ export class UiBranchList extends LitElement {
     return current?.type === 'commit' ? (current.data as Commit) : null;
   }
 
+  /** P2b slice 4: the stash being dragged (ui-stash-list source), if any.
+   *  Same mutual exclusion — one item type per session. */
+  private get activeStashDrag(): Stash | null {
+    const current = dragDropService.getCurrentDrag();
+    return current?.type === 'stash' ? (current.data as Stash) : null;
+  }
+
   private handleDragEnter(e: DragEvent, branch: Branch): void {
     // P2b slice 1: commit drop highlight (HEAD-only, see handleDragOver).
-    if (this.activeCommitDrag) {
+    // P2b slice 4: stash drags share it (S4-R2).
+    if (this.activeCommitDrag || this.activeStashDrag) {
       // Forbidden state while an operation runs (see handleDragOver).
       if (this.operationInProgress) {
         this.cherryDropTarget = null;
@@ -2675,6 +2685,30 @@ export class UiBranchList extends LitElement {
         this.dispatchEvent(
           new CustomEvent('cherry-pick-request', {
             detail: { commit },
+            bubbles: true,
+            composed: true,
+          }),
+        );
+      }
+      dragDropService.endDrag();
+      this.cherryDropTarget = null;
+      return;
+    }
+
+    // P2b slice 4: stash drop (HEAD-only, S4-R6). Same wire-first contract as
+    // the commit path above; the list runs NO git operation — the shell relays
+    // the request to the stash panel's applyStashFromDrag, which claims the
+    // ref-op lock itself. A refused drop STILL ends the session.
+    const stash = wire
+      ? wire.type === 'stash'
+        ? (wire.data as Stash)
+        : null
+      : this.activeStashDrag;
+    if (stash) {
+      if (targetBranch.isHead && !this.operationInProgress) {
+        this.dispatchEvent(
+          new CustomEvent('stash-apply-request', {
+            detail: { stash },
             bubbles: true,
             composed: true,
           }),
