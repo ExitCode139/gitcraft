@@ -45,6 +45,7 @@ import { expect, fixture, html } from '@open-wc/testing';
 import type { LitElement } from 'lit';
 import type { StatusEntry } from '../../../types/git.types.ts';
 import { resetRefOpLocks } from '../../../utils/ref-lock.ts';
+import { dragDropService } from '../../../services/drag-drop.service.ts';
 import '../ui-working-copy.ts';
 
 const REPO_PATH = '/test/repo';
@@ -1039,5 +1040,83 @@ describe('ui-working-copy (optimistic stage/unstage)', () => {
     const counts = groupCounts(el);
     expect(counts.staged, 'both files staged per the backend').to.equal(2);
     expect(counts.changes).to.equal(0);
+  });
+});
+
+// ── P2b slice 3: file → stage drag (working-copy mode) ──────────────────────
+// Changes/Untracked rows are drag sources ({type:'file', data:{path}}); the
+// Staged group is the drop zone; execution reuses the optimistic stage path
+// (S3-R6). Staged and conflicted rows are NOT sources (S3-R4, no reverse
+// direction — L33 non-goal).
+describe('file drag → stage (P2b slice 3)', () => {
+  beforeEach(() => {
+    invokeCalls.length = 0;
+    resetRefOpLocks();
+    mockInvoke = (command: string) => {
+      if (command === 'get_status') {
+        return Promise.resolve([
+          entry('a.txt', 'modified', false),
+          entry('n.txt', 'untracked', false),
+          entry('s.txt', 'modified', true),
+          entry('c.txt', 'modified', false, true), // conflicted, in Changes
+        ]);
+      }
+      return Promise.resolve(null);
+    };
+  });
+
+  afterEach(() => {
+    dragDropService.endDrag();
+  });
+
+  function fireDrag(el: LitElement, type: string, target: HTMLElement, dt: DataTransfer): void {
+    target.dispatchEvent(
+      new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }),
+    );
+  }
+
+  it('a Changes row is a drag source announcing its path', async () => {
+    const el = await mountView();
+    const row = rowFor(el, 'a.txt');
+    expect(row.draggable, 'the row is a drag source').to.be.true;
+    const dt = new DataTransfer();
+    fireDrag(el, 'dragstart', row, dt);
+    expect(
+      dragDropService.getCurrentDrag(),
+      'the session carries the file payload',
+    ).to.deep.equal({ type: 'file', data: { path: 'a.txt' } });
+  });
+
+  it('an Untracked row is a drag source too', async () => {
+    const el = await mountView();
+    const row = rowFor(el, 'n.txt');
+    expect(row.draggable).to.be.true;
+    const dt = new DataTransfer();
+    fireDrag(el, 'dragstart', row, dt);
+    expect(dragDropService.getCurrentDrag()).to.deep.equal({
+      type: 'file',
+      data: { path: 'n.txt' },
+    });
+  });
+
+  it('a Staged row is NOT a drag source (the reverse direction does not exist)', async () => {
+    const el = await mountView();
+    expect(rowFor(el, 's.txt').draggable, 'staged rows stay put').to.be.false;
+  });
+
+  it('a conflicted row is NOT a drag source (the merge editor owns it)', async () => {
+    const el = await mountView();
+    expect(rowFor(el, 'c.txt').draggable, 'conflicted rows are excluded').to.be.false;
+  });
+
+  it('dragend ends the session and clears the dragging class', async () => {
+    const el = await mountView();
+    const row = rowFor(el, 'a.txt');
+    const dt = new DataTransfer();
+    fireDrag(el, 'dragstart', row, dt);
+    expect(row.classList.contains('dragging'), 'the source shows its drag state').to.be.true;
+    fireDrag(el, 'dragend', row, dt);
+    expect(dragDropService.getCurrentDrag(), 'the session ended').to.be.null;
+    expect(row.classList.contains('dragging'), 'the drag state cleared').to.be.false;
   });
 });

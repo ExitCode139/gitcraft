@@ -45,6 +45,7 @@ import { repositoryStore } from '../../stores/index.ts';
 import { loggers } from '../../utils/logger.ts';
 import { confirmDiscard } from '../../utils/discard-confirm.ts';
 import { releaseRefOp, tryAcquireRefOp } from '../../utils/ref-lock.ts';
+import { dragDropService } from '../../services/drag-drop.service.ts';
 import type { FileStatus, StatusEntry } from '../../types/git.types.ts';
 import type { CommandResult } from '../../types/api.types.ts';
 
@@ -308,6 +309,10 @@ export class UiWorkingCopy extends LitElement {
     .wc-file .file-actions {
       display: none;
       gap: 4px;
+    }
+
+    .wc-file.dragging {
+      opacity: 0.5;
     }
 
     .wc-file:hover .file-actions,
@@ -590,6 +595,31 @@ export class UiWorkingCopy extends LitElement {
     );
   }
 
+  // ── File drag → stage (P2b slice 3) ───────────────────────────────────────
+
+  /**
+   * Drag source: a Changes/Untracked row announces {type:'file', data:{path}}
+   * (S3-R1). Staged rows are not sources (no reverse direction — design L33),
+   * and conflicted rows are excluded symmetrically with their missing Stage
+   * button (S3-R4: the merge editor owns them). The payload contract mirrors
+   * makeDraggable's (application/json + effectAllowed 'move'); the component
+   * self-wires rather than using the helper, matching slices 1/2's pattern.
+   */
+  private handleFileDragStart(e: DragEvent, entry: StatusEntry): void {
+    const item = { type: 'file' as const, data: { path: entry.path } };
+    if (e.dataTransfer) {
+      e.dataTransfer.setData('application/json', dragDropService.createDragData(item));
+      e.dataTransfer.effectAllowed = 'move';
+    }
+    dragDropService.startDrag(item);
+    (e.currentTarget as HTMLElement).classList.add('dragging');
+  }
+
+  private handleFileDragEnd(e: DragEvent): void {
+    dragDropService.endDrag();
+    (e.currentTarget as HTMLElement).classList.remove('dragging');
+  }
+
   // ── Row actions (hover file-actions) ──────────────────────────────────────
 
   private handleRowClick(entry: StatusEntry): void {
@@ -723,11 +753,17 @@ export class UiWorkingCopy extends LitElement {
     // '!' is not a legal CSS identifier — the conflicted chip gets a word.
     const badgeClass = letter === '!' ? 'conflicted' : letter.toLowerCase();
     const selected = this.selectedFile?.path === entry.path;
+    // Drag source: unstaged, non-conflicted rows only (S3-R4). Conflicted
+    // rows render no Stage button; staged rows have no reverse direction.
+    const draggable = !entry.isStaged && !entry.isConflicted;
     return html`
       <button
         class="wc-file ${selected ? 'selected' : ''}"
         data-path=${entry.path}
         title=${entry.path}
+        .draggable=${draggable}
+        @dragstart=${(e: DragEvent) => this.handleFileDragStart(e, entry)}
+        @dragend=${this.handleFileDragEnd}
         @click=${() => this.handleRowClick(entry)}
       >
         <span class="st-badge ${badgeClass}">${letter}</span>
