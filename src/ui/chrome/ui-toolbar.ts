@@ -170,7 +170,11 @@ export class UiToolbar extends LitElement {
     .repo-drop {
       position: absolute;
       top: calc(100% + 6px);
-      left: 0;
+      /* The chip sits at the RIGHT edge (user ruling 2026-12-18): anchor the
+         menu's right edge to it so a 320px+ menu extends leftward and cannot
+         leave the window. */
+      right: 0;
+      left: auto;
       z-index: 60;
       min-width: 320px;
       max-width: 420px;
@@ -757,6 +761,70 @@ export class UiToolbar extends LitElement {
         </button>
 
         <div class="tb-sep"></div>
+        <div class="search-box">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+          <input type="text" placeholder="Search commits…" aria-label="Search commits" @input=${this.handleSearchInput} />
+        </div>
+
+        <div class="tb-sep"></div>
+
+        ${this.renderRemoteButton('fetch')} ${this.renderRemoteButton('pull')}
+        ${this.renderRemoteButton('push')}
+
+        <div class="tb-sep"></div>
+
+        <button
+          class="icon-btn"
+          data-icon="settings"
+          title="Settings"
+          aria-label="Settings"
+          @click=${() => this.emitIcon('open-settings')}
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          </svg>
+        </button>
+        <button
+          class="icon-btn"
+          data-icon="palette"
+          title="Command palette (Ctrl+P)"
+          aria-label="Command palette"
+          @click=${() => this.emitIcon('open-command-palette')}
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <polyline points="4 17 10 11 4 5" />
+            <line x1="12" y1="19" x2="20" y2="19" />
+          </svg>
+        </button>
+        <button
+          class="icon-btn"
+          data-icon="profiles"
+          title="Profiles"
+          aria-label="Profiles"
+          @click=${() => this.emitIcon('open-profile-manager')}
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+            <circle cx="12" cy="7" r="4" />
+          </svg>
+        </button>
+        <button
+          class="icon-btn"
+          data-icon="accounts"
+          title="Accounts"
+          aria-label="Accounts"
+          @click=${() => this.emitIcon('manage-accounts')}
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+          </svg>
+        </button>
+
+        <div class="tb-spacer"></div>
 
         <div class="chip-wrap">
           <button
@@ -844,70 +912,6 @@ export class UiToolbar extends LitElement {
             : nothing}
         </div>
 
-        <div class="tb-spacer"></div>
-
-        <div class="search-box">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <circle cx="11" cy="11" r="8" />
-            <line x1="21" y1="21" x2="16.65" y2="16.65" />
-          </svg>
-          <input type="text" placeholder="Search commits…" aria-label="Search commits" @input=${this.handleSearchInput} />
-        </div>
-
-        <div class="tb-sep"></div>
-
-        ${this.renderRemoteButton('fetch')} ${this.renderRemoteButton('pull')}
-        ${this.renderRemoteButton('push')}
-
-        <div class="tb-sep"></div>
-
-        <button
-          class="icon-btn"
-          data-icon="settings"
-          title="Settings"
-          aria-label="Settings"
-          @click=${() => this.emitIcon('open-settings')}
-        >
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <circle cx="12" cy="12" r="3" />
-            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
-          </svg>
-        </button>
-        <button
-          class="icon-btn"
-          data-icon="palette"
-          title="Command palette (Ctrl+P)"
-          aria-label="Command palette"
-          @click=${() => this.emitIcon('open-command-palette')}
-        >
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <polyline points="4 17 10 11 4 5" />
-            <line x1="12" y1="19" x2="20" y2="19" />
-          </svg>
-        </button>
-        <button
-          class="icon-btn"
-          data-icon="profiles"
-          title="Profiles"
-          aria-label="Profiles"
-          @click=${() => this.emitIcon('open-profile-manager')}
-        >
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-            <circle cx="12" cy="7" r="4" />
-          </svg>
-        </button>
-        <button
-          class="icon-btn"
-          data-icon="accounts"
-          title="Accounts"
-          aria-label="Accounts"
-          @click=${() => this.emitIcon('manage-accounts')}
-        >
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-          </svg>
-        </button>
       </div>
 
       <ui-clone-dialog></ui-clone-dialog>

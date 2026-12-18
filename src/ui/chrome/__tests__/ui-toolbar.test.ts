@@ -355,6 +355,48 @@ describe('ui-toolbar', () => {
     expect(el.shadowRoot!.querySelector('.repo-drop'), 'dropdown closes').to.be.null;
   });
 
+  // User ruling (2026-12-18): the chip used to sit right after the nav
+  // buttons, so the `<`/`>` view-history buttons read as tab operations. The
+  // chip moves to the RIGHT edge; search/remotes/icons take the left slot.
+  // Numbers and strings only — a failing element-subject assertion hangs
+  // chai's formatter (see the light-dismiss tests).
+  it('puts the repo chip at the right edge with the search box on the left', async () => {
+    repositoryStore.getState().addRepository(mockRepo('/repo/one', 'one'));
+    const el = create();
+    document.body.appendChild(el);
+    await el.updateComplete;
+    try {
+      const bar = el.shadowRoot!.querySelector('.toolbar')!;
+      const cls = Array.from(bar.children).map((c) => c.className.split(' ')[0]);
+      const chipAt = cls.indexOf('chip-wrap');
+      expect(chipAt, 'chip is the last cluster').to.equal(cls.length - 1);
+      expect(cls[cls.length - 2], 'the spacer pushes it to the right').to.equal('tb-spacer');
+      expect(cls.indexOf('search-box') < chipAt, 'search sits left of the chip').to.be.true;
+      expect(cls.indexOf('search-box') > cls.indexOf('tb-sep'), 'search follows the nav separator').to.be.true;
+    } finally {
+      el.remove();
+    }
+  });
+
+  it('anchors the dropdown to the right edge so it cannot leave the window', async () => {
+    repositoryStore.getState().addRepository(mockRepo('/repo/one', 'one'));
+    const el = create();
+    document.body.appendChild(el);
+    await el.updateComplete;
+    try {
+      chip(el).click();
+      await el.updateComplete;
+      const drop = el.shadowRoot!.querySelector('.repo-drop') as HTMLElement;
+      const style = getComputedStyle(drop);
+      expect(style.right, 'right-aligned to the chip').to.equal('0px');
+      // getComputedStyle().left returns the USED value, not `auto`; a negative
+      // left means the menu extends leftward from the right anchor.
+      expect(parseFloat(style.left) < 0, 'menu extends leftward').to.be.true;
+    } finally {
+      el.remove();
+    }
+  });
+
   // User-reported (post-P3-d manual test): the dropdown only closed on the
   // chip, Escape, or a row — clicking anywhere else in the window left it
   // hanging over the app. The codebase's dropdowns all carry a document-level
