@@ -176,9 +176,9 @@ Workspace 头加 Hide 收起入口。以下**新功能**延后，排期入既有
 
 | 延后项 | 内容 | 排期 | 备注 |
 |---|---|---|---|
-| Branches Review 模式行 | 侧栏模式块补 Tower 的 Branches Review 入口（分支变更审查视图） | **P4** | 与 PR 列表/详情既有能力部分重叠，开工前先盘点复用面 |
-| Submodules 节 | 侧栏 Submodules 顶层节（Tower 同款分区） | **P4** | 纯新功能：Rust 侧需列 submodule 的命令 |
-| Worktrees 节 | 侧栏 Worktrees 顶层节 | **P4** | 已有 `src/utils/worktree-tabs.ts` 打底，非零起点 |
-| 底栏 +/齿轮 | 侧栏底栏改 Tower 的 `+ ⌄` + 齿轮形态 | **P4**（视觉收尾） | 现底栏为 Filter refs 输入框，有用但非 Tower 形态；是否替换待 P4 视觉收尾时定 |
+| Branches Review 模式行 | 侧栏模式块补 Tower 的 Branches Review 入口（分支变更审查视图） | **P4**（§12 收尾剩余项） | 与 PR 列表/详情既有能力部分重叠，开工前先盘点复用面 |
+| Submodules 节 | 侧栏 Submodules 顶层节（Tower 同款分区） | ✅ 已完成（bee0247，2026-12-19） | 薄委托：行点击 → `manage-submodules` → 既有对话框；无子模块时整节隐藏 |
+| Worktrees 节 | 侧栏 Worktrees 顶层节 | ✅ 已完成（004b9bf，2026-12-19） | 复用 `worktree-removal.ts` 共享流程；移除走守卫对话框 |
+| 底栏 +/齿轮 | ~~侧栏底栏改 Tower 的 `+ ⌄` + 齿轮形态~~ | **已裁决不做（2026-12-19）** | 用户裁决：保留 Filter refs 输入框（实用优先），不引入 Tower 底栏形态 |
 
 记录原则：延后项只进本表与对应阶段实施计划，不在本轮夹带功能代码。
