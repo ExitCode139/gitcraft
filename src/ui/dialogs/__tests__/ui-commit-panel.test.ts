@@ -697,6 +697,100 @@ describe('ui-commit-panel', () => {
     });
   });
 
+  // ── AI provider picker (P4-c, 2026-12-18) ──────────────────────────────
+  // The commit box can pin a provider for one generation. These pin that the
+  // picker only offers providers that report themselves available, that the
+  // pin travels to `generate_commit_message_stream`, and that a pin which
+  // drops out of the list falls back to auto instead of failing.
+  describe('AI provider picker', () => {
+    const PROVIDERS = [
+      { providerType: 'ollama', name: 'Ollama', available: true, probed: true, requiresApiKey: false, hasApiKey: false, endpoint: 'http://localhost:11434', models: [], selectedModel: null },
+      { providerType: 'lm_studio', name: 'LM Studio', available: false, probed: true, requiresApiKey: false, hasApiKey: false, endpoint: 'http://localhost:1234', models: [], selectedModel: null },
+      { providerType: 'open_ai', name: 'OpenAI', available: true, probed: true, requiresApiKey: true, hasApiKey: true, endpoint: 'https://api.openai.com/v1', models: [], selectedModel: null },
+    ];
+
+    type PickerInternals = {
+      selectedAiProvider: string;
+      aiProviders: Array<{ providerType: string; available: boolean }>;
+      loadAiProviders: () => Promise<void>;
+      handleAiProviderChange: (e: Event) => void;
+      handleGenerateMessage: () => Promise<void>;
+    };
+
+    function withProviders(base: MockInvoke): MockInvoke {
+      return async (command: string, args?: unknown) => {
+        if (command === 'is_ai_available') return true;
+        if (command === 'get_ai_providers') return PROVIDERS;
+        return base(command, args);
+      };
+    }
+
+    it('offers Auto plus only the providers that report available', async () => {
+      mockInvoke = withProviders(mockInvoke);
+      const el = await renderCommitPanel();
+      const select = el.shadowRoot?.querySelector('.ai-provider-select') as HTMLSelectElement | null;
+
+      expect(select, 'picker renders when AI is available with staged files').to.not.be.null;
+      const values = Array.from(select?.querySelectorAll('option') ?? []).map((o) => o.value);
+      // lm_studio is unavailable, so it must not be offered.
+      expect(values).to.deep.equal(['', 'ollama', 'open_ai']);
+    });
+
+    it('stays hidden when no provider is available', async () => {
+      const base = mockInvoke;
+      mockInvoke = async (command: string, args?: unknown) => {
+        if (command === 'is_ai_available') return true;
+        if (command === 'get_ai_providers') return PROVIDERS.map((p) => ({ ...p, available: false }));
+        return base(command, args);
+      };
+      const el = await renderCommitPanel();
+
+      expect(el.shadowRoot?.querySelector('.ai-provider-select')).to.be.null;
+    });
+
+    it('passes the pinned provider to the stream command and null for Auto', async () => {
+      const base = mockInvoke;
+      mockInvoke = async (command: string, args?: unknown) => {
+        if (command === 'generate_commit_message_stream') {
+          return { summary: 'feat: pinned', body: null };
+        }
+        return withProviders(base)(command, args);
+      };
+      const el = await renderCommitPanel();
+      const p = el as unknown as PickerInternals;
+      tauriEventCallbacks.length = 0;
+
+      // Auto (empty pin) -> provider key present with a null value.
+      await p.handleGenerateMessage.call(el);
+      let gen = invokeHistory.filter((c) => c.command === 'generate_commit_message_stream').pop();
+      const autoArgs = gen?.args as Record<string, unknown> | undefined;
+      expect(autoArgs && 'provider' in autoArgs, 'Auto still sends the provider key').to.be.true;
+      expect(autoArgs?.provider, 'Auto sends null').to.be.null;
+
+      // Pin via the change handler, then generate again.
+      const select = el.shadowRoot?.querySelector('.ai-provider-select') as HTMLSelectElement | null;
+      select!.value = 'open_ai';
+      select!.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+      await el.updateComplete;
+      expect(p.selectedAiProvider).to.equal('open_ai');
+
+      await p.handleGenerateMessage.call(el);
+      gen = invokeHistory.filter((c) => c.command === 'generate_commit_message_stream').pop();
+      expect((gen?.args as { provider?: unknown })?.provider).to.equal('open_ai');
+    });
+
+    it('drops a pinned provider that is no longer available back to Auto', async () => {
+      mockInvoke = withProviders(mockInvoke);
+      const el = await renderCommitPanel();
+      const p = el as unknown as PickerInternals;
+      p.selectedAiProvider = 'lm_studio'; // was available once, now is not in the list
+
+      await p.loadAiProviders.call(el);
+
+      expect(p.selectedAiProvider, 'a dead pin falls back to auto').to.equal('');
+    });
+  });
+
   // ── Commit history ─────────────────────────────────────────────────────
   describe('commit history', () => {
     it('loads history from localStorage', async () => {

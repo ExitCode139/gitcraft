@@ -410,6 +410,48 @@ test.describe('Commit Panel — AI Generate Flow', () => {
     );
   });
 
+  test('provider picker pins the chosen provider for one generation', async ({ page }) => {
+    await setupOpenRepository(
+      page,
+      withStagedFiles([{ path: 'src/main.ts', status: 'modified', isStaged: true, isConflicted: false }])
+    );
+    await openCommitPanel(page);
+
+    const availableOllama = {
+      providerType: 'ollama',
+      name: 'Ollama',
+      available: true,
+      probed: true,
+      requiresApiKey: false,
+      hasApiKey: false,
+      endpoint: 'http://localhost:11434',
+      models: [],
+      selectedModel: null,
+    };
+
+    await startCommandCaptureWithMocks(page, {
+      generate_commit_message_stream: { summary: 'feat: pinned generation', body: null },
+      is_ai_available: true,
+      get_ai_providers: [availableOllama, ...mockProvidersUnavailable],
+    });
+    await refreshCommitPanelAi(page);
+
+    // The picker offers Auto plus only the providers that report available —
+    // the unavailable Anthropic entry must not show up.
+    const picker = page.locator('ui-commit-panel .ai-provider-select');
+    await expect(picker).toBeVisible();
+    await expect(picker.locator('option')).toHaveCount(2);
+    await expect(picker.locator('option', { hasText: 'Ollama' })).toHaveCount(1);
+
+    await picker.selectOption('ollama');
+    await rightPanel.aiGenerateButton.click();
+    await waitForCommand(page, 'generate_commit_message_stream');
+
+    const genCmds = await findCommand(page, 'generate_commit_message_stream');
+    const lastArgs = genCmds[genCmds.length - 1]?.args as { provider?: unknown } | undefined;
+    expect(lastArgs?.provider).toBe('ollama');
+  });
+
   test('shows Generating... spinner during generation', async ({ page }) => {
     await setupOpenRepository(
       page,

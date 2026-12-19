@@ -550,6 +550,33 @@ export class UiCommitPanel extends LitElement {
         to { transform: rotate(360deg); }
       }
 
+      .ai-provider-select {
+        height: 24px;
+        max-width: 120px;
+        padding: 0 4px;
+        background: transparent;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        color: var(--text-2);
+        font-size: var(--font-size-xs);
+        cursor: pointer;
+        transition: all var(--transition-fast);
+      }
+
+      .ai-provider-select:hover:not(:disabled) {
+        background: var(--bg-hover);
+        color: var(--text);
+      }
+
+      .ai-provider-select:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+
+      .ai-provider-select:focus {
+        outline: none;
+        border-color: var(--accent, #4fc3f7);
+      }
 
       .history-wrapper {
         position: relative;
@@ -941,6 +968,12 @@ export class UiCommitPanel extends LitElement {
   @state() private aiUnavailableReason: string = '';
   @state() private isGenerating: boolean = false;
   @state() private generationError: string | null = null;
+  /** Providers currently usable for commit-message generation, refreshed with
+   *  the availability check so the picker never offers a dead endpoint. */
+  @state() private aiProviders: import('../../services/ai.service.ts').AiProviderInfo[] = [];
+  /** Provider pinned for the next generation. `''` = auto (active/tier route).
+   *  Per-request only: choosing here never rewrites the global setting. */
+  @state() private selectedAiProvider: import('../../services/ai.service.ts').AiProviderType | '' = '';
 
   // Vibe check state
   @state() private vibeCheckResult: import('../../services/ai.service.ts').StagedAnalysis | null = null;
@@ -1195,10 +1228,44 @@ export class UiCommitPanel extends LitElement {
         ? ''
         : ((await aiService.getAiUnavailableReason())?.reason ?? '');
       console.log('[ui-commit-panel] checkAiAvailability:', this.aiAvailable);
+      if (this.aiAvailable) {
+        await this.loadAiProviders();
+      } else {
+        this.aiProviders = [];
+        this.selectedAiProvider = '';
+      }
     } catch {
       this.aiAvailable = false;
       this.aiUnavailableReason = '';
     }
+  }
+
+  /**
+   * Refresh the provider picker's option list. Only providers that report
+   * themselves available are offered — pinning a dead endpoint would just
+   * produce a failed generation. A pinned provider that dropped out of the
+   * list falls back to auto rather than silently staying selected.
+   */
+  private async loadAiProviders(): Promise<void> {
+    try {
+      const result = await aiService.getAiProviders();
+      this.aiProviders =
+        result.success && result.data ? result.data.filter((p) => p.available) : [];
+    } catch {
+      this.aiProviders = [];
+    }
+    if (
+      this.selectedAiProvider !== '' &&
+      !this.aiProviders.some((p) => p.providerType === this.selectedAiProvider)
+    ) {
+      this.selectedAiProvider = '';
+    }
+  }
+
+  private handleAiProviderChange(e: Event): void {
+    const value = (e.target as HTMLSelectElement).value;
+    this.selectedAiProvider =
+      value === '' ? '' : (value as import('../../services/ai.service.ts').AiProviderType);
   }
 
   private loadCommitHistory(): void {
@@ -1798,7 +1865,11 @@ export class UiCommitPanel extends LitElement {
     };
 
     try {
-      const result = await aiService.generateCommitMessageStream(repoPath, onToken);
+      const result = await aiService.generateCommitMessageStream(
+        repoPath,
+        onToken,
+        this.selectedAiProvider === '' ? null : this.selectedAiProvider,
+      );
       if (this.repositoryPath !== repoPath) return;
 
       if (result.success && result.data) {
@@ -2151,6 +2222,21 @@ export class UiCommitPanel extends LitElement {
           ${this.stagedCount} staged ${this.stagedCount === 1 ? 'file' : 'files'}
         </span>
         <div class="header-actions">
+          ${this.aiAvailable && this.stagedCount > 0 && this.aiProviders.length > 0 ? html`
+            <select
+              class="ai-provider-select"
+              .value=${this.selectedAiProvider}
+              @change=${this.handleAiProviderChange}
+              ?disabled=${this.isGenerating}
+              title="Choose which AI provider generates the commit message"
+              aria-label="AI provider"
+            >
+              <option value="">Auto</option>
+              ${this.aiProviders.map((p) => html`
+                <option value=${p.providerType}>${p.name}</option>
+              `)}
+            </select>
+          ` : nothing}
           <button
             class="generate-btn ${this.aiAvailable ? 'ai-ready' : ''}"
             @click=${this.aiAvailable ? this.handleGenerateMessage : this.handleOpenSettings}

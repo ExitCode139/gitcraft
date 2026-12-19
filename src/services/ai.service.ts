@@ -496,6 +496,10 @@ export interface AiCommitTokenEvent {
  * as they arrive (Tower-style progressive fill), and resolving with the final
  * structured message.
  *
+ * `provider` optionally pins the provider for this single generation (the
+ * commit box provider picker); when omitted the backend resolves the active /
+ * tier provider as usual.
+ *
  * Mirrors `explainGitTargetStream`: the listener is registered before the
  * command is invoked and torn down once it resolves, so the event bridge is
  * only live for the duration of one generation. In unit-test environments
@@ -505,6 +509,7 @@ export interface AiCommitTokenEvent {
 export async function generateCommitMessageStream(
   repoPath: string,
   onToken: (part: 'subject' | 'body', token: string) => void,
+  provider?: AiProviderType | null,
 ): Promise<CommandResult<GeneratedCommitMessage>> {
   const blocked = await checkAiNetworkAllowed<GeneratedCommitMessage>();
   if (blocked) return blocked;
@@ -524,6 +529,7 @@ export async function generateCommitMessageStream(
   try {
     return await invokeCommand<GeneratedCommitMessage>('generate_commit_message_stream', {
       repoPath,
+      provider: provider ?? null,
     });
   } finally {
     safeUnlisten(unlisten);
