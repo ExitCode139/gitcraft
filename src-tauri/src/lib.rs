@@ -770,6 +770,7 @@ pub fn run() {
             commands::ai::clear_ai_ledger,
             commands::ai::get_ai_privacy_summary,
             commands::ai::generate_commit_message,
+            commands::ai::generate_commit_message_stream,
             commands::ai::is_ai_available,
             commands::ai::ai_unavailable_reason,
             commands::ai::suggest_conflict_resolution,

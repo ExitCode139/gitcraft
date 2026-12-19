@@ -4,6 +4,7 @@
 
 use crate::error::{GitCraftError, Result};
 use crate::services::ai::mcp_client::{self, SharedExternalServers};
+use serde::{Deserialize, Serialize};
 use crate::services::ai::{
     AiLedgerEntry, AiPrivacySummary, AiProviderInfo, AiProviderType, AiService, AiState,
     AiTaskRoute, AiTaskTier, AiUnavailable, AnalysisFinding, CommitSplitSuggestion,
@@ -14,7 +15,7 @@ use crate::services::ai::{
     PR_DESCRIPTION_PROMPT, RECOMPOSE_PROMPT, REFLOG_MATCH_PROMPT, VIBE_CHECK_PROMPT,
 };
 use std::collections::HashMap;
-use tauri::{command, State};
+use tauri::{command, AppHandle, Emitter, State};
 
 /// Refuse an AI request that would leave the machine.
 ///
@@ -154,6 +155,60 @@ pub async fn generate_commit_message(
     external: State<'_, SharedExternalServers>,
     repo_path: String,
 ) -> Result<GeneratedCommitMessage> {
+    build_commit_message(state, external, repo_path).await
+}
+
+/// Event payload emitted during streaming commit message generation.
+///
+/// Mirrors the `ai-explain-token` shape: chunks arrive progressively and a
+/// final `done: true` event closes the stream. `part` tells the commit box
+/// where the token belongs ("subject" or "body").
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AiCommitTokenPayload {
+    pub part: String,
+    pub token: String,
+    pub done: bool,
+}
+
+/// Stream a commit message for staged changes, emitting `"ai-commit-token"`
+/// events as chunks arrive and resolving with the final structured message.
+///
+/// Mirrors `explain_git_target_stream`: the full message is generated first,
+/// then emitted as progressive chunks. This works with ANY provider backend
+/// (streaming or not) and gives the commit box the Tower-style typing feel
+/// without touching the provider layer.
+#[command]
+pub async fn generate_commit_message_stream(
+    app_handle: AppHandle,
+    state: State<'_, AiState>,
+    external: State<'_, SharedExternalServers>,
+    repo_path: String,
+) -> Result<GeneratedCommitMessage> {
+    let message = build_commit_message(state, external, repo_path).await?;
+
+    for chunk in format_commit_stream_chunks(&message) {
+        let _ = app_handle.emit("ai-commit-token", chunk);
+    }
+    let _ = app_handle.emit(
+        "ai-commit-token",
+        AiCommitTokenPayload {
+            part: String::new(),
+            token: String::new(),
+            done: true,
+        },
+    );
+
+    Ok(message)
+}
+
+/// Shared core of `generate_commit_message` and its streaming variant:
+/// staged diff -> MCP context -> active provider.
+async fn build_commit_message(
+    state: State<'_, AiState>,
+    external: State<'_, SharedExternalServers>,
+    repo_path: String,
+) -> Result<GeneratedCommitMessage> {
     // Get staged diff
     let repo_path_for_diff = repo_path.clone();
     let diff = crate::utils::blocking_git(move || get_staged_diff(&repo_path_for_diff)).await?;
@@ -181,6 +236,56 @@ pub async fn generate_commit_message(
         .generate_commit_message(diff)
         .await
         .map_err(GitCraftError::OperationFailed)
+}
+
+/// Split a generated commit message into streaming chunks: subject tokens
+/// first (`part: "subject"`), then body tokens (`part: "body"`). Concatenating
+/// the tokens of each part reproduces that part's text exactly.
+pub fn format_commit_stream_chunks(
+    message: &GeneratedCommitMessage,
+) -> Vec<AiCommitTokenPayload> {
+    let mut chunks = Vec::new();
+
+    let subject = message.summary.trim();
+    if !subject.is_empty() {
+        for token in split_stream_tokens(subject) {
+            chunks.push(AiCommitTokenPayload {
+                part: "subject".to_string(),
+                token,
+                done: false,
+            });
+        }
+    }
+
+    if let Some(body) = message.body.as_deref().map(str::trim).filter(|b| !b.is_empty()) {
+        for token in split_stream_tokens(body) {
+            chunks.push(AiCommitTokenPayload {
+                part: "body".to_string(),
+                token,
+                done: false,
+            });
+        }
+    }
+
+    chunks
+}
+
+/// Split `text` into word-sized stream tokens, preserving trailing whitespace
+/// so concatenation reproduces the input exactly. A token ends at each
+/// whitespace run, or at 20 chars within a whitespace-less run.
+fn split_stream_tokens(text: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    let mut buf = String::new();
+    for ch in text.chars() {
+        buf.push(ch);
+        if ch.is_whitespace() || buf.chars().count() >= 20 {
+            tokens.push(std::mem::take(&mut buf));
+        }
+    }
+    if !buf.is_empty() {
+        tokens.push(buf);
+    }
+    tokens
 }
 
 /// Check if AI is available (a provider is configured and reachable, or a
@@ -943,6 +1048,87 @@ fn get_staged_diff(repo_path: &str) -> Result<String> {
 mod tests {
     use super::*;
     use crate::test_utils::TestRepo;
+
+    // ── Streaming commit-message chunking (P4, 2026-12-18) ──────────────
+    // The commit box renders a generated message progressively from
+    // `ai-commit-token` events. These pins guard the chunk contract: subject
+    // tokens first, then body tokens, and concatenation reproduces the text.
+
+    #[test]
+    fn test_split_stream_tokens_preserves_text_exactly() {
+        let text = "feat: add streaming commit messages\n\nThe body has words.";
+        let tokens = split_stream_tokens(text);
+        assert!(!tokens.is_empty());
+        assert_eq!(tokens.concat(), text, "concatenation must round-trip");
+        // Word-sized: no token is a whole paragraph.
+        assert!(tokens.len() > 3);
+    }
+
+    #[test]
+    fn test_split_stream_tokens_handles_empty_and_whitespace() {
+        assert!(split_stream_tokens("").is_empty());
+        assert_eq!(split_stream_tokens("   ").concat(), "   ");
+    }
+
+    #[test]
+    fn test_split_stream_tokens_caps_long_whitespaceless_runs() {
+        let long = "a".repeat(100);
+        let tokens = split_stream_tokens(&long);
+        assert!(tokens.len() > 1, "a 100-char run must split");
+        assert!(tokens.iter().all(|t| t.chars().count() <= 20));
+        assert_eq!(tokens.concat(), long);
+    }
+
+    #[test]
+    fn test_format_commit_stream_chunks_subject_then_body() {
+        let msg = GeneratedCommitMessage {
+            summary: "feat: add thing".to_string(),
+            body: Some("Longer explanation here.".to_string()),
+        };
+        let chunks = format_commit_stream_chunks(&msg);
+
+        let subjects: Vec<&str> = chunks
+            .iter()
+            .filter(|c| c.part == "subject")
+            .map(|c| c.token.as_str())
+            .collect();
+        let bodies: Vec<&str> = chunks
+            .iter()
+            .filter(|c| c.part == "body")
+            .map(|c| c.token.as_str())
+            .collect();
+
+        assert_eq!(subjects.concat(), "feat: add thing");
+        assert_eq!(bodies.concat(), "Longer explanation here.");
+        // Subject tokens all precede body tokens.
+        let first_body = chunks.iter().position(|c| c.part == "body").unwrap();
+        let last_subject = chunks.iter().rposition(|c| c.part == "subject").unwrap();
+        assert!(last_subject < first_body, "subject chunks come first");
+        // No chunk is the terminal `done` event.
+        assert!(chunks.iter().all(|c| !c.done));
+    }
+
+    #[test]
+    fn test_format_commit_stream_chunks_no_body() {
+        let msg = GeneratedCommitMessage {
+            summary: "chore: tidy".to_string(),
+            body: None,
+        };
+        let chunks = format_commit_stream_chunks(&msg);
+        assert!(!chunks.is_empty());
+        assert!(chunks.iter().all(|c| c.part == "subject"));
+        assert_eq!(chunks.iter().map(|c| c.token.as_str()).collect::<String>(), "chore: tidy");
+    }
+
+    #[test]
+    fn test_format_commit_stream_chunks_empty_body_string_skipped() {
+        let msg = GeneratedCommitMessage {
+            summary: "fix: bug".to_string(),
+            body: Some("   ".to_string()),
+        };
+        let chunks = format_commit_stream_chunks(&msg);
+        assert!(chunks.iter().all(|c| c.part == "subject"), "whitespace body emits nothing");
+    }
 
     /// truncate_content takes a BYTE limit and used it as a slice index twice.
     /// A staged diff over the limit containing non-ASCII text would panic the
