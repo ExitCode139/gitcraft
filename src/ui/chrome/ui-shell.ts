@@ -123,6 +123,8 @@ import '../../ui/sidebar/ui-stash-list.ts';
 import '../../ui/sidebar/ui-pr-list.ts';
 // P3-c: the PR detail drill-down target of the list's pr-detail-request.
 import '../../ui/center/ui-pr-detail.ts';
+// §12 wrap-up: the Branches Review center mode's comparison surface.
+import '../center/ui-branches-review.ts';
 import '../dialogs/ui-settings-dialog.ts';
 import '../common/ui-modal.ts';
 import '../dialogs/ui-conflict-resolution-dialog.ts';
@@ -260,16 +262,16 @@ import {
 } from '../../services/window-drop.service.ts';
 
 /**
- * S5a: the center pane's four modes. The left panel's navigation tree
- * announces one of these via `mode-change`; anything else (corrupt storage,
- * stale build, the retired 'tags' mode) is rejected by `CENTER_MODE_SET`
- * rather than stranding the user.
+ * S5a: the center pane's modes (branches-review added in the §12 wrap-up).
+ * The left panel's navigation tree announces one of these via `mode-change`;
+ * anything else (corrupt storage, stale build, the retired 'tags' mode) is
+ * rejected by `CENTER_MODE_SET` rather than stranding the user.
  *
  * Tower layout (G3): 'tags' retired as a center mode — the tag list lives in
  * the sidebar's Tags tree child, and selecting a tag filters the history
  * list (activeRefFilter) instead of switching panes.
  */
-const CENTER_MODES = ['graph', 'working-copy', 'stashes', 'pull-requests'] as const;
+const CENTER_MODES = ['graph', 'working-copy', 'stashes', 'pull-requests', 'branches-review'] as const;
 type CenterMode = (typeof CENTER_MODES)[number];
 const CENTER_MODE_SET: ReadonlySet<string> = new Set<string>(CENTER_MODES);
 
@@ -6234,6 +6236,19 @@ export class AppShell extends LitElement {
                                 }}
                               ></ui-pr-list>
                             `}
+                      </div>
+                    `
+                  : ''}
+                ${this.centerMode === 'branches-review'
+                  ? html`
+                      <!-- §12 wrap-up: the Branches Review comparison surface.
+                           Conditionally mounted like the stashes/PR panes; the
+                           graph stays mounted-but-hidden via .center-hidden-graph.
+                           Read-only (compare_branches), so no refresh channel. -->
+                      <div class="center-mode-pane">
+                        <ui-branches-review
+                          .repositoryPath=${this.activeRepository.repository.path}
+                        ></ui-branches-review>
                       </div>
                     `
                   : ''}

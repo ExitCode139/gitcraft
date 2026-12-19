@@ -47,7 +47,7 @@ import './ui-tag-list.ts';
 import './ui-worktree-list.ts';
 import './ui-submodule-list.ts';
 
-type SidebarMode = 'graph' | 'working-copy' | 'stashes' | 'pull-requests';
+type SidebarMode = 'graph' | 'working-copy' | 'stashes' | 'pull-requests' | 'branches-review';
 
 /** Prototype default: Local and Tags open, Remote closed. Worktrees and
  *  Submodules added by the §12 sidebar-sections wave: open by default when
@@ -528,6 +528,15 @@ export class UiSidebar extends LitElement {
           ${ICON.pr}
           <span class="side-title">Pull Requests</span>
         </button>
+        <button
+          class="side-row ${this.centerMode === 'branches-review' ? 'active' : ''}"
+          data-view="branches-review"
+          title="Review how a branch relates to its base — ahead/behind, commits, changed files"
+          @click=${() => this.handleModeChange('branches-review')}
+        >
+          ${ICON.review}
+          <span class="side-title">Branches Review</span>
+        </button>
 
         <div class="sec-label">
           Branches
@@ -731,6 +740,14 @@ const ICON = {
       <path d="M6 8v8"></path>
       <path d="M13 6l3-3 3 3"></path>
       <path d="M16 3v8a4 4 0 0 1-4 4h-2"></path>
+    </svg>
+  `,
+  review: html`
+    <svg class="ric" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <path d="M16 3l4 4-4 4"></path>
+      <path d="M20 7H8"></path>
+      <path d="M8 21l-4-4 4-4"></path>
+      <path d="M4 17h12"></path>
     </svg>
   `,
   plus: html`

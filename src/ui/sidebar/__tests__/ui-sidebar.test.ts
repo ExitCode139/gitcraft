@@ -119,13 +119,14 @@ describe('ui-sidebar', () => {
 
   // ── Mode entries ─────────────────────────────────────────────────────────
   describe('mode entries', () => {
-    it('renders the four mode rows in pinned order', async () => {
+    it('renders the five mode rows in pinned order', async () => {
       const el = await renderPanel();
       expect(modeRows(el).map(b => b.getAttribute('data-view'))).to.deep.equal([
         'working-copy',
         'history',
         'stashes',
         'pull-requests',
+        'branches-review',
       ]);
     });
 
@@ -135,15 +136,15 @@ describe('ui-sidebar', () => {
     // so the switches read as two unrelated things flanking the trees. The
     // order pin above cannot catch that — it only compares the rows to each
     // other — hence this contiguity pin. Numbers and strings only.
-    it('groups the four mode rows contiguously at the top under a Workspace label', async () => {
+    it('groups the five mode rows contiguously at the top under a Workspace label', async () => {
       const el = await renderPanel();
       const scroll = el.shadowRoot!.querySelector('.side-scroll')!;
       const kids = Array.from(scroll.children);
-      const views = ['working-copy', 'history', 'stashes', 'pull-requests'];
+      const views = ['working-copy', 'history', 'stashes', 'pull-requests', 'branches-review'];
       const idx = views.map((v) =>
         kids.findIndex((k) => k.getAttribute('data-view') === v),
       );
-      expect(idx.every((at, i) => at === idx[0] + i), 'the four mode rows are consecutive').to.be.true;
+      expect(idx.every((at, i) => at === idx[0] + i), 'the five mode rows are consecutive').to.be.true;
       expect(idx[0], 'the block starts at the very top, under its label').to.equal(1);
       const label = kids[0] as HTMLElement;
       // startsWith, not equality: the label also carries the Hide button.
