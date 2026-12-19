@@ -44,6 +44,8 @@ export interface BranchNameSuggestion {
 const PROVIDER_DEFAULT_ENDPOINTS: Readonly<Record<AiProviderType, string>> = {
   ollama: 'http://localhost:11434',
   lm_studio: 'http://localhost:1234/v1',
+  unsloth: 'http://localhost:8888',
+  strata: 'http://127.0.0.1:8080/v1',
   open_ai: 'https://api.openai.com/v1',
   anthropic: 'https://api.anthropic.com',
   github_copilot: 'https://models.inference.ai.azure.com',
@@ -51,6 +53,8 @@ const PROVIDER_DEFAULT_ENDPOINTS: Readonly<Record<AiProviderType, string>> = {
   claude_cli: 'https://api.anthropic.com',
   codex_cli: 'https://api.openai.com',
   gemini_cli: 'https://generativelanguage.googleapis.com',
+  pi_cli: 'https://ai-cli-proxy.invalid',
+  opencode_cli: 'https://ai-cli-proxy.invalid',
 };
 
 function endpointHost(endpoint: string): string {

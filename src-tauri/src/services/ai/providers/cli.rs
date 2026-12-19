@@ -25,11 +25,24 @@
 //! - `gemini --skip-trust -p <instruction>` with the diff piped in (stdin
 //!   is prepended before the `-p` text). `--skip-trust` avoids the
 //!   headless untrusted-folder refusal for the neutral cwd.
+//! - `pi --print --no-tools --no-mcp --no-extensions --no-session <instruction>`
+//!   with the diff piped in (piped stdin is prepended to the first prompt).
+//!   `--no-tools` disables built-in, extension, custom AND MCP tools in one
+//!   flag, so the read-only posture is flag-enforced rather than resting on
+//!   approval defaults. Print mode writes the final text to stdout, errors
+//!   to stderr, and exits nonzero on failure.
+//! - `opencode run --standalone --archived <instruction>` with the diff
+//!   piped in (appended after the message argument). `--standalone` runs a
+//!   PRIVATE server spawned from the CLI process, so the env GitCraft sets
+//!   is guaranteed to reach it; the deny-all permissions block rides
+//!   `OPENCODE_CONFIG_CONTENT` (v2.6.4 dropped `OPENCODE_PERMISSION`).
+//!   `--auto` is never passed.
 //!
-//! The contracts above were verified against the CLIs' published docs
-//! (Dec 2026); this machine has none of them installed, so the whole
-//! module is exercised through the [`CliRunner`] seam with mocks, and the
-//! argv table is data-driven so a contract drift is a one-line fix.
+//! The wave-1 contracts were verified against the CLIs' published docs
+//! (Dec 2026); the wave-2 contracts against the installed binaries' own
+//! `--help` (pi 1.10.0, opencode 2.6.4) plus a live permission probe. The
+//! whole module is exercised through the [`CliRunner`] seam with mocks, and
+//! the argv table is data-driven so a contract drift is a one-line fix.
 
 use crate::services::ai::{AiProvider, AiProviderType, GeneratedCommitMessage};
 use async_trait::async_trait;
@@ -54,11 +67,18 @@ const CLI_TIMEOUT: Duration = Duration::from_secs(120);
 const MAX_CLI_TEXT_INPUT: usize = 6000;
 
 /// Runs one CLI invocation: feed `stdin` to the child, return its stdout.
-/// A non-zero exit, a spawn failure or a timeout is an `Err` naming the
-/// program. Tests inject a mock; production uses [`RealCliRunner`].
+/// `env` carries per-CLI environment (today: OpenCode's deny-all permissions
+/// block). A non-zero exit, a spawn failure or a timeout is an `Err` naming
+/// the program. Tests inject a mock; production uses [`RealCliRunner`].
 #[async_trait]
 pub trait CliRunner: Send + Sync {
-    async fn run(&self, program: &Path, args: &[String], stdin: &str) -> Result<String, String>;
+    async fn run(
+        &self,
+        program: &Path,
+        args: &[String],
+        stdin: &str,
+        env: &[(&str, String)],
+    ) -> Result<String, String>;
 }
 
 /// The production runner: spawns the real process with a timeout.
@@ -66,8 +86,14 @@ pub struct RealCliRunner;
 
 #[async_trait]
 impl CliRunner for RealCliRunner {
-    async fn run(&self, program: &Path, args: &[String], stdin: &str) -> Result<String, String> {
-        match tokio::time::timeout(CLI_TIMEOUT, run_inner(program, args, stdin)).await {
+    async fn run(
+        &self,
+        program: &Path,
+        args: &[String],
+        stdin: &str,
+        env: &[(&str, String)],
+    ) -> Result<String, String> {
+        match tokio::time::timeout(CLI_TIMEOUT, run_inner(program, args, stdin, env)).await {
             Ok(result) => result,
             Err(_) => Err(format!(
                 "{} did not respond within {} seconds and was stopped.",
@@ -78,7 +104,12 @@ impl CliRunner for RealCliRunner {
     }
 }
 
-async fn run_inner(program: &Path, args: &[String], stdin: &str) -> Result<String, String> {
+async fn run_inner(
+    program: &Path,
+    args: &[String],
+    stdin: &str,
+    env: &[(&str, String)],
+) -> Result<String, String> {
     use tokio::io::{AsyncWriteExt};
 
     let mut cmd = build_command(program, args);
@@ -90,6 +121,9 @@ async fn run_inner(program: &Path, args: &[String], stdin: &str) -> Result<Strin
         // A CLI that is not logged in must fail, never pop a browser into
         // an unattended session.
         .env("NO_BROWSER", "1");
+    for (key, value) in env {
+        cmd.env(key, value);
+    }
 
     let mut child = cmd
         .spawn()
@@ -228,40 +262,79 @@ pub fn cli_path_search(name: &str) -> Option<PathBuf> {
 /// Resolves a CLI binary name to its installed path (injectable in tests).
 pub type ProgramResolver = Arc<dyn Fn(&str) -> Option<PathBuf> + Send + Sync>;
 
+/// Resolve a CLI to its installed path: a PATH lookup over the candidate
+/// names (first hit wins). The OpenCode desktop-bundle fallback is NOT here —
+/// it lives in CliProvider's `resolve_program` as an injectable probe, so a
+/// test-built provider can seal it off instead of inheriting whatever the
+/// host happens to have installed.
+pub fn resolve_cli(provider_type: AiProviderType, resolve: &ProgramResolver) -> Option<PathBuf> {
+    let (names, _, _) = cli_spec(provider_type);
+    for name in names {
+        if let Some(path) = resolve(name) {
+            return Some(path);
+        }
+    }
+    None
+}
+
+/// The OpenCode Desktop bundle location, as a pure function so a test can
+/// point `LOCALAPPDATA` at a temp dir. Returns the path only when the file is
+/// actually there — an empty or wrong `LOCALAPPDATA` never fabricates one.
+#[cfg(windows)]
+fn opencode_desktop_cli_path(local_app_data: &str) -> Option<PathBuf> {
+    if local_app_data.is_empty() {
+        return None;
+    }
+    let candidate = Path::new(local_app_data)
+        .join("Programs")
+        .join("ai.opencode.desktop")
+        .join("opencode-cli.exe");
+    candidate.is_file().then_some(candidate)
+}
+
 /// One CLI proxy provider. The per-CLI invocation table is data
 /// ([`cli_spec`]), so a contract change is a one-line edit.
 pub struct CliProvider {
     provider_type: AiProviderType,
-    binary: &'static str,
     /// Static flags BEFORE the instruction argument. For gemini `-p` comes
     /// last on purpose: it consumes the instruction as its flag value.
     args: &'static [&'static str],
+    /// Flag carrying a user-chosen model, placed before the instruction.
+    model_flag: Option<&'static str>,
+    /// Extra child env (the OpenCode deny-all permissions block; empty for
+    /// every other CLI).
+    env: Vec<(&'static str, String)>,
     runner: Arc<dyn CliRunner>,
     resolve: ProgramResolver,
-}
-
-/// The invocation table: binary name + static argument prefix per CLI.
-fn cli_spec(provider_type: AiProviderType) -> (&'static str, &'static [&'static str]) {
-    match provider_type {
-        AiProviderType::ClaudeCli => ("claude", &["-p", "--output-format", "text"]),
-        AiProviderType::CodexCli => (
-            "codex",
-            &["exec", "--sandbox", "read-only", "--skip-git-repo-check"],
-        ),
-        AiProviderType::GeminiCli => ("gemini", &["--skip-trust", "-p"]),
-        other => panic!("CliProvider is only constructed for CLI variants, got {other:?}"),
-    }
+    /// Second-stage resolution probe, consulted only after the PATH lookup
+    /// misses. In production this is the OpenCode desktop-bundle location on
+    /// Windows (and a constant miss everywhere else); test-built providers
+    /// inject a constant miss so availability scans never depend on the host.
+    desktop_bundle: Arc<dyn Fn() -> Option<PathBuf> + Send + Sync>,
 }
 
 impl CliProvider {
     pub fn new(provider_type: AiProviderType, runner: Arc<dyn CliRunner>) -> Self {
-        let (binary, args) = cli_spec(provider_type);
+        let (_, args, model_flag) = cli_spec(provider_type);
+        #[cfg(windows)]
+        let desktop_bundle: Arc<dyn Fn() -> Option<PathBuf> + Send + Sync> =
+            if provider_type == AiProviderType::OpencodeCli {
+                Arc::new(|| {
+                    opencode_desktop_cli_path(&std::env::var("LOCALAPPDATA").unwrap_or_default())
+                })
+            } else {
+                Arc::new(|| None)
+            };
+        #[cfg(not(windows))]
+        let desktop_bundle: Arc<dyn Fn() -> Option<PathBuf> + Send + Sync> = Arc::new(|| None);
         Self {
             provider_type,
-            binary,
             args,
+            model_flag,
+            env: cli_env(provider_type),
             runner,
             resolve: Arc::new(cli_path_search),
+            desktop_bundle,
         }
     }
 
@@ -271,16 +344,105 @@ impl CliProvider {
         runner: Arc<dyn CliRunner>,
         resolve: ProgramResolver,
     ) -> Self {
-        let (binary, args) = cli_spec(provider_type);
+        let (_, args, model_flag) = cli_spec(provider_type);
         Self {
             provider_type,
-            binary,
             args,
+            model_flag,
+            env: cli_env(provider_type),
             runner,
             resolve,
+            // Seal the desktop-bundle fallback: a test must not inherit a
+            // real OpenCode Desktop install from the host. The bundle's path
+            // logic itself is covered by the pure-function test.
+            desktop_bundle: Arc::new(|| None),
         }
     }
 
+    /// PATH lookup first, then the injectable desktop-bundle probe.
+    fn resolve_program(&self) -> Option<PathBuf> {
+        if let Some(path) = resolve_cli(self.provider_type, &self.resolve) {
+            return Some(path);
+        }
+        (self.desktop_bundle)()
+    }
+}
+
+/// The invocation table: candidate binary names (PATH order; the first hit
+/// wins) + static argument prefix per CLI, and the flag that carries a
+/// user-chosen model (`None` = the CLI's own default answers, no model flag).
+fn cli_spec(
+    provider_type: AiProviderType,
+) -> (
+    &'static [&'static str],
+    &'static [&'static str],
+    Option<&'static str>,
+) {
+    match provider_type {
+        AiProviderType::ClaudeCli => (&["claude"], &["-p", "--output-format", "text"], None),
+        AiProviderType::CodexCli => (
+            &["codex"],
+            &["exec", "--sandbox", "read-only", "--skip-git-repo-check"],
+            None,
+        ),
+        AiProviderType::GeminiCli => (&["gemini"], &["--skip-trust", "-p"], None),
+        // pi: print mode (final assistant text on stdout, errors on stderr,
+        // nonzero exit on failure); every tool class OFF in one flag, so the
+        // read-only posture is flag-enforced rather than resting on approval
+        // defaults; no persisted session. Piped stdin (the diff) is prepended
+        // to the first prompt per the documented input table.
+        AiProviderType::PiCli => (
+            &["pi"],
+            &[
+                "--print",
+                "--no-tools",
+                "--no-mcp",
+                "--no-extensions",
+                "--no-session",
+            ],
+            Some("--model"),
+        ),
+        // opencode: headless `run` on a PRIVATE server (--standalone) so the
+        // env GitCraft sets — the deny-all permissions block — is guaranteed
+        // to reach it (an already-running shared background service would not
+        // see our env); --archived keeps unattended runs out of the user's
+        // session lists. Stdin is appended after the message argument.
+        AiProviderType::OpencodeCli => (
+            &["opencode", "opencode-cli"],
+            &["run", "--standalone", "--archived"],
+            Some("--model"),
+        ),
+        other => panic!("CliProvider is only constructed for CLI variants, got {other:?}"),
+    }
+}
+
+/// opencode v2.6.4 dropped the `OPENCODE_PERMISSION` env var (verified
+/// against the installed binary: the string is absent from it) while
+/// `OPENCODE_CONFIG_CONTENT` survives — inline JSON config merged after every
+/// file source (global/project/.opencode; an admin's managed config still
+/// outranks it, by design). Deny every action a commit-message run has no
+/// business using. `--auto` is never passed, so anything still left as `ask`
+/// is auto-rejected by `run` itself.
+///
+/// Residual, documented: MCP tool actions are named `<server>_<tool>` and
+/// cannot be enumerated portably, so a user's MCP servers are NOT denied
+/// here; the neutral temp cwd keeps file tools pointed at scratch space, and
+/// a live probe (Dec 2026) confirmed the shell/edit deny takes effect.
+const OPENCODE_READONLY_PERMISSIONS: &str = r#"{"permissions":[{"action":"shell","resource":"*","effect":"deny"},{"action":"edit","resource":"*","effect":"deny"},{"action":"webfetch","resource":"*","effect":"deny"},{"action":"websearch","resource":"*","effect":"deny"},{"action":"task","resource":"*","effect":"deny"},{"action":"todowrite","resource":"*","effect":"deny"},{"action":"skill","resource":"*","effect":"deny"},{"action":"lsp","resource":"*","effect":"deny"},{"action":"question","resource":"*","effect":"deny"},{"action":"external_directory","resource":"*","effect":"deny"},{"action":"doom_loop","resource":"*","effect":"deny"}]}"#;
+
+/// Extra environment for a CLI child. Only OpenCode needs one: the deny-all
+/// permissions block must ride the child's env to reach its private server.
+fn cli_env(provider_type: AiProviderType) -> Vec<(&'static str, String)> {
+    match provider_type {
+        AiProviderType::OpencodeCli => vec![(
+            "OPENCODE_CONFIG_CONTENT",
+            OPENCODE_READONLY_PERMISSIONS.to_string(),
+        )],
+        _ => Vec::new(),
+    }
+}
+
+impl CliProvider {
     fn not_installed(&self) -> String {
         format!(
             "{} is not installed or not on PATH. Install it, then run it once in a \
@@ -300,12 +462,13 @@ impl AiProvider for CliProvider {
         self.provider_type.display_name()
     }
 
-    /// Availability is an install check — a PATH lookup, no spawn and no
-    /// network, so it is cheap enough to probe on every listing. Login
-    /// state is NOT probed: a logged-out CLI surfaces as a generation
-    /// error, which is honest and avoids fragile per-version invocations.
+    /// Availability is an install check — a PATH lookup (plus the OpenCode
+    /// desktop-bundle fallback), no spawn and no network, so it is cheap
+    /// enough to probe on every listing. Login state is NOT probed: a
+    /// logged-out CLI surfaces as a generation error, which is honest and
+    /// avoids fragile per-version invocations.
     async fn is_available(&self) -> bool {
-        (self.resolve)(self.binary).is_some()
+        self.resolve_program().is_some()
     }
 
     async fn list_models(&self) -> Result<Vec<String>, String> {
@@ -316,13 +479,14 @@ impl AiProvider for CliProvider {
     async fn generate_commit_message(
         &self,
         diff: &str,
-        _model: Option<&str>,
+        model: Option<&str>,
     ) -> Result<GeneratedCommitMessage, String> {
-        let program = (self.resolve)(self.binary).ok_or_else(|| self.not_installed())?;
+        let program = self.resolve_program().ok_or_else(|| self.not_installed())?;
         let mut args: Vec<String> = self.args.iter().map(|s| s.to_string()).collect();
+        args.extend(model_arg(self.model_flag, model).into_iter().flatten());
         args.push(CLI_COMMIT_INSTRUCTION.to_string());
 
-        let stdout = self.runner.run(&program, &args, diff).await?;
+        let stdout = self.runner.run(&program, &args, diff, &self.env).await?;
         parse_cli_commit_message(&stdout, self.provider_type)
     }
 
@@ -330,10 +494,10 @@ impl AiProvider for CliProvider {
         &self,
         system_prompt: &str,
         user_prompt: &str,
-        _model: Option<&str>,
+        model: Option<&str>,
         _max_tokens: Option<u32>,
     ) -> Result<String, String> {
-        let program = (self.resolve)(self.binary).ok_or_else(|| self.not_installed())?;
+        let program = self.resolve_program().ok_or_else(|| self.not_installed())?;
         let prompt = flatten_cli_argument(&format!("{system_prompt}\n\n{user_prompt}"));
         if prompt.chars().count() > MAX_CLI_TEXT_INPUT {
             return Err(format!(
@@ -343,9 +507,10 @@ impl AiProvider for CliProvider {
             ));
         }
         let mut args: Vec<String> = self.args.iter().map(|s| s.to_string()).collect();
+        args.extend(model_arg(self.model_flag, model).into_iter().flatten());
         args.push(prompt);
 
-        let stdout = self.runner.run(&program, &args, "").await?;
+        let stdout = self.runner.run(&program, &args, "", &self.env).await?;
         Ok(stdout.trim().to_string())
     }
 }
@@ -365,6 +530,19 @@ fn flatten_cli_argument(text: &str) -> String {
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// The model argument for a CLI that takes one, if the user configured one.
+/// `"default"` is the convention for "the CLI's own default answers" — skip
+/// the flag entirely rather than pass a model name that exists nowhere. The
+/// value rides the cmd /S /C command line, so it goes through the same
+/// flatten rule as the instruction.
+fn model_arg(model_flag: Option<&'static str>, model: Option<&str>) -> Option<Vec<String>> {
+    let flag = model_flag?;
+    let model = model
+        .map(str::trim)
+        .filter(|m| !m.is_empty() && *m != "default")?;
+    Some(vec![flag.to_string(), flatten_cli_argument(model)])
 }
 
 /// Parse a CLI's stdout into a structured commit message, leniently:
@@ -430,10 +608,11 @@ mod tests {
 
     // ── Mock runner ────────────────────────────────────────────────────────
 
-    /// A runner that records invocations and answers from a canned outcome.
+    /// A runner that records invocations (including env) and answers from a
+    /// canned outcome.
     struct MockCliRunner {
         outcome: Result<String, String>,
-        calls: std::sync::Mutex<Vec<(String, Vec<String>, String)>>,
+        calls: std::sync::Mutex<Vec<(String, Vec<String>, String, Vec<(String, String)>)>>,
     }
 
     impl MockCliRunner {
@@ -444,18 +623,27 @@ mod tests {
             })
         }
 
-        fn calls(&self) -> Vec<(String, Vec<String>, String)> {
+        fn calls(&self) -> Vec<(String, Vec<String>, String, Vec<(String, String)>)> {
             self.calls.lock().unwrap().clone()
         }
     }
 
     #[async_trait]
     impl CliRunner for MockCliRunner {
-        async fn run(&self, program: &Path, args: &[String], stdin: &str) -> Result<String, String> {
+        async fn run(
+            &self,
+            program: &Path,
+            args: &[String],
+            stdin: &str,
+            env: &[(&str, String)],
+        ) -> Result<String, String> {
             self.calls.lock().unwrap().push((
                 program.display().to_string(),
                 args.to_vec(),
                 stdin.to_string(),
+                env.iter()
+                    .map(|(k, v)| (k.to_string(), v.to_string()))
+                    .collect(),
             ));
             self.outcome.clone()
         }
@@ -680,6 +868,204 @@ mod tests {
         let err = provider.generate_commit_message("d", None).await.unwrap_err();
         assert!(err.contains("Gemini CLI"), "{err}");
         assert!(err.contains("PATH"), "{err}");
+    }
+
+    // ── Wave 2: pi + opencode ──────────────────────────────────────────────
+
+    #[tokio::test]
+    async fn pi_runs_print_mode_with_every_tool_class_off() {
+        let runner = MockCliRunner::new(Ok("feat: pi generated".to_string()));
+        let provider = CliProvider::with_resolver(
+            AiProviderType::PiCli,
+            runner.clone(),
+            resolver_found(PathBuf::from("/fake/pi.cmd")),
+        );
+
+        provider.generate_commit_message("d", None).await.unwrap();
+
+        let calls = runner.calls();
+        let expected: Vec<String> = [
+            "--print",
+            "--no-tools",
+            "--no-mcp",
+            "--no-extensions",
+            "--no-session",
+            CLI_COMMIT_INSTRUCTION,
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        assert_eq!(
+            calls[0].1, expected,
+            "print mode, every tool class off, no persisted session, instruction last"
+        );
+        assert!(calls[0].3.is_empty(), "pi needs no extra env");
+        assert_eq!(calls[0].2, "d", "diff rides stdin");
+    }
+
+    #[tokio::test]
+    async fn opencode_runs_standalone_archived_with_the_deny_all_env() {
+        let runner = MockCliRunner::new(Ok("fix: opencode generated".to_string()));
+        let provider = CliProvider::with_resolver(
+            AiProviderType::OpencodeCli,
+            runner.clone(),
+            resolver_found(PathBuf::from("/fake/opencode-cli.exe")),
+        );
+
+        provider.generate_commit_message("d", None).await.unwrap();
+
+        let calls = runner.calls();
+        assert_eq!(
+            &calls[0].1[..3],
+            &[
+                "run".to_string(),
+                "--standalone".to_string(),
+                "--archived".to_string()
+            ],
+            "headless run on a private server, session archived"
+        );
+        assert_eq!(
+            calls[0].1.last().map(String::as_str),
+            Some(CLI_COMMIT_INSTRUCTION)
+        );
+        assert!(
+            !calls[0].1.iter().any(|a| a == "--auto"),
+            "--auto would approve everything the deny block misses"
+        );
+        let env = &calls[0].3;
+        assert_eq!(env.len(), 1, "exactly one env var rides the child");
+        assert_eq!(env[0].0, "OPENCODE_CONFIG_CONTENT");
+        // Pin the load-bearing denials; the full list is the constant above.
+        for action in ["shell", "edit", "webfetch", "websearch", "task"] {
+            assert!(
+                env[0].1.contains(&format!("\"action\":\"{action}\"")),
+                "{action} must be denied in the block"
+            );
+        }
+        assert!(env[0].1.contains("\"effect\":\"deny\""));
+        assert_eq!(calls[0].2, "d", "diff rides stdin");
+    }
+
+    #[tokio::test]
+    async fn a_configured_model_rides_its_flag_before_the_instruction() {
+        let runner = MockCliRunner::new(Ok("chore: modelled".to_string()));
+        let provider = CliProvider::with_resolver(
+            AiProviderType::PiCli,
+            runner.clone(),
+            resolver_found(PathBuf::from("/fake/pi")),
+        );
+
+        provider
+            .generate_commit_message("d", Some("anthropic/claude-x"))
+            .await
+            .unwrap();
+
+        let args = &runner.calls()[0].1;
+        let model_idx = args.iter().position(|a| a == "--model").expect("model flag");
+        assert_eq!(args[model_idx + 1], "anthropic/claude-x");
+        assert_eq!(args.last().map(String::as_str), Some(CLI_COMMIT_INSTRUCTION));
+    }
+
+    #[tokio::test]
+    async fn the_default_model_convention_passes_no_flag() {
+        let runner = MockCliRunner::new(Ok("chore: default".to_string()));
+        let provider = CliProvider::with_resolver(
+            AiProviderType::OpencodeCli,
+            runner.clone(),
+            resolver_found(PathBuf::from("/fake/opencode")),
+        );
+
+        provider.generate_commit_message("d", Some("default")).await.unwrap();
+        provider.generate_commit_message("d", None).await.unwrap();
+        provider.generate_commit_message("d", Some("  ")).await.unwrap();
+
+        for (_, args, _, _) in runner.calls() {
+            assert!(
+                !args.iter().any(|a| a == "--model"),
+                "no model flag for the default convention: {args:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_model_string_is_flattened_for_cmd_safety() {
+        let runner = MockCliRunner::new(Ok("x".to_string()));
+        let provider = CliProvider::with_resolver(
+            AiProviderType::PiCli,
+            runner.clone(),
+            resolver_found(PathBuf::from("/fake/pi")),
+        );
+
+        provider
+            .generate_commit_message("d", Some("pro vi\"der% model\n"))
+            .await
+            .unwrap();
+
+        let args = &runner.calls()[0].1;
+        let model_idx = args.iter().position(|a| a == "--model").expect("model flag");
+        let model = &args[model_idx + 1];
+        assert!(
+            !model.contains('"') && !model.contains('%') && !model.contains('\n'),
+            "flattened: {model}"
+        );
+        assert_eq!(model, "pro vi der model");
+    }
+
+    #[tokio::test]
+    async fn opencode_resolves_either_candidate_name() {
+        // A machine where only the desktop-bundle name exists on PATH.
+        let resolve: ProgramResolver = Arc::new(|name: &str| {
+            if name == "opencode-cli" {
+                Some(PathBuf::from("/fake/opencode-cli.exe"))
+            } else {
+                None
+            }
+        });
+        let provider = CliProvider::with_resolver(
+            AiProviderType::OpencodeCli,
+            MockCliRunner::new(Ok(String::new())),
+            resolve,
+        );
+        assert!(provider.is_available().await);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_desktop_bundle_fallback_needs_the_file_to_exist() {
+        let dir = tempfile::tempdir().unwrap();
+        // Nothing installed yet.
+        assert_eq!(
+            opencode_desktop_cli_path(&dir.path().display().to_string()),
+            None
+        );
+        // The documented bundle layout.
+        let bundle = dir.path().join("Programs").join("ai.opencode.desktop");
+        std::fs::create_dir_all(&bundle).unwrap();
+        let exe = bundle.join("opencode-cli.exe");
+        std::fs::write(&exe, "MZ").unwrap();
+        assert_eq!(
+            opencode_desktop_cli_path(&dir.path().display().to_string()),
+            Some(exe)
+        );
+        // An empty LOCALAPPDATA never fabricates a path.
+        assert_eq!(opencode_desktop_cli_path(""), None);
+    }
+
+    #[tokio::test]
+    async fn a_test_built_provider_never_inherits_the_desktop_bundle() {
+        // The sealing contract: `with_resolver` injects a constant-miss
+        // desktop-bundle probe, so an availability scan built this way reports
+        // "not installed" even on a host that HAS OpenCode Desktop. (This is
+        // what keeps the service-level availability tests host-independent.)
+        let provider = CliProvider::with_resolver(
+            AiProviderType::OpencodeCli,
+            MockCliRunner::new(Ok(String::new())),
+            resolver_missing(),
+        );
+        assert!(
+            !provider.is_available().await,
+            "a test-built provider must not find the host's desktop bundle"
+        );
     }
 
     #[tokio::test]

@@ -31,6 +31,12 @@ pub use providers::{
 pub enum AiProviderType {
     Ollama,
     LmStudio,
+    /// Local OpenAI-compatible inference app (llama-server dialect, Bearer
+    /// `sk-unsloth-…` key required on every request).
+    Unsloth,
+    /// Local OpenAI-/Anthropic-compatible inference app (single loaded model,
+    /// key optional).
+    Strata,
     OpenAi,
     Anthropic,
     GithubCopilot,
@@ -40,6 +46,14 @@ pub enum AiProviderType {
     ClaudeCli,
     CodexCli,
     GeminiCli,
+    /// Wave-2 CLI proxies: the MULTI-provider coding CLIs (pi.dev, OpenCode).
+    /// Their model's host lives in the CLI's own config, which GitCraft cannot
+    /// observe — see the gating note on `default_endpoint`.
+    PiCli,
+    /// Variant spelling follows the `OpenAi`/`LmStudio` precedent: the serde
+    /// snake_case of `OpenCodeCli` would be `open_code_cli`, and the wire
+    /// contract with the TypeScript union is `opencode_cli`.
+    OpencodeCli,
 }
 
 impl AiProviderType {
@@ -47,6 +61,8 @@ impl AiProviderType {
         match self {
             AiProviderType::Ollama => "Ollama",
             AiProviderType::LmStudio => "LM Studio",
+            AiProviderType::Unsloth => "Unsloth",
+            AiProviderType::Strata => "Strata",
             AiProviderType::OpenAi => "OpenAI",
             AiProviderType::Anthropic => "Anthropic Claude",
             AiProviderType::GithubCopilot => "GitHub Models",
@@ -54,6 +70,8 @@ impl AiProviderType {
             AiProviderType::ClaudeCli => "Claude Code CLI",
             AiProviderType::CodexCli => "Codex CLI",
             AiProviderType::GeminiCli => "Gemini CLI",
+            AiProviderType::PiCli => "Pi CLI",
+            AiProviderType::OpencodeCli => "OpenCode CLI",
         }
     }
 
@@ -61,6 +79,11 @@ impl AiProviderType {
         match self {
             AiProviderType::Ollama => "http://localhost:11434",
             AiProviderType::LmStudio => "http://localhost:1234/v1",
+            // Unsloth's docs use 8888 in every example (the port is also
+            // configurable on its side); Strata's documented default local
+            // server. Both are overridable per-provider in ai_config.json.
+            AiProviderType::Unsloth => "http://localhost:8888",
+            AiProviderType::Strata => "http://127.0.0.1:8080/v1",
             AiProviderType::OpenAi => "https://api.openai.com/v1",
             AiProviderType::Anthropic => "https://api.anthropic.com",
             AiProviderType::GithubCopilot => "https://models.inference.ai.azure.com",
@@ -72,16 +95,36 @@ impl AiProviderType {
             AiProviderType::ClaudeCli => "https://api.anthropic.com",
             AiProviderType::CodexCli => "https://api.openai.com",
             AiProviderType::GeminiCli => "https://generativelanguage.googleapis.com",
+            // Pi and OpenCode are MULTI-provider: the model's real host lives
+            // in the CLI's own config, which GitCraft cannot observe. The
+            // doctrine for unknown destinations is fail-closed, and the empty
+            // endpoint is NOT an option (`guard_endpoint("")` is Ok — it means
+            // "embedded local model" — which would fail OPEN for a cloud
+            // model). So the default is the reserved, unresolvable
+            // `ai-cli-proxy.invalid`: offline mode and the allowlist both
+            // refuse while a policy is active. Escape hatch (the existing
+            // mechanism, no new gate code): set this provider's `endpoint` in
+            // ai_config.json — loopback keeps a fully-local CLI usable offline,
+            // a real host is judged/allowlistable normally.
+            AiProviderType::PiCli | AiProviderType::OpencodeCli => "https://ai-cli-proxy.invalid",
         }
     }
 
     pub fn requires_api_key(&self) -> bool {
         match self {
             AiProviderType::Ollama | AiProviderType::LmStudio => false,
+            // Strata's key is optional (a stored one is still sent as Bearer).
+            AiProviderType::Strata => false,
+            // Unsloth authenticates EVERY request with `sk-unsloth-…`; without
+            // a stored key the provider reports itself unavailable, which is
+            // the honest answer.
+            AiProviderType::Unsloth => true,
             // The CLI proxies reuse the CLI's own login as the credential.
             AiProviderType::ClaudeCli
             | AiProviderType::CodexCli
-            | AiProviderType::GeminiCli => false,
+            | AiProviderType::GeminiCli
+            | AiProviderType::PiCli
+            | AiProviderType::OpencodeCli => false,
             AiProviderType::OpenAi
             | AiProviderType::Anthropic
             | AiProviderType::GithubCopilot
@@ -93,6 +136,9 @@ impl AiProviderType {
         match self {
             AiProviderType::Ollama => "llama3.2",
             AiProviderType::LmStudio => "local-model",
+            // Single-loaded-model servers: the real UX is the Settings model
+            // list (`/v1/models` returns the loaded id, the user picks it).
+            AiProviderType::Unsloth | AiProviderType::Strata => "default",
             AiProviderType::OpenAi => "gpt-4o-mini",
             AiProviderType::Anthropic => "claude-haiku-4-5",
             AiProviderType::GithubCopilot => "gpt-4o",
@@ -100,7 +146,9 @@ impl AiProviderType {
             // The CLI's own login default answers; GitCraft does not pick.
             AiProviderType::ClaudeCli
             | AiProviderType::CodexCli
-            | AiProviderType::GeminiCli => "default",
+            | AiProviderType::GeminiCli
+            | AiProviderType::PiCli
+            | AiProviderType::OpencodeCli => "default",
         }
     }
 
@@ -108,6 +156,8 @@ impl AiProviderType {
         vec![
             AiProviderType::Ollama,
             AiProviderType::LmStudio,
+            AiProviderType::Unsloth,
+            AiProviderType::Strata,
             AiProviderType::OpenAi,
             AiProviderType::Anthropic,
             AiProviderType::GithubCopilot,
@@ -118,6 +168,8 @@ impl AiProviderType {
             AiProviderType::ClaudeCli,
             AiProviderType::CodexCli,
             AiProviderType::GeminiCli,
+            AiProviderType::PiCli,
+            AiProviderType::OpencodeCli,
         ]
     }
 }
@@ -603,6 +655,41 @@ impl AiService {
         self.providers
             .insert(AiProviderType::LmStudio, Box::new(lm_studio));
 
+        // Unsloth provider (OpenAI compatible, Bearer sk-unsloth-… key)
+        let unsloth_settings = self
+            .config
+            .providers
+            .get(&AiProviderType::Unsloth)
+            .cloned()
+            .unwrap_or_default();
+        let unsloth = OpenAiCompatibleProvider::new(
+            AiProviderType::Unsloth,
+            "Unsloth".to_string(),
+            unsloth_settings
+                .endpoint
+                .unwrap_or_else(|| AiProviderType::Unsloth.default_endpoint().to_string()),
+            unsloth_settings.api_key,
+        );
+        self.providers.insert(AiProviderType::Unsloth, Box::new(unsloth));
+
+        // Strata provider (OpenAI compatible; its key is optional — a stored
+        // one is still sent as Bearer, None rides keyless)
+        let strata_settings = self
+            .config
+            .providers
+            .get(&AiProviderType::Strata)
+            .cloned()
+            .unwrap_or_default();
+        let strata = OpenAiCompatibleProvider::new(
+            AiProviderType::Strata,
+            "Strata".to_string(),
+            strata_settings
+                .endpoint
+                .unwrap_or_else(|| AiProviderType::Strata.default_endpoint().to_string()),
+            strata_settings.api_key,
+        );
+        self.providers.insert(AiProviderType::Strata, Box::new(strata));
+
         // OpenAI provider
         let openai_settings = self
             .config
@@ -676,6 +763,8 @@ impl AiService {
             AiProviderType::ClaudeCli,
             AiProviderType::CodexCli,
             AiProviderType::GeminiCli,
+            AiProviderType::PiCli,
+            AiProviderType::OpencodeCli,
         ] {
             let cli = CliProvider::new(cli_type, Arc::new(RealCliRunner));
             self.providers.insert(cli_type, Box::new(cli));
@@ -709,11 +798,16 @@ impl AiService {
         self.config.active_provider.map(|pt| self.endpoint_for(pt))
     }
 
-    /// True if `provider_type` executes on this machine (`Ollama`/`LmStudio`
-    /// configured on a loopback address).
+    /// True if `provider_type` executes on this machine (`Ollama`/`LmStudio`/
+    /// `Unsloth`/`Strata` configured on a loopback address). The Pi/OpenCode
+    /// CLI proxies are deliberately NOT here: their model may be remote, and
+    /// the gate judges them on their (placeholder) endpoint, fail-closed.
     pub fn is_local_provider(&self, provider_type: AiProviderType) -> bool {
         match provider_type {
-            AiProviderType::Ollama | AiProviderType::LmStudio => {
+            AiProviderType::Ollama
+            | AiProviderType::LmStudio
+            | AiProviderType::Unsloth
+            | AiProviderType::Strata => {
                 let ep = self.endpoint_for(provider_type).to_ascii_lowercase();
                 ep.is_empty()
                     || ep.starts_with("http://localhost")
@@ -1256,7 +1350,12 @@ impl AiService {
     pub async fn auto_detect_providers(&self) -> Vec<AiProviderType> {
         let mut available = Vec::new();
 
-        for provider_type in [AiProviderType::Ollama, AiProviderType::LmStudio] {
+        for provider_type in [
+            AiProviderType::Ollama,
+            AiProviderType::LmStudio,
+            AiProviderType::Unsloth,
+            AiProviderType::Strata,
+        ] {
             // Normally loopback and therefore always probeable, but either can
             // be pointed at a remote host in Settings.
             if !self.provider_network_allowed(provider_type) {
@@ -1352,6 +1451,10 @@ mod tests {
         assert_eq!(AiProviderType::ClaudeCli.display_name(), "Claude Code CLI");
         assert_eq!(AiProviderType::CodexCli.display_name(), "Codex CLI");
         assert_eq!(AiProviderType::GeminiCli.display_name(), "Gemini CLI");
+        assert_eq!(AiProviderType::PiCli.display_name(), "Pi CLI");
+        assert_eq!(AiProviderType::OpencodeCli.display_name(), "OpenCode CLI");
+        assert_eq!(AiProviderType::Unsloth.display_name(), "Unsloth");
+        assert_eq!(AiProviderType::Strata.display_name(), "Strata");
     }
 
     #[test]
@@ -1362,6 +1465,10 @@ mod tests {
         assert!(!AiProviderType::ClaudeCli.requires_api_key());
         assert!(!AiProviderType::CodexCli.requires_api_key());
         assert!(!AiProviderType::GeminiCli.requires_api_key());
+        assert!(!AiProviderType::PiCli.requires_api_key());
+        assert!(!AiProviderType::OpencodeCli.requires_api_key());
+        assert!(!AiProviderType::Strata.requires_api_key());
+        assert!(AiProviderType::Unsloth.requires_api_key());
         assert!(AiProviderType::OpenAi.requires_api_key());
         assert!(AiProviderType::Anthropic.requires_api_key());
         assert!(AiProviderType::GoogleGemini.requires_api_key());
@@ -1370,8 +1477,9 @@ mod tests {
     #[test]
     fn test_all_providers_lists_expected_set() {
         let all = AiProviderType::all();
-        // Six API/local providers + three CLI proxies (claude/codex/gemini).
-        assert_eq!(all.len(), 9);
+        // Eight API/local providers + five CLI proxies
+        // (claude/codex/gemini/pi/opencode).
+        assert_eq!(all.len(), 13);
     }
 
     /// A provider that is always available and answers instantly, standing in
@@ -1432,6 +1540,14 @@ mod tests {
         service
             .set_endpoint(AiProviderType::LmStudio, Some("http://127.0.0.1:1".into()))
             .unwrap();
+        service
+            .set_endpoint(AiProviderType::Unsloth, Some("http://127.0.0.1:1".into()))
+            .unwrap();
+        service
+            .set_endpoint(AiProviderType::Strata, Some("http://127.0.0.1:1".into()))
+            .unwrap();
+        // And the CLIs must not depend on what the HOST has installed.
+        neutralize_cli_providers(&mut service);
 
         (service, config_dir)
     }
@@ -1514,6 +1630,7 @@ mod tests {
             _program: &std::path::Path,
             _args: &[String],
             _stdin: &str,
+            _env: &[(&str, String)],
         ) -> Result<String, String> {
             Ok(self.0.to_string())
         }
@@ -1592,12 +1709,46 @@ mod tests {
     /// Ollama/LM Studio on the machine running the tests cannot be picked up.
     fn test_service(dir: &tempfile::TempDir) -> AiService {
         let mut service = AiService::new(dir.path().to_path_buf());
-        for pt in [AiProviderType::Ollama, AiProviderType::LmStudio] {
+        for pt in [
+            AiProviderType::Ollama,
+            AiProviderType::LmStudio,
+            AiProviderType::Unsloth,
+            AiProviderType::Strata,
+        ] {
             service.config.providers.entry(pt).or_default().endpoint =
                 Some("http://127.0.0.1:1".to_string());
         }
         service.init_providers();
+        neutralize_cli_providers(&mut service);
         service
+    }
+
+    /// CLI availability is a lookup on the HOST's PATH — plus the OpenCode
+    /// desktop-bundle fallback, which finds a real `opencode-cli.exe` on any
+    /// machine that has OpenCode Desktop installed. That makes an
+    /// availability-scanning test depend on the dev machine, so every CLI
+    /// provider is swapped for one whose resolver finds nothing. Tests that
+    /// need a "found" CLI insert their own with an explicit resolver (see
+    /// `test_generate_commit_message_with_pinned_cli_provider`).
+    fn neutralize_cli_providers(service: &mut AiService) {
+        let missing: crate::services::ai::providers::ProgramResolver =
+            Arc::new(|_name: &str| None);
+        for pt in [
+            AiProviderType::ClaudeCli,
+            AiProviderType::CodexCli,
+            AiProviderType::GeminiCli,
+            AiProviderType::PiCli,
+            AiProviderType::OpencodeCli,
+        ] {
+            service.providers.insert(
+                pt,
+                Box::new(CliProvider::with_resolver(
+                    pt,
+                    Arc::new(FixedCliRunner("feat: fixed")),
+                    missing.clone(),
+                )),
+            );
+        }
     }
 
     fn set_key(service: &mut AiService, pt: AiProviderType, key: &str) {

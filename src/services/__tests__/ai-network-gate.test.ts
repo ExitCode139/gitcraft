@@ -85,12 +85,16 @@ const CLOUD_PROVIDERS: AiProviderType[] = [
   'github_copilot',
   'google_gemini',
   // CLI proxies reach the vendor cloud through the CLI's login, so offline
-  // mode must stop them exactly like an API provider.
+  // mode must stop them exactly like an API provider. The multi-provider
+  // CLIs (pi/opencode) are gated the same way: their model's host is
+  // invisible to GitCraft, and unknown destinations fail closed.
   'claude_cli',
   'codex_cli',
   'gemini_cli',
+  'pi_cli',
+  'opencode_cli',
 ];
-const LOCAL_PROVIDERS: AiProviderType[] = ['ollama', 'lm_studio'];
+const LOCAL_PROVIDERS: AiProviderType[] = ['ollama', 'lm_studio', 'unsloth', 'strata'];
 
 /**
  * Arguments wide enough to get every exported function to its invoke. The

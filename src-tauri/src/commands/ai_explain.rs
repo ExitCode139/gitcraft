@@ -119,9 +119,17 @@ fn guard_ai_request(service: &AiService) -> Result<(), String> {
     }
 }
 
-/// Whether a provider runs locally on this machine.
+/// Whether a provider runs locally on this machine. The Pi/OpenCode CLI
+/// proxies stay out: name-based locality would be a guess about a model whose
+/// host lives in the CLI's own config.
 pub fn is_local_provider(provider_type: AiProviderType) -> bool {
-    matches!(provider_type, AiProviderType::Ollama | AiProviderType::LmStudio)
+    matches!(
+        provider_type,
+        AiProviderType::Ollama
+            | AiProviderType::LmStudio
+            | AiProviderType::Unsloth
+            | AiProviderType::Strata
+    )
 }
 
 /// Explain a commit, branch comparison, or working tree diff using the active AI provider.

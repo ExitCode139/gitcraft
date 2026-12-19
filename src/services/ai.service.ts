@@ -20,13 +20,17 @@ import type { CommandResult } from '../types/api.types.ts';
 export type AiProviderType =
   | 'ollama'
   | 'lm_studio'
+  | 'unsloth'
+  | 'strata'
   | 'open_ai'
   | 'anthropic'
   | 'github_copilot'
   | 'google_gemini'
   | 'claude_cli'
   | 'codex_cli'
-  | 'gemini_cli';
+  | 'gemini_cli'
+  | 'pi_cli'
+  | 'opencode_cli';
 
 /**
  * AI provider information
@@ -92,6 +96,14 @@ const CLOUD_PROVIDERS: ReadonlySet<AiProviderType> = new Set<AiProviderType>([
   'claude_cli',
   'codex_cli',
   'gemini_cli',
+  // Pi and OpenCode are MULTI-provider: the model's real host lives in the
+  // CLI's own config, which GitCraft cannot observe. Unknown destinations
+  // fail closed, so they are gated like cloud providers (their default
+  // endpoint is a reserved unresolvable host; pointing the provider at a
+  // loopback endpoint in ai_config.json is the documented escape hatch for
+  // a fully-local setup).
+  'pi_cli',
+  'opencode_cli',
 ]);
 
 /**
@@ -111,6 +123,8 @@ const CLOUD_PROVIDERS: ReadonlySet<AiProviderType> = new Set<AiProviderType>([
 const LOCAL_PROVIDERS: ReadonlySet<AiProviderType> = new Set<AiProviderType>([
   'ollama',
   'lm_studio',
+  'unsloth',
+  'strata',
 ]);
 
 /** True when a provider's requests leave this machine. */
@@ -144,6 +158,8 @@ export function isLocalAiProvider(providerType: AiProviderType): boolean {
 const PROVIDER_DEFAULT_ENDPOINTS: Readonly<Record<AiProviderType, string>> = {
   ollama: 'http://localhost:11434',
   lm_studio: 'http://localhost:1234/v1',
+  unsloth: 'http://localhost:8888',
+  strata: 'http://127.0.0.1:8080/v1',
   open_ai: 'https://api.openai.com/v1',
   anthropic: 'https://api.anthropic.com',
   github_copilot: 'https://models.inference.ai.azure.com',
@@ -151,6 +167,12 @@ const PROVIDER_DEFAULT_ENDPOINTS: Readonly<Record<AiProviderType, string>> = {
   claude_cli: 'https://api.anthropic.com',
   codex_cli: 'https://api.openai.com',
   gemini_cli: 'https://generativelanguage.googleapis.com',
+  // The multi-provider CLIs' real model host is invisible to GitCraft; the
+  // reserved unresolvable host makes the gate fail closed until the provider
+  // is pointed somewhere judgeable in ai_config.json. Mirrors the Rust
+  // `default_endpoint` value for value.
+  pi_cli: 'https://ai-cli-proxy.invalid',
+  opencode_cli: 'https://ai-cli-proxy.invalid',
 };
 
 /**
@@ -805,6 +827,10 @@ export function getProviderDisplayName(providerType: AiProviderType): string {
       return 'Ollama';
     case 'lm_studio':
       return 'LM Studio';
+    case 'unsloth':
+      return 'Unsloth';
+    case 'strata':
+      return 'Strata';
     case 'open_ai':
       return 'OpenAI';
     case 'anthropic':
@@ -819,6 +845,10 @@ export function getProviderDisplayName(providerType: AiProviderType): string {
       return 'Codex CLI';
     case 'gemini_cli':
       return 'Gemini CLI';
+    case 'pi_cli':
+      return 'Pi CLI';
+    case 'opencode_cli':
+      return 'OpenCode CLI';
   }
 }
 
@@ -826,7 +856,15 @@ export function getProviderDisplayName(providerType: AiProviderType): string {
  * Check if a provider requires an API key
  */
 export function providerRequiresApiKey(providerType: AiProviderType): boolean {
-  return providerType === 'open_ai' || providerType === 'anthropic' || providerType === 'github_copilot' || providerType === 'google_gemini';
+  return (
+    providerType === 'open_ai' ||
+    providerType === 'anthropic' ||
+    providerType === 'github_copilot' ||
+    providerType === 'google_gemini' ||
+    // Unsloth authenticates every request with a `sk-unsloth-…` key; Strata's
+    // is optional and the CLI proxies reuse the CLI's own login.
+    providerType === 'unsloth'
+  );
 }
 
 // ========================================================================
@@ -890,7 +928,9 @@ export interface AiPrivacySummary {
 }
 
 /**
- * True when `providerType` executes locally (`ollama`, `lm_studio`).
+ * True when `providerType` executes locally (`ollama`, `lm_studio`,
+ * `unsloth`, `strata`). The Pi/OpenCode CLI proxies are deliberately not
+ * local: their model may be remote, and the gate fails closed for them.
  */
 export function isLocalProvider(providerType: AiProviderType): boolean {
   return isLocalAiProvider(providerType);

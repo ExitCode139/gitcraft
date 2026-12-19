@@ -1066,14 +1066,14 @@ describe('network gate coverage', () => {
 
   /**
    * `test_ai_provider` is in NETWORK_COMMANDS because it CAN leave the machine
-   * — it probes whichever provider is named. Ollama and LM Studio listen on
-   * localhost, so the same command must still go through for them, and the
-   * sweep above never drives it with a local provider.
+   * — it probes whichever provider is named. Ollama, LM Studio, Unsloth and
+   * Strata listen on localhost, so the same command must still go through for
+   * them, and the sweep above never drives it with a local provider.
    */
   it('a local AI provider is still reachable with offline mode on', async () => {
     settingsStore.setState({ offlineMode: true, confirmNetworkOps: false, remoteAllowlist: [] });
 
-    for (const provider of ['ollama', 'lm_studio'] as const) {
+    for (const provider of ['ollama', 'lm_studio', 'unsloth', 'strata'] as const) {
       invoked.length = 0;
       const result = await aiService.testAiProvider(provider);
       expect(invoked.includes('test_ai_provider'), `${provider} runs on this machine`).to.equal(

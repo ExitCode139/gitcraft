@@ -80,6 +80,8 @@ describe('AI Service Types', () => {
     it('should have correct display names', () => {
       expect(getProviderDisplayName('ollama')).to.equal('Ollama');
       expect(getProviderDisplayName('lm_studio')).to.equal('LM Studio');
+      expect(getProviderDisplayName('unsloth')).to.equal('Unsloth');
+      expect(getProviderDisplayName('strata')).to.equal('Strata');
       expect(getProviderDisplayName('open_ai')).to.equal('OpenAI');
       expect(getProviderDisplayName('anthropic')).to.equal('Anthropic Claude');
       expect(getProviderDisplayName('github_copilot')).to.equal('GitHub Models');
@@ -88,15 +90,22 @@ describe('AI Service Types', () => {
       expect(getProviderDisplayName('claude_cli')).to.equal('Claude Code CLI');
       expect(getProviderDisplayName('codex_cli')).to.equal('Codex CLI');
       expect(getProviderDisplayName('gemini_cli')).to.equal('Gemini CLI');
+      expect(getProviderDisplayName('pi_cli')).to.equal('Pi CLI');
+      expect(getProviderDisplayName('opencode_cli')).to.equal('OpenCode CLI');
     });
 
     it('should correctly identify API key requirements', () => {
       expect(providerRequiresApiKey('ollama')).to.be.false;
       expect(providerRequiresApiKey('lm_studio')).to.be.false;
+      // Strata's key is optional; Unsloth authenticates every request.
+      expect(providerRequiresApiKey('strata')).to.be.false;
+      expect(providerRequiresApiKey('unsloth')).to.be.true;
       // CLI proxies reuse the CLI's own login — no key to configure.
       expect(providerRequiresApiKey('claude_cli')).to.be.false;
       expect(providerRequiresApiKey('codex_cli')).to.be.false;
       expect(providerRequiresApiKey('gemini_cli')).to.be.false;
+      expect(providerRequiresApiKey('pi_cli')).to.be.false;
+      expect(providerRequiresApiKey('opencode_cli')).to.be.false;
       expect(providerRequiresApiKey('open_ai')).to.be.true;
       expect(providerRequiresApiKey('anthropic')).to.be.true;
       expect(providerRequiresApiKey('github_copilot')).to.be.true;
@@ -111,6 +120,8 @@ describe('AI Service Types', () => {
     const wireProviderTypes: AiProviderType[] = [
       'ollama',
       'lm_studio',
+      'unsloth',
+      'strata',
       'open_ai',
       'anthropic',
       'github_copilot',
@@ -118,6 +129,8 @@ describe('AI Service Types', () => {
       'claude_cli',
       'codex_cli',
       'gemini_cli',
+      'pi_cli',
+      'opencode_cli',
     ];
 
     it('maps every providerType the backend emits to a display name', () => {

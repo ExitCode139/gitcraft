@@ -1916,7 +1916,7 @@ export class UiSettingsDialog extends LitElement {
           ${this.renderToggleRow(
             msg('Offline Mode'),
             msg(
-              'Block every operation that leaves this machine — fetch, pull, push, clone, tag push, remote prune, LFS, submodules, auto-fetch, provider APIs (pull requests, issues, releases, CI), and cloud AI providers (OpenAI, Anthropic, Google Gemini, GitHub Models). Local AI — Ollama, LM Studio and the embedded model — keeps working.'
+              'Block every operation that leaves this machine — fetch, pull, push, clone, tag push, remote prune, LFS, submodules, auto-fetch, provider APIs (pull requests, issues, releases, CI), and cloud AI providers (OpenAI, Anthropic, Google Gemini, GitHub Models) plus the Pi/OpenCode CLI proxies, whose model host GitCraft cannot verify. Local AI — Ollama, LM Studio, Unsloth, Strata and the embedded model — keeps working.'
             ),
             this.offlineMode,
             'offlineMode'
@@ -2129,7 +2129,7 @@ export class UiSettingsDialog extends LitElement {
             <div class="setting-label">
               <span class="setting-name">${msg('Local Providers')}</span>
               <span class="setting-description">
-                ${msg('Ollama and LM Studio are auto-detected when running locally')}
+                ${msg('Ollama, LM Studio, Unsloth and Strata are auto-detected when running locally')}
               </span>
             </div>
             <button

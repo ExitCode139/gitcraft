@@ -259,9 +259,6 @@
 <trans-unit id="s31f20aaa82bf4f8b">
   <source>Offline Mode</source>
   <target>Mode hors ligne</target></trans-unit>
-<trans-unit id="s33757788925c0442">
-  <source>Block every operation that leaves this machine — fetch, pull, push, clone, tag push, remote prune, LFS, submodules, auto-fetch, provider APIs (pull requests, issues, releases, CI), and cloud AI providers (OpenAI, Anthropic, Google Gemini, GitHub Models). Local AI — Ollama, LM Studio and the embedded model — keeps working.</source>
-  <target>Bloquer toute opération qui sort de cette machine — fetch, pull, push, clonage, envoi d'étiquettes, nettoyage des distants, LFS, sous-modules, récupération automatique, API des fournisseurs (pull requests, tickets, versions, CI) et fournisseurs d'IA en ligne (OpenAI, Anthropic, Google Gemini, GitHub Models). L'IA locale — Ollama, LM Studio et le modèle embarqué — continue de fonctionner.</target></trans-unit>
 <trans-unit id="s5d9e1403ffb4d805">
   <source>Confirm Network Operations</source>
   <target>Confirmer les opérations réseau</target></trans-unit>
@@ -374,9 +371,6 @@
 <trans-unit id="s59a1372802c02a92">
   <source>Local Providers</source>
   <target>Fournisseurs locaux</target></trans-unit>
-<trans-unit id="s026eb5f89598847a">
-  <source>Ollama and LM Studio are auto-detected when running locally</source>
-  <target>Ollama et LM Studio sont détectés automatiquement lorsqu'ils tournent en local</target></trans-unit>
 <trans-unit id="s7b7163270e57e8b4">
   <source>Refresh</source>
   <target>Actualiser</target></trans-unit>
@@ -671,6 +665,12 @@
   <source>Failed to install update. Try again later.</source>
   <target>Impossible d'installer la mise à jour. Réessayez plus tard.</target>
 </trans-unit>
+<trans-unit id="s1c327204a3900349">
+  <source>Block every operation that leaves this machine — fetch, pull, push, clone, tag push, remote prune, LFS, submodules, auto-fetch, provider APIs (pull requests, issues, releases, CI), and cloud AI providers (OpenAI, Anthropic, Google Gemini, GitHub Models) plus the Pi/OpenCode CLI proxies, whose model host GitCraft cannot verify. Local AI — Ollama, LM Studio, Unsloth, Strata and the embedded model — keeps working.</source>
+  <target>Bloquer toute opération qui sort de cette machine — fetch, pull, push, clonage, envoi d'étiquettes, nettoyage des distants, LFS, sous-modules, récupération automatique, API des fournisseurs (pull requests, tickets, versions, CI) et fournisseurs d'IA en ligne (OpenAI, Anthropic, Google Gemini, GitHub Models), ainsi que les proxys CLI Pi/OpenCode dont GitCraft ne peut pas vérifier l'hôte du modèle. L'IA locale — Ollama, LM Studio, Unsloth, Strata et le modèle embarqué — continue de fonctionner.</target></trans-unit>
+<trans-unit id="sfd6f1ece7be33424">
+  <source>Ollama, LM Studio, Unsloth and Strata are auto-detected when running locally</source>
+  <target>Ollama, LM Studio, Unsloth et Strata sont détectés automatiquement lorsqu'ils tournent en local</target></trans-unit>
 </body>
 </file>
 </xliff>

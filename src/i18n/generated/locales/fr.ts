@@ -12,7 +12,6 @@
       's008557dcd3bc3ce8': `Choisissez votre palette de couleurs préférée`,
 's01a8d45397ec133b': `Sécurité`,
 's0231804042f30d6a': `Spacieuse`,
-'s026eb5f89598847a': `Ollama et LM Studio sont détectés automatiquement lorsqu'ils tournent en local`,
 's0379fc73608ab971': `Terminé`,
 's043d60e2f538e4cc': `Commande personnalisée pour lancer l'outil de comparaison`,
 's0487f33d9ddaabde': `À propos`,
@@ -41,6 +40,7 @@
 's1bc81712252b8fa7': `Test en cours...`,
 's1c0466906ff8d861': `Seuil de branche inactive`,
 's1c1701c5b19691f0': `Demander avant chaque opération git qui contacte un dépôt distant. Les requêtes des fournisseurs en arrière-plan sont bloquées ou autorisées silencieusement — elles ne donnent jamais lieu à une demande.`,
+'s1c327204a3900349': `Bloquer toute opération qui sort de cette machine — fetch, pull, push, clonage, envoi d'étiquettes, nettoyage des distants, LFS, sous-modules, récupération automatique, API des fournisseurs (pull requests, tickets, versions, CI) et fournisseurs d'IA en ligne (OpenAI, Anthropic, Google Gemini, GitHub Models), ainsi que les proxys CLI Pi/OpenCode dont GitCraft ne peut pas vérifier l'hôte du modèle. L'IA locale — Ollama, LM Studio, Unsloth, Strata et le modèle embarqué — continue de fonctionner.`,
 's1c46fed5fd15322d': `Remisage automatique au changement de branche`,
 's1f40682bada92dbf': `Secondes avant l'expiration des opérations fetch/pull/push (0 pour désactiver)`,
 's1f7698c061c208c9': `Ouvrir`,
@@ -69,7 +69,6 @@
 's31f20aaa82bf4f8b': `Mode hors ligne`,
 's3204b15ecd0768a7': `Jours sans commit avant qu'une branche soit marquée comme inactive (0 pour désactiver)`,
 's32793431a738a1be': `Échec de la définition du fournisseur`,
-'s33757788925c0442': `Bloquer toute opération qui sort de cette machine — fetch, pull, push, clonage, envoi d'étiquettes, nettoyage des distants, LFS, sous-modules, récupération automatique, API des fournisseurs (pull requests, tickets, versions, CI) et fournisseurs d'IA en ligne (OpenAI, Anthropic, Google Gemini, GitHub Models). L'IA locale — Ollama, LM Studio et le modèle embarqué — continue de fonctionner.`,
 's33f85f24c0f5f008': `Enregistrer`,
 's3420935f88f459e9': `Échec de l'enregistrement du port MCP`,
 's3605f04ef070fcd3': str`Indisponible : votre liste des distants autorisés ne contient pas ${0}.`,
@@ -225,5 +224,6 @@
 'sf91953bcd738924a': str`Clé d'API ${0}`,
 'sfc9ea230eb3d1d8d': `Vif`,
 'sfcd8cc883a24a8f0': `Demander confirmation avant d'abandonner des modifications. La suppression de fichiers non suivis demande toujours confirmation.`,
+'sfd6f1ece7be33424': `Ollama, LM Studio, Unsloth et Strata sont détectés automatiquement lorsqu'ils tournent en local`,
     };
   

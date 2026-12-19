@@ -1265,6 +1265,8 @@ mod tests {
         let expected = [
             (AiProviderType::Ollama, "\"ollama\""),
             (AiProviderType::LmStudio, "\"lm_studio\""),
+            (AiProviderType::Unsloth, "\"unsloth\""),
+            (AiProviderType::Strata, "\"strata\""),
             (AiProviderType::OpenAi, "\"open_ai\""),
             (AiProviderType::Anthropic, "\"anthropic\""),
             (AiProviderType::GithubCopilot, "\"github_copilot\""),
@@ -1272,6 +1274,8 @@ mod tests {
             (AiProviderType::ClaudeCli, "\"claude_cli\""),
             (AiProviderType::CodexCli, "\"codex_cli\""),
             (AiProviderType::GeminiCli, "\"gemini_cli\""),
+            (AiProviderType::PiCli, "\"pi_cli\""),
+            (AiProviderType::OpencodeCli, "\"opencode_cli\""),
         ];
 
         for (variant, wire) in expected {
