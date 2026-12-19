@@ -1774,11 +1774,35 @@ export class UiCommitPanel extends LitElement {
     this.isGenerating = true;
     this.generationError = null;
 
+    // Streaming buffers (Tower-style progressive fill). The FIRST token clears
+    // the fields so the generated message fills fresh; on failure (no tokens
+    // ever arrive) the user's existing draft survives untouched.
+    let subjectBuf = '';
+    let bodyBuf = '';
+    let started = false;
+
+    const onToken = (part: 'subject' | 'body', token: string): void => {
+      if (this.repositoryPath !== repoPath) return; // repo switched mid-stream
+      if (!started) {
+        this.summary = '';
+        this.description = '';
+        started = true;
+      }
+      if (part === 'subject') {
+        subjectBuf += token;
+        this.summary = subjectBuf;
+      } else {
+        bodyBuf += token;
+        this.description = bodyBuf;
+      }
+    };
+
     try {
-      const result = await aiService.generateCommitMessage(repoPath);
+      const result = await aiService.generateCommitMessageStream(repoPath, onToken);
       if (this.repositoryPath !== repoPath) return;
 
       if (result.success && result.data) {
+        // Final apply: conventional-mode parsing for the subject, exact body.
         this.applyGeneratedSubject(result.data.summary);
 
         this.description = result.data.body ?? '';

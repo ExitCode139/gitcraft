@@ -483,7 +483,7 @@ test.describe('Commit Panel - Commit E2E', () => {
     await expect(panelMessage(page)).toHaveValue(/previous commit to amend/);
   });
 
-  test('AI generate button should invoke generate_commit_message command', async ({ page }) => {
+  test('AI generate button should invoke generate_commit_message_stream command', async ({ page }) => {
     rightPanel = new RightPanelPage(page);
     await setupWithPanel(
       page,
@@ -507,15 +507,15 @@ test.describe('Commit Panel - Commit E2E', () => {
     await expect(page.locator('ui-commit-panel .generate-btn')).toHaveAttribute('title', 'Generate commit message using AI');
 
     await startCommandCaptureWithMocks(page, {
-      generate_commit_message: { summary: 'feat: auto-generated message', body: null },
+      generate_commit_message_stream: { summary: 'feat: auto-generated message', body: null },
       is_ai_available: true,
     });
 
     await rightPanel.aiGenerateButton.click();
 
-    await waitForCommand(page, 'generate_commit_message');
+    await waitForCommand(page, 'generate_commit_message_stream');
 
-    const genCommands = await findCommand(page, 'generate_commit_message');
+    const genCommands = await findCommand(page, 'generate_commit_message_stream');
     expect(genCommands.length).toBeGreaterThan(0);
 
     // Verify the commit message is populated with the generated message
@@ -627,7 +627,7 @@ test.describe('Commit Panel - UI Outcome Verification', () => {
 
     // Mock the AI response with a specific message
     await injectCommandMock(page, {
-      generate_commit_message: { summary: 'refactor: extract helper utilities into shared module', body: null },
+      generate_commit_message_stream: { summary: 'refactor: extract helper utilities into shared module', body: null },
       is_ai_available: true,
     });
 
@@ -637,7 +637,7 @@ test.describe('Commit Panel - UI Outcome Verification', () => {
     await expect(panelMessage(page)).toHaveValue('refactor: extract helper utilities into shared module');
   });
 
-  test('generate_commit_message failure should show error feedback', async ({ page }) => {
+  test('generate_commit_message_stream failure should show error feedback', async ({ page }) => {
     rightPanel = new RightPanelPage(page);
     await setupWithPanel(
       page,
@@ -659,8 +659,8 @@ test.describe('Commit Panel - UI Outcome Verification', () => {
 
     await expect(page.locator('ui-commit-panel .generate-btn')).toHaveAttribute('title', 'Generate commit message using AI');
 
-    // Inject error for generate_commit_message
-    await injectCommandError(page, 'generate_commit_message', 'AI service unavailable: rate limit exceeded');
+    // Inject error for generate_commit_message_stream
+    await injectCommandError(page, 'generate_commit_message_stream', 'AI service unavailable: rate limit exceeded');
 
     // Enter a pre-existing message to verify it is preserved after the error
     await panelMessage(page).fill('existing draft message');
@@ -711,7 +711,7 @@ test.describe('Commit Panel - UI Outcome Verification', () => {
     });
 
     await startCommandCaptureWithMocks(page, {
-      generate_commit_message: { summary: 'feat: leaked message', body: null },
+      generate_commit_message_stream: { summary: 'feat: leaked message', body: null },
       is_ai_available: true,
       get_active_ai_provider: 'open_ai',
     });
@@ -725,7 +725,7 @@ test.describe('Commit Panel - UI Outcome Verification', () => {
     await expect(inlineError).toContainText(/OpenAI/i);
 
     // The staged diff never left.
-    expect(await findCommand(page, 'generate_commit_message')).toHaveLength(0);
+    expect(await findCommand(page, 'generate_commit_message_stream')).toHaveLength(0);
 
     // The button is usable again rather than stuck spinning.
     await expect(rightPanel.aiGenerateButton).toBeEnabled();
@@ -758,14 +758,14 @@ test.describe('Commit Panel - UI Outcome Verification', () => {
     await expect(page.locator('ui-commit-panel .generate-btn')).toHaveAttribute('title', 'Generate commit message using AI');
 
     await startCommandCaptureWithMocks(page, {
-      generate_commit_message: { summary: 'feat: local model message', body: null },
+      generate_commit_message_stream: { summary: 'feat: local model message', body: null },
       is_ai_available: true,
       get_active_ai_provider: 'ollama',
     });
 
     await rightPanel.aiGenerateButton.click();
 
-    await waitForCommand(page, 'generate_commit_message');
+    await waitForCommand(page, 'generate_commit_message_stream');
     await expect(panelMessage(page)).toHaveValue(/local model message/);
     await expect(page.locator('ui-commit-panel .error')).toHaveCount(0);
   });
@@ -813,14 +813,14 @@ test.describe('Commit Panel - UI Outcome Verification', () => {
     await expect(page.locator('ui-commit-panel .generate-btn')).toHaveAttribute('title', 'Generate commit message using AI');
 
     await startCommandCaptureWithMocks(page, {
-      generate_commit_message: { summary: 'feat: fallback model message', body: null },
+      generate_commit_message_stream: { summary: 'feat: fallback model message', body: null },
       is_ai_available: true,
       get_active_ai_provider: null,
     });
 
     await rightPanel.aiGenerateButton.click();
 
-    await waitForCommand(page, 'generate_commit_message');
+    await waitForCommand(page, 'generate_commit_message_stream');
     await expect(panelMessage(page)).toHaveValue(/fallback model message/);
     await expect(page.locator('ui-commit-panel .error')).toHaveCount(0);
   });

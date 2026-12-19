@@ -187,7 +187,8 @@ const NETWORK_COMMANDS = new Set([
   // provider (api.openai.com, api.anthropic.com, ...) whenever one is
   // selected. `is_ai_available` and `ai_unavailable_reason` are here too: both
   // ask that provider whether it is reachable, which is itself a request.
-  'test_ai_provider', 'generate_commit_message', 'suggest_conflict_resolution',
+  'test_ai_provider', 'generate_commit_message', 'generate_commit_message_stream',
+  'suggest_conflict_resolution',
   'generate_changelog', 'analyze_staged_changes', 'generate_pr_description',
   'suggest_commit_splits', 'suggest_recompose', 'explain_conflict', 'find_reflog_entry',
   'is_ai_available', 'ai_unavailable_reason',
@@ -211,6 +212,12 @@ const NETWORK_COMMANDS = new Set([
  * readers, latent only because nothing calls them yet.
  */
 const LOCAL_COMMANDS = new Set([
+  // Tauri event-plugin IPC: registering/unregistering an in-app listener. The
+  // streaming commit service (`generateCommitMessageStream`) is the first swept
+  // service function that calls `listen`, so the sweep now reaches these. They
+  // are pure local bookkeeping — nothing is contacted — so offline mode must
+  // not hide them.
+  'plugin:event|listen', 'plugin:event|unlisten',
   // Working-tree checkpoints: snapshots under refs/gitcraft/, purely local.
   'create_checkpoint', 'list_checkpoints', 'get_checkpoint_files',
   'restore_checkpoint', 'delete_checkpoint',

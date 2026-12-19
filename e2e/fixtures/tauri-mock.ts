@@ -701,6 +701,7 @@ export async function setupTauriMocks(
           case 'ai_unavailable_reason':
             return null;
           case 'generate_commit_message':
+          case 'generate_commit_message_stream':
             return { summary: 'Auto-generated commit', body: null };
           case 'get_ai_providers':
             // The local in-process model stack was cut; the real backend

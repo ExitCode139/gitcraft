@@ -3,7 +3,7 @@
  * Provides AI-powered commit message generation via configurable providers
  */
 
-import { invokeCommand } from './tauri-api.ts';
+import { invokeCommand, listenToEvent, safeUnlisten } from './tauri-api.ts';
 import { checkOutboundHostAllowed, isNetworkPolicyActive } from './git.service.ts';
 import { allowlistPermits } from '../utils/avatar-policy.ts';
 import { settingsStore, type SettingsState } from '../stores/settings.store.ts';
@@ -477,6 +477,57 @@ export async function generateCommitMessage(
   return invokeCommand<GeneratedCommitMessage>('generate_commit_message', {
     repoPath,
   });
+}
+
+/**
+ * Event payload emitted by `generate_commit_message_stream` as chunks arrive.
+ *
+ * `part` is "subject" or "body"; the terminal event carries `done: true` with
+ * an empty token and closes the stream.
+ */
+export interface AiCommitTokenEvent {
+  part: string;
+  token: string;
+  done: boolean;
+}
+
+/**
+ * Generate a commit message from staged changes, streaming chunks to `onToken`
+ * as they arrive (Tower-style progressive fill), and resolving with the final
+ * structured message.
+ *
+ * Mirrors `explainGitTargetStream`: the listener is registered before the
+ * command is invoked and torn down once it resolves, so the event bridge is
+ * only live for the duration of one generation. In unit-test environments
+ * without the Tauri event bridge, `onToken` simply never fires and the final
+ * result still resolves.
+ */
+export async function generateCommitMessageStream(
+  repoPath: string,
+  onToken: (part: 'subject' | 'body', token: string) => void,
+): Promise<CommandResult<GeneratedCommitMessage>> {
+  const blocked = await checkAiNetworkAllowed<GeneratedCommitMessage>();
+  if (blocked) return blocked;
+
+  let unlisten: (() => void) | null = null;
+  try {
+    unlisten = await listenToEvent<AiCommitTokenEvent>('ai-commit-token', (payload) => {
+      if (payload && !payload.done && payload.token) {
+        onToken(payload.part === 'body' ? 'body' : 'subject', payload.token);
+      }
+    });
+  } catch {
+    // Event bridge is optional in unit-test environments; the command still resolves.
+    unlisten = null;
+  }
+
+  try {
+    return await invokeCommand<GeneratedCommitMessage>('generate_commit_message_stream', {
+      repoPath,
+    });
+  } finally {
+    safeUnlisten(unlisten);
+  }
 }
 
 /**

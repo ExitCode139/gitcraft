@@ -11,13 +11,23 @@ type MockInvoke = (command: string, args?: unknown) => Promise<unknown>;
 let cbId = 0;
 let mockInvoke: MockInvoke = () => Promise.resolve(null);
 const invokeHistory: Array<{ command: string; args?: unknown }> = [];
+/**
+ * Tauri event callbacks registered via `transformCallback`, in registration
+ * order. The streaming commit test dispatches synthetic `ai-commit-token`
+ * payloads through the captured listener to exercise progressive fill; tests
+ * that don't stream ignore it. Cleared at the start of those tests.
+ */
+const tauriEventCallbacks: Array<(event: { payload?: unknown }) => void> = [];
 
 (globalThis as Record<string, unknown>).__TAURI_INTERNALS__ = {
   invoke: (command: string, args?: unknown) => {
     invokeHistory.push({ command, args });
     return mockInvoke(command, args);
   },
-  transformCallback: () => cbId++,
+  transformCallback: (callback: unknown) => {
+    tauriEventCallbacks.push(callback as (event: { payload?: unknown }) => void);
+    return cbId++;
+  },
 };
 
 // Mock the Tauri event plugin internals (used by @tauri-apps/api/event)
@@ -556,7 +566,7 @@ describe('ui-commit-panel', () => {
     it('a plain generated message does not inherit a stale scope', async () => {
       const base = mockInvoke;
       mockInvoke = async (command: string, args?: unknown) =>
-        command === 'generate_commit_message'
+        command === 'generate_commit_message_stream'
           ? { summary: 'tidy imports', body: null }
           : base(command, args);
       const el = await renderCommitPanel();
@@ -566,8 +576,68 @@ describe('ui-commit-panel', () => {
 
       await p.handleGenerateMessage.call(el);
 
-      expect(invokeHistory.some(c => c.command === 'generate_commit_message')).to.be.true;
+      expect(invokeHistory.some(c => c.command === 'generate_commit_message_stream')).to.be.true;
       expect(p.buildCommitMessage.call(el)).to.equal('fix: tidy imports');
+    });
+
+    // ── Streaming commit generation (P4, 2026-12-18) ─────────────────────
+    // The AI button calls `generate_commit_message_stream`, which emits
+    // `ai-commit-token` events. These dispatch synthetic tokens through the
+    // captured Tauri listener to prove the fields fill from the stream and
+    // that a failed generation leaves an existing draft untouched.
+
+    type GenerateInternals = ConventionalInternals & {
+      handleGenerateMessage: () => Promise<void>;
+      generationError: string | null;
+    };
+
+    it('fills summary and description from streamed ai-commit-token events', async () => {
+      const base = mockInvoke;
+      mockInvoke = async (command: string, args?: unknown) => {
+        if (command === 'generate_commit_message_stream') {
+          // Dispatch chunks exactly as the Rust command would, then resolve.
+          const listener = tauriEventCallbacks[tauriEventCallbacks.length - 1];
+          listener?.({ payload: { part: 'subject', token: 'feat: ', done: false } });
+          listener?.({ payload: { part: 'subject', token: 'add stream', done: false } });
+          listener?.({ payload: { part: 'body', token: 'Body text.', done: false } });
+          listener?.({ payload: { part: '', token: '', done: true } });
+          return { summary: 'feat: add stream', body: 'Body text.' };
+        }
+        return base(command, args);
+      };
+      const el = await renderCommitPanel();
+      const p = el as unknown as GenerateInternals;
+      p.conventionalMode = false;
+      tauriEventCallbacks.length = 0;
+
+      await p.handleGenerateMessage.call(el);
+      await el.updateComplete;
+
+      expect(p.summary, 'subject assembled from tokens').to.equal('feat: add stream');
+      expect(p.description, 'body assembled from tokens').to.equal('Body text.');
+      expect(p.generationError).to.be.null;
+    });
+
+    it('keeps the existing draft when generation fails before any token', async () => {
+      const base = mockInvoke;
+      mockInvoke = async (command: string, args?: unknown) => {
+        if (command === 'generate_commit_message_stream') {
+          throw { code: 'OPERATION_FAILED', message: 'Model inference failed' };
+        }
+        return base(command, args);
+      };
+      const el = await renderCommitPanel();
+      const p = el as unknown as GenerateInternals;
+      p.summary = 'my draft';
+      p.description = 'my draft body';
+      tauriEventCallbacks.length = 0;
+
+      await p.handleGenerateMessage.call(el);
+      await el.updateComplete;
+
+      expect(p.summary, 'draft summary survives a failed generation').to.equal('my draft');
+      expect(p.description, 'draft body survives').to.equal('my draft body');
+      expect(p.generationError ?? '', 'error surfaced').to.contain('Model inference failed');
     });
 
     it('a scope typed for the previous commit does not leak into the next AI message', async () => {

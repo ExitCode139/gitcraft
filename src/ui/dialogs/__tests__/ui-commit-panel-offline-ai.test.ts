@@ -76,7 +76,9 @@ describe('ui-commit-panel offline mode AI', () => {
       if (command === 'get_status') return { staged: [], unstaged: [], untracked: [] };
       if (command === 'get_active_ai_provider') return activeProvider;
       if (command === 'is_ai_available') return true;
-      if (command === 'generate_commit_message') return { summary: 'feat: x', body: null };
+      if (command === 'generate_commit_message' || command === 'generate_commit_message_stream') {
+        return { summary: 'feat: x', body: null };
+      }
       if (command === 'analyze_staged_changes') {
         return { findings: [], summary: 'ok', riskLevel: 'low', aiAnalysisRan: true, aiError: null };
       }
@@ -101,9 +103,10 @@ describe('ui-commit-panel offline mode AI', () => {
     await waitUntil(() => (el as any).generationError !== null, 'the refusal to be shown');
     await el.updateComplete;
 
-    expect(invoked.includes('generate_commit_message'), 'the staged diff must not leave').to.equal(
-      false,
-    );
+    expect(
+      invoked.includes('generate_commit_message_stream'),
+      'the staged diff must not leave',
+    ).to.equal(false);
     const message = errorText(el);
     expect(message, 'a refused Generate must not be silent').to.not.be.null;
     expect(message!).to.contain('Offline mode');
@@ -152,7 +155,10 @@ describe('ui-commit-panel offline mode AI', () => {
     await (el as any).handleGenerateMessage();
     await el.updateComplete;
 
-    expect(invoked.includes('generate_commit_message'), 'Ollama is local').to.equal(true);
+    expect(
+      invoked.includes('generate_commit_message_stream'),
+      'Ollama is local',
+    ).to.equal(true);
     expect(errorText(el)).to.equal(null);
   });
 

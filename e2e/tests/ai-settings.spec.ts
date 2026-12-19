@@ -381,7 +381,7 @@ test.describe('Commit Panel — AI Generate Flow', () => {
     await expect(btn).toBeEnabled();
   });
 
-  test('clicking Generate calls generate_commit_message and populates fields', async ({ page }) => {
+  test('clicking Generate calls generate_commit_message_stream and populates fields', async ({ page }) => {
     await setupOpenRepository(
       page,
       withStagedFiles([{ path: 'src/main.ts', status: 'modified', isStaged: true, isConflicted: false }])
@@ -392,14 +392,14 @@ test.describe('Commit Panel — AI Generate Flow', () => {
     await refreshCommitPanelAi(page);
 
     await startCommandCaptureWithMocks(page, {
-      generate_commit_message: { summary: 'feat: add user authentication', body: 'Implements JWT-based auth flow' },
+      generate_commit_message_stream: { summary: 'feat: add user authentication', body: 'Implements JWT-based auth flow' },
       is_ai_available: true,
     });
 
     await rightPanel.aiGenerateButton.click();
-    await waitForCommand(page, 'generate_commit_message');
+    await waitForCommand(page, 'generate_commit_message_stream');
 
-    const genCmds = await findCommand(page, 'generate_commit_message');
+    const genCmds = await findCommand(page, 'generate_commit_message_stream');
     expect(genCmds.length).toBeGreaterThan(0);
 
     // Verify the commit message fields are populated (scoped to the panel:
@@ -417,7 +417,7 @@ test.describe('Commit Panel — AI Generate Flow', () => {
     );
     await openCommitPanel(page);
 
-    // Make generate_commit_message hang to observe spinner
+    // Make generate_commit_message_stream hang to observe spinner
     await page.evaluate(() => {
       const originalInvoke = (window as unknown as {
         __TAURI_INTERNALS__: { invoke: (cmd: string, args?: unknown) => Promise<unknown> };
@@ -427,7 +427,7 @@ test.describe('Commit Panel — AI Generate Flow', () => {
         __TAURI_INTERNALS__: { invoke: (cmd: string, args?: unknown) => Promise<unknown> };
       }).__TAURI_INTERNALS__.invoke = async (command: string, args?: unknown) => {
         if (command === 'is_ai_available') return true;
-        if (command === 'generate_commit_message') return new Promise(() => {});
+        if (command === 'generate_commit_message_stream') return new Promise(() => {});
         return originalInvoke(command, args);
       };
     });
@@ -451,7 +451,7 @@ test.describe('Commit Panel — AI Generate Flow', () => {
     await injectCommandMock(page, { is_ai_available: true });
     await refreshCommitPanelAi(page);
 
-    await injectCommandError(page, 'generate_commit_message', 'No AI provider available');
+    await injectCommandError(page, 'generate_commit_message_stream', 'No AI provider available');
 
     await rightPanel.aiGenerateButton.click();
 
@@ -472,7 +472,7 @@ test.describe('Commit Panel — AI Generate Flow', () => {
 
     await page.locator('ui-commit-panel textarea.summary-input').fill('my manual commit message');
 
-    await injectCommandError(page, 'generate_commit_message', 'Provider offline');
+    await injectCommandError(page, 'generate_commit_message_stream', 'Provider offline');
 
     await rightPanel.aiGenerateButton.click();
 
