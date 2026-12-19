@@ -666,6 +666,10 @@ pub fn run() {
             commands::github::get_check_runs,
             commands::github::get_commit_status,
             commands::github::list_github_repositories,
+            // Fork sync
+            commands::github::list_github_forks,
+            commands::github::get_fork_sync_status,
+            commands::github::sync_fork_branch,
             commands::github::check_github_user_exists,
             // GitHub Issues
             commands::github::list_issues,

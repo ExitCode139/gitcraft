@@ -187,6 +187,33 @@ export const defaultMockData = {
   // Remotes
   remotes: [{ name: 'origin', url: 'https://github.com/test/repo.git', pushUrl: null }] as MockRemote[],
 
+  // Forks (Forks bulk-sync center mode): the two the account owns. `tool` is
+  // behind its parent (drives the Sync All flow); `docs` is up to date.
+  forks: [
+    {
+      owner: 'test',
+      name: 'tool',
+      fullName: 'test/tool',
+      defaultBranch: 'main',
+      htmlUrl: 'https://github.com/test/tool',
+      pushedAt: '2026-12-01T00:00:00Z',
+      parentFullName: 'up/tool',
+      parentOwner: 'up',
+      parentDefaultBranch: 'main',
+    },
+    {
+      owner: 'test',
+      name: 'docs',
+      fullName: 'test/docs',
+      defaultBranch: 'main',
+      htmlUrl: 'https://github.com/test/docs',
+      pushedAt: '2026-11-01T00:00:00Z',
+      parentFullName: 'up/docs',
+      parentOwner: 'up',
+      parentDefaultBranch: 'main',
+    },
+  ],
+
   // Git notes (refs/notes/*) — empty by default, like a fresh clone
   notes: [] as MockNote[],
   // Git Flow config — an UNINITIALIZED repo (a read that succeeded). Without
@@ -378,6 +405,18 @@ export async function setupTauriMocks(
             return { connected: false, user: null, scopes: [] };
           case 'detect_github_repo':
             return null;
+          // Forks bulk-sync (Forks center mode)
+          case 'list_github_forks':
+            return { forks: state.forks, hasMore: false };
+          case 'get_fork_sync_status': {
+            const repo = (args as { repo?: string })?.repo;
+            if (repo === 'tool') {
+              return { status: 'diverged', behindBy: 3, aheadBy: 1 };
+            }
+            return { status: 'identical', behindBy: 0, aheadBy: 0 };
+          }
+          case 'sync_fork_branch':
+            return { mergeType: 'merge', message: 'Merged', baseBranch: 'main' };
           case 'get_settings':
             return state.settings;
           case 'get_diff':

@@ -125,6 +125,7 @@ import '../../ui/sidebar/ui-pr-list.ts';
 import '../../ui/center/ui-pr-detail.ts';
 // §12 wrap-up: the Branches Review center mode's comparison surface.
 import '../center/ui-branches-review.ts';
+import '../center/ui-forks.ts';
 import '../dialogs/ui-settings-dialog.ts';
 import '../common/ui-modal.ts';
 import '../dialogs/ui-conflict-resolution-dialog.ts';
@@ -271,7 +272,7 @@ import {
  * the sidebar's Tags tree child, and selecting a tag filters the history
  * list (activeRefFilter) instead of switching panes.
  */
-const CENTER_MODES = ['graph', 'working-copy', 'stashes', 'pull-requests', 'branches-review'] as const;
+const CENTER_MODES = ['graph', 'working-copy', 'stashes', 'pull-requests', 'branches-review', 'forks'] as const;
 type CenterMode = (typeof CENTER_MODES)[number];
 const CENTER_MODE_SET: ReadonlySet<string> = new Set<string>(CENTER_MODES);
 
@@ -6249,6 +6250,16 @@ export class AppShell extends LitElement {
                         <ui-branches-review
                           .repositoryPath=${this.activeRepository.repository.path}
                         ></ui-branches-review>
+                      </div>
+                    `
+                  : ''}
+                ${this.centerMode === 'forks'
+                  ? html`
+                      <!-- Forks bulk-sync mode: account-level (no repositoryPath),
+                           GitHub-API driven, nothing cloned. Conditionally
+                           mounted like the other center modes. -->
+                      <div class="center-mode-pane">
+                        <ui-forks></ui-forks>
                       </div>
                     `
                   : ''}

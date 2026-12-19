@@ -47,7 +47,7 @@ import './ui-tag-list.ts';
 import './ui-worktree-list.ts';
 import './ui-submodule-list.ts';
 
-type SidebarMode = 'graph' | 'working-copy' | 'stashes' | 'pull-requests' | 'branches-review';
+type SidebarMode = 'graph' | 'working-copy' | 'stashes' | 'pull-requests' | 'branches-review' | 'forks';
 
 /** Prototype default: Local and Tags open, Remote closed. Worktrees and
  *  Submodules added by the §12 sidebar-sections wave: open by default when
@@ -537,6 +537,15 @@ export class UiSidebar extends LitElement {
           ${ICON.review}
           <span class="side-title">Branches Review</span>
         </button>
+        <button
+          class="side-row ${this.centerMode === 'forks' ? 'active' : ''}"
+          data-view="forks"
+          title="See which of your GitHub forks are behind their parents and sync them"
+          @click=${() => this.handleModeChange('forks')}
+        >
+          ${ICON.fork}
+          <span class="side-title">Forks</span>
+        </button>
 
         <div class="sec-label">
           Branches
@@ -748,6 +757,15 @@ const ICON = {
       <path d="M20 7H8"></path>
       <path d="M8 21l-4-4 4-4"></path>
       <path d="M4 17h12"></path>
+    </svg>
+  `,
+  fork: html`
+    <svg class="ric" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <circle cx="6" cy="5" r="2"></circle>
+      <circle cx="18" cy="5" r="2"></circle>
+      <circle cx="12" cy="19" r="2"></circle>
+      <path d="M6 7v2a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V7"></path>
+      <path d="M12 12v5"></path>
     </svg>
   `,
   plus: html`

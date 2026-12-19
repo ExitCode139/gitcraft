@@ -646,6 +646,427 @@ pub async fn list_github_repositories(
 }
 
 // ============================================================================
+// Fork Sync Commands
+// ============================================================================
+
+/// Page size for the fork walk. `/user/repos` serves 100 per page; the walk
+/// spends up to `MAX_FORK_PAGE_FETCHES` of them so an account owning hundreds
+/// of repositories still surfaces its forks in one call.
+const FORKS_PAGE_SIZE: u32 = 100;
+const MAX_FORK_PAGE_FETCHES: u32 = 10;
+
+/// One fork owned by the authenticated account, as the Forks view lists it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ForkSummary {
+    pub owner: String,
+    pub name: String,
+    pub full_name: String,
+    pub default_branch: Option<String>,
+    pub html_url: String,
+    pub pushed_at: Option<String>,
+    pub parent_full_name: String,
+    pub parent_owner: String,
+    pub parent_default_branch: Option<String>,
+}
+
+/// The fork listing: the forks found, plus whether the walk stopped on its
+/// page cap with a full page still pending (more forks may exist beyond them).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ForkPage {
+    pub forks: Vec<ForkSummary>,
+    pub has_more: bool,
+}
+
+/// How far a fork's default branch sits from its parent's, per the compare
+/// API. `status` is GitHub's compare status: identical / ahead / behind /
+/// diverged.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ForkSyncStatus {
+    pub behind_by: u32,
+    pub ahead_by: u32,
+    pub status: String,
+}
+
+/// The result of a successful `merge-upstream` call. `mergeType` is GitHub's:
+/// `merge`, `fast-forward`, or `none` (the branch was already up to date).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ForkSyncResult {
+    pub merge_type: String,
+    pub message: String,
+    pub base_branch: String,
+}
+
+/// A `/user/repos` entry, as far as the fork listing cares.
+#[derive(Deserialize)]
+struct ApiForkEntry {
+    name: String,
+    full_name: String,
+    fork: bool,
+    html_url: Option<String>,
+    default_branch: Option<String>,
+    pushed_at: Option<String>,
+    owner: Option<ApiRepoOwner>,
+    parent: Option<ApiForkParent>,
+}
+
+/// The parent of a fork entry (or of a single repository fetch). The nested
+/// parent object is a full repository representation, so it carries the
+/// default branch the compare needs.
+#[derive(Deserialize)]
+struct ApiForkParent {
+    full_name: String,
+    default_branch: Option<String>,
+    owner: Option<ApiRepoOwner>,
+}
+
+/// `/installation/repositories` wraps the array; `/user/repos` returns it bare.
+#[derive(Deserialize)]
+struct ApiInstallationForkList {
+    repositories: Vec<ApiForkEntry>,
+}
+
+/// One repository fetch, as far as the sync-status command cares: the fork's
+/// own default branch plus its parent.
+#[derive(Deserialize)]
+struct ApiForkRepo {
+    default_branch: Option<String>,
+    parent: Option<ApiForkParent>,
+}
+
+/// Map one listing entry to a fork row, or `None` when it is not a fork with
+/// a resolvable parent — the listing filters, it never guesses.
+fn map_fork_entry(repo: ApiForkEntry) -> Option<ForkSummary> {
+    if !repo.fork {
+        return None;
+    }
+    let parent = repo.parent?;
+    // Move `full_name` out first: both the owner fallback and the html_url
+    // fallback below need it, and the struct literal would otherwise move it
+    // before those borrows (E0382).
+    let full_name = repo.full_name;
+    let owner = repo
+        .owner
+        .map(|o| o.login)
+        .or_else(|| full_name.rsplit_once('/').map(|(o, _)| o.to_string()))
+        .unwrap_or_default();
+    let parent_owner = parent
+        .owner
+        .map(|o| o.login)
+        .or_else(|| {
+            parent
+                .full_name
+                .rsplit_once('/')
+                .map(|(o, _)| o.to_string())
+        })
+        .unwrap_or_default();
+    let html_url = repo
+        .html_url
+        .unwrap_or_else(|| format!("https://github.com/{}", full_name));
+    Some(ForkSummary {
+        owner,
+        name: repo.name,
+        full_name,
+        default_branch: repo.default_branch,
+        html_url,
+        pushed_at: repo.pushed_at,
+        parent_full_name: parent.full_name,
+        parent_owner,
+        parent_default_branch: parent.default_branch,
+    })
+}
+
+/// Percent-encode one part of a compare basehead (an owner login or a branch
+/// name) for use inside a path segment. Branch names may contain `/`, `#`,
+/// `?` and other characters that would otherwise rewrite the request path.
+fn encode_compare_ref(part: &str) -> String {
+    let mut out = String::with_capacity(part.len());
+    for b in part.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                out.push(b as char)
+            }
+            _ => out.push_str(&format!("%{:02X}", b)),
+        }
+    }
+    out
+}
+
+/// The compare URL's basehead for "how far is the fork's branch from the
+/// parent's": `parent_owner:parent_branch...fork_branch`, each part encoded.
+fn compare_basehead(parent_owner: &str, parent_branch: &str, fork_branch: &str) -> String {
+    format!(
+        "{}:{}...{}",
+        encode_compare_ref(parent_owner),
+        encode_compare_ref(parent_branch),
+        encode_compare_ref(fork_branch)
+    )
+}
+
+/// List the forks owned by the authenticated account.
+///
+/// One call walks up to `MAX_FORK_PAGE_FETCHES` pages of `/user/repos`
+/// (type=owner, most recently pushed first) and keeps the entries that are
+/// forks — most owned repositories are not, and the Forks view wants the whole
+/// set in one load. An App installation token cannot reach `/user/repos`, so
+/// the installation's own repository endpoint is walked instead (the same
+/// split `list_github_repositories` makes).
+#[command]
+pub async fn list_github_forks(token: Option<String>) -> Result<ForkPage> {
+    let (token, source) = resolve_github_token_with_source(token).await?;
+    let from_app = source == GitHubTokenSource::AppInstallation;
+    let client = api_client()?;
+
+    let mut forks = Vec::new();
+    let mut has_more = false;
+    let mut page = 1u32;
+    loop {
+        let url = if from_app {
+            format!("{}/installation/repositories", GITHUB_API_BASE)
+        } else {
+            format!("{}/user/repos", GITHUB_API_BASE)
+        };
+        let mut request = client
+            .get(url)
+            .query(&[
+                ("per_page", FORKS_PAGE_SIZE.to_string()),
+                ("page", page.to_string()),
+            ])
+            .header("Authorization", format!("Bearer {}", token))
+            .header("User-Agent", "GitCraft-Git-Client")
+            .header("Accept", "application/vnd.github+json")
+            .header("X-GitHub-Api-Version", "2022-11-28");
+        if !from_app {
+            // Forks the account owns, most recently pushed first. The
+            // installation endpoint takes neither parameter.
+            request = request.query(&[("type", "owner"), ("sort", "pushed")]);
+        }
+        let response = request.send().await.map_err(|e| {
+            GitCraftError::OperationFailed(format!("Failed to fetch forks: {}", e))
+        })?;
+        if !response.status().is_success() {
+            let status = response.status();
+            let body = response.text().await.unwrap_or_default();
+            return Err(map_repository_list_error(status, &body));
+        }
+        let body = response.text().await.map_err(|e| {
+            GitCraftError::OperationFailed(format!("Failed to read forks: {}", e))
+        })?;
+        let entries: Vec<ApiForkEntry> = if from_app {
+            serde_json::from_str::<ApiInstallationForkList>(&body)
+                .map_err(|e| {
+                    GitCraftError::OperationFailed(format!("Failed to parse forks: {}", e))
+                })?
+                .repositories
+        } else {
+            serde_json::from_str::<Vec<ApiForkEntry>>(&body).map_err(|e| {
+                GitCraftError::OperationFailed(format!("Failed to parse forks: {}", e))
+            })?
+        };
+        let raw_len = entries.len() as u32;
+        forks.extend(entries.into_iter().filter_map(map_fork_entry));
+        if raw_len < FORKS_PAGE_SIZE {
+            break; // short page: the walk is done
+        }
+        if page >= MAX_FORK_PAGE_FETCHES {
+            has_more = true;
+            break;
+        }
+        page += 1;
+    }
+    Ok(ForkPage { forks, has_more })
+}
+
+/// How far a fork's default branch sits from its parent's default branch.
+///
+/// Two requests: the repository object (for the parent and the branch names —
+/// the caller passes owner/repo, not the parent), then the cross-repo compare
+/// `parent_owner:parent_branch...fork_branch`, whose `behindBy` is what the
+/// view shows. GitHub computes the compare server-side; nothing is cloned.
+#[command]
+pub async fn get_fork_sync_status(
+    owner: String,
+    repo: String,
+    token: Option<String>,
+) -> Result<ForkSyncStatus> {
+    let token = resolve_github_token(token).await?;
+    let client = api_client()?;
+
+    let repo_response = client
+        .get(format!("{}/repos/{}/{}", GITHUB_API_BASE, owner, repo))
+        .header("Authorization", format!("Bearer {}", token))
+        .header("User-Agent", "GitCraft-Git-Client")
+        .header("Accept", "application/vnd.github+json")
+        .header("X-GitHub-Api-Version", "2022-11-28")
+        .send()
+        .await
+        .map_err(|e| {
+            GitCraftError::OperationFailed(format!("Failed to fetch repository: {}", e))
+        })?;
+    if !repo_response.status().is_success() {
+        let status = repo_response.status();
+        let body = repo_response.text().await.unwrap_or_default();
+        return Err(map_repository_list_error(status, &body));
+    }
+    let repo_body = repo_response.text().await.map_err(|e| {
+        GitCraftError::OperationFailed(format!("Failed to read repository: {}", e))
+    })?;
+    let repo_info: ApiForkRepo = serde_json::from_str(&repo_body).map_err(|e| {
+        GitCraftError::OperationFailed(format!("Failed to parse repository: {}", e))
+    })?;
+    let parent = repo_info.parent.ok_or_else(|| {
+        GitCraftError::OperationFailed(format!(
+            "{}/{} is not a fork — it has no parent repository",
+            owner, repo
+        ))
+    })?;
+    let fork_branch = repo_info.default_branch.ok_or_else(|| {
+        GitCraftError::OperationFailed(format!(
+            "Repository {}/{} has no default branch",
+            owner, repo
+        ))
+    })?;
+    let parent_branch = parent.default_branch.clone().ok_or_else(|| {
+        GitCraftError::OperationFailed(format!(
+            "Parent repository {} has no default branch",
+            parent.full_name
+        ))
+    })?;
+    let parent_owner = parent
+        .owner
+        .map(|o| o.login)
+        .or_else(|| {
+            parent
+                .full_name
+                .rsplit_once('/')
+                .map(|(o, _)| o.to_string())
+        })
+        .unwrap_or_default();
+    if parent_owner.is_empty() {
+        return Err(GitCraftError::OperationFailed(format!(
+            "Cannot resolve the owner of parent repository {}",
+            parent.full_name
+        )));
+    }
+
+    let basehead = compare_basehead(&parent_owner, &parent_branch, &fork_branch);
+    let compare_response = client
+        .get(format!(
+            "{}/repos/{}/{}/compare/{}",
+            GITHUB_API_BASE, owner, repo, basehead
+        ))
+        .header("Authorization", format!("Bearer {}", token))
+        .header("User-Agent", "GitCraft-Git-Client")
+        .header("Accept", "application/vnd.github+json")
+        .header("X-GitHub-Api-Version", "2022-11-28")
+        .send()
+        .await
+        .map_err(|e| {
+            GitCraftError::OperationFailed(format!("Failed to compare with upstream: {}", e))
+        })?;
+    if !compare_response.status().is_success() {
+        let status = compare_response.status();
+        let body = compare_response.text().await.unwrap_or_default();
+        return Err(GitCraftError::OperationFailed(format!(
+            "GitHub API error {}: {}",
+            status, body
+        )));
+    }
+    let compare_body = compare_response.text().await.map_err(|e| {
+        GitCraftError::OperationFailed(format!("Failed to read comparison: {}", e))
+    })?;
+    parse_compare_body(&compare_body)
+}
+
+/// The compare response's fields the Forks view shows. Split from the request
+/// so the mapping is testable without a network.
+fn parse_compare_body(body: &str) -> Result<ForkSyncStatus> {
+    #[derive(Deserialize)]
+    struct ApiCompare {
+        status: Option<String>,
+        ahead_by: Option<u32>,
+        behind_by: Option<u32>,
+    }
+    let c: ApiCompare = serde_json::from_str(body).map_err(|e| {
+        GitCraftError::OperationFailed(format!("Failed to parse comparison: {}", e))
+    })?;
+    Ok(ForkSyncStatus {
+        behind_by: c.behind_by.unwrap_or(0),
+        ahead_by: c.ahead_by.unwrap_or(0),
+        status: c.status.unwrap_or_else(|| "unknown".to_string()),
+    })
+}
+
+/// Sync one branch of a fork with its parent — the server-side "Sync fork"
+/// action (`POST /repos/{owner}/{repo}/merge-upstream`), no local clone.
+///
+/// A 409 (the fork branch has diverged and conflicts) comes back as
+/// `MergeConflict` — frontend code `MERGE_CONFLICT` — so the UI can offer
+/// "resolve on GitHub" instead of a retry; any other non-200 keeps GitHub's
+/// body in the message. Nothing here force-overwrites, ever.
+#[command]
+pub async fn sync_fork_branch(
+    owner: String,
+    repo: String,
+    branch: String,
+    token: Option<String>,
+) -> Result<ForkSyncResult> {
+    let token = resolve_github_token(token).await?;
+    let client = api_client()?;
+
+    #[derive(Serialize)]
+    struct MergeUpstreamBody {
+        branch: String,
+    }
+
+    let response = client
+        .post(format!(
+            "{}/repos/{}/{}/merge-upstream",
+            GITHUB_API_BASE, owner, repo
+        ))
+        .header("Authorization", format!("Bearer {}", token))
+        .header("User-Agent", "GitCraft-Git-Client")
+        .header("Accept", "application/vnd.github+json")
+        .header("X-GitHub-Api-Version", "2022-11-28")
+        .json(&MergeUpstreamBody { branch })
+        .send()
+        .await
+        .map_err(|e| {
+            GitCraftError::OperationFailed(format!("Failed to sync fork: {}", e))
+        })?;
+
+    let status = response.status();
+    if status == reqwest::StatusCode::CONFLICT {
+        return Err(GitCraftError::MergeConflict);
+    }
+    if !status.is_success() {
+        let body = response.text().await.unwrap_or_default();
+        return Err(map_repository_list_error(status, &body));
+    }
+
+    #[derive(Deserialize)]
+    struct ApiMergeUpstream {
+        message: Option<String>,
+        merge_type: Option<String>,
+        base_branch: Option<String>,
+    }
+    let body = response.text().await.map_err(|e| {
+        GitCraftError::OperationFailed(format!("Failed to read sync result: {}", e))
+    })?;
+    let r: ApiMergeUpstream = serde_json::from_str(&body).map_err(|e| {
+        GitCraftError::OperationFailed(format!("Failed to parse sync result: {}", e))
+    })?;
+    Ok(ForkSyncResult {
+        merge_type: r.merge_type.unwrap_or_else(|| "none".to_string()),
+        message: r.message.unwrap_or_default(),
+        base_branch: r.base_branch.unwrap_or_default(),
+    })
+}
+
+// ============================================================================
 // Pull Request Commands
 // ============================================================================
 
@@ -3100,6 +3521,129 @@ pub async fn update_pull_request(
 mod tests {
     use super::*;
     use crate::services::security::test_support::no_policy;
+
+    // ========================================================================
+    // Fork sync parsing tests
+    // ========================================================================
+
+    fn fork_entry_json(name: &str, full_name: &str, fork: bool, parent: Option<&str>) -> String {
+        let parent_field = match parent {
+            Some(p) => format!(
+                r#""parent": {{"full_name": "{}", "default_branch": "main", "owner": {{"login": "{}"}}}}"#,
+                p,
+                p.rsplit_once('/').map(|(o, _)| o).unwrap_or("")
+            ),
+            None => r#""parent": null"#.to_string(),
+        };
+        format!(
+            r#"{{"name": "{}", "full_name": "{}", "fork": {}, "html_url": "https://github.com/{}", "default_branch": "main", "pushed_at": "2026-12-01T00:00:00Z", "owner": {{"login": "me"}}, {}}}"#,
+            name, full_name, fork, full_name, parent_field
+        )
+    }
+
+    #[test]
+    fn test_map_fork_entry_keeps_only_forks_with_parents() {
+        let plain: ApiForkEntry =
+            serde_json::from_str(&fork_entry_json("tool", "me/tool", false, None)).unwrap();
+        assert!(map_fork_entry(plain).is_none(), "a non-fork is not listed");
+
+        let fork_no_parent: ApiForkEntry =
+            serde_json::from_str(&fork_entry_json("orphan", "me/orphan", true, None)).unwrap();
+        assert!(
+            map_fork_entry(fork_no_parent).is_none(),
+            "a fork without a resolvable parent is skipped, never guessed"
+        );
+
+        let fork: ApiForkEntry =
+            serde_json::from_str(&fork_entry_json("tool", "me/tool", true, Some("up/tool"))).unwrap();
+        let mapped = map_fork_entry(fork).expect("a real fork maps");
+        assert_eq!(mapped.owner, "me");
+        assert_eq!(mapped.parent_full_name, "up/tool");
+        assert_eq!(mapped.parent_owner, "up");
+        assert_eq!(mapped.parent_default_branch.as_deref(), Some("main"));
+        assert_eq!(mapped.default_branch.as_deref(), Some("main"));
+        assert_eq!(mapped.html_url, "https://github.com/me/tool");
+    }
+
+    #[test]
+    fn test_map_fork_entry_owner_falls_back_to_full_name() {
+        // The installation listing allows entries without an owner object.
+        let mut entry: ApiForkEntry =
+            serde_json::from_str(&fork_entry_json("tool", "me/tool", true, Some("up/tool"))).unwrap();
+        entry.owner = None;
+        let mapped = map_fork_entry(entry).expect("maps via the full_name fallback");
+        assert_eq!(mapped.owner, "me");
+    }
+
+    #[test]
+    fn test_encode_compare_ref_encodes_path_breakers() {
+        assert_eq!(encode_compare_ref("main"), "main");
+        assert_eq!(encode_compare_ref("feature/x"), "feature%2Fx");
+        assert_eq!(encode_compare_ref("a#b?c d"), "a%23b%3Fc%20d");
+        assert_eq!(encode_compare_ref("octocat"), "octocat");
+        assert_eq!(encode_compare_ref("rel-v1.0_beta~2"), "rel-v1.0_beta~2");
+    }
+
+    #[test]
+    fn test_compare_basehead_shape() {
+        assert_eq!(
+            compare_basehead("up", "main", "main"),
+            "up:main...main"
+        );
+        assert_eq!(
+            compare_basehead("up", "main", "feature/x"),
+            "up:main...feature%2Fx"
+        );
+    }
+
+    #[test]
+    fn test_parse_compare_body_maps_the_view_fields() {
+        let status = parse_compare_body(
+            r#"{"status": "behind", "ahead_by": 2, "behind_by": 12, "total_commits": 14}"#,
+        )
+        .expect("parses");
+        assert_eq!(status.status, "behind");
+        assert_eq!(status.behind_by, 12);
+        assert_eq!(status.ahead_by, 2);
+    }
+
+    #[test]
+    fn test_parse_compare_body_tolerates_missing_fields() {
+        let status = parse_compare_body(r#"{"status": "identical"}"#).expect("parses");
+        assert_eq!(status.status, "identical");
+        assert_eq!(status.behind_by, 0);
+        assert_eq!(status.ahead_by, 0);
+
+        let status = parse_compare_body(r#"{}"#).expect("parses");
+        assert_eq!(status.status, "unknown");
+    }
+
+    #[test]
+    fn test_fork_page_walk_shape_filters_and_flags() {
+        // One page mixing a fork, a plain repo, and a parentless fork.
+        let body = format!(
+            "[{}, {}, {}]",
+            fork_entry_json("tool", "me/tool", true, Some("up/tool")),
+            fork_entry_json("notes", "me/notes", false, None),
+            fork_entry_json("orphan", "me/orphan", true, None),
+        );
+        let entries: Vec<ApiForkEntry> = serde_json::from_str(&body).unwrap();
+        let forks: Vec<ForkSummary> = entries.into_iter().filter_map(map_fork_entry).collect();
+        assert_eq!(forks.len(), 1);
+        assert_eq!(forks[0].full_name, "me/tool");
+    }
+
+    #[test]
+    fn test_installation_fork_list_unwraps() {
+        let body = format!(
+            r#"{{"total_count": 1, "repositories": [{}]}}"#,
+            fork_entry_json("tool", "me/tool", true, Some("up/tool"))
+        );
+        let list: ApiInstallationForkList = serde_json::from_str(&body).unwrap();
+        assert_eq!(list.repositories.len(), 1);
+        assert!(map_fork_entry(list.repositories.into_iter().next().unwrap()).is_some());
+    }
+
     #[test]
     fn update_pull_request_body_sends_only_the_fields_given() {
         let body = build_update_pull_request_body(&UpdatePullRequestInput {

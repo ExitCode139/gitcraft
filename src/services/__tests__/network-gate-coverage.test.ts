@@ -173,6 +173,9 @@ const NETWORK_COMMANDS = new Set([
   // account repository listings (clone dialog's "From account" picker)
   'list_github_repositories', 'list_gitlab_projects',
   'list_bitbucket_repositories', 'list_ado_repositories',
+  // fork sync (Forks center mode): the listing walk, the compare read, and
+  // the merge-upstream write all reach api.github.com.
+  'list_github_forks', 'get_fork_sync_status', 'sync_fork_branch',
   // user existence checks (branch cleanup dialog)
   'check_github_user_exists', 'check_ado_user_exists',
   'check_gitlab_user_exists', 'check_bitbucket_user_exists',

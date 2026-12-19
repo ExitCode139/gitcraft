@@ -63,6 +63,41 @@ export interface DetectedGitHubRepo {
   remoteName: string;
 }
 
+/** One fork owned by the authenticated account, as the backend lists it. */
+export interface ForkSummary {
+  owner: string;
+  name: string;
+  fullName: string;
+  defaultBranch: string | null;
+  htmlUrl: string;
+  pushedAt: string | null;
+  parentFullName: string;
+  parentOwner: string;
+  parentDefaultBranch: string | null;
+}
+
+/** The fork listing plus whether the backend's page walk hit its cap. */
+export interface ForkPage {
+  forks: ForkSummary[];
+  hasMore: boolean;
+}
+
+/** How far a fork's default branch sits from its parent's (compare API). */
+export interface ForkSyncStatus {
+  /** GitHub's compare status: identical / ahead / behind / diverged. */
+  status: string;
+  behindBy: number;
+  aheadBy: number;
+}
+
+/** The result of a successful merge-upstream sync. */
+export interface ForkSyncResult {
+  /** GitHub's: merge / fast-forward / none (already up to date). */
+  mergeType: string;
+  message: string;
+  baseBranch: string;
+}
+
 export interface PullRequestSummary {
   number: number;
   title: string;
@@ -230,6 +265,60 @@ export async function checkGitHubConnectionWithToken(
   token: string | null,
 ): Promise<CommandResult<GitHubConnectionStatus>> {
   return invokeProviderCommand<GitHubConnectionStatus>("check_github_connection", {
+    token,
+  });
+}
+
+// ============================================================================
+// Fork Sync
+// ============================================================================
+
+/**
+ * The token the fork-sync commands authenticate with: the default GitHub
+ * account's fresh keyring token, resolved TS-side exactly like
+ * `checkGitHubConnection` does (the backend only falls back to a GitHub App
+ * installation token when no token is passed, and never reads the user's
+ * account keyring itself).
+ */
+async function currentGithubToken(): Promise<string | null> {
+  const tokenResult = await getGitHubToken();
+  return tokenResult.success ? (tokenResult.data ?? null) : null;
+}
+
+/** List the forks the authenticated account owns (one backend walk). */
+export async function listGithubForks(): Promise<CommandResult<ForkPage>> {
+  const token = await currentGithubToken();
+  return invokeProviderCommand<ForkPage>("list_github_forks", { token });
+}
+
+/** How far one fork's default branch sits from its parent's (two backend calls). */
+export async function getForkSyncStatus(
+  owner: string,
+  repo: string,
+): Promise<CommandResult<ForkSyncStatus>> {
+  const token = await currentGithubToken();
+  return invokeProviderCommand<ForkSyncStatus>("get_fork_sync_status", {
+    owner,
+    repo,
+    token,
+  });
+}
+
+/**
+ * Sync one branch of a fork with its parent, server-side (no local clone).
+ * A 409 comes back as error code `MERGE_CONFLICT`; callers map that to the
+ * "resolve on GitHub" row state rather than a retry.
+ */
+export async function syncForkBranch(
+  owner: string,
+  repo: string,
+  branch: string,
+): Promise<CommandResult<ForkSyncResult>> {
+  const token = await currentGithubToken();
+  return invokeProviderCommand<ForkSyncResult>("sync_fork_branch", {
+    owner,
+    repo,
+    branch,
     token,
   });
 }

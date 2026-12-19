@@ -42,22 +42,24 @@ open repository (unlike every other center mode).
 Following the established pattern (`resolve_github_token` + `api_client()` +
 the four standard headers + `#[command]` + lib.rs registration):
 
-1. `list_github_forks(per_page, page, token)` — `GET /user/repos` with
+1. `list_github_forks(token)` — `GET /user/repos` with
    `type=owner`, filtered to `fork == true`; each entry carries the fork's
    `full_name`, `default_branch`, `html_url`, `pushed_at`, and the parent's
-   `full_name` + `default_branch` (the nested `parent` object). Pages until a
-   cap (10 pages) or exhaustion; returns `{ forks, has_more }`. The existing
-   `list_github_repositories` is NOT reused: it does not filter forks and does
-   not surface parent info.
+   `full_name` + `default_branch` (the nested `parent` object). One call walks
+   up to 10 pages internally (the view wants the whole fork set in one load;
+   most owned repositories are not forks); returns `{ forks, hasMore }`. The
+   existing `list_github_repositories` is NOT reused: it does not filter forks
+   and does not surface parent info.
 2. `get_fork_sync_status(owner, repo, token)` — `GET
    /repos/{owner}/{repo}/compare/{parent_owner}:{parent_default}...{fork_default}`
    (cross-repo compare syntax; the fork's parent + default branch are resolved
    from the repo object). Returns `{ behind_by, ahead_by, status }` where status
    is GitHub's compare status (`identical` / `ahead` / `behind` / `diverged`).
 3. `sync_fork_branch(owner, repo, branch, token)` — `POST .../merge-upstream`
-   with `{ branch }`. `200` → `{ merge_type, message, base_branch }`; `409` and
-   `422` map to distinct `GitCraftError` messages (conflict vs. other) so the UI
-   can tell the user what happened and when to fall back to the web.
+   with `{ branch }`. `200` → `{ merge_type, message, base_branch }`; `409` →
+   the existing `MergeConflict` variant (frontend error code `MERGE_CONFLICT`)
+   so the UI can tell a conflict (offer "resolve on GitHub") from any other
+   non-200 (mapped error carrying GitHub's body) without string-matching.
 
 No network-gate work beyond using `invokeProviderCommand` on the TS side — the
 gate routes every GitHub command to `api.github.com` by default
