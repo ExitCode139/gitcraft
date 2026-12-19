@@ -965,6 +965,39 @@ impl AiService {
         Ok((provider, pt, model))
     }
 
+    /// Resolve a SPECIFIC provider for a per-request override (the commit box's
+    /// provider picker), enforcing the same security guard and availability
+    /// check as the tier/active resolution. Returns the provider, its type and
+    /// the configured model override (if any).
+    async fn resolve_provider_of_type(
+        &self,
+        pt: AiProviderType,
+    ) -> Result<(&dyn AiProvider, AiProviderType, Option<String>), String> {
+        // Same refusal as resolve_provider: a provider the security settings
+        // forbid reaching is never used, even when explicitly chosen.
+        if !self.provider_network_allowed(pt) {
+            return Err(format!(
+                "{} is at {}, which your security settings do not allow reaching. \
+                 Turn off offline mode or allowlist its host in Settings > Security, \
+                 or pick a local provider.",
+                pt.display_name(),
+                self.endpoint_for(pt)
+            ));
+        }
+        let provider = self
+            .providers
+            .get(&pt)
+            .ok_or_else(|| format!("Provider {:?} not found", pt))?;
+        if !provider.is_available().await {
+            return Err(format!(
+                "{} is not available right now. Check its configuration in Settings.",
+                pt.display_name()
+            ));
+        }
+        let model = self.config.providers.get(&pt).and_then(|s| s.model.clone());
+        Ok((provider.as_ref(), pt, model))
+    }
+
     /// Return privacy & routing badge information for the active route (or for
     /// a specific task tier if `tier` is provided).
     pub async fn active_route_info(&self, tier: Option<AiTaskTier>) -> Option<AiPrivacyBadgeInfo> {
@@ -1019,8 +1052,21 @@ impl AiService {
         &self,
         diff: String,
     ) -> Result<GeneratedCommitMessage, String> {
-        let (provider, provider_type, model_override) =
-            self.resolve_provider_for_tier(AiTaskTier::FastText).await?;
+        self.generate_commit_message_with(diff, None).await
+    }
+
+    /// Generate a commit message, optionally pinning the provider for this
+    /// single call (the commit box provider picker). `None` keeps the default
+    /// tier/active resolution.
+    pub async fn generate_commit_message_with(
+        &self,
+        diff: String,
+        provider_override: Option<AiProviderType>,
+    ) -> Result<GeneratedCommitMessage, String> {
+        let (provider, provider_type, model_override) = match provider_override {
+            Some(pt) => self.resolve_provider_of_type(pt).await?,
+            None => self.resolve_provider_for_tier(AiTaskTier::FastText).await?,
+        };
 
         // Truncate diff if too long
         let truncated_diff = if diff.len() > MAX_DIFF_BYTES {
@@ -1355,6 +1401,50 @@ mod tests {
 
         let err = service
             .generate_commit_message("diff --git a/a b/a".to_string())
+            .await
+            .unwrap_err();
+
+        assert!(err.contains("Ollama"), "{err}");
+    }
+
+    /// The commit box can pin a provider per request. When it pins one that IS
+    /// configured and available, that provider answers — even though the
+    /// globally active provider is unreachable. The per-request choice wins.
+    #[tokio::test]
+    async fn test_generate_commit_message_with_pinned_provider_uses_it() {
+        let _policy = no_policy();
+        let (mut service, _config_dir) = service_fixture().await;
+        // Globally active provider is Ollama on a closed port (unreachable)...
+        service.set_active_provider(AiProviderType::Ollama).unwrap();
+        // ...but the request pins Anthropic, which has a stub provider.
+        service
+            .providers
+            .insert(AiProviderType::Anthropic, Box::new(StubProvider));
+
+        let msg = service
+            .generate_commit_message_with(
+                "diff --git a/a b/a".to_string(),
+                Some(AiProviderType::Anthropic),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(msg.summary, "feat: stub");
+    }
+
+    /// Pinning an unavailable provider must fail naming that provider — never
+    /// silently fall back to the active/scan-resolved one. Same privacy
+    /// guarantee as the active-provider path, one level down.
+    #[tokio::test]
+    async fn test_generate_commit_message_with_unavailable_pinned_provider_errors() {
+        let _policy = no_policy();
+        let (service, _config_dir) = service_fixture().await;
+        // Ollama points at a closed port; Anthropic is not configured at all.
+        let err = service
+            .generate_commit_message_with(
+                "diff --git a/a b/a".to_string(),
+                Some(AiProviderType::Ollama),
+            )
             .await
             .unwrap_err();
 

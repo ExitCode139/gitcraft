@@ -155,7 +155,7 @@ pub async fn generate_commit_message(
     external: State<'_, SharedExternalServers>,
     repo_path: String,
 ) -> Result<GeneratedCommitMessage> {
-    build_commit_message(state, external, repo_path).await
+    build_commit_message(state, external, repo_path, None).await
 }
 
 /// Event payload emitted during streaming commit message generation.
@@ -184,8 +184,9 @@ pub async fn generate_commit_message_stream(
     state: State<'_, AiState>,
     external: State<'_, SharedExternalServers>,
     repo_path: String,
+    provider: Option<AiProviderType>,
 ) -> Result<GeneratedCommitMessage> {
-    let message = build_commit_message(state, external, repo_path).await?;
+    let message = build_commit_message(state, external, repo_path, provider).await?;
 
     for chunk in format_commit_stream_chunks(&message) {
         let _ = app_handle.emit("ai-commit-token", chunk);
@@ -208,6 +209,7 @@ async fn build_commit_message(
     state: State<'_, AiState>,
     external: State<'_, SharedExternalServers>,
     repo_path: String,
+    provider: Option<AiProviderType>,
 ) -> Result<GeneratedCommitMessage> {
     // Get staged diff
     let repo_path_for_diff = repo_path.clone();
@@ -229,11 +231,11 @@ async fn build_commit_message(
         format!("{context}\n\nStaged changes:\n{diff}")
     };
 
-    // Generate message using the active provider
+    // Generate message using the active provider (or the pinned override)
     let service = state.read().await;
     guard_ai_request(&service)?;
     service
-        .generate_commit_message(diff)
+        .generate_commit_message_with(diff, provider)
         .await
         .map_err(GitCraftError::OperationFailed)
 }
