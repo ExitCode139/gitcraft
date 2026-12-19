@@ -241,6 +241,59 @@ describe('app-shell detail dock geometry (Task 5)', () => {
       el.remove();
     }
   });
+
+  /** Drive the shared resize machinery vertically, without real pointer events. */
+  function dragVertical(
+    el: AppShell,
+    clientY0: number,
+    clientY1: number,
+    headerHeight: number
+  ) {
+    const shell = el as any;
+    shell.handleDockHeaderResizeStart({ detail: { clientY: clientY0, headerHeight } });
+    shell.resizePendingClientX = 0;
+    shell.resizePendingClientY = clientY1;
+    shell.applyPendingResize();
+    shell.handleResizeEnd();
+  }
+
+  it('dock header drag persists to gn-dock-header-height and clamps [120, cap]', () => {
+    localStorage.clear();
+    const el = createAppShell();
+    // jsdom reports offsetHeight 0 for the pane, so the measured ceiling
+    // falls back to the fixed 520. Dragging DOWN from 200 by +160 lands
+    // exactly where the pointer says.
+    dragVertical(el, 100, 260, 200);
+    expect((el as any).detailDockHeaderHeight).to.equal(360);
+    expect(localStorage.getItem('gn-dock-header-height')).to.equal('360');
+    // Overshoot UP clamps at the 120px floor, never writes garbage.
+    dragVertical(el, 500, 100, 360);
+    expect((el as any).detailDockHeaderHeight).to.equal(120);
+    expect(localStorage.getItem('gn-dock-header-height')).to.equal('120');
+    // Overshoot DOWN clamps at the fallback ceiling.
+    dragVertical(el, 100, 100000, 200);
+    expect((el as any).detailDockHeaderHeight).to.equal(520);
+    expect(localStorage.getItem('gn-dock-header-height')).to.equal('520');
+  });
+
+  it('dock header reset returns to auto and persists 0', () => {
+    localStorage.clear();
+    const el = createAppShell();
+    (el as any).detailDockHeaderHeight = 300;
+    (el as any).handleDockHeaderReset();
+    expect((el as any).detailDockHeaderHeight).to.equal(0);
+    expect(localStorage.getItem('gn-dock-header-height')).to.equal('0');
+  });
+
+  it('hydrates a stored header height; 0 (the default) means auto', () => {
+    localStorage.clear();
+    localStorage.setItem('gn-dock-header-height', '260');
+    const el = createAppShell();
+    expect((el as any).detailDockHeaderHeight).to.equal(260);
+    localStorage.clear();
+    const fresh = createAppShell();
+    expect((fresh as any).detailDockHeaderHeight, 'fresh installs stay auto').to.equal(0);
+  });
 });
 
 describe('center column width and proportional window resize', () => {

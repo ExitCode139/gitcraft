@@ -102,6 +102,104 @@ test.describe('Diff View', () => {
     await graph.closeDiff();
     await expect(graph.diffOverlay).not.toBeVisible();
   });
+
+  /**
+   * Enter the graph, select the REAL head commit (the dock's file list comes
+   * from get_commit_files(oid), and the mock keys files per commit — a
+   * synthetic oid would leave .rp-file empty) and give the dock one file.
+   */
+  async function openCommitInDock(page: Page): Promise<void> {
+    await injectCommandMock(page, {
+      get_commit_files: [
+        { path: 'src/main.ts', status: 'modified', additions: 2, deletions: 1 },
+      ],
+      get_commit_file_diff: {
+        path: 'src/main.ts',
+        oldPath: null,
+        status: 'modified',
+        hunks: [
+          {
+            header: '@@ -1 +1 @@',
+            oldStart: 1,
+            oldLines: 1,
+            newStart: 1,
+            newLines: 1,
+            lines: [
+              { content: 'const a = 1;', origin: 'context', oldLineNo: 1, newLineNo: 1 },
+            ],
+          },
+        ],
+        isBinary: false,
+        isImage: false,
+        imageType: null,
+        additions: 0,
+        deletions: 0,
+      },
+    });
+    await page.locator('.side-row[data-view="history"]').click();
+    const listHandle = await page.locator('ui-commit-list').elementHandle();
+    await page.evaluate(([el]) => {
+      if (!el) throw new Error('ui-commit-list not found');
+      const list = el as HTMLElement & {
+        selectCommit: (oid: string) => boolean;
+        getLoadedCommits: () => Array<{ oid: string }>;
+      };
+      const head = list.getLoadedCommits()[0];
+      if (!head) throw new Error('no commits loaded');
+      list.selectCommit(head.oid);
+    }, [listHandle] as const);
+  }
+
+  test('the commit-details header resizes by dragging its handle, and double-click resets it', async ({
+    page,
+  }) => {
+    await openCommitInDock(page);
+
+    // A taller viewport keeps the drag away from both clamp edges: the auto
+    // header is capped at 55% of the pane, an explicit one at pane − 140.
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const header = page.locator('ui-right-pane .rp-commit-header');
+    await expect(header).toBeVisible();
+    // Let the auto height settle (the details panel's own loads settle first).
+    await page.waitForTimeout(300);
+    const before = (await header.boundingBox())!.height;
+
+    const handle = page.locator('ui-right-pane .rp-row-handle');
+    await expect(handle).toBeVisible();
+    const box = (await handle.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 40, { steps: 4 });
+    await page.mouse.up();
+
+    // Dragging DOWN grows the header. The exact pixel math is pinned by the
+    // shell persistence unit tests; here the growth must be real and bounded.
+    await expect
+      .poll(async () => (await header.boundingBox())!.height, {
+        message: 'header grew by (roughly) the drag amount',
+      })
+      .toBeGreaterThan(before + 30);
+
+    // Double-click forgets the explicit height: back to the auto one.
+    await handle.dblclick();
+    await expect
+      .poll(async () => (await header.boundingBox())!.height, {
+        message: 'double-click returns to the auto height',
+      })
+      .toBeCloseTo(before, 0);
+  });
+
+  test('the file row whose diff is open carries the selection highlight', async ({ page }) => {
+    await openCommitInDock(page);
+
+    const row = page.locator('ui-right-pane .rp-file').first();
+    await expect(row).toBeVisible();
+    await expect(row, 'no highlight before the diff opens').not.toHaveClass(/selected/);
+    await row.click();
+    await expect(page.locator('ui-diff-view')).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('ui-right-pane .rp-file.selected')).toHaveCount(1);
+    await expect(page.locator('ui-right-pane .rp-file.selected')).toContainText('src/main.ts');
+  });
 });
 
 test.describe('Diff View Content', () => {

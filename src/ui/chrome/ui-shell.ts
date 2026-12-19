@@ -854,6 +854,12 @@ export class AppShell extends LitElement {
       :host(.resizing-h) * {
         cursor: col-resize !important;
       }
+
+      /* Vertical drags (output panel, commit-details header) show a row
+         cursor — they used to inherit the col-resize one with the rest. */
+      :host(.resizing-v) * {
+        cursor: row-resize !important;
+      }
     `,
   ];
 
@@ -1009,6 +1015,14 @@ export class AppShell extends LitElement {
     MAX_DETAIL_DOCK_WIDTH
   );
   @state() private detailDockFileWidth = loadNumber('gn-dock-file-width', 280, 200, 400);
+  /**
+   * Explicit pixel height of the dock's commit-details header (0 = auto, the
+   * content-driven ≤55% behavior). Driven by the pane's .rp-row-handle drag;
+   * persisted so a tall notes section stays tall across restarts.
+   */
+  @state() private detailDockHeaderHeight = loadNumber('gn-dock-header-height', 0, 0, 2000);
+  /** Ceiling for the header drag, measured from the pane at drag start. */
+  private headerResizeMax = 520;
   @state() private detailDockVisible = loadBoolean('gn-detail-dock-visible', true);
 
   // Center column width for the non-graph modes. There the commit column is
@@ -1065,7 +1079,14 @@ export class AppShell extends LitElement {
   @state() private globalLoading = false;
 
   // Resize state
-  private resizing: 'left' | 'right' | 'dock' | 'dockFile' | 'output' | null = null;
+  private resizing:
+    | 'left'
+    | 'right'
+    | 'dock'
+    | 'dockFile'
+    | 'dockHeader'
+    | 'output'
+    | null = null;
   private resizeStartPos = 0;
   private resizeStartPosY = 0;
   private resizeStartValue = 0;
@@ -3798,7 +3819,10 @@ export class AppShell extends LitElement {
         this.centerMode === 'graph' ? this.detailDockWidth : this.centerPanelWidth;
     else if (type === 'dockFile') this.resizeStartValue = this.detailDockFileWidth;
     else this.resizeStartValue = this.outputPanelHeight;
-    this.classList.add('resizing', 'resizing-h');
+    // The cursor class follows the drag's axis: the output panel hangs from
+    // the bottom and drags vertically like the commit-details header does.
+    this.classList.add('resizing');
+    this.classList.add(type === 'output' ? 'resizing-v' : 'resizing-h');
 
     startDividerDrag();
     document.addEventListener('mousemove', this.boundHandleMouseMove);
@@ -3820,6 +3844,38 @@ export class AppShell extends LitElement {
     startDividerDrag();
     document.addEventListener('mousemove', this.boundHandleMouseMove);
     document.addEventListener('mouseup', this.boundHandleMouseUp);
+  }
+
+  /**
+   * The commit-details header's vertical handle lives inside the pane's
+   * shadow root; the drag starts there and the shell takes over from the
+   * event's clientY plus the header height the pane measured — the rendered
+   * height is the correct start value whether the header is auto-sized or
+   * already carries an explicit one. Same machinery as
+   * handleDockFileResizeStart, vertical.
+   */
+  private handleDockHeaderResizeStart(
+    e: CustomEvent<{ clientY: number; headerHeight: number }>
+  ): void {
+    const pane = this.shadowRoot?.querySelector('ui-right-pane') as HTMLElement | null;
+    const paneHeight = pane?.offsetHeight ?? 0;
+    // Leave the file/diff row below a workable floor. A measurement too small
+    // to mean anything (jsdom, hidden dock) falls back to a fixed cap.
+    this.headerResizeMax = paneHeight >= 300 ? paneHeight - 140 : 520;
+    this.resizing = 'dockHeader';
+    this.resizeStartPos = 0;
+    this.resizeStartPosY = e.detail.clientY;
+    this.resizeStartValue = e.detail.headerHeight;
+    this.classList.add('resizing', 'resizing-v');
+    startDividerDrag();
+    document.addEventListener('mousemove', this.boundHandleMouseMove);
+    document.addEventListener('mouseup', this.boundHandleMouseUp);
+  }
+
+  /** Double-click on the header handle: forget the explicit height (auto). */
+  private handleDockHeaderReset(): void {
+    this.detailDockHeaderHeight = 0;
+    saveNumber('gn-dock-header-height', 0);
   }
 
   private handleResizeMove(e: MouseEvent): void {
@@ -3870,6 +3926,12 @@ export class AppShell extends LitElement {
     } else if (this.resizing === 'dockFile') {
       // Dragging RIGHT widens the dock's file column (content shrinks).
       this.detailDockFileWidth = Math.max(200, Math.min(400, this.resizeStartValue + deltaX));
+    } else if (this.resizing === 'dockHeader') {
+      // The handle sits at the header's BOTTOM edge: dragging DOWN grows it.
+      this.detailDockHeaderHeight = Math.max(
+        120,
+        Math.min(this.headerResizeMax, this.resizeStartValue + deltaY)
+      );
     } else {
       // 'output': the expanded panel hangs from the bottom, so dragging UP
       // (negative deltaY) grows it.
@@ -3904,7 +3966,7 @@ export class AppShell extends LitElement {
     this.applyPendingResize();
     const finishedSide = this.resizing;
     this.resizing = null;
-    this.classList.remove('resizing', 'resizing-h');
+    this.classList.remove('resizing', 'resizing-h', 'resizing-v');
     document.removeEventListener('mousemove', this.boundHandleMouseMove);
     document.removeEventListener('mouseup', this.boundHandleMouseUp);
     endDividerDrag();
@@ -3918,6 +3980,8 @@ export class AppShell extends LitElement {
       else saveNumber('gn-center-panel-width', this.centerPanelWidth);
     } else if (finishedSide === 'dockFile') {
       saveNumber('gn-dock-file-width', this.detailDockFileWidth);
+    } else if (finishedSide === 'dockHeader') {
+      saveNumber('gn-dock-header-height', this.detailDockHeaderHeight);
     } else if (finishedSide === 'output') {
       saveNumber('gn-output-panel-height', this.outputPanelHeight);
     }
@@ -6291,6 +6355,7 @@ export class AppShell extends LitElement {
                 .blameCommitOid=${this.blameCommitOid}
                 .fileHistoryPath=${this.fileHistoryPath}
                 .fileColumnWidth=${this.detailDockFileWidth}
+                .commitHeaderHeight=${this.detailDockHeaderHeight}
                 .title=${this.getDiffTitle()}
                 .path=${this.getDiffPath()}
                 .commit=${this.selectedCommit}
@@ -6298,6 +6363,10 @@ export class AppShell extends LitElement {
                 @close=${this.handleDockClose}
                 @dock-file-resize-start=${(e: CustomEvent<{ clientX: number }>) =>
                   this.handleDockFileResizeStart(e)}
+                @dock-header-resize-start=${(
+                  e: CustomEvent<{ clientY: number; headerHeight: number }>
+                ) => this.handleDockHeaderResizeStart(e)}
+                @dock-header-reset=${this.handleDockHeaderReset}
                 @file-edited=${() => this.refreshWorkingTreeState()}
                 @status-changed=${() => this.refreshWorkingTreeState()}
                 @file-cleared=${this.handleCloseDiff}

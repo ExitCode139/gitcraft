@@ -718,3 +718,237 @@ describe('ui-right-pane modes (Tower layout G1)', () => {
     el.remove();
   });
 });
+
+describe('ui-right-pane file-row selection highlight', () => {
+  function makeCommit(oid: string): Commit {
+    const sig = { name: 'Test User', email: 'test@example.com', timestamp: 0 };
+    return {
+      oid,
+      shortId: oid.slice(0, 7),
+      message: 'summary\n',
+      summary: 'summary',
+      body: null,
+      author: sig,
+      committer: sig,
+      parentIds: [],
+      timestamp: 0,
+    };
+  }
+
+  it('highlights the commit-mode row whose diff is open', async () => {
+    commitFiles = [
+      { path: 'a.ts', oldPath: null, status: 'modified', additions: 1, deletions: 0 },
+      { path: 'b.ts', oldPath: null, status: 'new', additions: 2, deletions: 0 },
+    ];
+    const el = makePane();
+    el.repositoryPath = '/repo';
+    el.mode = 'commit';
+    el.commit = makeCommit('abc123');
+    el.commitOid = 'abc123';
+    el.view = 'diff';
+    el.diffCommitFile = { commitOid: 'abc123', filePath: 'b.ts' };
+    document.body.appendChild(el);
+    await el.updateComplete;
+    await waitUntil(() => el.shadowRoot!.querySelectorAll('.rp-file').length === 2);
+
+    const rows = Array.from(el.shadowRoot!.querySelectorAll('.rp-file'));
+    const selected = rows.filter((r) => r.classList.contains('selected'));
+    expect(selected.length, 'exactly one row highlighted').to.equal(1);
+    expect(selected[0].textContent, 'the open diff’s file is the highlighted row').to.include('b.ts');
+    el.remove();
+  });
+
+  it('does not highlight when the open diff belongs to another commit', async () => {
+    commitFiles = [{ path: 'a.ts', oldPath: null, status: 'modified', additions: 1, deletions: 0 }];
+    const el = makePane();
+    el.repositoryPath = '/repo';
+    el.mode = 'commit';
+    el.commit = makeCommit('abc123');
+    el.commitOid = 'abc123';
+    el.view = 'diff';
+    // Same path, different commit: the listed commit’s file must NOT light up
+    // over a diff the shell opened for another commit.
+    el.diffCommitFile = { commitOid: 'other999', filePath: 'a.ts' };
+    document.body.appendChild(el);
+    await el.updateComplete;
+    await waitUntil(() => el.shadowRoot!.querySelectorAll('.rp-file').length === 1);
+
+    expect(
+      el.shadowRoot!.querySelectorAll('.rp-file.selected').length,
+      'a foreign diff selects nothing'
+    ).to.equal(0);
+    el.remove();
+  });
+
+  it('highlights the working-mode row whose diff is open', async () => {
+    statusEntries = [
+      { path: 'src/a.ts', status: 'modified', isStaged: false, isConflicted: false },
+      { path: 'src/b.ts', status: 'modified', isStaged: false, isConflicted: false },
+    ];
+    const el = makePane();
+    el.repositoryPath = '/repo';
+    el.mode = 'working';
+    el.view = 'diff';
+    el.diffFile = statusEntries[1];
+    document.body.appendChild(el);
+    await el.updateComplete;
+    await waitUntil(() => el.shadowRoot!.querySelectorAll('.rp-file').length === 2);
+
+    const selected = Array.from(el.shadowRoot!.querySelectorAll('.rp-file')).filter((r) =>
+      r.classList.contains('selected')
+    );
+    expect(selected.length, 'exactly one row highlighted').to.equal(1);
+    expect(selected[0].textContent).to.include('src/b.ts');
+    el.remove();
+  });
+
+  it('highlights nothing while the diff is closed', async () => {
+    statusEntries = [{ path: 'src/a.ts', status: 'modified', isStaged: false, isConflicted: false }];
+    const el = makePane();
+    el.repositoryPath = '/repo';
+    el.mode = 'working';
+    el.view = 'none';
+    el.diffFile = statusEntries[0];
+    document.body.appendChild(el);
+    await el.updateComplete;
+    await waitUntil(() => el.shadowRoot!.querySelectorAll('.rp-file').length === 1);
+
+    expect(
+      el.shadowRoot!.querySelectorAll('.rp-file.selected').length,
+      'the highlight tracks the OPEN diff, not a remembered selection'
+    ).to.equal(0);
+    el.remove();
+  });
+});
+
+describe('ui-right-pane commit-details resize handle', () => {
+  function makeCommit(oid: string): Commit {
+    const sig = { name: 'Test User', email: 'test@example.com', timestamp: 0 };
+    return {
+      oid,
+      shortId: oid.slice(0, 7),
+      message: 'summary\n',
+      summary: 'summary',
+      body: null,
+      author: sig,
+      committer: sig,
+      parentIds: [],
+      timestamp: 0,
+    };
+  }
+
+  it('renders a row handle between the header and the split in commit mode', async () => {
+    const el = makePane();
+    el.repositoryPath = '/repo';
+    el.mode = 'commit';
+    el.commit = makeCommit('abc123');
+    document.body.appendChild(el);
+    await el.updateComplete;
+
+    const handle = el.shadowRoot!.querySelector('.rp-row-handle');
+    expect(handle, 'the split is draggable').to.exist;
+    // Order: header, handle, split — the handle sits ON the boundary.
+    const kids = Array.from(el.shadowRoot!.children);
+    const headerIdx = kids.findIndex((k) => k.classList.contains('rp-commit-header'));
+    const handleIdx = kids.findIndex((k) => k.classList.contains('rp-row-handle'));
+    const splitIdx = kids.findIndex((k) => k.classList.contains('rp-split'));
+    expect(headerIdx).to.be.lessThan(handleIdx);
+    expect(handleIdx).to.be.lessThan(splitIdx);
+    el.remove();
+  });
+
+  it('hides the handle when the header is collapsed or absent', async () => {
+    const el = makePane();
+    el.repositoryPath = '/repo';
+    el.mode = 'commit';
+    el.commit = makeCommit('abc123');
+    document.body.appendChild(el);
+    await el.updateComplete;
+    await waitUntil(() => el.shadowRoot!.querySelector('.rp-row-handle') !== null);
+
+    el.shadowRoot!.querySelector<HTMLElement>('.rp-commit-bar')!.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, composed: true })
+    );
+    await el.updateComplete;
+    expect(
+      el.shadowRoot!.querySelector('.rp-row-handle') === null,
+      'a collapsed header has nothing to resize'
+    ).to.be.true;
+    el.remove();
+
+    const bare = makePane();
+    bare.repositoryPath = '/repo';
+    bare.mode = 'working';
+    document.body.appendChild(bare);
+    await bare.updateComplete;
+    expect(
+      bare.shadowRoot!.querySelector('.rp-row-handle') === null,
+      'no commit header, no handle'
+    ).to.be.true;
+    bare.remove();
+  });
+
+  it('mousedown hands the pointer Y and the measured header height to the shell', async () => {
+    const el = makePane();
+    el.repositoryPath = '/repo';
+    el.mode = 'commit';
+    el.commit = makeCommit('abc123');
+    document.body.appendChild(el);
+    await el.updateComplete;
+    await waitUntil(() => el.shadowRoot!.querySelector('.rp-row-handle') !== null);
+
+    let payload: { clientY: number; headerHeight: number } | null = null;
+    el.addEventListener('dock-header-resize-start', (e) => {
+      payload = (e as CustomEvent).detail;
+    });
+    el.shadowRoot!.querySelector('.rp-row-handle')!.dispatchEvent(
+      new MouseEvent('mousedown', { bubbles: true, composed: true, clientY: 321 })
+    );
+    expect(payload, 'the shell takes the drag over').to.exist;
+    expect(payload!.clientY).to.equal(321);
+    expect(typeof payload!.headerHeight).to.equal('number');
+    el.remove();
+  });
+
+  it('dblclick dispatches dock-header-reset', async () => {
+    const el = makePane();
+    el.repositoryPath = '/repo';
+    el.mode = 'commit';
+    el.commit = makeCommit('abc123');
+    document.body.appendChild(el);
+    await el.updateComplete;
+    await waitUntil(() => el.shadowRoot!.querySelector('.rp-row-handle') !== null);
+
+    let reset = false;
+    el.addEventListener('dock-header-reset', () => {
+      reset = true;
+    });
+    el.shadowRoot!.querySelector('.rp-row-handle')!.dispatchEvent(
+      new MouseEvent('dblclick', { bubbles: true, composed: true })
+    );
+    expect(reset, 'double-click forgets the explicit height').to.be.true;
+    el.remove();
+  });
+
+  it('binds an explicit commitHeaderHeight to the header, auto by default', async () => {
+    const el = makePane();
+    el.repositoryPath = '/repo';
+    el.mode = 'commit';
+    el.commit = makeCommit('abc123');
+    document.body.appendChild(el);
+    await el.updateComplete;
+
+    const header = el.shadowRoot!.querySelector<HTMLElement>('.rp-commit-header')!;
+    expect(header.getAttribute('style') ?? '', 'auto mode carries no inline height').to.not.include(
+      'height:'
+    );
+
+    el.commitHeaderHeight = 240;
+    await el.updateComplete;
+    const style = header.getAttribute('style') ?? '';
+    expect(style).to.include('height: 240px');
+    expect(style, 'the explicit height overrides the auto cap').to.include('max-height: none');
+    expect(style, 'and yields gracefully when the window shrinks').to.include('flex-shrink: 1');
+    el.remove();
+  });
+});

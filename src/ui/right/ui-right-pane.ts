@@ -188,6 +188,22 @@ export class UiRightPane extends LitElement {
       background: var(--accent);
     }
 
+    /* Drag handle between the commit-details header and the file/diff row:
+       dragging it sets an explicit header height (the shell owns the drag and
+       persists it as gn-dock-header-height); double-click forgets the height
+       and returns to the content-driven auto behavior. */
+    .rp-row-handle {
+      height: 4px;
+      cursor: row-resize;
+      background: transparent;
+      flex-shrink: 0;
+      z-index: 5;
+    }
+
+    .rp-row-handle:hover {
+      background: var(--accent);
+    }
+
     .rp-group-label {
       position: sticky;
       top: 0;
@@ -224,6 +240,13 @@ export class UiRightPane extends LitElement {
 
     .rp-file:hover {
       background: var(--bg-hover);
+    }
+
+    /* The row whose diff is open (same idiom as ui-commit-details'
+       .file-item.selected). Placed after :hover so a hovered selected row
+       keeps the selection colour instead of flickering back to it. */
+    .rp-file.selected {
+      background: var(--accent-soft);
     }
 
     .st-badge {
@@ -426,6 +449,13 @@ export class UiRightPane extends LitElement {
 
   /** Column width of the file list (the shell drives it from a drag handle). */
   @property({ type: Number }) fileColumnWidth = 280;
+
+  /**
+   * Explicit pixel height of the commit-details header, driven by the shell
+   * from the .rp-row-handle drag. 0 = auto (content-driven, capped at 55% by
+   * the class CSS) — the pre-resize behavior, and what a fresh install gets.
+   */
+  @property({ type: Number }) commitHeaderHeight = 0;
 
   /**
    * Whether to render the internal file-list column. The shell hides it in
@@ -683,6 +713,20 @@ export class UiRightPane extends LitElement {
     );
   }
 
+  /**
+   * The row that carries the selection highlight: the file whose diff is
+   * open. Derived from the already-bound diff state, so it can never disagree
+   * with the open diff — closing the diff (view leaves 'diff') clears it.
+   */
+  private get selectedFilePath(): string | null {
+    if (this.view !== 'diff') return null;
+    if (this.mode === 'commit') {
+      const cf = this.diffCommitFile;
+      return cf && cf.commitOid === this.commitOid ? cf.filePath : null;
+    }
+    return this.diffFile?.path ?? null;
+  }
+
   // ── Render: file list ─────────────────────────────────────────────────────
 
   private renderWorkingGroups() {
@@ -707,7 +751,7 @@ export class UiRightPane extends LitElement {
         ${entries.map(
           (entry) => html`
             <div
-              class="rp-file"
+              class="rp-file ${this.selectedFilePath === entry.path ? 'selected' : ''}"
               title="${entry.path}"
               @click=${() => this.selectWorkingEntry(entry)}
             >
@@ -732,7 +776,7 @@ export class UiRightPane extends LitElement {
         ${this.commitEntries.map(
           (entry) => html`
             <div
-              class="rp-file"
+              class="rp-file ${this.selectedFilePath === entry.path ? 'selected' : ''}"
               title="${entry.path}"
               @click=${() => this.selectCommitEntry(entry)}
             >
@@ -820,8 +864,16 @@ export class UiRightPane extends LitElement {
     if (!commit) return nothing;
     const shortOid = commit.shortId || commit.oid.slice(0, 7);
     const date = new Date(commit.timestamp * 1000).toLocaleString();
+    // An explicit height (set by dragging the row handle) overrides the
+    // auto cap; flex-shrink + a floor let it yield gracefully when the window
+    // shrinks instead of overflowing the pane. Auto mode keeps the class CSS
+    // untouched — byte-identical to the pre-resize behavior.
+    const headerStyle =
+      this.commitHeaderHeight > 0
+        ? `height: ${this.commitHeaderHeight}px; max-height: none; flex-shrink: 1; min-height: 120px;`
+        : '';
     return html`
-      <div class="rp-commit-header">
+      <div class="rp-commit-header" style=${headerStyle}>
         <div
           class="rp-commit-bar"
           role="button"
@@ -876,6 +928,35 @@ export class UiRightPane extends LitElement {
     this.commitHeaderCollapsed = !this.commitHeaderCollapsed;
   }
 
+  /**
+   * Hand the vertical drag to the shell, which owns the pointer machinery and
+   * the persistence (same split as .rp-col-handle → dock-file-resize-start).
+   * The pane measures its own header: the shell cannot see into this shadow
+   * root, and the rendered height is the right start value whether the header
+   * is auto-sized or already carries an explicit height.
+   */
+  private handleRowHandleMouseDown(e: MouseEvent): void {
+    e.preventDefault();
+    const header = this.shadowRoot?.querySelector<HTMLElement>('.rp-commit-header');
+    this.dispatchEvent(
+      new CustomEvent('dock-header-resize-start', {
+        detail: { clientY: e.clientY, headerHeight: header?.offsetHeight ?? 0 },
+        bubbles: true,
+        composed: true,
+      })
+    );
+  }
+
+  /** Double-click forgets an explicit height: back to content-driven auto. */
+  private handleRowHandleDoubleClick(): void {
+    this.dispatchEvent(
+      new CustomEvent('dock-header-reset', {
+        bubbles: true,
+        composed: true,
+      })
+    );
+  }
+
   override render() {
     // Tower layout (G1): 'empty' is the always-visible pane's nothing-to-show
     // state (non-graph modes without a selection) — a prompt only. No file
@@ -886,6 +967,16 @@ export class UiRightPane extends LitElement {
     }
     return html`
       ${this.mode === 'commit' && this.commit ? this.renderCommitHeader() : nothing}
+      ${this.mode === 'commit' && this.commit && !this.commitHeaderCollapsed
+        ? html`
+            <div
+              class="rp-row-handle"
+              title="Resize commit details"
+              @mousedown=${this.handleRowHandleMouseDown}
+              @dblclick=${this.handleRowHandleDoubleClick}
+            ></div>
+          `
+        : nothing}
       <div class="rp-split">
         ${this.showFileList
           ? html`
