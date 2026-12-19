@@ -1319,10 +1319,10 @@ describe('file drag â†’ stage (P2b slice 3)', () => {
     expect(toast!.message).to.contain('index locked');
   });
 });
-// ©¤©¤ P3-b: keyboard staging (selection-aware s/u + arrow navigation) ©¤©¤©¤©¤©¤©¤©¤©¤©¤
+// â”€â”€ P3-b: keyboard staging (selection-aware s/u + arrow navigation) â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // The list container is a local keyboard-nav surface (data-keyboard-nav):
 // ArrowUp/Down move the selection (and focus) down the rendered rows, and
-// s/u act on the SELECTED row ¡ª falling back to the all-files semantics when
+// s/u act on the SELECTED row â€” falling back to the all-files semantics when
 // nothing is selected or the selection went stale (S5B-R1/R4). The public
 // stageAll()/unstageAll() contract is untouched.
 describe('keyboard staging (P3-b)', () => {

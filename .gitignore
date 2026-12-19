@@ -45,3 +45,6 @@ playwright/.cache/
 
 # SDD execution workspace (plan ledgers, briefs, review packages)
 .superpowers/
+
+# Playwright artifacts land at the repo root when the runner's cwd is the repo
+/test-results/

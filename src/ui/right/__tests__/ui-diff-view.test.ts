@@ -3302,7 +3302,7 @@ describe('ui-diff-view', () => {
   });
 });
 
-// ©¤©¤ P3-b: hunk keys ¡ª s/u stage/unstage the CURRENT hunk ©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤
+// â”€â”€ P3-b: hunk keys â€” s/u stage/unstage the CURRENT hunk â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // The diff view is already in the keyboard service's local-handler carve-out
 // list, but it had no s/u arm: with focus inside the view those keys were
 // swallowed with no handler (a black hole). s stages diff.hunks[currentHunkIndex]
