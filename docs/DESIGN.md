@@ -176,9 +176,26 @@ Workspace 头加 Hide 收起入口。以下**新功能**延后，排期入既有
 
 | 延后项 | 内容 | 排期 | 备注 |
 |---|---|---|---|
-| Branches Review 模式行 | 侧栏模式块补 Tower 的 Branches Review 入口（分支变更审查视图） | **P4**（§12 收尾剩余项） | 与 PR 列表/详情既有能力部分重叠，开工前先盘点复用面 |
+| Branches Review 模式行 | 侧栏模式块补 Tower 的 Branches Review 入口（分支变更审查视图） | ✅ 已完成（9cb2d6d，2026-12-19） | 中栏 `branches-review` 模式：base/compare 选择 + 自动对比 + 领先/落后提交/变更文件；复用 `compare_branches`，对话框保持不动 |
 | Submodules 节 | 侧栏 Submodules 顶层节（Tower 同款分区） | ✅ 已完成（bee0247，2026-12-19） | 薄委托：行点击 → `manage-submodules` → 既有对话框；无子模块时整节隐藏 |
 | Worktrees 节 | 侧栏 Worktrees 顶层节 | ✅ 已完成（004b9bf，2026-12-19） | 复用 `worktree-removal.ts` 共享流程；移除走守卫对话框 |
 | 底栏 +/齿轮 | ~~侧栏底栏改 Tower 的 `+ ⌄` + 齿轮形态~~ | **已裁决不做（2026-12-19）** | 用户裁决：保留 Filter refs 输入框（实用优先），不引入 Tower 底栏形态 |
 
 记录原则：延后项只进本表与对应阶段实施计划，不在本轮夹带功能代码。
+
+## 13. GitHub Desktop 借鉴项（2026-12-19 调研，用户裁决：只记入路线图）
+
+调研对象：GitHub Desktop 源码（`desktop/`，4.0.2-beta1，commit 562197e57f）。
+结论：**Desktop 没有 fork 同步功能**（无 `merge-upstream` 调用、无 fork 列表、无批量
+操作）；批量 fork 同步由本仓库自行设计（见
+`docs/superpowers/specs/2026-12-19-forks-sync-design.md`）。以下 Desktop 设计值得
+借鉴，按用户裁决**不夹带进 fork-sync 波**，排期入后续迭代：
+
+| 借鉴项 | 内容 | Desktop 出处 | 价值评估 |
+|---|---|---|---|
+| 克隆 fork 自动加 upstream remote | 经 GitHub 克隆 fork 时自动添加指向父仓的 `upstream` 远程 | `stores/git-store.ts:1467-1505` | 高——GitCraft 目前缺失（已核实），与 fork 工作流最配套 |
+| ForkContributionTarget（parent/self） | 每仓库工作流偏好："贡献给父仓" vs "自用"；驱动 PR 默认目标、更新来源、通知匹配 | `models/workflow-preferences.ts`、`ui/choose-fork-settings/` | 中 |
+| 无写权限时建议 fork + 本地转 fork | 克隆无写权限仓库时提议 API 建 fork，再把本地仓库 origin 切到 fork | `ui/forks/create-fork-dialog.tsx`、`dispatcher.ts:2874` | 中 |
+| getRemoteHEAD 回退链 | origin HEAD → upstream HEAD → 默认分支 | `stores/git-store.ts:572` | 低——小改进 |
+
+架构层面（dispatcher+stores、repository state cache）不搬：GitCraft 已有自己的成熟架构。
