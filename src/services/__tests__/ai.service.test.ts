@@ -84,11 +84,19 @@ describe('AI Service Types', () => {
       expect(getProviderDisplayName('anthropic')).to.equal('Anthropic Claude');
       expect(getProviderDisplayName('github_copilot')).to.equal('GitHub Models');
       expect(getProviderDisplayName('google_gemini')).to.equal('Google Gemini');
+      // CLI proxies mirror the Rust display names exactly.
+      expect(getProviderDisplayName('claude_cli')).to.equal('Claude Code CLI');
+      expect(getProviderDisplayName('codex_cli')).to.equal('Codex CLI');
+      expect(getProviderDisplayName('gemini_cli')).to.equal('Gemini CLI');
     });
 
     it('should correctly identify API key requirements', () => {
       expect(providerRequiresApiKey('ollama')).to.be.false;
       expect(providerRequiresApiKey('lm_studio')).to.be.false;
+      // CLI proxies reuse the CLI's own login — no key to configure.
+      expect(providerRequiresApiKey('claude_cli')).to.be.false;
+      expect(providerRequiresApiKey('codex_cli')).to.be.false;
+      expect(providerRequiresApiKey('gemini_cli')).to.be.false;
       expect(providerRequiresApiKey('open_ai')).to.be.true;
       expect(providerRequiresApiKey('anthropic')).to.be.true;
       expect(providerRequiresApiKey('github_copilot')).to.be.true;
@@ -107,6 +115,9 @@ describe('AI Service Types', () => {
       'anthropic',
       'github_copilot',
       'google_gemini',
+      'claude_cli',
+      'codex_cli',
+      'gemini_cli',
     ];
 
     it('maps every providerType the backend emits to a display name', () => {

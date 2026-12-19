@@ -17,7 +17,16 @@ import type { CommandResult } from '../types/api.types.ts';
  * `OpenAi` variant crosses the IPC boundary (and is persisted in the AI config
  * file) as `open_ai` — not `openai`.
  */
-export type AiProviderType = 'ollama' | 'lm_studio' | 'open_ai' | 'anthropic' | 'github_copilot' | 'google_gemini';
+export type AiProviderType =
+  | 'ollama'
+  | 'lm_studio'
+  | 'open_ai'
+  | 'anthropic'
+  | 'github_copilot'
+  | 'google_gemini'
+  | 'claude_cli'
+  | 'codex_cli'
+  | 'gemini_cli';
 
 /**
  * AI provider information
@@ -78,6 +87,11 @@ const CLOUD_PROVIDERS: ReadonlySet<AiProviderType> = new Set<AiProviderType>([
   'anthropic',
   'github_copilot',
   'google_gemini',
+  // CLI proxies talk to the vendor cloud through the CLI's own login, so
+  // offline mode and the allowlist gate them exactly like API providers.
+  'claude_cli',
+  'codex_cli',
+  'gemini_cli',
 ]);
 
 /**
@@ -134,6 +148,9 @@ const PROVIDER_DEFAULT_ENDPOINTS: Readonly<Record<AiProviderType, string>> = {
   anthropic: 'https://api.anthropic.com',
   github_copilot: 'https://models.inference.ai.azure.com',
   google_gemini: 'https://generativelanguage.googleapis.com',
+  claude_cli: 'https://api.anthropic.com',
+  codex_cli: 'https://api.openai.com',
+  gemini_cli: 'https://generativelanguage.googleapis.com',
 };
 
 /**
@@ -796,6 +813,12 @@ export function getProviderDisplayName(providerType: AiProviderType): string {
       return 'GitHub Models';
     case 'google_gemini':
       return 'Google Gemini';
+    case 'claude_cli':
+      return 'Claude Code CLI';
+    case 'codex_cli':
+      return 'Codex CLI';
+    case 'gemini_cli':
+      return 'Gemini CLI';
   }
 }
 

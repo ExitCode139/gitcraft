@@ -704,12 +704,16 @@ export async function setupTauriMocks(
           case 'generate_commit_message_stream':
             return { summary: 'Auto-generated commit', body: null };
           case 'get_ai_providers':
-            // The local in-process model stack was cut; the real backend
-            // returns all six providers, none available in a test env.
+            // The real backend returns all nine providers (six API/local plus
+            // the three CLI proxies); this mock keeps a representative subset,
+            // none available in a test env.
             return [
               { providerType: 'ollama', name: 'Ollama', available: false, probed: true, requiresApiKey: false, hasApiKey: false, endpoint: 'http://localhost:11434', models: [], selectedModel: null },
               { providerType: 'anthropic', name: 'Anthropic Claude', available: false, probed: true, requiresApiKey: true, hasApiKey: false, endpoint: 'https://api.anthropic.com', models: [], selectedModel: null },
               { providerType: 'open_ai', name: 'OpenAI', available: false, probed: true, requiresApiKey: true, hasApiKey: false, endpoint: 'https://api.openai.com/v1', models: [], selectedModel: null },
+              { providerType: 'claude_cli', name: 'Claude Code CLI', available: false, probed: true, requiresApiKey: false, hasApiKey: false, endpoint: 'https://api.anthropic.com', models: [], selectedModel: null },
+              { providerType: 'codex_cli', name: 'Codex CLI', available: false, probed: true, requiresApiKey: false, hasApiKey: false, endpoint: 'https://api.openai.com', models: [], selectedModel: null },
+              { providerType: 'gemini_cli', name: 'Gemini CLI', available: false, probed: true, requiresApiKey: false, hasApiKey: false, endpoint: 'https://generativelanguage.googleapis.com', models: [], selectedModel: null },
             ];
           case 'get_active_ai_provider':
             return null;

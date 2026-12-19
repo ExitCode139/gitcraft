@@ -84,6 +84,11 @@ const CLOUD_PROVIDERS: AiProviderType[] = [
   'anthropic',
   'github_copilot',
   'google_gemini',
+  // CLI proxies reach the vendor cloud through the CLI's login, so offline
+  // mode must stop them exactly like an API provider.
+  'claude_cli',
+  'codex_cli',
+  'gemini_cli',
 ];
 const LOCAL_PROVIDERS: AiProviderType[] = ['ollama', 'lm_studio'];
 
