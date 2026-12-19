@@ -21,8 +21,8 @@ use config::{api_key_account, ConfigLoadError, KeyringSecretStore, SecretStore};
 pub use config::{AiConfig, AiTaskRoute, AiTaskTier, ProviderSettings};
 pub use ledger::{AiLedger, AiLedgerEntry, AiPrivacySummary, NewAiLedgerEntry};
 pub use providers::{
-    AnthropicProvider, GeminiProvider, GithubCopilotProvider, OllamaProvider,
-    OpenAiCompatibleProvider,
+    AnthropicProvider, CliProvider, CliRunner, GeminiProvider, GithubCopilotProvider,
+    OllamaProvider, OpenAiCompatibleProvider, RealCliRunner,
 };
 
 /// AI provider types supported by the system
@@ -35,6 +35,11 @@ pub enum AiProviderType {
     Anthropic,
     GithubCopilot,
     GoogleGemini,
+    /// Tower-style CLI proxies: drive the coding CLIs the user already has
+    /// logged in (`claude -p`, `codex exec`, `gemini -p`). Zero API keys.
+    ClaudeCli,
+    CodexCli,
+    GeminiCli,
 }
 
 impl AiProviderType {
@@ -46,6 +51,9 @@ impl AiProviderType {
             AiProviderType::Anthropic => "Anthropic Claude",
             AiProviderType::GithubCopilot => "GitHub Models",
             AiProviderType::GoogleGemini => "Google Gemini",
+            AiProviderType::ClaudeCli => "Claude Code CLI",
+            AiProviderType::CodexCli => "Codex CLI",
+            AiProviderType::GeminiCli => "Gemini CLI",
         }
     }
 
@@ -57,12 +65,23 @@ impl AiProviderType {
             AiProviderType::Anthropic => "https://api.anthropic.com",
             AiProviderType::GithubCopilot => "https://models.inference.ai.azure.com",
             AiProviderType::GoogleGemini => "https://generativelanguage.googleapis.com",
+            // The CLI proxies talk to the vendor cloud through the CLI's own
+            // login, so the security gate judges them on the vendor host:
+            // offline mode and the remote allowlist apply exactly as they do
+            // to an API key provider.
+            AiProviderType::ClaudeCli => "https://api.anthropic.com",
+            AiProviderType::CodexCli => "https://api.openai.com",
+            AiProviderType::GeminiCli => "https://generativelanguage.googleapis.com",
         }
     }
 
     pub fn requires_api_key(&self) -> bool {
         match self {
             AiProviderType::Ollama | AiProviderType::LmStudio => false,
+            // The CLI proxies reuse the CLI's own login as the credential.
+            AiProviderType::ClaudeCli
+            | AiProviderType::CodexCli
+            | AiProviderType::GeminiCli => false,
             AiProviderType::OpenAi
             | AiProviderType::Anthropic
             | AiProviderType::GithubCopilot
@@ -78,6 +97,10 @@ impl AiProviderType {
             AiProviderType::Anthropic => "claude-haiku-4-5",
             AiProviderType::GithubCopilot => "gpt-4o",
             AiProviderType::GoogleGemini => "gemini-2.0-flash",
+            // The CLI's own login default answers; GitCraft does not pick.
+            AiProviderType::ClaudeCli
+            | AiProviderType::CodexCli
+            | AiProviderType::GeminiCli => "default",
         }
     }
 
@@ -89,6 +112,12 @@ impl AiProviderType {
             AiProviderType::Anthropic,
             AiProviderType::GithubCopilot,
             AiProviderType::GoogleGemini,
+            // CLI proxies last: the availability scan prefers a configured
+            // API/local provider and falls back to an installed CLI only when
+            // nothing else is reachable.
+            AiProviderType::ClaudeCli,
+            AiProviderType::CodexCli,
+            AiProviderType::GeminiCli,
         ]
     }
 }
@@ -639,6 +668,18 @@ impl AiService {
         );
         self.providers
             .insert(AiProviderType::GoogleGemini, Box::new(gemini));
+
+        // CLI proxy providers (P4): the coding CLIs the user may already have
+        // logged in. Registration costs nothing — availability is a PATH
+        // lookup probed lazily, and no API key or endpoint is involved.
+        for cli_type in [
+            AiProviderType::ClaudeCli,
+            AiProviderType::CodexCli,
+            AiProviderType::GeminiCli,
+        ] {
+            let cli = CliProvider::new(cli_type, Arc::new(RealCliRunner));
+            self.providers.insert(cli_type, Box::new(cli));
+        }
     }
 
     /// Get the current configuration
@@ -1305,12 +1346,22 @@ mod tests {
         assert_eq!(AiProviderType::Ollama.display_name(), "Ollama");
         assert_eq!(AiProviderType::OpenAi.display_name(), "OpenAI");
         assert_eq!(AiProviderType::Anthropic.display_name(), "Anthropic Claude");
+        // CLI proxies: named after the CLIs they drive (matching
+        // commands/agent_sessions.rs), so Settings and the commit-box picker
+        // tell them apart from the API providers of the same vendors.
+        assert_eq!(AiProviderType::ClaudeCli.display_name(), "Claude Code CLI");
+        assert_eq!(AiProviderType::CodexCli.display_name(), "Codex CLI");
+        assert_eq!(AiProviderType::GeminiCli.display_name(), "Gemini CLI");
     }
 
     #[test]
     fn test_provider_type_requires_api_key() {
         assert!(!AiProviderType::Ollama.requires_api_key());
         assert!(!AiProviderType::LmStudio.requires_api_key());
+        // CLI proxies reuse the CLI's own login — no key to configure.
+        assert!(!AiProviderType::ClaudeCli.requires_api_key());
+        assert!(!AiProviderType::CodexCli.requires_api_key());
+        assert!(!AiProviderType::GeminiCli.requires_api_key());
         assert!(AiProviderType::OpenAi.requires_api_key());
         assert!(AiProviderType::Anthropic.requires_api_key());
         assert!(AiProviderType::GoogleGemini.requires_api_key());
@@ -1319,7 +1370,8 @@ mod tests {
     #[test]
     fn test_all_providers_lists_expected_set() {
         let all = AiProviderType::all();
-        assert_eq!(all.len(), 6);
+        // Six API/local providers + three CLI proxies (claude/codex/gemini).
+        assert_eq!(all.len(), 9);
     }
 
     /// A provider that is always available and answers instantly, standing in
@@ -1449,6 +1501,83 @@ mod tests {
             .unwrap_err();
 
         assert!(err.contains("Ollama"), "{err}");
+    }
+
+    /// A CLI runner that answers with a fixed commit message. Tests never
+    /// spawn the user's real CLIs.
+    struct FixedCliRunner(&'static str);
+
+    #[async_trait]
+    impl CliRunner for FixedCliRunner {
+        async fn run(
+            &self,
+            _program: &std::path::Path,
+            _args: &[String],
+            _stdin: &str,
+        ) -> Result<String, String> {
+            Ok(self.0.to_string())
+        }
+    }
+
+    fn fake_cli_installed() -> crate::services::ai::providers::ProgramResolver {
+        Arc::new(|_name: &str| Some(std::path::PathBuf::from("/fake/claude")))
+    }
+
+    /// The commit box can pin a CLI proxy provider per request: the pin must
+    /// route the generation to that CLI (here: mocked, never spawned).
+    #[tokio::test]
+    async fn test_generate_commit_message_with_pinned_cli_provider() {
+        let _policy = no_policy();
+        let (mut service, _config_dir) = service_fixture().await;
+        service.providers.insert(
+            AiProviderType::ClaudeCli,
+            Box::new(CliProvider::with_resolver(
+                AiProviderType::ClaudeCli,
+                Arc::new(FixedCliRunner("feat: from cli proxy")),
+                fake_cli_installed(),
+            )),
+        );
+
+        let msg = service
+            .generate_commit_message_with(
+                "diff --git a/a b/a".to_string(),
+                Some(AiProviderType::ClaudeCli),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(msg.summary, "feat: from cli proxy");
+    }
+
+    /// A CLI proxy talks to the vendor cloud through the CLI's login, so
+    /// offline mode must gate it exactly like an API provider — its vendor
+    /// endpoint is what the security guard judges.
+    #[tokio::test]
+    async fn test_cli_provider_is_gated_in_offline_mode() {
+        // Qualified on purpose: the security-lock contract scanner only
+        // recognises `test_support::*` / `no_policy` / `TestRepo::*` calls as
+        // lock holders.
+        let _policy = crate::services::security::test_support::offline();
+        let (mut service, _config_dir) = service_fixture().await;
+        service.providers.insert(
+            AiProviderType::ClaudeCli,
+            Box::new(CliProvider::with_resolver(
+                AiProviderType::ClaudeCli,
+                Arc::new(FixedCliRunner("feat: never reached")),
+                fake_cli_installed(),
+            )),
+        );
+
+        let err = service
+            .generate_commit_message_with(
+                "diff --git a/a b/a".to_string(),
+                Some(AiProviderType::ClaudeCli),
+            )
+            .await
+            .unwrap_err();
+
+        // The refusal names the vendor host the CLI would have reached.
+        assert!(err.contains("anthropic") || err.contains("security"), "{err}");
     }
 
     // --- Provider resolution -------------------------------------------------

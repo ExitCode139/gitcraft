@@ -1269,6 +1269,9 @@ mod tests {
             (AiProviderType::Anthropic, "\"anthropic\""),
             (AiProviderType::GithubCopilot, "\"github_copilot\""),
             (AiProviderType::GoogleGemini, "\"google_gemini\""),
+            (AiProviderType::ClaudeCli, "\"claude_cli\""),
+            (AiProviderType::CodexCli, "\"codex_cli\""),
+            (AiProviderType::GeminiCli, "\"gemini_cli\""),
         ];
 
         for (variant, wire) in expected {
