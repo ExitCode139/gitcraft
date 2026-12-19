@@ -1189,7 +1189,7 @@ describe('ui-branch-list', () => {
   });
 });
 
-// ©¤©¤ Active ref filter highlight (user-reported 2026-12-18) ©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤©¤
+// â”€â”€ Active ref filter highlight (user-reported 2026-12-18) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 describe('ui-branch-list active ref filter highlight', () => {
   it('highlights the local branch row matching the filter, leaving HEAD alone', async () => {
     setupDefaultMocks();

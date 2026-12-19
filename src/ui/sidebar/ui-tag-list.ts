@@ -30,11 +30,6 @@ import {
 
 type TagSortMode = 'name' | 'date' | 'date-asc';
 
-interface TagGroup {
-  name: string;
-  tags: Tag[];
-}
-
 interface ContextMenuState {
   visible: boolean;
   tag: Tag | null;
@@ -260,47 +255,6 @@ export class UiTagList extends LitElement {
         color: var(--color-primary);
       }
 
-      /* Group headers.
-         Full-bleed row inside a scrolling list: draw the shared keyboard
-         focus ring inside the row so the scroll container cannot clip it. */
-      .group-header {
-        --gn-focus-ring-offset: -2px;
-        display: flex;
-        align-items: center;
-        gap: 4px;
-        padding: 2px 8px;
-        cursor: pointer;
-        user-select: none;
-        font-size: var(--font-size-sm);
-        color: var(--color-text-secondary);
-      }
-
-      .group-header:hover {
-        background: var(--color-bg-hover);
-      }
-
-      .chevron {
-        width: 16px;
-        height: 16px;
-        transition: transform var(--transition-fast);
-      }
-
-      .chevron.expanded {
-        transform: rotate(90deg);
-      }
-
-      .group-name {
-        flex: 1;
-        font-weight: var(--font-weight-medium);
-      }
-
-      .group-count {
-        font-size: var(--font-size-xs);
-        color: var(--color-text-muted);
-        background: var(--color-bg-tertiary);
-        padding: 1px 6px;
-        border-radius: var(--radius-full);
-      }
     `,
   ];
 
@@ -330,7 +284,6 @@ export class UiTagList extends LitElement {
   @state() private sortMode: TagSortMode = 'name';
   @state() private showFilter = false;
   @state() private showSortMenu = false;
-  @state() private collapsedGroups = new Set<string>();
   /**
    * The bound repo's remotes, loaded when the context menu opens.
    *
@@ -626,37 +579,7 @@ export class UiTagList extends LitElement {
     });
   }
 
-  private groupTags(tags: Tag[]): TagGroup[] {
-    const versionRegex = /^v?(\d+)\./;
-    const groupMap = new Map<string, Tag[]>();
 
-    for (const tag of tags) {
-      const match = tag.name.match(versionRegex);
-      const key = match ? `v${match[1]}.x` : 'Other';
-      if (!groupMap.has(key)) {
-        groupMap.set(key, []);
-      }
-      groupMap.get(key)!.push(tag);
-    }
-
-    // If only one group, return flat (no headers needed)
-    if (groupMap.size <= 1) {
-      return [{ name: '', tags }];
-    }
-
-    // Sort groups: newest major version first, "Other" last
-    const groups = Array.from(groupMap.entries()).map(([name, tags]) => ({ name, tags }));
-    groups.sort((a, b) => {
-      if (a.name === 'Other') return 1;
-      if (b.name === 'Other') return -1;
-      // Extract version number for comparison
-      const aNum = parseInt(a.name.replace('v', ''));
-      const bNum = parseInt(b.name.replace('v', ''));
-      return bNum - aNum; // Newest first
-    });
-
-    return groups;
-  }
 
   private handleContextMenu(e: MouseEvent, tag: Tag): void {
     e.preventDefault();
@@ -1011,15 +934,6 @@ export class UiTagList extends LitElement {
     this.showSortMenu = false;
   }
 
-  private toggleGroupCollapse(groupName: string): void {
-    if (this.collapsedGroups.has(groupName)) {
-      this.collapsedGroups.delete(groupName);
-    } else {
-      this.collapsedGroups.add(groupName);
-    }
-    this.requestUpdate();
-  }
-
   /**
    * The tag menu, one entry per inline button it replaces — same labels,
    * same disabled bindings, same order. The push picker flattens onto the
@@ -1269,43 +1183,20 @@ export class UiTagList extends LitElement {
 
     const filtered = this.filterTags(this.tags);
     const sorted = this.sortTags(filtered);
-    const groups = this.groupTags(sorted);
 
+    // Flat list (user ruling 2026-12-18): the Tags section IS the grouping,
+    // so the version-group headers (v1.x / v0.x / Other) were redundant.
+    // Search, sort and the ref-filter highlight stay.
     return html`
       ${this.renderControls()}
 
       ${filtered.length === 0
         ? html`<div class="empty">No matching tags</div>`
-        : groups.length === 1 && groups[0].name === ''
-          ? html`
-              <ul class="tag-list" role="list">
-                ${groups[0].tags.map((tag) => this.renderTagItem(tag))}
-              </ul>
-            `
-          : groups.map((group) => {
-              const collapsed = this.collapsedGroups.has(group.name);
-              return html`
-                <div class="group-header"
-                  role="button"
-                  tabindex="0"
-                  aria-expanded=${!collapsed}
-                  aria-label="${group.name} tags group, ${group.tags.length} tags"
-                  @click=${() => this.toggleGroupCollapse(group.name)}
-                  @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.toggleGroupCollapse(group.name); } }}
-                >
-                  <svg class="chevron ${collapsed ? '' : 'expanded'}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                    <polyline points="9 18 15 12 9 6"></polyline>
-                  </svg>
-                  <span class="group-name">${group.name}</span>
-                  <span class="group-count">${group.tags.length}</span>
-                </div>
-                ${!collapsed ? html`
-                  <ul class="tag-list" role="list">
-                    ${group.tags.map((tag) => this.renderTagItem(tag))}
-                  </ul>
-                ` : nothing}
-              `;
-            })}
+        : html`
+            <ul class="tag-list" role="list">
+              ${sorted.map((tag) => this.renderTagItem(tag))}
+            </ul>
+          `}
     `;
   }
 }

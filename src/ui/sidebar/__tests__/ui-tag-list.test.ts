@@ -291,51 +291,25 @@ describe('ui-tag-list', () => {
     });
   });
 
-  // ── 4. Version grouping ──────────────────────────────────────────────
-  describe('version grouping', () => {
-    it('tags with version prefixes show .group-header with group name', async () => {
+  // ── 4. Flat tag list (user ruling 2026-12-18) ─────────────────────────
+  // The version-group layer (v1.x / v0.x / Other headers) was judged
+  // redundant: the Tags section already IS the grouping. Tags now render
+  // flat under the section, Tower-style; search, sort and the ref-filter
+  // highlight stay.
+  describe('flat tag list', () => {
+    it('renders every tag as a row with no version group headers', async () => {
+      setupDefaultMocks();
       const el = await renderTagList();
 
-      const groupHeaders = el.shadowRoot!.querySelectorAll('.group-header');
-      // Should have groups: v2.x, v1.x, Other (for "beta")
-      expect(groupHeaders.length).to.be.greaterThanOrEqual(2);
+      const headers = el.shadowRoot!.querySelectorAll('.group-header');
+      expect(headers.length, 'no version group headers').to.equal(0);
 
-      const groupNames = Array.from(groupHeaders).map(
-        (h) => h.querySelector('.group-name')?.textContent?.trim()
-      );
-      expect(groupNames).to.include('v2.x');
-      expect(groupNames).to.include('v1.x');
-    });
-
-    it('click .group-header collapses group (.chevron loses .expanded)', async () => {
-      const el = await renderTagList();
-
-      const groupHeaders = el.shadowRoot!.querySelectorAll('.group-header');
-      const firstHeader = groupHeaders[0] as HTMLElement;
-
-      // Initially expanded
-      const chevronBefore = firstHeader.querySelector('.chevron');
-      expect(chevronBefore!.classList.contains('expanded')).to.be.true;
-
-      // Click to collapse
-      firstHeader.click();
-      await el.updateComplete;
-
-      const chevronAfter = el.shadowRoot!.querySelectorAll('.group-header')[0].querySelector('.chevron');
-      expect(chevronAfter!.classList.contains('expanded')).to.be.false;
-    });
-
-    it('group shows correct count in .group-count', async () => {
-      const el = await renderTagList();
-
-      const groupHeaders = el.shadowRoot!.querySelectorAll('.group-header');
-      // Find the v2.x group
-      const v2Header = Array.from(groupHeaders).find(
-        (h) => h.querySelector('.group-name')?.textContent?.trim() === 'v2.x'
-      );
-      expect(v2Header).to.not.be.undefined;
-      const count = v2Header!.querySelector('.group-count')?.textContent?.trim();
-      expect(count).to.equal('2');
+      const names = Array.from(
+        el.shadowRoot!.querySelectorAll('.tag-item .tag-name'),
+      ).map((n) => n.textContent?.trim());
+      expect(names.includes('v2.1.0'), 'the versioned tag renders as a row').to.be.true;
+      expect(names.includes('beta'), 'the non-version tag renders too (no "Other" bucket)').to.be.true;
+      expect(names.length, 'one row per tag').to.equal(mockTags.length);
     });
   });
 
@@ -630,7 +604,7 @@ describe('ui-tag-list', () => {
   });
 });
 
-// ���� Active ref filter highlight (user-reported 2026-12-18) ��������������������������������
+// ── Active ref filter highlight (user-reported 2026-12-18) ────────────────
 describe('ui-tag-list active ref filter highlight', () => {
   it('highlights exactly the row matching the active tag filter', async () => {
     setupDefaultMocks();
