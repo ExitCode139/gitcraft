@@ -43,11 +43,14 @@ import type { Branch, Tag } from '../../types/git.types.ts';
 import type { RefFilter } from './ref-filter.ts';
 import './ui-branch-list.ts';
 import './ui-tag-list.ts';
+import './ui-worktree-list.ts';
 
 type SidebarMode = 'graph' | 'working-copy' | 'stashes' | 'pull-requests';
 
-/** Prototype default: Local and Tags open, Remote closed. */
-const DEFAULT_SECTIONS = ['local', 'tags'];
+/** Prototype default: Local and Tags open, Remote closed. Worktrees added by
+ *  the §12 sidebar-sections wave: open by default (Tower shows it as a visible
+ *  top-level section). */
+const DEFAULT_SECTIONS = ['local', 'tags', 'worktrees'];
 
 @customElement('ui-sidebar')
 export class UiSidebar extends LitElement {
@@ -251,7 +254,7 @@ export class UiSidebar extends LitElement {
   @state() private stashCount = 0;
 
   private static readonly EXPANDED_KEY = 'gn-sidebar-tree-expanded';
-  private static readonly KNOWN_SECTIONS = ['local', 'remote', 'tags'];
+  private static readonly KNOWN_SECTIONS = ['local', 'remote', 'tags', 'worktrees'];
 
   private unsubscribe?: () => void;
   private boundHandleSlash?: (e: KeyboardEvent) => void;
@@ -380,6 +383,25 @@ export class UiSidebar extends LitElement {
     );
   }
 
+  /**
+   * A worktree was added/removed from the sidebar Worktrees section. Forward a
+   * PLAIN repository-refresh (no `sidebar-panel` marker) so the embedded
+   * branch list reloads and its worktree badges stay in sync — unlike
+   * handleBranchListRefresh, whose source marker is ignored by the very list
+   * that triggered it, here the stale consumer (branch badges) is a DIFFERENT
+   * list than the one that acted. The worktree list re-reads once more, which
+   * is harmless for a rare operation.
+   */
+  private handleWorktreesChanged(e?: Event): void {
+    const repoPath = (e as CustomEvent<{ repositoryPath?: string }> | undefined)?.detail
+      ?.repositoryPath ?? this.repositoryPath;
+    window.dispatchEvent(
+      new CustomEvent('repository-refresh', {
+        detail: { ...(repoPath ? { repoPath } : {}) },
+      })
+    );
+  }
+
   private handleHistoryClick(): void {
     this.handleModeChange('graph');
     // Tower layout (G3): the History row is the "back to the full list"
@@ -419,6 +441,7 @@ export class UiSidebar extends LitElement {
     const localOpen = this.expandedSections.has('local');
     const remoteOpen = this.expandedSections.has('remote');
     const tagsOpen = this.expandedSections.has('tags');
+    const worktreesOpen = this.expandedSections.has('worktrees');
 
     return html`
       <div class="side-scroll">
@@ -532,6 +555,23 @@ export class UiSidebar extends LitElement {
             @branches-changed=${this.handleBranchListRefresh}
           ></ui-branch-list>
         </div>
+
+        <!-- §12 sidebar-sections wave: Worktrees is a TOP-LEVEL section peer of
+             Branches / Tags / Remotes (Tower shows it there). The body stays
+             mounted when collapsed (guardrail 1); adding a worktree stays at
+             the existing worktree-dialog entry point, so no "+" here. -->
+        <div class="sec-label">Worktrees</div>
+        <button class="side-row" data-node="worktrees" @click=${() => this.toggleSection('worktrees')}>
+          ${this.chevron(worktreesOpen)}
+          ${ICON.worktree}
+          <span class="side-title">Worktrees</span>
+        </button>
+        <div class="side-body ${worktreesOpen ? '' : 'collapsed'}">
+          <ui-worktree-list
+            .repositoryPath=${this.repositoryPath}
+            @worktrees-changed=${this.handleWorktreesChanged}
+          ></ui-worktree-list>
+        </div>
       </div>
       <div id="side-bottom">
         <div id="side-filter">
@@ -595,6 +635,13 @@ const ICON = {
       <circle cx="12" cy="12" r="10"></circle>
       <line x1="2" y1="12" x2="22" y2="12"></line>
       <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+    </svg>
+  `,
+  worktree: html`
+    <svg class="ric" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <circle cx="6" cy="6" r="3"></circle>
+      <circle cx="18" cy="18" r="3"></circle>
+      <path d="M6 9v3a3 3 0 0 0 3 3h6"></path>
     </svg>
   `,
   tag: html`

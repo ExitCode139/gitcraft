@@ -138,3 +138,27 @@ full sidebar screenshot); GitCraft's sidebar has neither.
 Small-to-medium: two new sidebar list components + sidebar integration +
 tests. No Rust, no dialogs, no store changes beyond what the helpers already
 expose.
+
+## Builder's decisions (recorded 2026-12-19 while implementing)
+
+- **i18n item voided.** The design said "copy through `msg()`", but every
+  existing sidebar component (`ui-sidebar`, `ui-branch-list`, `ui-tag-list`)
+  uses literal English strings — zero `msg()` calls. The new lists follow that
+  convention, so no `localize:extract` / `fr.xlf` work is needed for this wave.
+- **Placement: after Remotes, not "before the Stashes/PR rows".** The design's
+  placement note assumed a layout this sidebar does not have. The actual order
+  is Workspace mode rows → Branches → Tags → Remotes → (new) Worktrees →
+  `#side-bottom`. Adding Worktrees after Remotes is purely additive and leaves
+  every existing section where it is.
+- **Three commits, not two.** The worktree dialog's remove flow carried
+  hard-won invariants (main/open guards, shared op lock, dirty force
+  escalation, tab close) that the sidebar must reuse rather than duplicate.
+  Extracting it into `utils/worktree-removal.ts` is a behavior-preserving
+  refactor that stands on its own, so it ships as its own commit ahead of the
+  Worktrees section; the Submodules section follows.
+- **`worktrees-changed` forwarding.** The sidebar host forwards the list's
+  `worktrees-changed` as a PLAIN window `repository-refresh` (no
+  `sidebar-panel` marker) so the branch list's worktree badges stay in sync —
+  unlike `handleBranchListRefresh`, whose marker is ignored by the very list
+  that triggered it, here the stale consumer (branch badges) is a different
+  list than the one that acted.
