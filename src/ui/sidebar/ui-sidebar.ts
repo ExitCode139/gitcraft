@@ -39,18 +39,21 @@ import { sharedStyles } from '../../styles/shared-styles.ts';
 import { repositoryStore } from '../../stores/index.ts';
 import { loadJson, saveJson } from '../../utils/panel-persistence.ts';
 import { getStashes } from '../../services/git/branches-tags.ts';
+import { getSubmodules } from '../../services/git/remotes.ts';
 import type { Branch, Tag } from '../../types/git.types.ts';
 import type { RefFilter } from './ref-filter.ts';
 import './ui-branch-list.ts';
 import './ui-tag-list.ts';
 import './ui-worktree-list.ts';
+import './ui-submodule-list.ts';
 
 type SidebarMode = 'graph' | 'working-copy' | 'stashes' | 'pull-requests';
 
-/** Prototype default: Local and Tags open, Remote closed. Worktrees added by
- *  the §12 sidebar-sections wave: open by default (Tower shows it as a visible
- *  top-level section). */
-const DEFAULT_SECTIONS = ['local', 'tags', 'worktrees'];
+/** Prototype default: Local and Tags open, Remote closed. Worktrees and
+ *  Submodules added by the §12 sidebar-sections wave: open by default when
+ *  visible (Tower shows them as top-level sections; Submodules only renders at
+ *  all when the repo has some). */
+const DEFAULT_SECTIONS = ['local', 'tags', 'worktrees', 'submodules'];
 
 @customElement('ui-sidebar')
 export class UiSidebar extends LitElement {
@@ -252,12 +255,17 @@ export class UiSidebar extends LitElement {
   @state() private wcCount = 0;
   @state() private tagCount = 0;
   @state() private stashCount = 0;
+  /** Submodule count drives the Submodules section's visibility: submodules are
+   *  opt-in per repo, and a permanently-empty section in the 250px column is
+   *  noise, so the section is hidden entirely when this is 0. */
+  @state() private submoduleCount = 0;
 
   private static readonly EXPANDED_KEY = 'gn-sidebar-tree-expanded';
-  private static readonly KNOWN_SECTIONS = ['local', 'remote', 'tags', 'worktrees'];
+  private static readonly KNOWN_SECTIONS = ['local', 'remote', 'tags', 'worktrees', 'submodules'];
 
   private unsubscribe?: () => void;
   private boundHandleSlash?: (e: KeyboardEvent) => void;
+  private boundHandleRefresh?: () => void;
 
   connectedCallback(): void {
     super.connectedCallback();
@@ -268,22 +276,37 @@ export class UiSidebar extends LitElement {
     if (this.repositoryPath) {
       this.expandedSections = this.loadExpansionFor(this.repositoryPath);
       void this.refreshStashCount(this.repositoryPath);
+      void this.refreshSubmoduleCount(this.repositoryPath);
     }
+    // The Submodules section's visibility depends on the count, and submodule
+    // add/remove (via the dialog) lands as a `repository-refresh` (the shell's
+    // refreshConflictDialogRepo → handleRefresh broadcast), so re-read it here
+    // — otherwise the section would not appear until the next tab switch.
+    this.boundHandleRefresh = (): void => {
+      if (this.repositoryPath) void this.refreshSubmoduleCount(this.repositoryPath);
+    };
+    window.addEventListener('repository-refresh', this.boundHandleRefresh);
 
     this.unsubscribe = repositoryStore.subscribe((state) => {
       const activeRepo = state.getActiveRepository();
       const nextPath = activeRepo?.repository.path ?? null;
-      if (nextPath !== this.repositoryPath) {
+      const switched = nextPath !== this.repositoryPath;
+      if (switched) {
         // Guardrail 3: badges never survive a tab switch unread.
         this.wcCount = 0;
         this.tagCount = 0;
         this.stashCount = 0;
+        this.submoduleCount = 0;
         this.expandedSections = nextPath
           ? this.loadExpansionFor(nextPath)
           : new Set(DEFAULT_SECTIONS);
       }
       this.repositoryPath = nextPath;
       this.wcCount = this.countWorkingFiles(activeRepo);
+      // Submodule visibility is per-repo. Re-read it for the new tab AFTER
+      // repositoryPath is updated — refreshSubmoduleCount stale-guards on it,
+      // so calling it before the rebind would drop the read.
+      if (switched && nextPath) void this.refreshSubmoduleCount(nextPath);
     });
 
     // Prototype affordance: "/" focuses the ref filter from anywhere outside
@@ -306,6 +329,9 @@ export class UiSidebar extends LitElement {
     this.unsubscribe?.();
     if (this.boundHandleSlash) {
       window.removeEventListener('keydown', this.boundHandleSlash);
+    }
+    if (this.boundHandleRefresh) {
+      window.removeEventListener('repository-refresh', this.boundHandleRefresh);
     }
   }
 
@@ -350,6 +376,14 @@ export class UiSidebar extends LitElement {
     // badge with the old repo's number.
     if (repoPath !== this.repositoryPath) return;
     this.stashCount = result.success && Array.isArray(result.data) ? result.data.length : 0;
+  }
+
+  private async refreshSubmoduleCount(repoPath: string): Promise<void> {
+    const result = await getSubmodules(repoPath);
+    // Stale reads (repo switched mid-flight) must not decide the new repo's
+    // section visibility with the old repo's count.
+    if (repoPath !== this.repositoryPath) return;
+    this.submoduleCount = result.success && Array.isArray(result.data) ? result.data.length : 0;
   }
 
   private handleModeChange(mode: SidebarMode): void {
@@ -442,6 +476,7 @@ export class UiSidebar extends LitElement {
     const remoteOpen = this.expandedSections.has('remote');
     const tagsOpen = this.expandedSections.has('tags');
     const worktreesOpen = this.expandedSections.has('worktrees');
+    const submodulesOpen = this.expandedSections.has('submodules');
 
     return html`
       <div class="side-scroll">
@@ -572,6 +607,29 @@ export class UiSidebar extends LitElement {
             @worktrees-changed=${this.handleWorktreesChanged}
           ></ui-worktree-list>
         </div>
+
+        <!-- §12 sidebar-sections wave: Submodules is a TOP-LEVEL section peer,
+             but hidden ENTIRELY when the repo has none — submodules are opt-in
+             per repo and a permanently-empty section in the 250px column is
+             noise (the count is re-read on repository-refresh, so the section
+             appears as soon as the first submodule is added via the dialog).
+             Row clicks delegate to the Submodules dialog (manage-submodules);
+             the guarded init/update/remove flows stay in one place. -->
+        ${this.submoduleCount > 0
+          ? html`
+            <div class="sec-label">Submodules</div>
+            <button class="side-row" data-node="submodules" @click=${() => this.toggleSection('submodules')}>
+              ${this.chevron(submodulesOpen)}
+              ${ICON.submodule}
+              <span class="side-title">Submodules</span>
+            </button>
+            <div class="side-body ${submodulesOpen ? '' : 'collapsed'}">
+              <ui-submodule-list
+                .repositoryPath=${this.repositoryPath}
+              ></ui-submodule-list>
+            </div>
+          `
+          : nothing}
       </div>
       <div id="side-bottom">
         <div id="side-filter">
@@ -642,6 +700,14 @@ const ICON = {
       <circle cx="6" cy="6" r="3"></circle>
       <circle cx="18" cy="18" r="3"></circle>
       <path d="M6 9v3a3 3 0 0 0 3 3h6"></path>
+    </svg>
+  `,
+  submodule: html`
+    <svg class="ric" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <path d="M12 2v6"></path>
+      <circle cx="12" cy="10" r="2"></circle>
+      <path d="M12 12v4a4 4 0 0 0 4 4h2"></path>
+      <circle cx="20" cy="20" r="2"></circle>
     </svg>
   `,
   tag: html`

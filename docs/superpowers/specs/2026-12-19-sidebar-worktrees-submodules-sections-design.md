@@ -162,3 +162,17 @@ expose.
   unlike `handleBranchListRefresh`, whose marker is ignored by the very list
   that triggered it, here the stale consumer (branch badges) is a different
   list than the one that acted.
+- **Submodules delegate; they do not mirror the Worktrees actions.** The
+  design's "row actions delegate to the existing dialog, no duplicated action
+  logic" settled it: submodule init/update/add carry network-policy guards and
+  multi-step flows that `ui-submodule-dialog` owns and tests, so the section
+  exposes status visibility plus a row-click → `manage-submodules` entry point
+  instead of direct per-row actions. (Worktrees, by contrast, got direct
+  open/remove because those flows are simple and network-free.)
+- **Hidden-when-empty lives in the host, not the list.** The section is hidden
+  entirely when the repo has no submodules, so the list cannot be the one to
+  report the count (it would not be mounted to report). The sidebar host reads
+  the count itself — the same pattern as the stash badge — on connect, on a
+  repository tab switch, and on `repository-refresh`. The shell's
+  `refreshConflictDialogRepo → handleRefresh` broadcast means a submodule added
+  via the dialog re-shows the section without a tab switch.
