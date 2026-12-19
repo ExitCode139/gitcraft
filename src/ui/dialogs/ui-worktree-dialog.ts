@@ -7,7 +7,6 @@ import { html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
-import { showConfirm } from '../../services/dialog.service.ts';
 import { showToast } from '../../services/notification.service.ts';
 import type { Worktree } from '../../services/git.service.ts';
 import type { Branch } from '../../types/git.types.ts';
@@ -20,6 +19,7 @@ import {
 } from '../../utils/ref-lock.ts';
 import { samePath } from '../../utils/path-compare.ts';
 import { closeRemovedWorktreeTab, openOrSwitchWorktreeTab } from '../../utils/worktree-tabs.ts';
+import { runRemoveWorktreeFlow } from '../../utils/worktree-removal.ts';
 import { defaultWorktreePath } from '../../services/agent-task.service.ts';
 import { UiRepoScopedDialogBase } from './ui-repo-scoped-dialog-base.ts';
 
@@ -637,31 +637,13 @@ export class UiWorktreeDialog extends UiRepoScopedDialogBase {
   }
 
   private async handleRemove(worktree: Worktree): Promise<void> {
-    if (worktree.isMain) {
-      this.error = 'Cannot remove the main worktree';
-      return;
-    }
-    // `git worktree remove` deliberately allows removing the worktree you are
-    // standing IN — it refuses only the main one. This app has a second
-    // constraint git does not: repositoryPath must keep existing. Opening a
-    // linked worktree as the repository is supported, and `git worktree list`
-    // always prints the MAIN worktree first regardless of where it runs, so the
-    // open one gets isMain:false and its Remove button was live — with a
-    // confirm that never said this was the repository you have open. Removing
-    // it left every subsequent command failing on a directory that was gone.
-    if (this.isCurrentWorktree(worktree)) {
-      this.error =
-        'Cannot remove the worktree you currently have open. Open a different worktree first.';
-      return;
-    }
     // A DEDICATED flag, not `loading`: that one also tracks background list
     // reloads, and a refresh in flight must not swallow the user's click.
-    //
-    // Claimed BEFORE the confirm, not after. showConfirm is an IPC round trip
-    // before the native dialog opens and takes focus, and the button stays
-    // enabled through that window — so a double-click stacked two prompts for
-    // the same worktree, and the second removal then failed against a directory
-    // that was already gone, contradicting the success the user just read.
+    // Claimed BEFORE the flow: the confirms are IPC round trips that take
+    // focus, and a double-click must not stack a second removal for the same
+    // worktree. The guarded flow itself — main/open guards, the shared lock,
+    // the force escalation, the tab close — lives in runRemoveWorktreeFlow so
+    // the sidebar Worktrees section runs the identical sequence.
     if (this.removingPath === worktree.path) return;
 
     // Captured BEFORE the confirm await: this dialog is bound to the active
@@ -669,75 +651,44 @@ export class UiWorktreeDialog extends UiRepoScopedDialogBase {
     // run the removal against the repo the user switched TO.
     const repoPath = this.pinnedRepoPath;
 
-    // The SHARED lock, not just this dialog's flag — see repositoryBusy.
-    if (!tryAcquireRefOpOrWarn(repoPath)) return;
     this.removingPath = worktree.path;
-
-    const confirmed = await showConfirm(
-      'Remove Worktree',
-      `Remove the worktree at "${worktree.path}"? Its working directory will be deleted; committed work stays in the repository.`,
-      'warning'
-    );
-
-    if (!confirmed) {
-      this.removingPath = null;
-      releaseRefOp(repoPath);
-      return;
-    }
-
-    this.loading = true;
-    this.error = '';
-    this.success = '';
-
     try {
-    let result = await gitService.removeWorktree(repoPath, worktree.path);
-
-    // git refuses to remove a worktree holding uncommitted or untracked work
-    // and tells the user to pass --force — a flag this dialog never exposed, so
-    // the flow dead-ended on a raw CLI error with no way to finish. Offer the
-    // same force escalation the branch-delete paths do, naming what is at stake.
-    if (!result.success && this.isDirtyWorktreeError(result.error?.message)) {
-      // `loading` deliberately stays claimed across this second confirm: the
-      // escalation discards uncommitted work, so it is the last place that
-      // should be re-enterable.
-      const forced = await showConfirm(
-        'Remove Worktree',
-        `The worktree at "${worktree.path}" contains modified or untracked files. Removing it will permanently discard that work. Continue?`,
-        'error'
+      const outcome = await runRemoveWorktreeFlow(
+        repoPath,
+        worktree,
+        this.isCurrentWorktree(worktree),
+        () => {
+          // The confirms are done and the native remove is about to run:
+          // flip into the running state exactly where the inline flow did —
+          // `loading` stays claimed across the removal AND its reloads.
+          this.loading = true;
+          this.error = '';
+          this.success = '';
+        }
       );
-      if (!forced) {
-        // NOT cleared. Blanking it left the list unchanged with no message at
-        // all, so the git refusal that explains why the worktree is still
-        // there — the only thing that makes the outcome legible — vanished
-        // with the prompt.
-        this.error =
-          'Removal cancelled — the worktree still contains modified or untracked files.';
-        return;
-      }
-      result = await gitService.removeWorktree(repoPath, worktree.path, true);
-    }
 
-    if (result.success) {
-      closeRemovedWorktreeTab(worktree.path);
-      this.success = 'Worktree removed';
-      this.error = '';
-      await this.loadWorktrees(repoPath);
-      await this.loadBranches(repoPath);
-      this.dispatchRepoEvent('worktrees-changed', repoPath || this.repositoryPath);
-    } else {
-      this.error = result.error?.message || 'Failed to remove worktree';
-    }
+      switch (outcome.status) {
+        case 'removed':
+          this.success = 'Worktree removed';
+          this.error = '';
+          await this.loadWorktrees(repoPath);
+          await this.loadBranches(repoPath);
+          this.dispatchRepoEvent('worktrees-changed', repoPath || this.repositoryPath);
+          break;
+        case 'blocked':
+        case 'failed':
+          this.error = outcome.error;
+          break;
+        case 'cancelled':
+        case 'busy':
+          // Nothing happened: a declined confirm leaves the list and the
+          // messages untouched, and the lock path already warned.
+          break;
+      }
     } finally {
       this.loading = false;
       this.removingPath = null;
-      releaseRefOp(repoPath);
     }
-  }
-
-  /** git's refusal when a worktree still holds working-tree state. */
-  private isDirtyWorktreeError(message?: string): boolean {
-    if (!message) return false;
-    return /contains modified or untracked files/i.test(message);
   }
 
   private async handleLock(worktree: Worktree): Promise<void> {
