@@ -144,13 +144,22 @@ describe('ui-forks', () => {
     expect(shadow(el).querySelector('[data-testid="sync-summary"]')?.textContent).to.contain('1 conflicts');
   });
 
-  it('a listing failure with no credentials shows the not-connected state', async () => {
+  it('a listing failure with no credentials shows the not-connected state with a Connect button', async () => {
     installMock({
       list_github_forks: new Error('GitHub token not configured'),
     });
     const el = await makeForks();
     expect(shadow(el).querySelector('[data-testid="not-connected"]')).to.exist;
     expect(shadow(el).querySelector('[data-testid="fork-row"]')).to.not.exist;
+
+    const btn = shadow(el).querySelector<HTMLButtonElement>('[data-testid="connect-github-btn"]');
+    expect(btn, 'a direct Connect GitHub affordance').to.exist;
+    let detail: { provider?: string } | undefined;
+    el.addEventListener('open-provider-connection', (e: Event) => {
+      detail = (e as CustomEvent<{ provider?: string }>).detail;
+    });
+    click(btn!);
+    expect(detail?.provider, 'the connect button asks the host for GitHub').to.equal('github');
   });
 
   it('other listing failures show the error state with retry', async () => {

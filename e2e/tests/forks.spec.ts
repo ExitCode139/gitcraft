@@ -79,4 +79,22 @@ test.describe('Forks center mode', () => {
     await page.locator('ui-sidebar .side-row[data-view="working-copy"]').click();
     await expect(page.locator('ui-forks')).toHaveCount(0);
   });
+
+  test('the sidebar carries a GitHub section label above the Forks row', async ({ page }) => {
+    await setupOpenRepository(page);
+    const label = page.locator('ui-sidebar .sec-label', { hasText: 'GitHub' });
+    await expect(label).toBeVisible();
+    const row = page.locator('ui-sidebar .side-row[data-view="forks"]');
+    await expect(row).toBeVisible();
+  });
+
+  test('the not-connected state offers a direct Connect GitHub button', async ({ page }) => {
+    await setupOpenRepository(page);
+    await injectCommandError(page, 'list_github_forks', 'GitHub token not configured');
+    await page.locator('ui-sidebar .side-row[data-view="forks"]').click();
+
+    const forks = page.locator('ui-forks');
+    await expect(forks.locator('[data-testid="not-connected"]')).toBeVisible();
+    await expect(forks.locator('[data-testid="connect-github-btn"]')).toBeVisible();
+  });
 });

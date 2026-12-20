@@ -537,6 +537,12 @@ export class UiSidebar extends LitElement {
           ${ICON.review}
           <span class="side-title">Branches Review</span>
         </button>
+
+        <!-- Account-level GitHub features live in their own top-level block,
+             level with Workspace: they operate on the connected GitHub account,
+             not on the open repository, so sitting inside Workspace (which reads
+             as "this repo") misleads. Future account-level features join here. -->
+        <div class="sec-label">GitHub</div>
         <button
           class="side-row ${this.centerMode === 'forks' ? 'active' : ''}"
           data-view="forks"

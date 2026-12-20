@@ -85,7 +85,16 @@ async function renderPanel(): Promise<UiSidebar> {
 }
 
 function modeRows(el: UiSidebar): HTMLElement[] {
-  return Array.from(el.shadowRoot!.querySelectorAll('.side-row[data-view]'));
+  // The Workspace mode block ends at the GitHub section label: the Forks row
+  // lives in its own top-level block now, so the mode-row pins must stop there.
+  const scroll = el.shadowRoot!.querySelector('.side-scroll')!;
+  const rows: HTMLElement[] = [];
+  for (const kid of Array.from(scroll.children)) {
+    if (kid.classList.contains('sec-label') && kid.textContent?.trim().startsWith('GitHub')) break;
+    const view = kid.getAttribute?.('data-view');
+    if (view) rows.push(kid as HTMLElement);
+  }
+  return rows;
 }
 
 function sectionRow(el: UiSidebar, nodeId: string): HTMLElement {
@@ -119,7 +128,7 @@ describe('ui-sidebar', () => {
 
   // ── Mode entries ─────────────────────────────────────────────────────────
   describe('mode entries', () => {
-    it('renders the six mode rows in pinned order', async () => {
+    it('renders the five mode rows in pinned order', async () => {
       const el = await renderPanel();
       expect(modeRows(el).map(b => b.getAttribute('data-view'))).to.deep.equal([
         'working-copy',
@@ -127,7 +136,6 @@ describe('ui-sidebar', () => {
         'stashes',
         'pull-requests',
         'branches-review',
-        'forks',
       ]);
     });
 
@@ -137,15 +145,15 @@ describe('ui-sidebar', () => {
     // so the switches read as two unrelated things flanking the trees. The
     // order pin above cannot catch that — it only compares the rows to each
     // other — hence this contiguity pin. Numbers and strings only.
-    it('groups the six mode rows contiguously at the top under a Workspace label', async () => {
+    it('groups the five mode rows contiguously at the top under a Workspace label', async () => {
       const el = await renderPanel();
       const scroll = el.shadowRoot!.querySelector('.side-scroll')!;
       const kids = Array.from(scroll.children);
-      const views = ['working-copy', 'history', 'stashes', 'pull-requests', 'branches-review', 'forks'];
+      const views = ['working-copy', 'history', 'stashes', 'pull-requests', 'branches-review'];
       const idx = views.map((v) =>
         kids.findIndex((k) => k.getAttribute('data-view') === v),
       );
-      expect(idx.every((at, i) => at === idx[0] + i), 'the six mode rows are consecutive').to.be.true;
+      expect(idx.every((at, i) => at === idx[0] + i), 'the five mode rows are consecutive').to.be.true;
       expect(idx[0], 'the block starts at the very top, under its label').to.equal(1);
       const label = kids[0] as HTMLElement;
       // startsWith, not equality: the label also carries the Hide button.
@@ -153,6 +161,26 @@ describe('ui-sidebar', () => {
         label.textContent?.trim().startsWith('Workspace'),
         'a Workspace group label heads the block',
       ).to.be.true;
+    });
+
+    it('places the Forks row in its own GitHub section after the Workspace block', async () => {
+      const el = await renderPanel();
+      const scroll = el.shadowRoot!.querySelector('.side-scroll')!;
+      const kids = Array.from(scroll.children);
+      const githubLabel = kids.find(
+        (k) => k.classList.contains('sec-label') && k.textContent?.trim().startsWith('GitHub'),
+      ) as HTMLElement | undefined;
+      expect(githubLabel, 'a GitHub section label exists').to.exist;
+      const forksRow = kids.find((k) => k.getAttribute?.('data-view') === 'forks');
+      expect(forksRow, 'the Forks row is a direct child of the scroll area').to.exist;
+      expect(
+        kids.indexOf(forksRow as HTMLElement),
+        'the Forks row sits directly under the GitHub label',
+      ).to.equal(kids.indexOf(githubLabel!) + 1);
+      // The Workspace block ends before the GitHub label: the Forks row is NOT
+      // inside the mode block anymore.
+      const brIdx = kids.findIndex((k) => k.getAttribute?.('data-view') === 'branches-review');
+      expect(kids.indexOf(githubLabel!), 'GitHub section after the Workspace rows').to.be.greaterThan(brIdx);
     });
 
     it('clicking a mode row dispatches mode-change with the mode as detail', async () => {

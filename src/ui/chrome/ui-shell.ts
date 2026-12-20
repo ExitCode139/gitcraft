@@ -6259,7 +6259,9 @@ export class AppShell extends LitElement {
                            GitHub-API driven, nothing cloned. Conditionally
                            mounted like the other center modes. -->
                       <div class="center-mode-pane">
-                        <ui-forks></ui-forks>
+                        <ui-forks
+                          @open-provider-connection=${this.handleOpenProviderConnection}
+                        ></ui-forks>
                       </div>
                     `
                   : ''}

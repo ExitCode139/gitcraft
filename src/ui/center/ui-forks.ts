@@ -246,7 +246,8 @@ export class UiForks extends LitElement {
         font-size: 13px;
       }
 
-      .state .retry {
+      .state .retry,
+      .state .connect {
         padding: 7px 14px;
         border: 1px solid var(--border);
         border-radius: var(--radius-md);
@@ -370,6 +371,18 @@ export class UiForks extends LitElement {
     this.requestUpdate();
   }
 
+  /** Ask the host to open the GitHub integration dialog so the user can
+   *  connect — the same composed contract the PR list's connect button uses. */
+  private handleConnect(): void {
+    this.dispatchEvent(
+      new CustomEvent('open-provider-connection', {
+        detail: { provider: 'github' },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
   /** The row's behind/ahead line, or its status-fetch error. */
   private statusText(row: ForkRow): string {
     if (row.statusError) return row.statusError;
@@ -435,8 +448,13 @@ export class UiForks extends LitElement {
 
         ${this.notConnected
           ? html`<div class="state" data-testid="not-connected">
-              GitHub is not connected. Connect your GitHub account in the integrations
-              manager to list and sync your forks.
+              <span>
+                GitHub is not connected. Connect your GitHub account to list and
+                sync your forks.
+              </span>
+              <button class="connect" data-testid="connect-github-btn" @click=${this.handleConnect}>
+                Connect GitHub…
+              </button>
             </div>`
           : this.error
             ? html`<div class="state" data-testid="forks-error">

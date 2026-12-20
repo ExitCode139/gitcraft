@@ -107,13 +107,18 @@ describe('ui-sidebar Forks mode row', () => {
     expect(row?.textContent ?? '').to.contain('Forks');
   });
 
-  it('places Forks after Branches Review in the mode block', async () => {
+  it('places Forks in its own GitHub section after the Workspace block', async () => {
     const el = await renderPanel();
-    const rows = Array.from(el.shadowRoot!.querySelectorAll('.side-row[data-view]')) as HTMLElement[];
-    const brIdx = rows.findIndex((r) => r.getAttribute('data-view') === 'branches-review');
-    const fkIdx = rows.findIndex((r) => r.getAttribute('data-view') === 'forks');
-    expect(brIdx, 'Branches Review row present').to.be.greaterThan(-1);
-    expect(fkIdx, 'Forks after Branches Review').to.be.greaterThan(brIdx);
+    const scroll = el.shadowRoot!.querySelector('.side-scroll')!;
+    const kids = Array.from(scroll.children);
+    const githubLabel = kids.findIndex(
+      (k) => k.classList.contains('sec-label') && k.textContent?.trim().startsWith('GitHub'),
+    );
+    const fkIdx = kids.findIndex((k) => k.getAttribute('data-view') === 'forks');
+    expect(githubLabel, 'GitHub section label present').to.be.greaterThan(-1);
+    expect(fkIdx, 'the Forks row sits directly under the GitHub label').to.equal(githubLabel + 1);
+    const brIdx = kids.findIndex((k) => k.getAttribute('data-view') === 'branches-review');
+    expect(githubLabel, 'GitHub section after the Workspace rows').to.be.greaterThan(brIdx);
   });
 
   it('clicking the row announces mode-change forks', async () => {
