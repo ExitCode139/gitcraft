@@ -9,16 +9,44 @@ Tower-inspired interaction experience. Upstream attribution: see [NOTICE](NOTICE
 
 ## Status
 
-Early development (P0). The architecture, interaction targets, and AI strategy
-are documented in [docs/DESIGN.md](docs/DESIGN.md).
+Active development — current release tag: [v0.3.0](https://github.com/ExitCode139/gitcraft/tags).
+The architecture, interaction targets, and AI strategy are documented in
+[docs/DESIGN.md](docs/DESIGN.md); per-wave design docs live in
+`docs/superpowers/specs/`.
 
-## Features (inherited from the upstream base)
+## Features
 
-- Commit graph, diff viewer, blame, hunk-level staging
-- Interactive rebase, cherry-pick, worktrees, submodules, Git LFS
-- GitHub / GitLab / Azure DevOps / Bitbucket integration
-- AI commit message generation (API providers + local servers)
-- Command palette, keyboard-first navigation
+**Repository work**
+
+- Commit graph with branch/tag decoration
+- Working-copy view with hunk-level staging and a diff viewer
+- Commit details dock with a resizable split; cherry-pick and interactive rebase
+- Blame and Git LFS support
+- Worktrees and submodules as first-class sidebar sections
+- Stashes, tags, and a Branches Review mode (base/compare with changed files)
+
+**AI — bring your own provider**
+
+- Commit message generation streamed token-by-token into the commit box
+- 13 providers: hosted APIs, local servers (unsloth/strata presets), and CLI
+  proxies (claude / codex / gemini / pi / opencode)
+- Per-request provider picker, fail-closed network gating, security locks
+
+**Integrations & navigation**
+
+- GitHub / GitLab / Azure DevOps / Bitbucket: OAuth, PR list and detail views
+- Forks: bulk-sync center mode plus a dedicated GitHub sidebar section
+- Command palette, keyboard-first navigation, and an output panel that logs
+  every git invocation
+
+## Design system
+
+- Typography: Geist Variable + JetBrains Mono Variable, self-hosted (SIL OFL
+  1.1), 13px base scale with tabular numerals
+- Icons: vendored Lucide subset (ISC — see `src/ui/ICONS-LICENSE.txt`), one
+  app-wide stroke weight
+- Light and dark themes share a single retuned palette: Primer-style neutrals
+  with one restrained accent per theme
 
 ## Development
 
@@ -29,10 +57,19 @@ NASM (for the vendored OpenSSL build).
 npm install
 npm run tauri:dev    # dev run
 npm test             # contract + unit tests
+npm run typecheck    # tsc (app + e2e)
+npm run test:e2e     # Playwright e2e (see e2e/README.md)
 npm run build        # production frontend build
 ```
+
+At v0.3.0 the suite stands at 6,875 unit tests and 1,533 e2e tests.
+
+> Note for Windows: run a fresh `npm.cmd run dev` and let it warm up before a
+> full e2e sweep — a stale dev server's HMR-stamped module graph breaks
+> dynamic-import-based specs (see the ledger in `.superpowers/`).
 
 ## License
 
 MIT — see [LICENSE](LICENSE). The upstream copyright notice is retained per the
-MIT terms.
+MIT terms. Bundled open assets keep their licenses: Geist / JetBrains Mono
+(SIL OFL 1.1), Lucide icons (ISC).
