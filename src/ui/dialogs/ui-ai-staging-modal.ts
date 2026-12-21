@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import '../common/ui-modal.ts';
 import * as gitService from '../../services/git.service.ts';
@@ -287,7 +288,7 @@ export class UiAiStagingModal extends LitElement {
           this.hunkGroups = result.data;
         } else {
           this.hunkGroups = [];
-          this.error = result.error?.message ?? 'Failed to suggest hunk splits';
+          this.error = result.error?.message ?? msg('Failed to suggest hunk splits');
         }
       } else {
         const result = await suggestFixupTargets(this.repositoryPath);
@@ -295,11 +296,11 @@ export class UiAiStagingModal extends LitElement {
           this.fixupTargets = result.data;
         } else {
           this.fixupTargets = [];
-          this.error = result.error?.message ?? 'Failed to suggest fixup targets';
+          this.error = result.error?.message ?? msg('Failed to suggest fixup targets');
         }
       }
     } catch (err) {
-      this.error = err instanceof Error ? err.message : 'Unexpected error';
+      this.error = err instanceof Error ? err.message : msg('Unexpected error');
     } finally {
       this.loading = false;
     }
@@ -316,7 +317,7 @@ export class UiAiStagingModal extends LitElement {
       if (result.success) {
         const stagedCount = result.data ?? group.hunks.length;
         showToast(
-          `Staged ${stagedCount} ${stagedCount === 1 ? 'hunk' : 'hunks'} for "${group.commitMessage}"`,
+          msg(str`Staged ${stagedCount} ${stagedCount === 1 ? msg('hunk') : msg('hunks')} for "${group.commitMessage}"`),
           'success',
         );
         this.dispatchEvent(
@@ -334,12 +335,12 @@ export class UiAiStagingModal extends LitElement {
         window.dispatchEvent(new CustomEvent('status-refresh'));
         await this.loadCurrentMode();
       } else {
-        const message = result.error?.message ?? 'Failed to stage hunk group';
+        const message = result.error?.message ?? msg('Failed to stage hunk group');
         this.error = message;
         showToast(message, 'error');
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to stage hunk group';
+      const message = err instanceof Error ? err.message : msg('Failed to stage hunk group');
       this.error = message;
       showToast(message, 'error');
     } finally {
@@ -365,7 +366,7 @@ export class UiAiStagingModal extends LitElement {
         });
         if (!stageResult.success) {
           const message =
-            stageResult.error?.message ?? 'Failed to stage overlapping files for fixup';
+            stageResult.error?.message ?? msg('Failed to stage overlapping files for fixup');
           this.error = message;
           showToast(message, 'error');
           return;
@@ -378,7 +379,7 @@ export class UiAiStagingModal extends LitElement {
       });
 
       if (result.success) {
-        showToast(`Created fixup commit for ${target.shortOid}`, 'success');
+        showToast(msg(str`Created fixup commit for ${target.shortOid}`), 'success');
         this.dispatchEvent(
           new CustomEvent('commit-created', {
             detail: {
@@ -405,12 +406,12 @@ export class UiAiStagingModal extends LitElement {
         );
         this.close();
       } else {
-        const message = result.error?.message ?? 'Failed to create fixup commit';
+        const message = result.error?.message ?? msg('Failed to create fixup commit');
         this.error = message;
         showToast(message, 'error');
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to create fixup commit';
+      const message = err instanceof Error ? err.message : msg('Failed to create fixup commit');
       this.error = message;
       showToast(message, 'error');
     } finally {
@@ -426,19 +427,19 @@ export class UiAiStagingModal extends LitElement {
 
   private renderHunkSplitTab() {
     if (this.loading) {
-      return html`<div class="loading-state">Analyzing diff hunks for atomic commit groups...</div>`;
+      return html`<div class="loading-state">${msg('Analyzing diff hunks for atomic commit groups...')}</div>`;
     }
 
     if (this.hunkGroups.length === 0) {
       return html`
         <div class="empty-state">
-          <span>No diff hunks available to split.</span>
+          <span>${msg('No diff hunks available to split.')}</span>
         </div>
       `;
     }
 
     return html`
-      <div class="cards-list" role="list" aria-label="Suggested hunk split groups">
+      <div class="cards-list" role="list" aria-label=${msg('Suggested hunk split groups')}>
         ${this.hunkGroups.map(
           (group, idx) => html`
             <div class="card hunk-group-card" role="listitem">
@@ -450,8 +451,8 @@ export class UiAiStagingModal extends LitElement {
                   @click=${() => this.handleStageHunkGroup(group, idx)}
                 >
                   ${this.applyingIndex === idx
-                    ? 'Staging...'
-                    : 'Stage Hunks & Fill Message'}
+                    ? msg('Staging...')
+                    : msg('Stage Hunks & Fill Message')}
                 </button>
               </div>
               <div class="card-subtitle">${group.description}</div>
@@ -480,19 +481,19 @@ export class UiAiStagingModal extends LitElement {
 
   private renderFixupTab() {
     if (this.loading) {
-      return html`<div class="loading-state">Analyzing recent commits for fixup targets...</div>`;
+      return html`<div class="loading-state">${msg('Analyzing recent commits for fixup targets...')}</div>`;
     }
 
     if (this.fixupTargets.length === 0) {
       return html`
         <div class="empty-state">
-          <span>No matching recent commits found for fixup targeting.</span>
+          <span>${msg('No matching recent commits found for fixup targeting.')}</span>
         </div>
       `;
     }
 
     return html`
-      <div class="cards-list" role="list" aria-label="Suggested fixup targets">
+      <div class="cards-list" role="list" aria-label=${msg('Suggested fixup targets')}>
         ${this.fixupTargets.map(
           (target, idx) => html`
             <div class="card fixup-target-card" role="listitem">
@@ -504,20 +505,19 @@ export class UiAiStagingModal extends LitElement {
                   @click=${() => this.handleCreateFixupCommit(target, idx)}
                 >
                   ${this.applyingIndex === idx
-                    ? 'Creating...'
+                    ? msg('Creating...')
                     : this.stagedCount === 0 && target.overlappingFiles.length > 0
-                      ? 'Stage & Create fixup! Commit'
-                      : 'Create fixup! Commit'}
+                      ? msg('Stage & Create fixup! Commit')
+                      : msg('Create fixup! Commit')}
                 </button>
               </div>
               <div class="badges">
                 <span class="badge oid">${target.shortOid}</span>
                 <span class="badge ${this.confidenceClass(target.confidence)}">
-                  ${Math.round(target.confidence * 100)}% confidence
+                  ${msg(str`${Math.round(target.confidence * 100)}% confidence`)}
                 </span>
                 <span class="badge overlap-hunks-badge">
-                  ${target.overlappingHunks} overlapping
-                  ${target.overlappingHunks === 1 ? 'hunk' : 'hunks'}
+                  ${msg(str`${target.overlappingHunks} overlapping ${target.overlappingHunks === 1 ? msg('hunk') : msg('hunks')}`)}
                 </span>
                 <span class="badge overlap-files-badge">
                   ${target.overlappingFiles.join(', ')}
@@ -537,8 +537,8 @@ export class UiAiStagingModal extends LitElement {
   render() {
     const title =
       this.mode === 'hunk-split'
-        ? 'AI Hunk Split & Staging'
-        : 'Suggest Fixup Target';
+        ? msg('AI Hunk Split & Staging')
+        : msg('Suggest Fixup Target');
 
     return html`
       <ui-modal .open=${this.open} .modalTitle=${title} @close=${this.close}>
@@ -550,7 +550,7 @@ export class UiAiStagingModal extends LitElement {
               class="tab-btn tab-hunk-split ${this.mode === 'hunk-split' ? 'active' : ''}"
               @click=${() => this.switchMode('hunk-split')}
             >
-              Hunk Split
+              ${msg('Hunk Split')}
             </button>
             <button
               role="tab"
@@ -558,7 +558,7 @@ export class UiAiStagingModal extends LitElement {
               class="tab-btn tab-fixup ${this.mode === 'fixup' ? 'active' : ''}"
               @click=${() => this.switchMode('fixup')}
             >
-              Suggest Fixup Target
+              ${msg('Suggest Fixup Target')}
             </button>
           </div>
 
@@ -576,9 +576,9 @@ export class UiAiStagingModal extends LitElement {
             ?disabled=${this.loading}
             @click=${() => this.loadCurrentMode()}
           >
-            Refresh
+            ${msg('Refresh')}
           </button>
-          <button class="secondary-btn" @click=${this.close}>Close</button>
+          <button class="secondary-btn" @click=${this.close}>${msg('Close')}</button>
         </div>
       </ui-modal>
     `;

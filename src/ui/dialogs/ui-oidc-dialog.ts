@@ -11,6 +11,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { showToast } from '../../services/notification.service.ts';
 import { showConfirm } from '../../services/dialog.service.ts';
@@ -298,7 +299,7 @@ color: var(--text);
         // A failed/denied sign-in clears the pending spinner — surface the error
         // so the user isn't left staring at a silently reset form (dead-end).
         if (state.status === 'error') {
-          this.error = state.error ?? 'Enterprise SSO sign-in failed';
+          this.error = state.error ?? msg('Enterprise SSO sign-in failed');
           showToast(this.error, 'error');
           // The flow is over and can no longer emit `oauth-complete`, so release
           // the pinned target — otherwise a later completion would be attributed
@@ -395,7 +396,7 @@ color: var(--text);
         );
       }
     } catch (err) {
-      this.error = err instanceof Error ? err.message : 'Failed to load accounts';
+      this.error = err instanceof Error ? err.message : msg('Failed to load accounts');
     } finally {
       this.isLoading = false;
     }
@@ -446,7 +447,7 @@ color: var(--text);
   private async handleDiscover(): Promise<void> {
     const issuerUrl = this.issuerUrlInput.trim();
     if (!issuerUrl) {
-      this.error = 'Enter an issuer URL to discover.';
+      this.error = msg('Enter an issuer URL to discover.');
       return;
     }
 
@@ -456,7 +457,7 @@ color: var(--text);
       this.discovery = await oauthService.discoverOidcProvider(issuerUrl);
     } catch (err) {
       this.discovery = null;
-      this.error = err instanceof Error ? err.message : 'Failed to discover OIDC provider';
+      this.error = err instanceof Error ? err.message : msg('Failed to discover OIDC provider');
     } finally {
       this.isLoading = false;
     }
@@ -470,7 +471,7 @@ color: var(--text);
     const issuerUrl = this.issuerUrlInput.trim();
     const clientId = this.clientIdInput.trim();
     if (!issuerUrl || !clientId) {
-      this.error = 'Issuer URL and Client ID are required to sign in.';
+      this.error = msg('Issuer URL and Client ID are required to sign in.');
       return;
     }
 
@@ -542,7 +543,7 @@ color: var(--text);
       await unifiedProfileService.loadUnifiedProfiles();
       if (!targetAccountExists()) {
         this.error =
-          'The Enterprise SSO account was removed before sign-in completed. Please sign in again.';
+          msg('The Enterprise SSO account was removed before sign-in completed. Please sign in again.');
         showToast(this.error, 'error');
         return;
       }
@@ -613,7 +614,7 @@ color: var(--text);
           // keyring entry behind for an account that no longer exists.
           await credentialService.deleteAccountToken('oidc', existingAccount.id);
           this.error =
-            'The Enterprise SSO account was removed before sign-in completed. Please sign in again.';
+            msg('The Enterprise SSO account was removed before sign-in completed. Please sign in again.');
           showToast(this.error, 'error');
           return;
         }
@@ -676,8 +677,8 @@ color: var(--text);
         this.oauthState = { status: 'idle' };
         showToast(
           user?.preferredUsername
-            ? `Connected Enterprise SSO (${user.preferredUsername})`
-            : 'Connected Enterprise SSO account',
+            ? msg(str`Connected Enterprise SSO (${user.preferredUsername})`)
+            : msg('Connected Enterprise SSO account'),
           'success'
         );
         return;
@@ -691,18 +692,18 @@ color: var(--text);
       if (!wasOpen) {
         showToast(
           user?.preferredUsername
-            ? `Connected Enterprise SSO (${user.preferredUsername})`
-            : 'Connected Enterprise SSO account',
+            ? msg(str`Connected Enterprise SSO (${user.preferredUsername})`)
+            : msg('Connected Enterprise SSO account'),
           'success'
         );
       } else {
-        showToast('Connected Enterprise SSO account', 'success');
+        showToast(msg('Connected Enterprise SSO account'), 'success');
       }
     } catch (err) {
       if (targetAccountId && !targetAccountExists()) {
         await credentialService.deleteAccountToken('oidc', targetAccountId);
       }
-      this.error = err instanceof Error ? err.message : 'Failed to complete sign in';
+      this.error = err instanceof Error ? err.message : msg('Failed to complete sign in');
     } finally {
       this.isLoading = false;
     }
@@ -736,7 +737,7 @@ color: var(--text);
       this.connectedUser = null;
       this.accounts = getAccountsByType('oidc');
     } catch (err) {
-      this.error = err instanceof Error ? err.message : 'Failed to disconnect';
+      this.error = err instanceof Error ? err.message : msg('Failed to disconnect');
       showToast(this.error, 'error');
     } finally {
       this.isLoading = false;
@@ -747,10 +748,10 @@ color: var(--text);
     if (!this.selectedAccountId) return;
 
     const selected = this.accounts.find((a) => a.id === this.selectedAccountId);
-    const accountName = selected?.name ?? 'this account';
+    const accountName = selected?.name ?? msg('this account');
     const confirmed = await showConfirm(
-      'Delete Enterprise SSO Integration',
-      `Delete ${accountName}? The stored token will be removed and any profile that uses this account as its default will lose that reference.`,
+      msg('Delete Enterprise SSO Integration'),
+      msg(str`Delete ${accountName}? The stored token will be removed and any profile that uses this account as its default will lose that reference.`),
       'warning'
     );
     if (!confirmed) return;
@@ -781,17 +782,15 @@ color: var(--text);
       try {
         await credentialService.deleteAccountToken('oidc', accountId);
       } catch (tokenErr) {
-        const msg =
+        this.error =
           tokenErr instanceof Error
-            ? `Account deleted, but its stored token could not be removed: ${tokenErr.message}`
-            : 'Account deleted, but its stored token could not be removed.';
-        this.error = msg;
-        showToast(msg, 'error');
+            ? msg(str`Account deleted, but its stored token could not be removed: ${tokenErr.message}`)
+            : msg('Account deleted, but its stored token could not be removed.');
+        showToast(this.error, 'error');
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to delete integration';
-      this.error = msg;
-      showToast(msg, 'error');
+      this.error = err instanceof Error ? err.message : msg('Failed to delete integration');
+      showToast(this.error, 'error');
     } finally {
       this.isLoading = false;
     }
@@ -825,14 +824,14 @@ color: var(--text);
         </div>
         <div class="connection-actions">
           <button class="btn btn-danger" @click=${this.handleDisconnect} ?disabled=${this.isLoading}>
-            Disconnect
+            ${msg('Disconnect')}
           </button>
           <button
             class="btn btn-danger-outline"
             @click=${this.handleDeleteIntegration}
             ?disabled=${this.isLoading}
           >
-            Delete
+            ${msg('Delete')}
           </button>
         </div>
       </div>
@@ -849,11 +848,11 @@ color: var(--text);
           <div class="oauth-spinner"></div>
           <p>
             ${this.oauthState.status === 'exchanging'
-              ? 'Completing sign in...'
-              : 'Waiting for authorization...'}
+              ? msg('Completing sign in...')
+              : msg('Waiting for authorization...')}
           </p>
-          <p class="help-text">Complete the sign in in your browser</p>
-          <button class="btn" @click=${this.handleCancelOAuth}>Cancel</button>
+          <p class="help-text">${msg('Complete the sign in in your browser')}</p>
+          <button class="btn" @click=${this.handleCancelOAuth}>${msg('Cancel')}</button>
         </div>
       `;
     }
@@ -861,18 +860,18 @@ color: var(--text);
     return html`
       <div class="token-form">
         <div class="form-group">
-          <label>Display Name</label>
+          <label>${msg('Display Name')}</label>
           <input
             type="text"
-            placeholder="e.g., Acme SSO"
+            placeholder=${msg('e.g., Acme SSO')}
             .value=${this.nameInput}
             @input=${(e: Event) => (this.nameInput = (e.target as HTMLInputElement).value)}
           />
-          <span class="help-text">A label for this Enterprise SSO account.</span>
+          <span class="help-text">${msg('A label for this Enterprise SSO account.')}</span>
         </div>
 
         <div class="form-group">
-          <label>Issuer URL</label>
+          <label>${msg('Issuer URL')}</label>
           <input
             type="url"
             placeholder="https://auth.example.com"
@@ -883,16 +882,16 @@ color: var(--text);
             }}
           />
           <span class="help-text">
-            The OpenID Connect issuer. Discovery reads
+            ${msg('The OpenID Connect issuer. Discovery reads')}
             <code>/.well-known/openid-configuration</code>.
           </span>
         </div>
 
         <div class="form-group">
-          <label>Client ID</label>
+          <label>${msg('Client ID')}</label>
           <input
             type="text"
-            placeholder="your-client-id"
+            placeholder=${msg('your-client-id')}
             .value=${this.clientIdInput}
             @input=${(e: Event) => (this.clientIdInput = (e.target as HTMLInputElement).value)}
           />
@@ -902,14 +901,14 @@ color: var(--text);
           ? html`
               <div class="discovery">
                 <div class="discovery-row">
-                  <span class="key">Issuer</span><span>${this.discovery.issuer}</span>
+                  <span class="key">${msg('Issuer')}</span><span>${this.discovery.issuer}</span>
                 </div>
                 <div class="discovery-row">
-                  <span class="key">Authorization</span>
+                  <span class="key">${msg('Authorization')}</span>
                   <span>${this.discovery.authorizationEndpoint}</span>
                 </div>
                 <div class="discovery-row">
-                  <span class="key">Token</span><span>${this.discovery.tokenEndpoint}</span>
+                  <span class="key">${msg('Token')}</span><span>${this.discovery.tokenEndpoint}</span>
                 </div>
               </div>
             `
@@ -921,14 +920,14 @@ color: var(--text);
             @click=${this.handleDiscover}
             ?disabled=${this.isLoading || !this.issuerUrlInput.trim()}
           >
-            Discover
+            ${msg('Discover')}
           </button>
           <button
             class="btn btn-primary sign-in-btn"
             @click=${this.handleStartOAuth}
             ?disabled=${this.isLoading || !this.issuerUrlInput.trim() || !this.clientIdInput.trim()}
           >
-            Sign in
+            ${msg('Sign in')}
           </button>
           ${this.selectedAccountId
             ? html`
@@ -937,7 +936,7 @@ color: var(--text);
                   @click=${this.handleDeleteIntegration}
                   ?disabled=${this.isLoading}
                 >
-                  Delete Integration
+                  ${msg('Delete Integration')}
                 </button>
               `
             : nothing}
@@ -951,12 +950,12 @@ color: var(--text);
       <ui-modal
         .open=${this.open}
         ?backButton=${this.backButton}
-        modalTitle="Enterprise SSO (OIDC)"
+        modalTitle=${msg('Enterprise SSO (OIDC)')}
         @close=${this.handleClose}
       >
         <div class="content">
           ${this.attachToProfileName
-            ? html`<div class="attach-breadcrumb" data-testid="attach-breadcrumb">Adding to <strong>${this.attachToProfileName}</strong></div>`
+            ? html`<div class="attach-breadcrumb" data-testid="attach-breadcrumb">${msg('Adding to')} <strong>${this.attachToProfileName}</strong></div>`
             : nothing}
           ${this.accounts.length > 0 || this.connected
             ? html`

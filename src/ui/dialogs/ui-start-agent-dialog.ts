@@ -9,6 +9,7 @@
 
 import { html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
+import { msg, str } from '@lit/localize';
 import { sharedStyles, buttonStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import { showToast } from '../../services/notification.service.ts';
@@ -189,7 +190,7 @@ export class UiStartAgentDialog extends UiRepoScopedDialogBase {
         commit: this.baseRef.trim() || undefined,
       });
       if (!added.success) {
-        this.error = `Could not create the worktree: ${added.error?.message ?? 'Unknown error'}`;
+        this.error = msg(str`Could not create the worktree: ${added.error?.message ?? msg('Unknown error')}`);
         return;
       }
       // The branch list and worktree list changed.
@@ -207,7 +208,7 @@ export class UiStartAgentDialog extends UiRepoScopedDialogBase {
       dialogs.open('terminalPanel');
       if (session.status === 'failed') {
         showToast(
-          `Worktree "${branch}" was created, but the terminal could not start: ${session.error}`,
+          msg(str`Worktree "${branch}" was created, but the terminal could not start: ${session.error}`),
           'error',
         );
         this.busy = false;
@@ -217,11 +218,11 @@ export class UiStartAgentDialog extends UiRepoScopedDialogBase {
       const typed = await writeToTerminal(session, `${agentCommandLine(agent, shellKind(session.program))}\r`);
       if (!typed) {
         showToast(
-          `Worktree "${branch}" is ready, but ${agent.label} could not be started in the terminal`,
+          msg(str`Worktree "${branch}" is ready, but ${agent.label} could not be started in the terminal`),
           'error',
         );
       } else {
-        showToast(`${agent.label} started on "${branch}" in a new worktree`, 'success');
+        showToast(msg(str`${agent.label} started on "${branch}" in a new worktree`), 'success');
       }
       this.busy = false;
       this.close();
@@ -233,10 +234,10 @@ export class UiStartAgentDialog extends UiRepoScopedDialogBase {
   render() {
     const agent = AGENT_CLIS.find((a) => a.id === this.agentId) ?? AGENT_CLIS[0];
     return html`
-      <ui-modal .open=${this.open} modalTitle="Start Agent on a Task" @close=${() => this.close()}>
+      <ui-modal .open=${this.open} modalTitle=${msg('Start Agent on a Task')} @close=${() => this.close()}>
         <form @submit=${(e: Event) => void this.handleStart(e)}>
           <label>
-            Agent
+            ${msg('Agent')}
             <select
               class="agent-select"
               .value=${this.agentId}
@@ -248,14 +249,14 @@ export class UiStartAgentDialog extends UiRepoScopedDialogBase {
                 (a) => html`<option value=${a.id} ?selected=${a.id === this.agentId}>${a.label}</option>`,
               )}
             </select>
-            <span class="hint">Runs <code>${agent.bin}</code> from your shell. Not installed? <code>${agent.install}</code></span>
+            <span class="hint">${msg('Runs')} <code>${agent.bin}</code> ${msg('from your shell. Not installed?')} <code>${agent.install}</code></span>
           </label>
 
           <label>
-            Task
+            ${msg('Task')}
             <textarea
               class="task-input"
-              placeholder="What should the agent do?"
+              placeholder=${msg('What should the agent do?')}
               .value=${this.task}
               @input=${(e: Event) => {
                 this.task = (e.target as HTMLTextAreaElement).value;
@@ -265,7 +266,7 @@ export class UiStartAgentDialog extends UiRepoScopedDialogBase {
           </label>
 
           <label>
-            Issue (optional)
+            ${msg('Issue (optional)')}
             <input
               type="text"
               class="issue-input"
@@ -276,12 +277,12 @@ export class UiStartAgentDialog extends UiRepoScopedDialogBase {
                 this.syncDerived();
               }}
             />
-            <span class="hint">Included at the top of the agent's prompt.</span>
+            <span class="hint">${msg("Included at the top of the agent's prompt.")}</span>
           </label>
 
           <div class="row">
             <label>
-              New branch
+              ${msg('New branch')}
               <input
                 type="text"
                 class="branch-input"
@@ -297,7 +298,7 @@ export class UiStartAgentDialog extends UiRepoScopedDialogBase {
                 : nothing}
             </label>
             <label>
-              Start from
+              ${msg('Start from')}
               <input
                 type="text"
                 class="base-input"
@@ -310,7 +311,7 @@ export class UiStartAgentDialog extends UiRepoScopedDialogBase {
           </div>
 
           <label>
-            Worktree folder
+            ${msg('Worktree folder')}
             <input
               type="text"
               class="path-input"
@@ -320,17 +321,17 @@ export class UiStartAgentDialog extends UiRepoScopedDialogBase {
                 this.pathEdited = true;
               }}
             />
-            <span class="hint">The agent works here, so your current checkout is never touched.</span>
+            <span class="hint">${msg('The agent works here, so your current checkout is never touched.')}</span>
           </label>
 
           ${this.error ? html`<div class="error" role="alert">${this.error}</div>` : nothing}
 
           <div class="footer">
             <button type="button" class="btn btn-secondary" ?disabled=${this.busy} @click=${() => this.close()}>
-              Cancel
+              ${msg('Cancel')}
             </button>
             <button type="submit" class="btn btn-primary start-btn" ?disabled=${!this.canStart}>
-              ${this.busy ? 'Starting…' : 'Start Agent'}
+              ${this.busy ? msg('Starting…') : msg('Start Agent')}
             </button>
           </div>
         </form>

@@ -11,6 +11,7 @@
 
 import { html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
+import { msg, str } from '@lit/localize';
 import { sharedStyles, buttonStyles } from '../../styles/shared-styles.ts';
 import {
   formatElapsed,
@@ -32,17 +33,29 @@ interface EndedSession {
   endedAt: number;
 }
 
-const STATE_LABEL: Record<AgentSession['state'], string> = {
-  working: 'Working',
-  waiting: 'Waiting for input',
-  running: 'Running',
-};
+// Getter functions, not a module-level map: msg() must run at RENDER time,
+// not at module load, or these would freeze at the startup locale.
+function stateLabel(state: AgentSession['state']): string {
+  switch (state) {
+    case 'working':
+      return msg('Working');
+    case 'waiting':
+      return msg('Waiting for input');
+    case 'running':
+      return msg('Running');
+  }
+}
 
-const STATE_HINT: Record<AgentSession['state'], string> = {
-  working: 'A turn is in progress',
-  waiting: 'Finished its turn and is waiting for you',
-  running: 'Turn state is shown once automatic Claude Code checkpoints are turned on for this repository',
-};
+function stateHint(state: AgentSession['state']): string {
+  switch (state) {
+    case 'working':
+      return msg('A turn is in progress');
+    case 'waiting':
+      return msg('Finished its turn and is waiting for you');
+    case 'running':
+      return msg('Turn state is shown once automatic Claude Code checkpoints are turned on for this repository');
+  }
+}
 
 @customElement('ui-agent-sessions-dialog')
 export class UiAgentSessionsDialog extends UiRepoScopedDialogBase {
@@ -232,7 +245,7 @@ export class UiAgentSessionsDialog extends UiRepoScopedDialogBase {
       const result = await listAgentSessions(repoPath);
       if (!this.open || repoPath !== this.pinnedRepoPath) return;
       if (!result.success || !result.data) {
-        this.loadError = result.error?.message ?? 'Failed to list agent sessions';
+        this.loadError = result.error?.message ?? msg('Failed to list agent sessions');
         return;
       }
       this.loadError = null;
@@ -261,7 +274,7 @@ export class UiAgentSessionsDialog extends UiRepoScopedDialogBase {
   private async openTerminal(session: AgentSession): Promise<void> {
     const result = await gitService.openTerminal(session.worktreePath);
     if (!result.success) {
-      showToast(result.error?.message ?? 'Failed to open terminal', 'error');
+      showToast(result.error?.message ?? msg('Failed to open terminal'), 'error');
     }
   }
 
@@ -278,18 +291,18 @@ export class UiAgentSessionsDialog extends UiRepoScopedDialogBase {
   }
 
   private renderWhere(s: AgentSession) {
-    const place = s.isMainWorktree ? 'main checkout' : s.worktreePath;
+    const place = s.isMainWorktree ? msg('main checkout') : s.worktreePath;
     return html`
       <span class="where" title=${s.cwd}>
-        ${s.branch ? html`<span class="branch">${s.branch}</span> · ` : html`detached HEAD · `}${place}
+        ${s.branch ? html`<span class="branch">${s.branch}</span> · ` : html`${msg('detached HEAD')} · `}${place}
       </span>
     `;
   }
 
   private renderChanged(s: AgentSession): string {
-    if (s.changedFiles === null) return 'changes unknown';
-    if (s.changedFiles === 0) return 'no uncommitted changes';
-    return `${s.changedFiles} changed file${s.changedFiles === 1 ? '' : 's'}`;
+    if (s.changedFiles === null) return msg('changes unknown');
+    if (s.changedFiles === 0) return msg('no uncommitted changes');
+    return msg(str`${s.changedFiles} changed file${s.changedFiles === 1 ? '' : 's'}`);
   }
 
   private renderSession(s: AgentSession) {
@@ -298,27 +311,27 @@ export class UiAgentSessionsDialog extends UiRepoScopedDialogBase {
         <div class="info">
           <div class="title-row">
             <span class="agent">${s.agent}</span>
-            <span class="state ${s.state}" title=${STATE_HINT[s.state]}>${STATE_LABEL[s.state]}</span>
+            <span class="state ${s.state}" title=${stateHint(s.state)}>${stateLabel(s.state)}</span>
           </div>
           ${this.renderWhere(s)}
           <span class="meta" title=${`PID ${s.pid}: ${s.command}`}>
-            ${this.renderChanged(s)} · running ${formatElapsed(s.elapsedSecs)}
+            ${this.renderChanged(s)} · ${msg('running')} ${formatElapsed(s.elapsedSecs)}
           </span>
         </div>
         ${!this.isCurrentWorktree(s.worktreePath)
           ? html`
               <button
                 class="btn btn-secondary open-tab-btn"
-                title="Open this worktree in a GitCraft tab"
+                title=${msg('Open this worktree in a GitCraft tab')}
                 @click=${() => void this.openWorktreeTab(s)}
-              >Open Tab</button>
+              >${msg('Open Tab')}</button>
             `
           : nothing}
         <button
           class="btn btn-secondary terminal-btn"
-          title="Open a terminal in this worktree"
+          title=${msg('Open a terminal in this worktree')}
           @click=${() => void this.openTerminal(s)}
-        >Terminal</button>
+        >${msg('Terminal')}</button>
       </li>
     `;
   }
@@ -330,18 +343,18 @@ export class UiAgentSessionsDialog extends UiRepoScopedDialogBase {
         <div class="info">
           <div class="title-row">
             <span class="agent">${s.agent}</span>
-            <span class="state">Ended</span>
+            <span class="state">${msg('Ended')}</span>
           </div>
           ${this.renderWhere(s)}
-          <span class="meta">ran for ${formatElapsed(s.elapsedSecs)}</span>
+          <span class="meta">${msg(str`ran for ${formatElapsed(s.elapsedSecs)}`)}</span>
         </div>
         ${!this.isCurrentWorktree(s.worktreePath)
           ? html`
               <button
                 class="btn btn-secondary open-tab-btn"
-                title="Open this worktree in a GitCraft tab to review the agent's changes"
+                title=${msg("Open this worktree in a GitCraft tab to review the agent's changes")}
                 @click=${() => void this.openWorktreeTab(s)}
-              >Open Tab</button>
+              >${msg('Open Tab')}</button>
             `
           : nothing}
       </li>
@@ -349,21 +362,19 @@ export class UiAgentSessionsDialog extends UiRepoScopedDialogBase {
   }
 
   private renderBody() {
-    if (this.loading) return html`<div class="loading">Looking for agents…</div>`;
+    if (this.loading) return html`<div class="loading">${msg('Looking for agents…')}</div>`;
     if (this.loadError && !this.loaded) {
       return html`
         <div class="error-state">
           ${this.loadError}
-          <div><button class="btn btn-secondary retry-btn" @click=${() => void this.refresh()}>Retry</button></div>
+          <div><button class="btn btn-secondary retry-btn" @click=${() => void this.refresh()}>${msg('Retry')}</button></div>
         </div>
       `;
     }
     if (this.sessions.length === 0 && this.ended.length === 0) {
       return html`
         <div class="empty-state">
-          No coding agents are running in this repository or its worktrees.
-          Claude Code, Codex CLI, Copilot CLI, Gemini CLI and Aider appear here as soon as
-          they start.
+          ${msg('No coding agents are running in this repository or its worktrees. Claude Code, Codex CLI, Copilot CLI, Gemini CLI and Aider appear here as soon as they start.')}
         </div>
       `;
     }
@@ -378,19 +389,19 @@ export class UiAgentSessionsDialog extends UiRepoScopedDialogBase {
   render() {
     const count = this.sessions.length;
     return html`
-      <ui-modal .open=${this.open} modalTitle="Agent Sessions" @close=${() => this.close()}>
+      <ui-modal .open=${this.open} modalTitle=${msg('Agent Sessions')} @close=${() => this.close()}>
         <div class="content">
           <div class="toolbar">
             <span class="summary">
               ${this.loaded
-                ? `${count} running${this.ended.length ? ` · ${this.ended.length} ended` : ''} · updates automatically`
+                ? msg(str`${count} running${this.ended.length ? msg(str` · ${this.ended.length} ended`) : ''} · updates automatically`)
                 : ''}
               ${this.loadError && this.loaded
-                ? html` · <span class="stale-error">Last refresh failed: ${this.loadError}</span>`
+                ? html` · <span class="stale-error">${msg('Last refresh failed:')} ${this.loadError}</span>`
                 : nothing}
             </span>
             ${this.ended.length
-              ? html`<button class="btn btn-ghost clear-ended-btn" @click=${this.clearEnded}>Clear ended</button>`
+              ? html`<button class="btn btn-ghost clear-ended-btn" @click=${this.clearEnded}>${msg('Clear ended')}</button>`
               : nothing}
           </div>
           ${this.renderBody()}

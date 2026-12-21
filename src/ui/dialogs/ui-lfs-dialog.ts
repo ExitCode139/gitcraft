@@ -5,6 +5,7 @@
 
 import { html, css } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
+import { msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import { showConfirm } from '../../services/dialog.service.ts';
@@ -528,13 +529,13 @@ export class UiLfsDialog extends UiRepoScopedDialogBase {
       } else {
         this.status = null;
         this.files = [];
-        this.error = result.error?.message || 'Failed to load LFS status';
+        this.error = result.error?.message || msg('Failed to load LFS status');
       }
     } catch (err) {
       if (repoPath !== this.pinnedRepoPath) return;
       this.status = null;
       this.files = [];
-      this.error = err instanceof Error ? err.message : 'Failed to load LFS status';
+      this.error = err instanceof Error ? err.message : msg('Failed to load LFS status');
     } finally {
       if (repoPath === this.pinnedRepoPath) {
         this.loading = false;
@@ -556,14 +557,14 @@ export class UiLfsDialog extends UiRepoScopedDialogBase {
       } else {
         this.files = [];
         if (!result.success && !this.error) {
-          this.error = result.error?.message || 'Failed to load LFS files';
+          this.error = result.error?.message || msg('Failed to load LFS files');
         }
       }
     } catch (err) {
       if (repoPath !== this.pinnedRepoPath) return;
       this.files = [];
       if (!this.error) {
-        this.error = err instanceof Error ? err.message : 'Failed to load LFS files';
+        this.error = err instanceof Error ? err.message : msg('Failed to load LFS files');
       }
     }
   }
@@ -585,11 +586,11 @@ export class UiLfsDialog extends UiRepoScopedDialogBase {
     if (result.success) {
       // Says what actually happened: `git lfs install` sets hooks and config
       // but writes no .gitattributes, so nothing is tracked yet.
-      this.success = 'Git LFS hooks installed — add a pattern below to start tracking files';
+      this.success = msg('Git LFS hooks installed — add a pattern below to start tracking files');
       await this.loadStatus(repoPath);
       this.dispatchRepoEvent('lfs-changed', repoPath || this.repositoryPath);
     } else {
-      this.error = result.error?.message || 'Failed to initialize LFS';
+      this.error = result.error?.message || msg('Failed to initialize LFS');
     }
     } finally {
       this.loading = false;
@@ -623,12 +624,12 @@ export class UiLfsDialog extends UiRepoScopedDialogBase {
       // Untrack did not, and the pattern list is long enough that a row
       // appearing or vanishing is not by itself a signal. The dialog stays
       // open, so it gets the same inline message its siblings use.
-      this.success = `Now tracking ${pattern}`;
+      this.success = msg(str`Now tracking ${pattern}`);
       this.newPattern = '';
       await this.loadStatus(repoPath);
       this.dispatchRepoEvent('lfs-changed', repoPath || this.repositoryPath);
     } else {
-      this.error = result.error?.message || 'Failed to track pattern';
+      this.error = result.error?.message || msg('Failed to track pattern');
     }
     } finally {
       this.loading = false;
@@ -658,11 +659,11 @@ export class UiLfsDialog extends UiRepoScopedDialogBase {
 
     if (result.success) {
       // Same asymmetry as handleTrack — see the note there.
-      this.success = `No longer tracking ${pattern}`;
+      this.success = msg(str`No longer tracking ${pattern}`);
       await this.loadStatus(repoPath);
       this.dispatchRepoEvent('lfs-changed', repoPath || this.repositoryPath);
     } else {
-      this.error = result.error?.message || 'Failed to untrack pattern';
+      this.error = result.error?.message || msg('Failed to untrack pattern');
     }
     } finally {
       this.loading = false;
@@ -691,12 +692,12 @@ export class UiLfsDialog extends UiRepoScopedDialogBase {
     const result = await gitService.lfsPull(repoPath);
 
     if (result.success) {
-      this.success = 'LFS files pulled successfully';
+      this.success = msg('LFS files pulled successfully');
       await this.loadFiles(repoPath);
       this.dispatchRepoEvent('lfs-changed', repoPath || this.repositoryPath);
     } else if (!gitService.isNetworkGateRefusal(result.error)) {
       // The gate already said why; a declined confirm needs no message at all.
-      this.error = result.error?.message || 'Failed to pull LFS files';
+      this.error = result.error?.message || msg('Failed to pull LFS files');
     }
     } finally {
       this.loading = false;
@@ -733,9 +734,8 @@ export class UiLfsDialog extends UiRepoScopedDialogBase {
     // verify the objects exist on the remote first, so blobs from a commit that
     // was never pushed can be deleted with no copy left anywhere.
     const confirmed = await showConfirm(
-      'Prune LFS Files',
-      'This permanently deletes local LFS objects that recent commits do not ' +
-        'reference. Objects that were never pushed cannot be recovered. Continue?',
+      msg('Prune LFS Files'),
+      msg('This permanently deletes local LFS objects that recent commits do not reference. Objects that were never pushed cannot be recovered. Continue?'),
       'warning'
     );
 
@@ -758,11 +758,11 @@ export class UiLfsDialog extends UiRepoScopedDialogBase {
       const result = await gitService.lfsPrune(repoPath);
 
       if (result.success) {
-        this.success = result.data || 'LFS files pruned';
+        this.success = result.data || msg('LFS files pruned');
         await this.loadStatus(repoPath);
         this.dispatchRepoEvent('lfs-changed', repoPath || this.repositoryPath);
       } else {
-        this.error = result.error?.message || 'Failed to prune LFS files';
+        this.error = result.error?.message || msg('Failed to prune LFS files');
       }
     } finally {
       this.loading = false;
@@ -815,7 +815,7 @@ export class UiLfsDialog extends UiRepoScopedDialogBase {
           </div>
 
           <div class="dialog-content">
-            ${this.loading ? html`<div class="loading">Loading...</div>` : ''}
+            ${this.loading ? html`<div class="loading">${msg('Loading...')}</div>` : ''}
 
             ${this.error ? html`<div class="message error">${this.error}</div>` : ''}
 
@@ -830,7 +830,7 @@ export class UiLfsDialog extends UiRepoScopedDialogBase {
               @click=${this.handleClose}
               ?disabled=${this.operationInFlight}
             >
-              Close
+              ${msg('Close')}
             </button>
           </div>
         </div>
@@ -847,10 +847,10 @@ export class UiLfsDialog extends UiRepoScopedDialogBase {
     if (!this.status.installed) {
       return html`
         <div class="message warning">
-          Git LFS is not installed. Please install it to manage large files.
+          ${msg('Git LFS is not installed. Please install it to manage large files.')}
           <br><br>
           <a href="https://git-lfs.github.io/" @click=${handleExternalLink} style="color: inherit; text-decoration: underline;">
-            Learn more about Git LFS
+            ${msg('Learn more about Git LFS')}
           </a>
         </div>
       `;
@@ -859,9 +859,9 @@ export class UiLfsDialog extends UiRepoScopedDialogBase {
     return html`
       <div class="status-section">
         <div class="status-header">
-          <span class="status-title">Status</span>
+          <span class="status-title">${msg('Status')}</span>
           <span class="status-badge ${this.status.enabled ? 'enabled' : 'disabled'}">
-            ${this.status.enabled ? 'Enabled' : 'Not configured'}
+            ${this.status.enabled ? msg('Enabled') : msg('Not configured')}
           </span>
         </div>
         <div style="font-size: var(--font-size-xs); color: var(--text-3);">
@@ -872,18 +872,18 @@ export class UiLfsDialog extends UiRepoScopedDialogBase {
               <div class="status-stats">
                 <div class="stat">
                   <div class="stat-value">${this.status.fileCount}</div>
-                  <div class="stat-label">Files</div>
+                  <div class="stat-label">${msg('Files')}</div>
                 </div>
                 <div class="stat">
                   <div class="stat-value">${this.formatSize(this.status.totalSize)}</div>
-                  <div class="stat-label">Total size</div>
+                  <div class="stat-label">${msg('Total size')}</div>
                 </div>
               </div>
             `
           : html`
               <div class="actions">
                 <button class="btn btn-primary" @click=${this.handleInit} ?disabled=${this.loading || this.pruning || this.maintenanceBlocked}>
-                  Initialize LFS
+                  ${msg('Initialize LFS')}
                 </button>
               </div>
             `}
@@ -901,18 +901,18 @@ export class UiLfsDialog extends UiRepoScopedDialogBase {
         ? html`
             <div class="section">
               <div class="section-header">
-                <span class="section-title">Tracked Patterns</span>
+                <span class="section-title">${msg('Tracked Patterns')}</span>
               </div>
               <div class="pattern-list">
                 ${patterns.length === 0
-                  ? html`<span class="empty-text">No patterns configured</span>`
+                  ? html`<span class="empty-text">${msg('No patterns configured')}</span>`
                   : patterns.map(
                       (p) => html`
                         <div class="pattern-item">
                           <span class="pattern-text">${p.pattern}</span>
                           <button
                             class="btn-icon danger"
-                            title="Remove"
+                            title=${msg('Remove')}
                             @click=${() => this.handleUntrack(p.pattern)}
                             ?disabled=${this.loading || this.pruning || this.maintenanceBlocked}
                           >
@@ -943,7 +943,7 @@ export class UiLfsDialog extends UiRepoScopedDialogBase {
                   @click=${this.handleTrack}
                   ?disabled=${this.loading || this.pruning || this.maintenanceBlocked || !this.newPattern}
                 >
-                  Track
+                  ${msg('Track')}
                 </button>
               </div>
             </div>
@@ -955,14 +955,14 @@ export class UiLfsDialog extends UiRepoScopedDialogBase {
 
             <div class="section">
               <div class="section-header">
-                <span class="section-title">LFS Files (${this.files.length})</span>
+                <span class="section-title">${msg(str`LFS Files (${this.files.length})`)}</span>
                 <button
                   class="btn btn-secondary btn-sm"
                   @click=${() => {
                     this.showFiles = !this.showFiles;
                   }}
                 >
-                  ${this.showFiles ? 'Hide' : 'Show'}
+                  ${this.showFiles ? msg('Hide') : msg('Show')}
                 </button>
               </div>
               ${this.showFiles
@@ -970,7 +970,7 @@ export class UiLfsDialog extends UiRepoScopedDialogBase {
                     <div class="files-list">
                       ${this.files.length === 0
                         ? html`<div style="padding: var(--spacing-md); color: var(--text-3); text-align: center;">
-                            No LFS files
+                            ${msg('No LFS files')}
                           </div>`
                         : this.files.map(
                             (f) => html`
@@ -994,7 +994,7 @@ export class UiLfsDialog extends UiRepoScopedDialogBase {
                   <polyline points="7 10 12 15 17 10"/>
                   <line x1="12" y1="15" x2="12" y2="3"/>
                 </svg>
-                Pull Files
+                ${msg('Pull Files')}
               </button>
               <button
                 class="btn btn-secondary"
@@ -1005,7 +1005,7 @@ export class UiLfsDialog extends UiRepoScopedDialogBase {
                   <polyline points="3 6 5 6 21 6"/>
                   <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
                 </svg>
-                Prune Old Files
+                ${msg('Prune Old Files')}
               </button>
             </div>
           `

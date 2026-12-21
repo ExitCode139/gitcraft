@@ -5,6 +5,7 @@
 
 import { LitElement, html, css } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
+import { msg } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import '../common/ui-modal.ts';
 import type { UiModal } from '../common/ui-modal.ts';
@@ -96,8 +97,11 @@ export class UiPromptDialog extends LitElement {
   @state() private message = '';
   @state() private value = '';
   @state() private placeholder = '';
-  @state() private confirmLabel = 'OK';
-  @state() private cancelLabel = 'Cancel';
+  // Default button labels are wrapped in open() (call time), not here: the
+  // field initializer would run at element construction, before the runtime
+  // locale is guaranteed to be resolved.
+  @state() private confirmLabel = '';
+  @state() private cancelLabel = '';
 
   private resolve: ((value: string | null) => void) | null = null;
 
@@ -124,8 +128,8 @@ export class UiPromptDialog extends LitElement {
     this.message = options.message;
     this.value = options.defaultValue ?? '';
     this.placeholder = options.placeholder ?? '';
-    this.confirmLabel = options.confirmLabel ?? 'OK';
-    this.cancelLabel = options.cancelLabel ?? 'Cancel';
+    this.confirmLabel = options.confirmLabel ?? msg('OK');
+    this.cancelLabel = options.cancelLabel ?? msg('Cancel');
 
     const modal = this.shadowRoot?.querySelector<UiModal>('ui-modal');
     if (modal) {

@@ -5,6 +5,7 @@
 
 import { html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { msg } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import { showToast } from '../../services/notification.service.ts';
@@ -512,12 +513,12 @@ export class UiWorktreeDialog extends UiRepoScopedDialogBase {
         this.worktrees = result.data;
       } else {
         this.worktrees = [];
-        this.error = result.error?.message || 'Failed to load worktrees';
+        this.error = result.error?.message || msg('Failed to load worktrees');
       }
     } catch (err) {
       if (repoPath !== this.pinnedRepoPath) return;
       this.worktrees = [];
-      this.error = err instanceof Error ? err.message : 'Failed to load worktrees';
+      this.error = err instanceof Error ? err.message : msg('Failed to load worktrees');
     } finally {
       if (repoPath === this.pinnedRepoPath) {
         this.loading = false;
@@ -548,28 +549,28 @@ export class UiWorktreeDialog extends UiRepoScopedDialogBase {
         this.branches = result.data.filter((b) => !b.isRemote && !usedBranches.has(b.name));
       } else {
         this.branches = [];
-        showToast(result.error?.message || 'Failed to load branches', 'error');
+        showToast(result.error?.message || msg('Failed to load branches'), 'error');
       }
     } catch (err) {
       if (repoPath !== this.pinnedRepoPath) return;
       this.branches = [];
-      showToast(err instanceof Error ? err.message : 'Failed to load branches', 'error');
+      showToast(err instanceof Error ? err.message : msg('Failed to load branches'), 'error');
     }
   }
 
   private async handleAdd(): Promise<void> {
     if (!this.addPath) {
-      this.error = 'Path is required';
+      this.error = msg('Path is required');
       return;
     }
 
     if (!this.createNewBranch && !this.addBranch) {
-      this.error = 'Please select a branch or create a new one';
+      this.error = msg('Please select a branch or create a new one');
       return;
     }
 
     if (this.createNewBranch && !this.newBranchName) {
-      this.error = 'New branch name is required';
+      this.error = msg('New branch name is required');
       return;
     }
 
@@ -588,7 +589,7 @@ export class UiWorktreeDialog extends UiRepoScopedDialogBase {
 
     if (result.success) {
       const createdPath = result.data?.path ?? this.addPath;
-      this.success = 'Worktree added successfully';
+      this.success = msg('Worktree added successfully');
       this.addPath = '';
       this.addBranch = '';
       this.newBranchName = '';
@@ -606,7 +607,7 @@ export class UiWorktreeDialog extends UiRepoScopedDialogBase {
         await openOrSwitchWorktreeTab(createdPath);
       }
     } else {
-      this.error = result.error?.message || 'Failed to add worktree';
+      this.error = result.error?.message || msg('Failed to add worktree');
     }
     } finally {
       this.loading = false;
@@ -669,7 +670,7 @@ export class UiWorktreeDialog extends UiRepoScopedDialogBase {
 
       switch (outcome.status) {
         case 'removed':
-          this.success = 'Worktree removed';
+          this.success = msg('Worktree removed');
           this.error = '';
           await this.loadWorktrees(repoPath);
           await this.loadBranches(repoPath);
@@ -708,11 +709,11 @@ export class UiWorktreeDialog extends UiRepoScopedDialogBase {
       const result = await gitService.lockWorktree(repoPath, worktree.path);
 
       if (result.success) {
-        this.success = 'Worktree locked successfully';
+        this.success = msg('Worktree locked successfully');
         await this.loadWorktrees(repoPath);
         this.dispatchRepoEvent('worktrees-changed', repoPath || this.repositoryPath);
       } else {
-        this.error = result.error?.message || 'Failed to lock worktree';
+        this.error = result.error?.message || msg('Failed to lock worktree');
       }
     } finally {
       this.loading = false;
@@ -737,11 +738,11 @@ export class UiWorktreeDialog extends UiRepoScopedDialogBase {
       const result = await gitService.unlockWorktree(repoPath, worktree.path);
 
       if (result.success) {
-        this.success = 'Worktree unlocked successfully';
+        this.success = msg('Worktree unlocked successfully');
         await this.loadWorktrees(repoPath);
         this.dispatchRepoEvent('worktrees-changed', repoPath || this.repositoryPath);
       } else {
-        this.error = result.error?.message || 'Failed to unlock worktree';
+        this.error = result.error?.message || msg('Failed to unlock worktree');
       }
     } finally {
       this.loading = false;
@@ -765,12 +766,12 @@ export class UiWorktreeDialog extends UiRepoScopedDialogBase {
             closeRemovedWorktreeTab(wt.path);
           }
         }
-        this.success = 'Pruned stale worktrees';
+        this.success = msg('Pruned stale worktrees');
         await this.loadWorktrees(repoPath);
         await this.loadBranches(repoPath);
         this.dispatchRepoEvent('worktrees-changed', repoPath || this.repositoryPath);
       } else {
-        this.error = result.error?.message || 'Failed to prune worktrees';
+        this.error = result.error?.message || msg('Failed to prune worktrees');
       }
     } finally {
       this.loading = false;
@@ -790,7 +791,7 @@ export class UiWorktreeDialog extends UiRepoScopedDialogBase {
     if (worktree.isPrunable) return;
     const result = await gitService.openTerminal(worktree.path);
     if (!result.success) {
-      showToast(result.error?.message || 'Failed to open terminal', 'error');
+      showToast(result.error?.message || msg('Failed to open terminal'), 'error');
     }
   }
 
@@ -798,7 +799,7 @@ export class UiWorktreeDialog extends UiRepoScopedDialogBase {
     if (worktree.isPrunable) return;
     const result = await gitService.openFileManager(worktree.path);
     if (!result.success) {
-      showToast(result.error?.message || 'Failed to open file manager', 'error');
+      showToast(result.error?.message || msg('Failed to open file manager'), 'error');
     }
   }
 
@@ -816,7 +817,7 @@ export class UiWorktreeDialog extends UiRepoScopedDialogBase {
     if (this.worktrees.length === 0) {
       return html`
         <div class="empty-state">
-          <div>No worktrees found</div>
+          <div>${msg('No worktrees found')}</div>
         </div>
       `;
     }
@@ -833,10 +834,10 @@ export class UiWorktreeDialog extends UiRepoScopedDialogBase {
               </div>
               <div class="worktree-info">
                 <div class="worktree-branch">
-                  ${wt.branch || 'detached HEAD'}
-                  ${wt.isMain ? html`<span class="main-badge">main</span>` : ''}
-                  ${wt.isLocked ? html`<span class="locked-badge">locked</span>` : ''}
-                  ${wt.isPrunable ? html`<span class="prunable-badge">stale</span>` : ''}
+                  ${wt.branch || msg('detached HEAD')}
+                  ${wt.isMain ? html`<span class="main-badge">${msg('main')}</span>` : ''}
+                  ${wt.isLocked ? html`<span class="locked-badge">${msg('locked')}</span>` : ''}
+                  ${wt.isPrunable ? html`<span class="prunable-badge">${msg('stale')}</span>` : ''}
                 </div>
                 <div class="worktree-path" title="${wt.path}">${wt.path}</div>
               </div>
@@ -845,7 +846,7 @@ export class UiWorktreeDialog extends UiRepoScopedDialogBase {
                   ? html`
                       <button
                         class="action-btn"
-                        title="Open in Tab"
+                        title=${msg('Open in Tab')}
                         @click=${() => this.handleOpenTab(wt)}
                       >
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -860,7 +861,7 @@ export class UiWorktreeDialog extends UiRepoScopedDialogBase {
                   ? html`
                       <button
                         class="action-btn"
-                        title="Open in Terminal"
+                        title=${msg('Open in Terminal')}
                         @click=${() => this.handleOpenTerminal(wt)}
                       >
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -870,7 +871,7 @@ export class UiWorktreeDialog extends UiRepoScopedDialogBase {
                       </button>
                       <button
                         class="action-btn"
-                        title="Reveal in File Manager"
+                        title=${msg('Reveal in File Manager')}
                         @click=${() => this.handleRevealInFileManager(wt)}
                       >
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -883,7 +884,7 @@ export class UiWorktreeDialog extends UiRepoScopedDialogBase {
                   ? html`
                       <button
                         class="action-btn"
-                        title="Unlock"
+                        title=${msg('Unlock')}
                         @click=${() => this.handleUnlock(wt)}
                         ?disabled=${this.loading || this.repositoryBusy || this.removingPath !== null}
                       >
@@ -896,7 +897,7 @@ export class UiWorktreeDialog extends UiRepoScopedDialogBase {
                   : html`
                       <button
                         class="action-btn"
-                        title="Lock"
+                        title=${msg('Lock')}
                         @click=${() => this.handleLock(wt)}
                         ?disabled=${this.loading ||
                         this.repositoryBusy ||
@@ -911,7 +912,7 @@ export class UiWorktreeDialog extends UiRepoScopedDialogBase {
                     `}
                 <button
                   class="action-btn danger"
-                  title="Remove"
+                  title=${msg('Remove')}
                   @click=${() => this.handleRemove(wt)}
                   ?disabled=${this.loading ||
                   this.repositoryBusy ||
@@ -936,7 +937,7 @@ export class UiWorktreeDialog extends UiRepoScopedDialogBase {
   private renderAddForm() {
     return html`
       <div class="form-group">
-        <label class="form-label">Worktree Path</label>
+        <label class="form-label">${msg('Worktree Path')}</label>
         <input
           type="text"
           class="form-input"
@@ -946,7 +947,7 @@ export class UiWorktreeDialog extends UiRepoScopedDialogBase {
             this.addPath = (e.target as HTMLInputElement).value;
           }}
         />
-        <div class="form-hint">Path where the new worktree will be created</div>
+        <div class="form-hint">${msg('Path where the new worktree will be created')}</div>
       </div>
 
       <div class="form-group">
@@ -958,14 +959,14 @@ export class UiWorktreeDialog extends UiRepoScopedDialogBase {
               this.createNewBranch = (e.target as HTMLInputElement).checked;
             }}
           />
-          Create new branch
+          ${msg('Create new branch')}
         </label>
       </div>
 
       ${this.createNewBranch
         ? html`
             <div class="form-group">
-              <label class="form-label">New Branch Name</label>
+              <label class="form-label">${msg('New Branch Name')}</label>
               <input
                 type="text"
                 class="form-input"
@@ -979,7 +980,7 @@ export class UiWorktreeDialog extends UiRepoScopedDialogBase {
           `
         : html`
             <div class="form-group">
-              <label class="form-label">Branch</label>
+              <label class="form-label">${msg('Branch')}</label>
               <select
                 class="form-select"
                 .value=${this.addBranch}
@@ -987,13 +988,13 @@ export class UiWorktreeDialog extends UiRepoScopedDialogBase {
                   this.addBranch = (e.target as HTMLSelectElement).value;
                 }}
               >
-                <option value="">Select a branch...</option>
+                <option value="">${msg('Select a branch...')}</option>
                 ${this.branches.map(
                   (b) => html`<option value="${b.name}">${b.name}</option>`
                 )}
               </select>
               <div class="form-hint">
-                Only branches not checked out in other worktrees are shown
+                ${msg('Only branches not checked out in other worktrees are shown')}
               </div>
             </div>
           `}
@@ -1007,7 +1008,7 @@ export class UiWorktreeDialog extends UiRepoScopedDialogBase {
               this.openInTabAfterAdd = (e.target as HTMLInputElement).checked;
             }}
           />
-          Open worktree in new tab after creation
+          ${msg('Open worktree in new tab after creation')}
         </label>
       </div>
     `;
@@ -1024,7 +1025,7 @@ export class UiWorktreeDialog extends UiRepoScopedDialogBase {
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
               </svg>
-              ${this.mode === 'list' ? 'Worktrees' : 'Add Worktree'}
+              ${this.mode === 'list' ? msg('Worktrees') : msg('Add Worktree')}
             </span>
             <button
               class="close-btn"
@@ -1039,7 +1040,7 @@ export class UiWorktreeDialog extends UiRepoScopedDialogBase {
           </div>
 
           <div class="dialog-content">
-            ${this.loading ? html`<div class="loading">Loading...</div>` : ''}
+            ${this.loading ? html`<div class="loading">${msg('Loading...')}</div>` : ''}
 
             ${this.error ? html`<div class="message error">${this.error}</div>` : ''}
 
@@ -1067,7 +1068,7 @@ export class UiWorktreeDialog extends UiRepoScopedDialogBase {
                       <line x1="12" y1="5" x2="12" y2="19"/>
                       <line x1="5" y1="12" x2="19" y2="12"/>
                     </svg>
-                    Add Worktree
+                    ${msg('Add Worktree')}
                   </button>
                   <div class="dialog-footer-right">
                     ${this.worktrees.some((wt) => wt.isPrunable)
@@ -1077,7 +1078,7 @@ export class UiWorktreeDialog extends UiRepoScopedDialogBase {
                             @click=${this.handlePrune}
                             ?disabled=${this.loading || this.repositoryBusy || this.operationInFlight}
                           >
-                            Prune Stale
+                            ${msg('Prune Stale')}
                           </button>
                         `
                       : ''}
@@ -1086,7 +1087,7 @@ export class UiWorktreeDialog extends UiRepoScopedDialogBase {
                       @click=${this.handleClose}
                       ?disabled=${this.operationInFlight}
                     >
-                      Close
+                      ${msg('Close')}
                     </button>
                   </div>
                 `
@@ -1099,7 +1100,7 @@ export class UiWorktreeDialog extends UiRepoScopedDialogBase {
                       this.success = '';
                     }}
                   >
-                    Cancel
+                    ${msg('Cancel')}
                   </button>
                   <div class="dialog-footer-right">
                     <button
@@ -1107,7 +1108,7 @@ export class UiWorktreeDialog extends UiRepoScopedDialogBase {
                       @click=${this.handleAdd}
                       ?disabled=${this.loading || this.repositoryBusy || !this.addPath}
                     >
-                      Add Worktree
+                      ${msg('Add Worktree')}
                     </button>
                   </div>
                 `}

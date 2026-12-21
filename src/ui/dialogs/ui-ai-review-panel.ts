@@ -7,6 +7,7 @@
 
 import { LitElement, html, css, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
+import { msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import type {
   AiBranchReviewResult,
@@ -306,7 +307,7 @@ export class UiAiReviewPanel extends LitElement {
       return html`
         <div class="ai-card" data-testid="ai-branch-review-section">
           <div class="ai-loading" data-testid="ai-branch-review-loading">
-            Running AI branch review...
+            ${msg('Running AI branch review...')}
           </div>
         </div>
       `;
@@ -319,21 +320,21 @@ export class UiAiReviewPanel extends LitElement {
       <div class="ai-card" data-testid="ai-branch-review-section">
         <div class="ai-card-header">
           <div class="ai-card-title-row">
-            <span class="ai-card-title">AI Branch Review</span>
+            <span class="ai-card-title">${msg('AI Branch Review')}</span>
             <span
               class="ai-badge risk-${riskLevel}"
               data-testid="ai-review-risk-badge"
             >
-              ${riskLevel} risk
+              ${msg(str`${riskLevel} risk`)}
             </span>
-            <span class="ai-meta">${filesReviewed} file(s) reviewed</span>
+            <span class="ai-meta">${msg(str`${filesReviewed} file(s) reviewed`)}</span>
           </div>
           <button
             class="btn btn-xs"
             data-testid="ai-review-dismiss-btn"
             @click=${this.handleDismissReview}
           >
-            Dismiss
+            ${msg('Dismiss')}
           </button>
         </div>
 
@@ -342,7 +343,7 @@ export class UiAiReviewPanel extends LitElement {
         ${findings.length === 0
           ? html`
               <div class="ai-meta" data-testid="ai-review-no-findings">
-                No issues found
+                ${msg('No issues found')}
               </div>
             `
           : html`
@@ -379,7 +380,7 @@ export class UiAiReviewPanel extends LitElement {
                                 data-testid="ai-finding-post-comment-${idx}"
                                 @click=${() => this.handlePostFinding(finding)}
                               >
-                                Post as Comment
+                                ${msg('Post as Comment')}
                               </button>
                             `
                           : nothing}
@@ -402,7 +403,7 @@ export class UiAiReviewPanel extends LitElement {
       return html`
         <div class="ai-card" data-testid="ai-comment-patch-section">
           <div class="ai-loading" data-testid="ai-comment-patch-loading">
-            Generating fix patch with AI...
+            ${msg('Generating fix patch with AI...')}
           </div>
         </div>
       `;
@@ -415,13 +416,13 @@ export class UiAiReviewPanel extends LitElement {
       <div class="ai-card" data-testid="ai-comment-patch-section">
         <div class="ai-card-header">
           <div class="ai-card-title-row">
-            <span class="ai-card-title">Suggested Fix</span>
+            <span class="ai-card-title">${msg('Suggested Fix')}</span>
             <span class="finding-location">${filePath}</span>
             <span
               class="ai-badge ${canApplyCleanly ? 'clean' : 'conflict'}"
               data-testid="ai-patch-clean-badge"
             >
-              ${canApplyCleanly ? 'Applies cleanly' : 'Needs manual check'}
+              ${canApplyCleanly ? msg('Applies cleanly') : msg('Needs manual check')}
             </span>
           </div>
           <button
@@ -429,7 +430,7 @@ export class UiAiReviewPanel extends LitElement {
             data-testid="ai-patch-dismiss-btn"
             @click=${this.handleDismissPatch}
           >
-            Dismiss
+            ${msg('Dismiss')}
           </button>
         </div>
 
@@ -447,8 +448,8 @@ export class UiAiReviewPanel extends LitElement {
             @click=${this.handleApplyPatch}
           >
             ${this.applyingPatch
-              ? 'Applying...'
-              : 'Apply Patch to Working Tree'}
+              ? msg('Applying...')
+              : msg('Apply Patch to Working Tree')}
           </button>
         </div>
       </div>
@@ -460,7 +461,7 @@ export class UiAiReviewPanel extends LitElement {
       return html`
         <div class="ai-card" data-testid="ai-ci-explanation-section">
           <div class="ai-loading" data-testid="ai-ci-explanation-loading">
-            Analyzing CI failure with AI...
+            ${msg('Analyzing CI failure with AI...')}
           </div>
         </div>
       `;
@@ -475,7 +476,7 @@ export class UiAiReviewPanel extends LitElement {
         <div class="ai-card-header">
           <div class="ai-card-title-row">
             <span class="ai-card-title">
-              CI Failure Diagnosis: ${checkName}
+              ${msg(str`CI Failure Diagnosis: ${checkName}`)}
             </span>
             ${failingStep
               ? html`
@@ -493,23 +494,23 @@ export class UiAiReviewPanel extends LitElement {
             data-testid="ai-ci-dismiss-btn"
             @click=${this.handleDismissCi}
           >
-            Dismiss
+            ${msg('Dismiss')}
           </button>
         </div>
 
-        <div class="ci-section-label">Root Cause</div>
+        <div class="ci-section-label">${msg('Root Cause')}</div>
         <div class="ai-summary" data-testid="ai-ci-root-cause">
           ${rootCause}
         </div>
 
-        <div class="ci-section-label">Suggested Fix</div>
+        <div class="ci-section-label">${msg('Suggested Fix')}</div>
         <div class="ai-summary" data-testid="ai-ci-suggested-fix">
           ${suggestedFix}
         </div>
 
         ${relevantFiles.length > 0
           ? html`
-              <div class="ci-section-label">Relevant Files</div>
+              <div class="ci-section-label">${msg('Relevant Files')}</div>
               <div class="ci-files" data-testid="ai-ci-relevant-files">
                 ${relevantFiles.map(
                   (file) => html`<span class="finding-location">${file}</span>`,

@@ -8,6 +8,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
+import { msg, str } from '@lit/localize';
 import { sharedStyles, buttonStyles } from '../../styles/shared-styles.ts';
 import * as mcpService from '../../services/mcp.service.ts';
 import type { McpWritePolicy, McpWriteSettings } from '../../services/mcp.service.ts';
@@ -100,7 +101,7 @@ export class UiMcpWriteSettings extends LitElement {
       this.settings = result.data;
       this.loadError = null;
     } else {
-      this.loadError = result.error?.message ?? 'Could not read the write-tool settings';
+      this.loadError = result.error?.message ?? msg('Could not read the write-tool settings');
     }
   }
 
@@ -110,7 +111,7 @@ export class UiMcpWriteSettings extends LitElement {
     try {
       const result = await mcpService.setMcpWriteSettings(next);
       if (!result.success) {
-        showToast(`Failed to save MCP write settings: ${result.error?.message ?? 'Unknown error'}`, 'error');
+        showToast(msg(str`Failed to save MCP write settings: ${result.error?.message ?? msg('Unknown error')}`), 'error');
         return;
       }
       this.settings = next;
@@ -125,8 +126,8 @@ export class UiMcpWriteSettings extends LitElement {
     void this.save(
       { ...this.settings, enabled },
       enabled
-        ? 'Agents can now request changes. Each one asks you first.'
-        : 'MCP write tools turned off',
+        ? msg('Agents can now request changes. Each one asks you first.')
+        : msg('MCP write tools turned off'),
     );
   }
 
@@ -134,7 +135,7 @@ export class UiMcpWriteSettings extends LitElement {
     if (!this.settings) return;
     void this.save(
       { ...this.settings, policies: this.settings.policies.filter((p) => p !== policy) },
-      'Rule removed — that change will ask again',
+      msg('Rule removed — that change will ask again'),
     );
   }
 
@@ -147,15 +148,14 @@ export class UiMcpWriteSettings extends LitElement {
     return html`
       <div class="row">
         <div class="label">
-          <span class="name">Let agents make changes</span>
+          <span class="name">${msg('Let agents make changes')}</span>
           <span class="description">
-            Adds stage, commit, create branch, create worktree, stash and checkout tools. Every
-            change is shown to you for approval first, unless you chose "always allow" for it.
+            ${msg('Adds stage, commit, create branch, create worktree, stash and checkout tools. Every change is shown to you for approval first, unless you chose "always allow" for it.')}
           </span>
         </div>
         <ui-toggle
           class="write-toggle"
-          label="Let agents make changes"
+          label=${msg('Let agents make changes')}
           .checked=${enabled}
           ?disabled=${this.saving}
           @change=${(e: CustomEvent<{ checked: boolean }>) => this.toggle(e.detail.checked)}
@@ -164,24 +164,24 @@ export class UiMcpWriteSettings extends LitElement {
       ${enabled
         ? html`
             <div class="label">
-              <span class="name">Always-allowed changes</span>
+              <span class="name">${msg('Always-allowed changes')}</span>
               ${policies.length === 0
-                ? html`<span class="empty">None — every change asks you first.</span>`
+                ? html`<span class="empty">${msg('None — every change asks you first.')}</span>`
                 : html`
                     <ul class="policies">
                       ${policies.map(
                         (p) => html`
                           <li class="policy">
                             <span>
-                              <code>${p.tool}</code> on branches <code>${p.branchPattern}</code> in
+                              <code>${p.tool}</code> ${msg('on branches')} <code>${p.branchPattern}</code> ${msg('in')}
                               <span title=${p.repoPath}>${repoName(p.repoPath)}</span>
                             </span>
                             <button
                               class="btn btn-ghost remove-btn"
                               ?disabled=${this.saving}
-                              aria-label="Remove rule ${p.tool} ${p.branchPattern}"
+                              aria-label=${msg(str`Remove rule ${p.tool} ${p.branchPattern}`)}
                               @click=${() => this.removePolicy(p)}
-                            >Remove</button>
+                            >${msg('Remove')}</button>
                           </li>
                         `,
                       )}

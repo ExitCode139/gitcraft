@@ -6,6 +6,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, state, property, query } from 'lit/decorators.js';
+import { msg, str } from '@lit/localize';
 import { sharedStyles, buttonStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import type { ProviderUserExistenceState } from '../../services/git.service.ts';
@@ -61,11 +62,11 @@ const MAX_CONFIRM_NAMES = 10;
 export function mergedReason(kind: CleanupMergeKind | null | undefined): string {
   switch (kind) {
     case 'squash':
-      return 'Squash-merged — all changes are in the current branch';
+      return msg('Squash-merged — all changes are in the current branch');
     case 'rebase':
-      return 'Rebase-merged — all commits are in the current branch';
+      return msg('Rebase-merged — all commits are in the current branch');
     default:
-      return 'Fully merged into current branch';
+      return msg('Fully merged into current branch');
   }
 }
 
@@ -749,7 +750,7 @@ export class UiBranchCleanupDialog extends LitElement {
       }
 
       if (!result.success || !result.data) {
-        showToast('Failed to load cleanup candidates', 'error');
+        showToast(msg('Failed to load cleanup candidates'), 'error');
         // Distinct from "no candidates": leaving the three lists empty made
         // every tab assert "No merged branches found", i.e. claim there is
         // nothing to clean up when the scan simply could not tell us. The
@@ -905,7 +906,7 @@ export class UiBranchCleanupDialog extends LitElement {
       // Mirror the failure into the published scan result so the sidebar
       // badge stops claiming the last successful scan is current.
       publishCleanupScanResult(repoPath, { names: new Set(), failed: true });
-      showToast('Failed to load cleanup data', 'error');
+      showToast(msg('Failed to load cleanup data'), 'error');
     } finally {
       if (gen === this.loadGeneration) {
         this.loading = false;
@@ -944,8 +945,8 @@ export class UiBranchCleanupDialog extends LitElement {
       this.providerEnriching = true;
       this.providerEnrichmentStatus =
         target.provider === 'gitlab'
-          ? 'Checking open merge requests...'
-          : 'Checking open pull requests...';
+          ? msg('Checking open merge requests...')
+          : msg('Checking open pull requests...');
       const prRes = await pullRequestService.listOpenPullRequests(target, token, 100);
       if (gen !== this.loadGeneration || !this.isOpen || this.pinnedRepoPath !== repoPath) {
         return;
@@ -981,7 +982,7 @@ export class UiBranchCleanupDialog extends LitElement {
           return;
         }
         authorIdx++;
-        this.providerEnrichmentStatus = `Checking stale branch author activity (${authorIdx}/${totalAuthors})...`;
+        this.providerEnrichmentStatus = msg(str`Checking stale branch author activity (${authorIdx}/${totalAuthors})...`);
         const statusRes = await pullRequestService.checkProviderUserStatus(
           target,
           author.name,
@@ -1039,8 +1040,8 @@ export class UiBranchCleanupDialog extends LitElement {
       return {
         risk: 'warning',
         riskReason: candidate.upstream
-          ? 'Unpushed work unknown — no upstream comparison available'
-          : 'No upstream configured — may contain unmerged work',
+          ? msg('Unpushed work unknown — no upstream comparison available')
+          : msg('No upstream configured — may contain unmerged work'),
       };
     }
 
@@ -1054,27 +1055,27 @@ export class UiBranchCleanupDialog extends LitElement {
       // reaching here always means "nothing left to push to the upstream".
       return {
         risk: 'safe',
-        riskReason: isRemote ? 'Fully merged into current branch' : 'No unpushed work',
+        riskReason: isRemote ? msg('Fully merged into current branch') : msg('No unpushed work'),
       };
     }
 
     if (isGone) {
       return {
         risk: 'danger',
-        riskReason: `Remote deleted with ${ahead} unpushed commit${ahead !== 1 ? 's' : ''}`,
+        riskReason: msg(str`Remote deleted with ${ahead} unpushed commit${ahead !== 1 ? 's' : ''}`),
       };
     }
 
     if (isRemote) {
       return {
         risk: 'warning',
-        riskReason: `Has ${ahead} unmerged commit${ahead !== 1 ? 's' : ''} on remote`,
+        riskReason: msg(str`Has ${ahead} unmerged commit${ahead !== 1 ? 's' : ''} on remote`),
       };
     }
 
     return {
       risk: 'warning',
-      riskReason: `Has ${ahead} unpushed commit${ahead !== 1 ? 's' : ''}`,
+      riskReason: msg(str`Has ${ahead} unpushed commit${ahead !== 1 ? 's' : ''}`),
     };
   }
 
@@ -1083,9 +1084,9 @@ export class UiBranchCleanupDialog extends LitElement {
   }
 
   private getProtectedReason(candidate: CleanupCandidate): string {
-    if (BUILTIN_PROTECTED.includes(candidate.shorthand)) return 'Built-in protected branch';
-    if (candidate.isProtected) return 'Protected by branch rule';
-    return 'Protected';
+    if (BUILTIN_PROTECTED.includes(candidate.shorthand)) return msg('Built-in protected branch');
+    if (candidate.isProtected) return msg('Protected by branch rule');
+    return msg('Protected');
   }
 
   private getActiveTabBranches(): CleanupBranch[] {
@@ -1206,7 +1207,7 @@ export class UiBranchCleanupDialog extends LitElement {
     // repository's working tree, not an individual ref.
     const lockedRepo = this.pinnedRepoPath;
     if (!tryAcquireRefOp(lockedRepo)) {
-      showToast('Another operation is already running in this repository.', 'warning');
+      showToast(msg('Another operation is already running in this repository.'), 'warning');
       return;
     }
     this.deleting = true;
@@ -1224,12 +1225,12 @@ export class UiBranchCleanupDialog extends LitElement {
       const parts: string[] = [];
       if (unpushed > 0) {
         parts.push(
-          `${unpushed} ${unpushed === 1 ? 'has' : 'have'} unpushed commits that will be lost`,
+          msg(str`${unpushed} ${unpushed === 1 ? msg('has') : msg('have')} unpushed commits that will be lost`),
         );
       }
       if (unknown > 0) {
         parts.push(
-          `${unknown} could not be checked for unmerged work (no upstream to compare against)`,
+          msg(str`${unknown} could not be checked for unmerged work (no upstream to compare against)`),
         );
       }
       const count = toDelete.length;
@@ -1252,16 +1253,16 @@ export class UiBranchCleanupDialog extends LitElement {
       const shown = ordered.slice(0, MAX_CONFIRM_NAMES).map((cb) => cb.branch.name);
       const names =
         count > MAX_CONFIRM_NAMES
-          ? `${shown.join(', ')}, and ${count - MAX_CONFIRM_NAMES} more`
+          ? msg(str`${shown.join(', ')}, and ${count - MAX_CONFIRM_NAMES} more`)
           : shown.join(', ');
       const riskSummary =
         parts.length > 0
-          ? `\n\nOf ${count === 1 ? 'this branch' : 'these branches'}, ${parts.join(', and ')}.`
+          ? msg(str`\n\nOf ${count === 1 ? msg('this branch') : msg('these branches')}, ${parts.join(', and ')}.`)
           : count === 1
-            ? '\n\nThis branch was reported as fully merged or otherwise safe to delete.'
-            : '\n\nAll selected branches were reported as fully merged or otherwise safe to delete.';
+            ? msg('\n\nThis branch was reported as fully merged or otherwise safe to delete.')
+            : msg('\n\nAll selected branches were reported as fully merged or otherwise safe to delete.');
       const pruneSummary = this.pruneRemotes
-        ? '\n\nRemote-tracking branches will also be pruned.'
+        ? msg('\n\nRemote-tracking branches will also be pruned.')
         : '';
 
       const hasLocal = toDelete.some((cb) => !cb.branch.isRemote);
@@ -1270,24 +1271,24 @@ export class UiBranchCleanupDialog extends LitElement {
         hasLocal && hasRemote
           ? ''
           : hasRemote
-            ? 'Remote '
-            : 'Local ';
+            ? msg('Remote ')
+            : msg('Local ');
       const scopeBody =
         hasLocal && hasRemote
           ? ''
           : hasRemote
-            ? 'remote '
-            : 'local ';
+            ? msg('remote ')
+            : msg('local ');
 
       // Risk clause BEFORE the name list: the list is the part that can grow
       // without bound, so anything after it is what a clipped dialog hides.
       const confirmed = await showConfirm(
-        `Delete ${count} ${scopeTitle}Branch${count === 1 ? '' : 'es'}?`,
-        `${count} selected ${scopeBody}branch${count === 1 ? '' : 'es'} will be deleted.` +
+        msg(str`Delete ${count} ${scopeTitle}Branch${count === 1 ? '' : 'es'}?`),
+        msg(str`${count} selected ${scopeBody}branch${count === 1 ? '' : 'es'} will be deleted.`) +
           riskSummary +
-          `\n\n${names}.` +
+          msg(str`\n\n${names}.`) +
           pruneSummary +
-          '\n\nThis action cannot be undone. Continue?',
+          msg('\n\nThis action cannot be undone. Continue?'),
         'warning',
       );
       if (!confirmed) {
@@ -1329,7 +1330,7 @@ export class UiBranchCleanupDialog extends LitElement {
       branchIndex++;
       const displayName = cb.branch.isRemote ? cb.branch.name : cb.branch.shorthand;
       this.setBranchStatus(cb.branch.name, { status: 'deleting' });
-      this.deleteProgressCurrentLabel = `Deleting branch ${branchIndex} of ${toDelete.length}: ${displayName}`;
+      this.deleteProgressCurrentLabel = msg(str`Deleting branch ${branchIndex} of ${toDelete.length}: ${displayName}`);
 
       if (cb.branch.isRemote) {
         const remote =
@@ -1349,7 +1350,7 @@ export class UiBranchCleanupDialog extends LitElement {
           this.setBranchStatus(cb.branch.name, { status: 'deleted' });
         } else {
           failed++;
-          const errMsg = result.error?.message ?? 'unknown error';
+          const errMsg = result.error?.message ?? msg('unknown error');
           this.setBranchStatus(cb.branch.name, { status: 'failed', error: errMsg });
           failures.push(`${cb.branch.name}: ${errMsg}`);
           console.error(`Failed to delete remote branch ${cb.branch.name}:`, result.error);
@@ -1408,10 +1409,10 @@ export class UiBranchCleanupDialog extends LitElement {
         .map((cb) => {
           const { upstream, aheadBehind } = cb.branch;
           if (upstream && aheadBehind && aheadBehind.ahead === 0) {
-            return `${cb.branch.name} (pushed to ${upstream})`;
+            return msg(str`${cb.branch.name} (pushed to ${upstream})`);
           }
           if (!upstream) {
-            return `${cb.branch.name} (no remote copy)`;
+            return msg(str`${cb.branch.name} (no remote copy)`);
           }
           // Measured and non-zero: say how much is at risk rather than
           // falling through to "unknown", which understates a loss we can
@@ -1421,9 +1422,9 @@ export class UiBranchCleanupDialog extends LitElement {
           // to catch.
           if (aheadBehind && aheadBehind.ahead > 0) {
             const n = aheadBehind.ahead;
-            return `${cb.branch.name} (${n} commit${n === 1 ? '' : 's'} not on ${upstream})`;
+            return msg(str`${cb.branch.name} (${n} commit${n === 1 ? '' : 's'} not on ${upstream})`);
           }
-          return `${cb.branch.name} (unpushed work unknown)`;
+          return msg(str`${cb.branch.name} (unpushed work unknown)`);
         })
         .join(', ');
       const plural = unmergedRefusals.length !== 1;
@@ -1438,15 +1439,13 @@ export class UiBranchCleanupDialog extends LitElement {
       let forceConfirmed = false;
       try {
         forceConfirmed = await showConfirm(
-        'Branches Not Fully Merged',
-        `${unmergedRefusals.length} branch${plural ? 'es' : ''} (${names}) ` +
-          `${plural ? 'are' : 'is'} not merged into the current branch.\n\n` +
+        msg('Branches Not Fully Merged'),
+        msg(str`${unmergedRefusals.length} branch${plural ? 'es' : ''} (${names}) `) +
+          msg(str`${plural ? msg('are') : msg('is')} not merged into the current branch.\n\n`) +
           (anyWithoutRemoteCopy
-            ? `Commits that are not on a remote will be discarded permanently and ` +
-              `cannot be recovered.`
-            : `Their commits are on their upstreams, so the branches can be restored ` +
-              `from the remote.`) +
-          `\n\nForce delete anyway?`,
+            ? msg('Commits that are not on a remote will be discarded permanently and cannot be recovered.')
+            : msg('Their commits are on their upstreams, so the branches can be restored from the remote.')) +
+          msg('\n\nForce delete anyway?'),
         'warning',
         );
       } catch {
@@ -1466,7 +1465,7 @@ export class UiBranchCleanupDialog extends LitElement {
         }
         const displayName = cb.branch.isRemote ? cb.branch.name : cb.branch.shorthand;
         this.setBranchStatus(cb.branch.name, { status: 'deleting' });
-        this.deleteProgressCurrentLabel = `Force deleting ${displayName}...`;
+        this.deleteProgressCurrentLabel = msg(str`Force deleting ${displayName}...`);
         const retry = await gitService.deleteBranch(repoPath, cb.branch.name, true);
         this.deleteProgressProcessed++;
         if (retry.success) {
@@ -1475,7 +1474,7 @@ export class UiBranchCleanupDialog extends LitElement {
           this.setBranchStatus(cb.branch.name, { status: 'deleted' });
         } else {
           failed++;
-          const errMsg = retry.error?.message ?? 'unknown error';
+          const errMsg = retry.error?.message ?? msg('unknown error');
           this.setBranchStatus(cb.branch.name, { status: 'failed', error: errMsg });
           failures.push(`${cb.branch.name}: ${errMsg}`);
         }
@@ -1489,7 +1488,7 @@ export class UiBranchCleanupDialog extends LitElement {
     // result. Without that, an offline or auth-failed prune reported success.
     let pruned = false;
     if (this.pruneRemotes) {
-      this.deleteProgressCurrentLabel = 'Pruning remote-tracking branches...';
+      this.deleteProgressCurrentLabel = msg('Pruning remote-tracking branches...');
       const pruneResult = await gitService.pruneRemoteTrackingBranches(repoPath);
       this.deleteProgressProcessed++;
       // Ok with an empty list means there was nothing to prune — reporting
@@ -1498,7 +1497,7 @@ export class UiBranchCleanupDialog extends LitElement {
       pruned = pruneResult.success && (pruneResult.data?.branchesPruned.length ?? 0) > 0;
       if (!pruneResult.success && !gitService.isNetworkGateRefusal(pruneResult.error)) {
         showToast(
-          `Failed to prune remote branches: ${pruneResult.error?.message ?? 'Unknown error'}`,
+          msg(str`Failed to prune remote branches: ${pruneResult.error?.message ?? msg('Unknown error')}`),
           'error',
         );
       }
@@ -1515,14 +1514,14 @@ export class UiBranchCleanupDialog extends LitElement {
     // reasonably concluded it had been deleted.
     // `pruned` is gated on the actual prune result, not on the checkbox.
     const notes: string[] = [];
-    if (deleted > 0) notes.push(`Deleted ${deleted} branch${deleted !== 1 ? 'es' : ''}`);
-    if (failed > 0) notes.push(`${failed} failed — ${failures.join('; ')}`);
-    if (kept > 0) notes.push(`${kept} kept (not fully merged)`);
-    if (pruned) notes.push('remotes pruned');
+    if (deleted > 0) notes.push(msg(str`Deleted ${deleted} branch${deleted !== 1 ? 'es' : ''}`));
+    if (failed > 0) notes.push(msg(str`${failed} failed — ${failures.join('; ')}`));
+    if (kept > 0) notes.push(msg(str`${kept} kept (not fully merged)`));
+    if (pruned) notes.push(msg('remotes pruned'));
 
     if (notes.length > 0) {
       showToast(notes.join(', '), failed > 0 ? 'error' : kept > 0 ? 'warning' : 'success');
-      this.deleteCompletedSummary = `Cleanup complete: ${notes.join(', ')}`;
+      this.deleteCompletedSummary = msg(str`Cleanup complete: ${notes.join(', ')}`);
       this.deleteCompletedCounts = { deleted, failed, kept, pruned };
     }
 
@@ -1564,14 +1563,14 @@ export class UiBranchCleanupDialog extends LitElement {
 
   private formatTimeAgo(timestamp: number): string {
     const daysAgo = Math.floor((Date.now() / 1000 - timestamp) / (24 * 60 * 60));
-    if (daysAgo < 1) return 'today';
-    if (daysAgo === 1) return '1 day ago';
-    if (daysAgo < 30) return `${daysAgo} days ago`;
+    if (daysAgo < 1) return msg('today');
+    if (daysAgo === 1) return msg('1 day ago');
+    if (daysAgo < 30) return msg(str`${daysAgo} days ago`);
     const months = Math.floor(daysAgo / 30);
-    if (months === 1) return '1 month ago';
-    if (months < 12) return `${months} months ago`;
+    if (months === 1) return msg('1 month ago');
+    if (months < 12) return msg(str`${months} months ago`);
     const years = Math.floor(months / 12);
-    return years === 1 ? '1 year ago' : `${years} years ago`;
+    return years === 1 ? msg('1 year ago') : msg(str`${years} years ago`);
   }
 
   private renderTab(tab: CleanupTab, label: string, count: number) {
@@ -1596,7 +1595,7 @@ export class UiBranchCleanupDialog extends LitElement {
     return html`
       <span class="risk-badge ${risk}" title=${reason}>
         ${icons[risk]}
-        ${risk === 'safe' ? 'Safe' : risk === 'warning' ? 'Warning' : 'Danger'}
+        ${risk === 'safe' ? msg('Safe') : risk === 'warning' ? msg('Warning') : msg('Danger')}
       </span>
     `;
   }
@@ -1605,48 +1604,48 @@ export class UiBranchCleanupDialog extends LitElement {
     switch (deleteState.status) {
       case 'pending':
         return html`
-          <span class="branch-status-badge pending" title="Queued for deletion">
-            Queued
+          <span class="branch-status-badge pending" title=${msg('Queued for deletion')}>
+            ${msg('Queued')}
           </span>
         `;
       case 'deleting':
         return html`
-          <span class="branch-status-badge deleting" title="Deleting branch...">
+          <span class="branch-status-badge deleting" title=${msg('Deleting branch...')}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M21 12a9 9 0 11-6.219-8.56"></path>
             </svg>
-            Deleting...
+            ${msg('Deleting...')}
           </span>
         `;
       case 'deleted':
         return html`
-          <span class="branch-status-badge deleted" title="Branch deleted">
+          <span class="branch-status-badge deleted" title=${msg('Branch deleted')}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <polyline points="20 6 9 17 4 12"></polyline>
             </svg>
-            Deleted
+            ${msg('Deleted')}
           </span>
         `;
       case 'failed':
         return html`
-          <span class="branch-status-badge failed" title=${deleteState.error ?? 'Deletion failed'}>
+          <span class="branch-status-badge failed" title=${deleteState.error ?? msg('Deletion failed')}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="12" cy="12" r="10"></circle>
               <line x1="15" y1="9" x2="9" y2="15"></line>
               <line x1="9" y1="9" x2="15" y2="15"></line>
             </svg>
-            Failed
+            ${msg('Failed')}
           </span>
         `;
       case 'kept':
         return html`
-          <span class="branch-status-badge kept" title="Kept (not fully merged)">
+          <span class="branch-status-badge kept" title=${msg('Kept (not fully merged)')}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"></path>
               <line x1="12" y1="9" x2="12" y2="13"></line>
               <line x1="12" y1="17" x2="12.01" y2="17"></line>
             </svg>
-            Kept
+            ${msg('Kept')}
           </span>
         `;
     }
@@ -1687,19 +1686,19 @@ export class UiBranchCleanupDialog extends LitElement {
                   <svg class="enrichment-spinner" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <path d="M21 12a9 9 0 11-6.219-8.56"></path>
                   </svg>
-                  <span>${this.deleteProgressCurrentLabel || 'Preparing branch cleanup...'}</span>
+                  <span>${this.deleteProgressCurrentLabel || msg('Preparing branch cleanup...')}</span>
                 `
               : html`<span>${this.deleteCompletedSummary}</span>`}
           </span>
           <div class="progress-counts">
             ${counts.deleted > 0
-              ? html`<span class="progress-count-pill deleted">${counts.deleted} deleted</span>`
+              ? html`<span class="progress-count-pill deleted">${msg(str`${counts.deleted} deleted`)}</span>`
               : nothing}
             ${counts.failed > 0
-              ? html`<span class="progress-count-pill failed">${counts.failed} failed</span>`
+              ? html`<span class="progress-count-pill failed">${msg(str`${counts.failed} failed`)}</span>`
               : nothing}
             ${counts.kept > 0
-              ? html`<span class="progress-count-pill kept">${counts.kept} kept</span>`
+              ? html`<span class="progress-count-pill kept">${msg(str`${counts.kept} kept`)}</span>`
               : nothing}
             ${this.deleting && this.deleteProgressTotal > 0
               ? html`<span>${this.deleteProgressProcessed}/${this.deleteProgressTotal}</span>`
@@ -1747,12 +1746,12 @@ export class UiBranchCleanupDialog extends LitElement {
     const isSelected = !isDeleted && this.selectedBranches.has(branch.name);
 
     const timePart = branch.lastCommitTimestamp
-      ? `Last commit: ${this.formatTimeAgo(branch.lastCommitTimestamp)}`
+      ? msg(str`Last commit: ${this.formatTimeAgo(branch.lastCommitTimestamp)}`)
       : '';
     const authorPart = lastCommitAuthor
-      ? `by ${lastCommitAuthor}`
+      ? msg(str`by ${lastCommitAuthor}`)
       : lastCommitAuthorEmail
-        ? `by ${lastCommitAuthorEmail}`
+        ? msg(str`by ${lastCommitAuthorEmail}`)
         : '';
     const detail = [timePart, authorPart].filter(Boolean).join(' ');
     const displayName = branch.isRemote ? branch.name : branch.shorthand;
@@ -1760,7 +1759,7 @@ export class UiBranchCleanupDialog extends LitElement {
     const openPr = this.prLookupDone ? this.openPrByBranch.get(branch.shorthand) : undefined;
     const prBadgePrefix = this.prProviderTarget?.provider === 'gitlab' ? 'MR !' : 'PR #';
     const noPrLabel =
-      this.prProviderTarget?.provider === 'gitlab' ? 'No open MR' : 'No open PR';
+      this.prProviderTarget?.provider === 'gitlab' ? msg('No open MR') : msg('No open PR');
 
     const authorStatus = this.authorStatusByKey.get(this.authorKey(cb));
 
@@ -1771,42 +1770,42 @@ export class UiBranchCleanupDialog extends LitElement {
           .checked=${isSelected}
           ?disabled=${isProtected || isDeleted || this.deleting}
           @change=${() => this.handleToggleBranch(branch.name)}
-          aria-label="Select ${displayName}"
+          aria-label=${msg(str`Select ${displayName}`)}
         />
         <div class="branch-info">
           <span class="branch-name">
             <span class="branch-name-text">${displayName}</span>
             ${branch.isRemote
-              ? html`<span class="remote-badge">${remoteName ?? 'remote'}</span>`
+              ? html`<span class="remote-badge">${remoteName ?? msg('remote')}</span>`
               : nothing}
             ${this.prLookupDone
               ? openPr
                 ? html`<button
                     type="button"
                     class="pr-badge open-pr"
-                    title="${openPr.draft ? 'Draft: ' : ''}${openPr.title}"
+                    title=${openPr.draft ? msg('Draft: ') : ''}${openPr.title}
                     @click=${(e: Event) => {
                       e.stopPropagation();
                       if (openPr.url) void openExternalUrl(openPr.url);
                     }}
                   >
-                    ${openPr.draft ? 'Draft ' : ''}${prBadgePrefix}${openPr.number}
+                    ${openPr.draft ? msg('Draft ') : ''}${prBadgePrefix}${openPr.number}
                   </button>`
                 : html`<span class="pr-badge no-pr">${noPrLabel}</span>`
               : nothing}
             ${authorStatus === 'not_found'
               ? html`<span
                   class="user-status-badge missing"
-                  title="Author (${lastCommitAuthor || lastCommitAuthorEmail || 'unknown'}) was not found in ${this.prProviderTarget?.providerName ?? 'the system'}"
+                  title=${msg(str`Author (${lastCommitAuthor || lastCommitAuthorEmail || msg('unknown')}) was not found in ${this.prProviderTarget?.providerName ?? msg('the system')}`)}
                 >
-                  User not found
+                  ${msg('User not found')}
                 </span>`
               : authorStatus === 'inactive'
                 ? html`<span
                     class="user-status-badge inactive"
-                    title="Author (${lastCommitAuthor || lastCommitAuthorEmail || 'unknown'}) is inactive in ${this.prProviderTarget?.providerName ?? 'the system'}"
+                    title=${msg(str`Author (${lastCommitAuthor || lastCommitAuthorEmail || msg('unknown')}) is inactive in ${this.prProviderTarget?.providerName ?? msg('the system')}`)}
                   >
-                    User inactive
+                    ${msg('User inactive')}
                   </span>`
                 : nothing}
           </span>
@@ -1822,12 +1821,12 @@ export class UiBranchCleanupDialog extends LitElement {
           ? this.renderBranchStatusBadge(deleteState)
           : isProtected
             ? html`
-                <span class="protected-badge" title=${protectedReason ?? 'Protected'}>
+                <span class="protected-badge" title=${protectedReason ?? msg('Protected')}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
                     <path d="M7 11V7a5 5 0 0110 0v4"></path>
                   </svg>
-                  Protected
+                  ${msg('Protected')}
                 </span>
               `
             : this.renderRiskBadge(risk, riskReason)}
@@ -1844,9 +1843,9 @@ export class UiBranchCleanupDialog extends LitElement {
             <line x1="12" y1="8" x2="12" y2="12"></line>
             <line x1="12" y1="16" x2="12.01" y2="16"></line>
           </svg>
-          <span>Could not load cleanup candidates</span>
+          <span>${msg('Could not load cleanup candidates')}</span>
           <button class="btn btn-secondary" @click=${() => void this.loadCleanupData()}>
-            Retry
+            ${msg('Retry')}
           </button>
         </div>
       `;
@@ -1854,9 +1853,9 @@ export class UiBranchCleanupDialog extends LitElement {
 
     if (branches.length === 0) {
       const messages: Record<CleanupTab, string> = {
-        merged: 'No merged branches found',
-        stale: 'No stale branches found',
-        gone: 'No branches with deleted upstreams found',
+        merged: msg('No merged branches found'),
+        stale: msg('No stale branches found'),
+        gone: msg('No branches with deleted upstreams found'),
       };
 
       return html`
@@ -1886,7 +1885,7 @@ export class UiBranchCleanupDialog extends LitElement {
                 id="select-all-checkbox"
               />
               <label for="select-all-checkbox">
-                ${allSelected ? 'Deselect all' : 'Select all'} (${selectable.length})
+                ${allSelected ? msg('Deselect all') : msg('Select all')} (${selectable.length})
               </label>
             </div>
           `
@@ -1901,18 +1900,18 @@ export class UiBranchCleanupDialog extends LitElement {
     const hasCompletedCleanup = Boolean(this.deleteCompletedSummary) && !this.deleting;
 
     return html`
-      <ui-modal modalTitle="Branch Cleanup" @close=${this.handleModalClose}>
+      <ui-modal modalTitle=${msg('Branch Cleanup')} @close=${this.handleModalClose}>
         <div class="tabs">
-          ${this.renderTab('merged', 'Merged', this.mergedBranches.length)}
-          ${this.renderTab('stale', 'Stale', this.staleBranches.length)}
-          ${this.renderTab('gone', 'Gone Upstream', this.goneUpstreamBranches.length)}
+          ${this.renderTab('merged', msg('Merged'), this.mergedBranches.length)}
+          ${this.renderTab('stale', msg('Stale'), this.staleBranches.length)}
+          ${this.renderTab('gone', msg('Gone Upstream'), this.goneUpstreamBranches.length)}
           <button
             class="btn btn-secondary deep-check-btn"
-            title="Runs deeper rebase/squash merge detection for branches not already recognized as merged. Slower on large repositories."
+            title=${msg('Runs deeper rebase/squash merge detection for branches not already recognized as merged. Slower on large repositories.')}
             @click=${this.handleDeepCheck}
             ?disabled=${this.loading || this.deepChecking || this.deleting}
           >
-            ${this.deepChecking ? 'Checking…' : 'Check rebase/squash merges'}
+            ${this.deepChecking ? msg('Checking…') : msg('Check rebase/squash merges')}
           </button>
         </div>
 
@@ -1926,7 +1925,7 @@ export class UiBranchCleanupDialog extends LitElement {
                   <svg class="loading-spinner" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <path d="M21 12a9 9 0 11-6.219-8.56"></path>
                   </svg>
-                  <span>Loading branches...</span>
+                  <span>${msg('Loading branches...')}</span>
                   <div class="loading-bar">
                     <div class="loading-bar-fill"></div>
                   </div>
@@ -1943,7 +1942,7 @@ export class UiBranchCleanupDialog extends LitElement {
               @change=${(e: Event) => { this.pruneRemotes = (e.target as HTMLInputElement).checked; }}
               ?disabled=${this.deleting}
             />
-            Also prune remote tracking branches
+            ${msg('Also prune remote tracking branches')}
           </label>
         </div>
 
@@ -1951,12 +1950,12 @@ export class UiBranchCleanupDialog extends LitElement {
           <div class="footer-content">
             <span class="footer-summary">
               ${this.totalSelected > 0
-                ? `${this.totalSelected} branch${this.totalSelected !== 1 ? 'es' : ''} selected`
-                : 'No branches selected'}
+                ? msg(str`${this.totalSelected} branch${this.totalSelected !== 1 ? 'es' : ''} selected`)
+                : msg('No branches selected')}
             </span>
             <div class="footer-actions">
               <button class="btn btn-secondary" @click=${this.close} ?disabled=${this.deleting}>
-                ${hasCompletedCleanup ? 'Close' : 'Cancel'}
+                ${hasCompletedCleanup ? msg('Close') : msg('Cancel')}
               </button>
               <button
                 class="btn btn-danger"
@@ -1968,11 +1967,11 @@ export class UiBranchCleanupDialog extends LitElement {
               >
                 ${this.deleting
                   ? this.deleteProgressTotal > 0
-                    ? `Deleting (${this.deleteProgressProcessed}/${this.deleteProgressTotal})...`
-                    : 'Working...'
+                    ? msg(str`Deleting (${this.deleteProgressProcessed}/${this.deleteProgressTotal})...`)
+                    : msg('Working...')
                   : this.totalSelected === 0
-                    ? 'Prune Remotes'
-                    : `Delete Selected (${this.totalSelected})`}
+                    ? msg('Prune Remotes')
+                    : msg(str`Delete Selected (${this.totalSelected})`)}
               </button>
             </div>
           </div>

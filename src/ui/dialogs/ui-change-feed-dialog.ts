@@ -8,6 +8,7 @@
  */
 import { html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
+import { msg, str } from '@lit/localize';
 import { sharedStyles, buttonStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import { showConfirm } from '../../services/dialog.service.ts';
@@ -249,7 +250,7 @@ export class UiChangeFeedDialog extends UiRepoScopedDialogBase {
       const status = await gitService.getStatus(path);
       if (path !== this.selected || !this.open) return;
       if (!status.success || !status.data) {
-        this.error = `Could not read ${path}: ${status.error?.message ?? 'Unknown error'}`;
+        this.error = msg(str`Could not read ${path}: ${status.error?.message ?? msg('Unknown error')}`);
         this.readFailed = true;
         return;
       }
@@ -303,7 +304,7 @@ export class UiChangeFeedDialog extends UiRepoScopedDialogBase {
         this.notice = done;
         this.changed();
       } else {
-        this.error = `${failed}: ${result.error?.message ?? 'Unknown error'}`;
+        this.error = `${failed}: ${result.error?.message ?? msg('Unknown error')}`;
         showToast(this.error, 'error');
       }
     } finally {
@@ -317,21 +318,21 @@ export class UiChangeFeedDialog extends UiRepoScopedDialogBase {
     return this.run(
       this.key(file, hunk),
       () => (hunk ? gitService.stageHunkByIndex(path, file.path, hunk.index) : gitService.stageFiles(path, { paths: [file.path] })),
-      hunk ? `Accepted ${file.path} (${hunkRange(hunk)})` : `Accepted ${file.path}`,
-      'Could not accept the change',
+      hunk ? msg(str`Accepted ${file.path} (${hunkRange(hunk)})`) : msg(str`Accepted ${file.path}`),
+      msg('Could not accept the change'),
     );
   }
 
   private async revert(file: FeedFile, hunk: IndexedDiffHunk | null): Promise<void> {
-    const what = hunk ? `this change to ${file.path} (${hunkRange(hunk)})` : file.isNew ? `the new file ${file.path}` : `every change to ${file.path}`;
-    const confirmed = await showConfirm('Revert change', `Revert ${what}? This cannot be undone.`, 'warning');
+    const what = hunk ? msg(str`this change to ${file.path} (${hunkRange(hunk)})`) : file.isNew ? msg(str`the new file ${file.path}`) : msg(str`every change to ${file.path}`);
+    const confirmed = await showConfirm(msg('Revert change'), msg(str`Revert ${what}? This cannot be undone.`), 'warning');
     if (!confirmed) return;
     const path = this.selected;
     await this.run(
       this.key(file, hunk),
       () => (hunk ? gitService.discardHunkByIndex(path, file.path, hunk.index) : gitService.discardChanges(path, [file.path])),
-      hunk ? `Reverted ${file.path} (${hunkRange(hunk)})` : `Reverted ${file.path}`,
-      'Could not revert the change',
+      hunk ? msg(str`Reverted ${file.path} (${hunkRange(hunk)})`) : msg(str`Reverted ${file.path}`),
+      msg('Could not revert the change'),
     );
   }
 
@@ -340,11 +341,11 @@ export class UiChangeFeedDialog extends UiRepoScopedDialogBase {
     const message = formatFeedback(file.path, hunk, this.feedbackText);
     const result = await sendFeedback(this.selected, message);
     if (result.via === 'terminal') {
-      this.notice = `Feedback sent to ${result.label}`;
+      this.notice = msg(str`Feedback sent to ${result.label}`);
     } else if (result.via === 'clipboard') {
-      this.notice = 'No agent terminal is running in this worktree — the feedback was copied to the clipboard';
+      this.notice = msg('No agent terminal is running in this worktree — the feedback was copied to the clipboard');
     } else {
-      this.error = 'Could not send the feedback: no agent terminal is running here and the clipboard is unavailable';
+      this.error = msg('Could not send the feedback: no agent terminal is running here and the clipboard is unavailable');
       showToast(this.error, 'error');
       return;
     }
@@ -356,13 +357,13 @@ export class UiChangeFeedDialog extends UiRepoScopedDialogBase {
     const key = this.key(file, hunk);
     const busy = this.busyKey !== null;
     return html`
-      <button class="btn btn-sm btn-primary" data-action="accept" ?disabled=${busy} @click=${() => void this.accept(file, hunk)}>Accept</button>
-      <button class="btn btn-sm btn-secondary" data-action="revert" ?disabled=${busy} @click=${() => void this.revert(file, hunk)}>Revert</button>
+      <button class="btn btn-sm btn-primary" data-action="accept" ?disabled=${busy} @click=${() => void this.accept(file, hunk)}>${msg('Accept')}</button>
+      <button class="btn btn-sm btn-secondary" data-action="revert" ?disabled=${busy} @click=${() => void this.revert(file, hunk)}>${msg('Revert')}</button>
       <button
         class="btn btn-sm btn-secondary"
         data-action="feedback"
         @click=${() => { this.feedbackKey = this.feedbackKey === key ? null : key; this.feedbackText = ''; }}
-      >Feedback</button>
+      >${msg('Feedback')}</button>
     `;
   }
 
@@ -371,20 +372,20 @@ export class UiChangeFeedDialog extends UiRepoScopedDialogBase {
     return html`
       <div class="feedback">
         <textarea
-          placeholder=${this.agentLabel ? `Tell ${this.agentLabel} what to change…` : 'Feedback for the agent (copied to the clipboard: no agent terminal is running here)'}
+          placeholder=${this.agentLabel ? msg(str`Tell ${this.agentLabel} what to change…`) : msg('Feedback for the agent (copied to the clipboard: no agent terminal is running here)')}
           .value=${this.feedbackText}
           @input=${(e: Event) => { this.feedbackText = (e.target as HTMLTextAreaElement).value; }}
           @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void this.submitFeedback(file, hunk); }}
         ></textarea>
         <button class="btn btn-sm btn-primary" data-action="send-feedback" ?disabled=${!this.feedbackText.trim()} @click=${() => void this.submitFeedback(file, hunk)}>
-          ${this.agentLabel ? 'Send' : 'Copy'}
+          ${this.agentLabel ? msg('Send') : msg('Copy')}
         </button>
       </div>
     `;
   }
 
   private renderFile(file: FeedFile) {
-    const tag = file.isNew ? 'new file' : file.isDeleted ? 'deleted' : `${file.hunks.length} change${file.hunks.length === 1 ? '' : 's'}`;
+    const tag = file.isNew ? msg('new file') : file.isDeleted ? msg('deleted') : msg(str`${file.hunks.length} change${file.hunks.length === 1 ? '' : 's'}`);
     const wholeFile = file.isNew || file.isDeleted || file.hunks.length === 0;
     return html`
       <section class="file" data-file=${file.path}>
@@ -395,7 +396,7 @@ export class UiChangeFeedDialog extends UiRepoScopedDialogBase {
         ${file.hunksError ? html`<div class="muted">${file.hunksError}</div>` : nothing}
         ${wholeFile ? html`
           <div class="hunk" data-hunk="file">
-            <div class="hunk-head"><span class="range">${file.isNew ? 'whole file (untracked)' : 'whole file'}</span>${this.renderActions(file, null)}</div>
+            <div class="hunk-head"><span class="range">${file.isNew ? msg('whole file (untracked)') : msg('whole file')}</span>${this.renderActions(file, null)}</div>
             ${this.renderFeedback(file, null)}
           </div>
         ` : file.hunks.map((hunk) => html`
@@ -410,9 +411,9 @@ export class UiChangeFeedDialog extends UiRepoScopedDialogBase {
   }
 
   render() {
-    const label = (w: Worktree) => `${w.isMain ? 'Repository' : w.branch ?? 'detached'} — ${w.path}`;
+    const label = (w: Worktree) => `${w.isMain ? msg('Repository') : w.branch ?? msg('detached')} — ${w.path}`;
     return html`
-      <ui-modal .open=${this.open} modalTitle="Agent Changes" @close=${() => this.close()}>
+      <ui-modal .open=${this.open} modalTitle=${msg('Agent Changes')} @close=${() => this.close()}>
         <div class="feed">
           <div class="toolbar">
             <select
@@ -424,16 +425,16 @@ export class UiChangeFeedDialog extends UiRepoScopedDialogBase {
               ${this.worktrees.map((w) => html`<option value=${w.path} ?selected=${w.path === this.selected}>${label(w)}</option>`)}
             </select>
             <span class="agent ${this.agentLabel ? 'live' : ''}">
-              ${this.agentLabel ? `● ${this.agentLabel}` : 'No agent terminal here'}
+              ${this.agentLabel ? `● ${this.agentLabel}` : msg('No agent terminal here')}
             </span>
           </div>
           ${this.error ? html`<div class="error" role="alert">${this.error}</div>` : nothing}
           ${this.notice ? html`<div class="notice" role="status">${this.notice}</div>` : nothing}
           <div class="files">
             ${this.loading && this.files.length === 0
-              ? html`<div class="muted">Loading changes…</div>`
+              ? html`<div class="muted">${msg('Loading changes…')}</div>`
               : this.files.length === 0
-                ? html`<div class="empty">No unaccepted changes in this worktree. This list updates as the agent works.</div>`
+                ? html`<div class="empty">${msg('No unaccepted changes in this worktree. This list updates as the agent works.')}</div>`
                 : this.files.map((f) => this.renderFile(f))}
           </div>
         </div>

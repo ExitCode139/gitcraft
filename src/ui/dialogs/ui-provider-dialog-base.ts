@@ -17,6 +17,7 @@
 
 import { LitElement, html, css, nothing, type TemplateResult } from 'lit';
 import { property, state } from 'lit/decorators.js';
+import { msg, str } from '@lit/localize';
 import * as gitService from '../../services/git.service.ts';
 import * as aiReviewService from '../../services/ai-review.service.ts';
 import type {
@@ -606,7 +607,7 @@ export abstract class UiProviderDialogBase<
 
   protected renderAttachBreadcrumb(): TemplateResult | typeof nothing {
     return this.attachToProfileName
-      ? html`<div class="attach-breadcrumb" data-testid="attach-breadcrumb">Adding to <strong>${this.attachToProfileName}</strong></div>`
+      ? html`<div class="attach-breadcrumb" data-testid="attach-breadcrumb">${msg('Adding to')} <strong>${this.attachToProfileName}</strong></div>`
       : nothing;
   }
 
@@ -786,7 +787,7 @@ export abstract class UiProviderDialogBase<
       onDisconnected?.();
     } catch (err) {
       if (generation !== this.loadGeneration) return;
-      this.error = err instanceof Error ? err.message : 'Failed to disconnect';
+      this.error = err instanceof Error ? err.message : msg('Failed to disconnect');
       showToast(this.error, 'error');
     } finally {
       this.finishAccountOp(generation);
@@ -806,8 +807,8 @@ export abstract class UiProviderDialogBase<
     const targetAccount = options.account;
 
     const confirmed = await showConfirm(
-      `Delete ${options.providerLabel} Integration`,
-      `Delete ${targetAccount.name || 'this account'}? The stored token will be removed and any profile that uses this account as its default will lose that reference.`,
+      msg(str`Delete ${options.providerLabel} Integration`),
+      msg(str`Delete ${targetAccount.name || msg('this account')}? The stored token will be removed and any profile that uses this account as its default will lose that reference.`),
       'warning',
     );
     if (!confirmed) return;
@@ -825,11 +826,11 @@ export abstract class UiProviderDialogBase<
       } catch (tokenErr) {
         const detail =
           tokenErr instanceof Error ? tokenErr.message : String(tokenErr);
-        const msg = `Account deleted, but its stored token could not be removed: ${detail}`;
+        const errMsg = msg(str`Account deleted, but its stored token could not be removed: ${detail}`);
         if (generation === this.loadGeneration) {
-          this.error = msg;
+          this.error = errMsg;
         }
-        showToast(msg, 'error');
+        showToast(errMsg, 'error');
       }
 
       if (generation !== this.loadGeneration) return;
@@ -843,14 +844,14 @@ export abstract class UiProviderDialogBase<
       this.resetCommentDrawerState();
       await options.onDeleted(nextAccountId);
     } catch (err) {
-      const msg =
+      const errMsg =
         err instanceof Error
           ? err.message
-          : `Failed to delete ${options.providerLabel} integration`;
+          : msg(str`Failed to delete ${options.providerLabel} integration`);
       if (generation === this.loadGeneration) {
-        this.error = msg;
+        this.error = errMsg;
       }
-      showToast(msg, 'error');
+      showToast(errMsg, 'error');
     } finally {
       this.finishAccountOp(generation);
     }
@@ -911,7 +912,7 @@ export abstract class UiProviderDialogBase<
           await config.onSuccess(result.data);
         }
       } else {
-        const msg = result.error?.message ?? config.failureMessage;
+        const errMsg = result.error?.message ?? config.failureMessage;
         if (
           this.isCurrentRepoAndAccount(
             targetRepoPath,
@@ -920,13 +921,13 @@ export abstract class UiProviderDialogBase<
             targetAccountId,
           )
         ) {
-          this.error = msg;
+          this.error = errMsg;
         } else {
-          showToast(msg, 'error');
+          showToast(errMsg, 'error');
         }
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : config.failureMessage;
+      const errMsg = err instanceof Error ? err.message : config.failureMessage;
       if (
         this.isCurrentRepoAndAccount(
           targetRepoPath,
@@ -935,9 +936,9 @@ export abstract class UiProviderDialogBase<
           targetAccountId,
         )
       ) {
-        this.error = msg;
+        this.error = errMsg;
       } else {
-        showToast(msg, 'error');
+        showToast(errMsg, 'error');
       }
     } finally {
       if (
@@ -1022,7 +1023,7 @@ export abstract class UiProviderDialogBase<
         };
       } else if (!gitService.isNetworkGateRefusal(result.error)) {
         this.error =
-          result.error?.message ?? `Failed to load ${this.reviewCommentNoun} comments`;
+          result.error?.message ?? msg(str`Failed to load ${this.reviewCommentNoun} comments`);
         showToast(this.error, 'error');
       }
     } catch (err) {
@@ -1037,7 +1038,7 @@ export abstract class UiProviderDialogBase<
       this.error =
         err instanceof Error
           ? err.message
-          : `Failed to load ${this.reviewCommentNoun} comments`;
+          : msg(str`Failed to load ${this.reviewCommentNoun} comments`);
       showToast(this.error, 'error');
     } finally {
       if (this.commentLoadGeneration === loadGen && this.loadingCommentsForPr === prNumber) {
@@ -1102,7 +1103,7 @@ export abstract class UiProviderDialogBase<
       );
 
       if (result.success) {
-        showToast('Comment posted', 'success');
+        showToast(msg('Comment posted'), 'success');
         if (
           this.repositoryPath === targetRepoPath &&
           this.repoGeneration === repoGen &&
@@ -1119,7 +1120,7 @@ export abstract class UiProviderDialogBase<
         }
       } else if (!gitService.isNetworkGateRefusal(result.error)) {
         const message =
-          result.error?.message ?? `Failed to post ${this.reviewCommentNoun} comment`;
+          result.error?.message ?? msg(str`Failed to post ${this.reviewCommentNoun} comment`);
         if (
           this.repositoryPath === targetRepoPath &&
           this.repoGeneration === repoGen &&
@@ -1135,7 +1136,7 @@ export abstract class UiProviderDialogBase<
       const message =
         err instanceof Error
           ? err.message
-          : `Failed to post ${this.reviewCommentNoun} comment`;
+          : msg(str`Failed to post ${this.reviewCommentNoun} comment`);
       if (
         this.repositoryPath === targetRepoPath &&
         this.repoGeneration === repoGen &&
@@ -1183,7 +1184,7 @@ export abstract class UiProviderDialogBase<
           [prNumber]: result.data,
         };
       } else {
-        const message = result.error?.message ?? 'Failed to run AI branch review';
+        const message = result.error?.message ?? msg('Failed to run AI branch review');
         this.aiReviewErrorByPr = {
           ...this.aiReviewErrorByPr,
           [prNumber]: message,
@@ -1197,7 +1198,7 @@ export abstract class UiProviderDialogBase<
         return;
       }
       const message =
-        err instanceof Error ? err.message : 'Failed to run AI branch review';
+        err instanceof Error ? err.message : msg('Failed to run AI branch review');
       this.aiReviewErrorByPr = {
         ...this.aiReviewErrorByPr,
         [prNumber]: message,
@@ -1256,7 +1257,7 @@ export abstract class UiProviderDialogBase<
         };
       } else {
         const message =
-          result.error?.message ?? 'Failed to generate fix patch with AI';
+          result.error?.message ?? msg('Failed to generate fix patch with AI');
         this.aiReviewErrorByPr = {
           ...this.aiReviewErrorByPr,
           [prNumber]: message,
@@ -1272,7 +1273,7 @@ export abstract class UiProviderDialogBase<
       const message =
         err instanceof Error
           ? err.message
-          : 'Failed to generate fix patch with AI';
+          : msg('Failed to generate fix patch with AI');
       this.aiReviewErrorByPr = {
         ...this.aiReviewErrorByPr,
         [prNumber]: message,
@@ -1301,7 +1302,7 @@ export abstract class UiProviderDialogBase<
         patch.unifiedDiff,
       );
       if (result.success) {
-        showToast('Applied suggested patch to working tree', 'success');
+        showToast(msg('Applied suggested patch to working tree'), 'success');
         const nextPatches = { ...this.aiPatchByPr };
         delete nextPatches[prNumber];
         this.aiPatchByPr = nextPatches;
@@ -1314,7 +1315,7 @@ export abstract class UiProviderDialogBase<
         window.dispatchEvent(new CustomEvent('repository-refresh'));
       } else {
         const message =
-          result.error?.message ?? 'Failed to apply patch to working tree';
+          result.error?.message ?? msg('Failed to apply patch to working tree');
         this.aiReviewErrorByPr = {
           ...this.aiReviewErrorByPr,
           [prNumber]: message,
@@ -1325,7 +1326,7 @@ export abstract class UiProviderDialogBase<
       const message =
         err instanceof Error
           ? err.message
-          : 'Failed to apply patch to working tree';
+          : msg('Failed to apply patch to working tree');
       this.aiReviewErrorByPr = {
         ...this.aiReviewErrorByPr,
         [prNumber]: message,
@@ -1361,7 +1362,7 @@ export abstract class UiProviderDialogBase<
       if (result.success && result.data) {
         this.aiCiExplanation = result.data;
       } else {
-        const message = result.error?.message ?? 'Failed to explain CI failure';
+        const message = result.error?.message ?? msg('Failed to explain CI failure');
         this.aiCiError = message;
         if (!gitService.isNetworkGateRefusal(result.error)) {
           showToast(message, 'error');
@@ -1370,7 +1371,7 @@ export abstract class UiProviderDialogBase<
     } catch (err) {
       if (this.aiCiExplainGeneration !== gen) return;
       const message =
-        err instanceof Error ? err.message : 'Failed to explain CI failure';
+        err instanceof Error ? err.message : msg('Failed to explain CI failure');
       this.aiCiError = message;
       showToast(message, 'error');
     } finally {
@@ -1398,7 +1399,7 @@ export abstract class UiProviderDialogBase<
           ?disabled=${isLoading}
           @click=${(e: Event) => this.handleExplainCiFailure(checkName, summary, e)}
         >
-          ${isLoading ? 'Analyzing...' : 'Explain Failure'}
+          ${isLoading ? msg('Analyzing...') : msg('Explain Failure')}
         </button>
         ${isActive && (this.aiCiLoading || this.aiCiExplanation || this.aiCiError)
           ? html`
@@ -1446,7 +1447,7 @@ export abstract class UiProviderDialogBase<
         ${this.repositoryPath
           ? html`
               <div class="pr-comments-drawer-header">
-                <span class="pr-comments-drawer-title">Review Comments</span>
+                <span class="pr-comments-drawer-title">${msg('Review Comments')}</span>
                 <button
                   class="btn btn-secondary pr-ai-review-btn"
                   data-testid="ai-review-branch-btn-${prNumber}"
@@ -1458,15 +1459,15 @@ export abstract class UiProviderDialogBase<
                       prBranches?.headRef,
                     )}
                 >
-                  ${isReviewLoading ? 'Reviewing...' : 'AI Review Branch'}
+                  ${isReviewLoading ? msg('Reviewing...') : msg('AI Review Branch')}
                 </button>
               </div>
             `
           : nothing}
         ${isLoadingComments ? html`
-          <div class="pr-comments-empty">Loading comments...</div>
+          <div class="pr-comments-empty">${msg('Loading comments...')}</div>
         ` : comments.length === 0 ? html`
-          <div class="pr-comments-empty">No comments yet</div>
+          <div class="pr-comments-empty">${msg('No comments yet')}</div>
         ` : html`
           <div class="pr-comments-list">
             ${comments.map(c => html`
@@ -1489,8 +1490,8 @@ export abstract class UiProviderDialogBase<
                         >
                           ${isPatchLoading &&
                           this.aiPatchLoadingForCommentId === c.id
-                            ? 'Generating...'
-                            : 'Generate Fix with AI'}
+                            ? msg('Generating...')
+                            : msg('Generate Fix with AI')}
                         </button>
                       `
                     : nothing}
@@ -1534,7 +1535,7 @@ export abstract class UiProviderDialogBase<
             <input
               type="text"
               class="pr-comment-file-input"
-              placeholder="File path (optional, for inline comment)"
+              placeholder=${msg('File path (optional, for inline comment)')}
               .value=${this.commentFilePathInput}
               @input=${(e: Event) => {
                 this.commentFilePathInput = (e.target as HTMLInputElement).value;
@@ -1544,7 +1545,7 @@ export abstract class UiProviderDialogBase<
               type="number"
               min="1"
               class="pr-comment-line-input"
-              placeholder="Line #"
+              placeholder=${msg('Line #')}
               .value=${this.commentLineInput}
               @input=${(e: Event) => {
                 this.commentLineInput = (e.target as HTMLInputElement).value;
@@ -1555,7 +1556,7 @@ export abstract class UiProviderDialogBase<
             <textarea
               class="pr-comment-body-input"
               rows="2"
-              placeholder="Write a review comment..."
+              placeholder=${msg('Write a review comment...')}
               .value=${this.commentBodyInput}
               @input=${(e: Event) => {
                 this.commentBodyInput = (e.target as HTMLTextAreaElement).value;
@@ -1567,7 +1568,7 @@ export abstract class UiProviderDialogBase<
               ?disabled=${!this.commentBodyInput.trim() || isPosting}
               @click=${() => this.handleAddPrComment(prNumber, commitId)}
             >
-              ${isPosting ? 'Posting...' : 'Post Comment'}
+              ${isPosting ? msg('Posting...') : msg('Post Comment')}
             </button>
           </div>
         </div>
@@ -1577,7 +1578,7 @@ export abstract class UiProviderDialogBase<
 
   protected renderNoRepo(): TemplateResult {
     if (this.isDetectingRepo || (this.isLoading && Boolean(this.repositoryPath))) {
-      return html`<div class="loading">Detecting repository...</div>`;
+      return html`<div class="loading">${msg('Detecting repository...')}</div>`;
     }
     return html`
       <div class="empty-state">
@@ -1586,7 +1587,7 @@ export abstract class UiProviderDialogBase<
           <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
           <line x1="12" y1="17" x2="12.01" y2="17"></line>
         </svg>
-        <p>No ${this.providerDisplayName} repository detected</p>
+        <p>${msg(str`No ${this.providerDisplayName} repository detected`)}</p>
       </div>
     `;
   }
@@ -1601,10 +1602,10 @@ export abstract class UiProviderDialogBase<
     const diff = now.getTime() - date.getTime();
     const days = Math.floor(diff / (1000 * 60 * 60 * 24));
 
-    if (days === 0) return 'today';
-    if (days === 1) return 'yesterday';
-    if (days < 7) return `${days} days ago`;
-    if (days < 30) return `${Math.floor(days / 7)} weeks ago`;
+    if (days === 0) return msg('today');
+    if (days === 1) return msg('yesterday');
+    if (days < 7) return msg(str`${days} days ago`);
+    if (days < 30) return msg(str`${Math.floor(days / 7)} weeks ago`);
     return date.toLocaleDateString();
   }
 

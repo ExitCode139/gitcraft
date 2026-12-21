@@ -11,6 +11,7 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import type { UnlistenFn } from '@tauri-apps/api/event';
+import { msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as mcpService from '../../services/mcp.service.ts';
 import type {
@@ -22,14 +23,29 @@ import { listenToEvent, safeUnlisten } from '../../services/tauri-api.ts';
 import { showToast } from '../../services/notification.service.ts';
 import '../common/ui-modal.ts';
 
-const TOOL_LABEL: Record<string, string> = {
-  stage: 'Stage files',
-  commit: 'Commit',
-  create_branch: 'Create branch',
-  create_worktree: 'Create worktree',
-  stash: 'Stash changes',
-  checkout: 'Check out branch',
-};
+// Getter function, not a module-level map: msg() must run at RENDER time,
+// not at module load, or the labels would freeze at the startup locale.
+// The keys stay raw — they are the backend's tool identifiers, matched
+// against request.tool; only the displayed labels are translated. Unknown
+// tools render their raw identifier, as before.
+function toolLabel(tool: string): string {
+  switch (tool) {
+    case 'stage':
+      return msg('Stage files');
+    case 'commit':
+      return msg('Commit');
+    case 'create_branch':
+      return msg('Create branch');
+    case 'create_worktree':
+      return msg('Create worktree');
+    case 'stash':
+      return msg('Stash changes');
+    case 'checkout':
+      return msg('Check out branch');
+    default:
+      return tool;
+  }
+}
 
 @customElement('ui-mcp-consent-dialog')
 export class UiMcpConsentDialog extends LitElement {
@@ -200,7 +216,7 @@ export class UiMcpConsentDialog extends LitElement {
     if (!this.queue.some((r) => r.id === event.id)) return;
     this.queue = this.queue.filter((r) => r.id !== event.id);
     if (event.expired && head?.id === event.id) {
-      showToast(`Agent request expired without an answer: ${head.summary}`, 'warning');
+      showToast(msg(str`Agent request expired without an answer: ${head.summary}`), 'warning');
     }
     if (head?.id === event.id) this.resetRemember();
   }
@@ -208,7 +224,7 @@ export class UiMcpConsentDialog extends LitElement {
   /** Exposed for tests: announce a write and ask the shell to refresh. */
   applied(event: McpWriteApplied): void {
     showToast(
-      `Agent: ${event.summary}${event.byPolicy ? ' (always allowed)' : ''}`,
+      msg(str`Agent: ${event.summary}${event.byPolicy ? msg(' (always allowed)') : ''}`),
       'info',
     );
     this.dispatchEvent(
@@ -233,9 +249,9 @@ export class UiMcpConsentDialog extends LitElement {
       const pattern = approve && this.remember && this.pattern.trim() ? this.pattern.trim() : undefined;
       const result = await mcpService.respondMcpConsent(request.id, approve, pattern);
       if (!result.success) {
-        showToast(`Could not answer the agent: ${result.error?.message ?? 'Unknown error'}`, 'error');
+        showToast(msg(str`Could not answer the agent: ${result.error?.message ?? msg('Unknown error')}`), 'error');
       } else if (!approve) {
-        showToast(`Declined: ${request.summary}`, 'info');
+        showToast(msg(str`Declined: ${request.summary}`), 'info');
       }
       // Answered or no longer waiting either way: move on.
       this.queue = this.queue.filter((r) => r.id !== request.id);
@@ -250,15 +266,15 @@ export class UiMcpConsentDialog extends LitElement {
   }
 
   private renderRequest(request: McpConsentRequest) {
-    const label = TOOL_LABEL[request.tool] ?? request.tool;
+    const label = toolLabel(request.tool);
     return html`
       <div class="content">
-        <p class="lead">A tool connected through MCP asked GitCraft to:</p>
+        <p class="lead">${msg('A tool connected through MCP asked GitCraft to:')}</p>
         <div>
           <div class="summary">${request.summary}</div>
           <div class="where">
-            ${label} in <span title=${request.repoPath}>${this.repoName(request.repoPath)}</span>
-            ${request.branch ? html` on <code>${request.branch}</code>` : html` (detached HEAD)`}
+            ${label} ${msg('in')} <span title=${request.repoPath}>${this.repoName(request.repoPath)}</span>
+            ${request.branch ? html` ${msg('on')} <code>${request.branch}</code>` : html` ${msg('(detached HEAD)')}`}
           </div>
         </div>
         ${request.details.length
@@ -275,11 +291,11 @@ export class UiMcpConsentDialog extends LitElement {
                     this.remember = (e.target as HTMLInputElement).checked;
                   }}
                 />
-                Always allow <code>${request.tool}</code> here on branches matching
+                ${msg('Always allow')} <code>${request.tool}</code> ${msg('here on branches matching')}
                 <input
                   type="text"
                   class="pattern-input"
-                  aria-label="Branch pattern"
+                  aria-label=${msg('Branch pattern')}
                   .value=${this.pattern}
                   @input=${(e: Event) => {
                     this.pattern = (e.target as HTMLInputElement).value;
@@ -289,14 +305,14 @@ export class UiMcpConsentDialog extends LitElement {
             `
           : nothing}
         ${this.queue.length > 1
-          ? html`<div class="queue">${this.queue.length - 1} more waiting</div>`
+          ? html`<div class="queue">${msg(str`${this.queue.length - 1} more waiting`)}</div>`
           : nothing}
         <div class="footer">
           <button class="btn btn-secondary deny-btn" ?disabled=${this.answering} @click=${() => void this.answer(false)}>
-            Deny
+            ${msg('Deny')}
           </button>
           <button class="btn btn-primary approve-btn" ?disabled=${this.answering} @click=${() => void this.answer(true)}>
-            Approve
+            ${msg('Approve')}
           </button>
         </div>
       </div>
@@ -311,7 +327,7 @@ export class UiMcpConsentDialog extends LitElement {
     return html`
       <ui-modal
         .open=${request !== undefined}
-        modalTitle="An agent wants to make a change"
+        modalTitle=${msg('An agent wants to make a change')}
         .showClose=${false}
         @close=${() => {
           if (this.queue.length > 0) void this.answer(false);

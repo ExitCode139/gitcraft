@@ -10,6 +10,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
+import { msg, str } from '@lit/localize';
 import { sharedStyles, buttonStyles } from '../../styles/shared-styles.ts';
 import * as mcpService from '../../services/mcp.service.ts';
 import type { ExternalMcpServer, ExternalMcpTool } from '../../services/mcp.service.ts';
@@ -203,7 +204,7 @@ export class UiMcpExternalServers extends LitElement {
       this.servers = result.data;
       this.loadError = null;
     } else {
-      this.loadError = result.error?.message ?? 'Could not load MCP servers';
+      this.loadError = result.error?.message ?? msg('Could not load MCP servers');
     }
   }
 
@@ -229,10 +230,10 @@ export class UiMcpExternalServers extends LitElement {
         d.clearToken || undefined,
       );
       if (!result.success || !result.data) {
-        this.formError = result.error?.message ?? 'Could not save the server';
+        this.formError = result.error?.message ?? msg('Could not save the server');
         return;
       }
-      showToast(`Saved ${result.data.name}`, 'success');
+      showToast(msg(str`Saved ${result.data.name}`), 'success');
       this.draft = null;
       await this.load();
     } finally {
@@ -241,43 +242,43 @@ export class UiMcpExternalServers extends LitElement {
   }
 
   private async removeServer(server: ExternalMcpServer): Promise<void> {
-    const ok = await showConfirm('Remove MCP server', `Remove "${server.name}"? Its saved token is deleted too.`, 'warning');
+    const ok = await showConfirm(msg('Remove MCP server'), msg(str`Remove "${server.name}"? Its saved token is deleted too.`), 'warning');
     if (!ok) return;
     const result = await mcpService.removeExternalMcpServer(server.id);
     if (!result.success) {
-      showToast(`Failed to remove: ${result.error?.message ?? 'Unknown error'}`, 'error');
+      showToast(msg(str`Failed to remove: ${result.error?.message ?? msg('Unknown error')}`), 'error');
       return;
     }
-    showToast(`Removed ${server.name}`, 'success');
+    showToast(msg(str`Removed ${server.name}`), 'success');
     await this.load();
   }
 
   private async test(server: ExternalMcpServer): Promise<void> {
     const result = await mcpService.listExternalMcpTools(server);
     if (!result.success || !result.data) {
-      showToast(`${server.name}: ${result.error?.message ?? 'Connection failed'}`, 'error');
+      showToast(`${server.name}: ${result.error?.message ?? msg('Connection failed')}`, 'error');
       return;
     }
     const next = new Map(this.tools);
     next.set(server.id, result.data);
     this.tools = next;
-    showToast(`${server.name} is reachable: ${result.data.length} tool${result.data.length === 1 ? '' : 's'}`, 'success');
+    showToast(msg(str`${server.name} is reachable: ${result.data.length} tool${result.data.length === 1 ? '' : 's'}`), 'success');
   }
 
   private async showPreview(server: ExternalMcpServer): Promise<void> {
     const repo = repositoryStore.getState();
     const repoPath = repo.openRepositories[repo.activeIndex]?.repository.path;
     if (!repoPath) {
-      showToast('Open a repository to preview its context', 'info');
+      showToast(msg('Open a repository to preview its context'), 'info');
       return;
     }
     const result = await mcpService.previewExternalMcpContext(server, repoPath);
     if (!result.success) {
-      showToast(`${server.name}: ${result.error?.message ?? 'Preview failed'}`, 'error');
+      showToast(`${server.name}: ${result.error?.message ?? msg('Preview failed')}`, 'error');
       return;
     }
     const next = new Map(this.preview);
-    next.set(server.id, result.data?.text || '(The tool returned nothing.)');
+    next.set(server.id, result.data?.text || msg('(The tool returned nothing.)'));
     this.preview = next;
   }
 
@@ -287,49 +288,49 @@ export class UiMcpExternalServers extends LitElement {
     const knownTools = d.id ? this.tools.get(d.id) : undefined;
     return html`
       <form @submit=${(e: Event) => void this.save(e)}>
-        <label>Name
+        <label>${msg('Name')}
           <input class="name-input" .value=${d.name} @input=${(e: Event) => this.set('name', (e.target as HTMLInputElement).value)} />
         </label>
-        <label>Connect by
+        <label>${msg('Connect by')}
           <select class="kind-select" .value=${d.kind} @change=${(e: Event) => this.set('kind', (e.target as HTMLSelectElement).value as Draft['kind'])}>
-            <option value="http" ?selected=${d.kind === 'http'}>URL (HTTP)</option>
-            <option value="stdio" ?selected=${d.kind === 'stdio'}>Command (stdio)</option>
+            <option value="http" ?selected=${d.kind === 'http'}>${msg('URL (HTTP)')}</option>
+            <option value="stdio" ?selected=${d.kind === 'stdio'}>${msg('Command (stdio)')}</option>
           </select>
         </label>
         ${d.kind === 'http'
           ? html`
-              <label>Server URL
+              <label>${msg('Server URL')}
                 <input class="url-input" placeholder="https://mcp.example.com/mcp" .value=${d.url} @input=${(e: Event) => this.set('url', (e.target as HTMLInputElement).value)} />
               </label>
-              <label>Bearer token (stored in your system keyring)
-                <input class="token-input" type="password" placeholder=${d.hasToken ? 'A token is saved — leave blank to keep it' : 'Optional'} .value=${d.token} @input=${(e: Event) => this.set('token', (e.target as HTMLInputElement).value)} />
+              <label>${msg('Bearer token (stored in your system keyring)')}
+                <input class="token-input" type="password" placeholder=${d.hasToken ? msg('A token is saved — leave blank to keep it') : msg('Optional')} .value=${d.token} @input=${(e: Event) => this.set('token', (e.target as HTMLInputElement).value)} />
               </label>
               ${d.hasToken
-                ? html`<label class="inline"><input type="checkbox" class="clear-token" .checked=${d.clearToken} @change=${(e: Event) => this.set('clearToken', (e.target as HTMLInputElement).checked)} />Remove the saved token</label>`
+                ? html`<label class="inline"><input type="checkbox" class="clear-token" .checked=${d.clearToken} @change=${(e: Event) => this.set('clearToken', (e.target as HTMLInputElement).checked)} />${msg('Remove the saved token')}</label>`
                 : nothing}
             `
           : html`
-              <label>Command
+              <label>${msg('Command')}
                 <input class="command-input" placeholder="npx" .value=${d.command} @input=${(e: Event) => this.set('command', (e.target as HTMLInputElement).value)} />
               </label>
-              <label>Arguments
+              <label>${msg('Arguments')}
                 <input class="args-input" placeholder="-y @acme/mcp-server" .value=${d.args} @input=${(e: Event) => this.set('args', (e.target as HTMLInputElement).value)} />
               </label>
             `}
-        <label>Context tool (leave empty to not use this server for AI context)
+        <label>${msg('Context tool (leave empty to not use this server for AI context)')}
           <input class="tool-input" list="known-tools" .value=${d.contextTool} @input=${(e: Event) => this.set('contextTool', (e.target as HTMLInputElement).value)} />
           ${knownTools ? html`<datalist id="known-tools">${knownTools.map((t) => html`<option value=${t.name}>${t.description}</option>`)}</datalist>` : nothing}
         </label>
-        <label>Context tool arguments (JSON; placeholders {branch} {issueKey} {issueNumber} {repo})
+        <label>${msg('Context tool arguments (JSON; placeholders {branch} {issueKey} {issueNumber} {repo})')}
           <textarea class="args-template" placeholder='{"key": "{issueKey}"}' .value=${d.contextArgs} @input=${(e: Event) => this.set('contextArgs', (e.target as HTMLTextAreaElement).value)}></textarea>
         </label>
-        <label class="inline"><input type="checkbox" class="enabled-check" .checked=${d.enabled} @change=${(e: Event) => this.set('enabled', (e.target as HTMLInputElement).checked)} />Enabled</label>
+        <label class="inline"><input type="checkbox" class="enabled-check" .checked=${d.enabled} @change=${(e: Event) => this.set('enabled', (e.target as HTMLInputElement).checked)} />${msg('Enabled')}</label>
         ${this.formError ? html`<div class="error" role="alert">${this.formError}</div>` : nothing}
         <div class="row">
           <span></span>
           <span class="actions">
-            <button type="button" class="btn btn-secondary cancel-btn" @click=${() => (this.draft = null)}>Cancel</button>
-            <button type="submit" class="btn btn-primary save-btn" ?disabled=${this.busy}>Save</button>
+            <button type="button" class="btn btn-secondary cancel-btn" @click=${() => (this.draft = null)}>${msg('Cancel')}</button>
+            <button type="submit" class="btn btn-primary save-btn" ?disabled=${this.busy}>${msg('Save')}</button>
           </span>
         </div>
       </form>
@@ -340,20 +341,18 @@ export class UiMcpExternalServers extends LitElement {
     return html`
       <div class="row">
         <div>
-          <div class="name">MCP servers for AI context</div>
+          <div class="name">${msg('MCP servers for AI context')}</div>
           <div class="description">
-            Let commit messages and PR descriptions draw on an issue tracker or docs server, e.g.
-            look up the issue named in the branch. Nothing is sent until you add a server and pick
-            its context tool.
+            ${msg('Let commit messages and PR descriptions draw on an issue tracker or docs server, e.g. look up the issue named in the branch. Nothing is sent until you add a server and pick its context tool.')}
           </div>
         </div>
-        ${this.draft ? nothing : html`<button class="btn btn-secondary add-server-btn" @click=${() => this.edit()}>Add Server</button>`}
+        ${this.draft ? nothing : html`<button class="btn btn-secondary add-server-btn" @click=${() => this.edit()}>${msg('Add Server')}</button>`}
       </div>
       ${this.renderForm()}
       ${this.loadError
         ? html`<div class="error">${this.loadError}</div>`
         : this.servers.length === 0
-          ? html`<div class="empty">No servers added.</div>`
+          ? html`<div class="empty">${msg('No servers added.')}</div>`
           : html`
               <ul class="servers">
                 ${this.servers.map((s) => {
@@ -364,22 +363,22 @@ export class UiMcpExternalServers extends LitElement {
                       <div class="row">
                         <span>
                           <span class="name">${s.name}</span>
-                          <span class="meta"> · ${describe(s)}${s.enabled ? '' : ' · disabled'}</span>
+                          <span class="meta"> · ${describe(s)}${s.enabled ? '' : ` · ${msg('disabled')}`}</span>
                         </span>
                         <span class="actions">
-                          <button class="btn btn-ghost test-btn" @click=${() => void this.test(s)}>Test</button>
+                          <button class="btn btn-ghost test-btn" @click=${() => void this.test(s)}>${msg('Test')}</button>
                           ${s.contextTool
-                            ? html`<button class="btn btn-ghost preview-btn" @click=${() => void this.showPreview(s)}>Preview</button>`
+                            ? html`<button class="btn btn-ghost preview-btn" @click=${() => void this.showPreview(s)}>${msg('Preview')}</button>`
                             : nothing}
-                          <button class="btn btn-ghost edit-btn" @click=${() => this.edit(s)}>Edit</button>
-                          <button class="btn btn-ghost remove-btn" aria-label="Remove ${s.name}" @click=${() => void this.removeServer(s)}>Remove</button>
+                          <button class="btn btn-ghost edit-btn" @click=${() => this.edit(s)}>${msg('Edit')}</button>
+                          <button class="btn btn-ghost remove-btn" aria-label=${msg(str`Remove ${s.name}`)} @click=${() => void this.removeServer(s)}>${msg('Remove')}</button>
                         </span>
                       </div>
                       <span class="meta">
-                        ${s.contextTool ? html`AI context from <code>${s.contextTool}</code>` : 'Not used for AI context'}
+                        ${s.contextTool ? html`${msg('AI context from')} <code>${s.contextTool}</code>` : msg('Not used for AI context')}
                       </span>
                       ${tools
-                        ? html`<div class="tools">Tools: ${tools.map((t) => t.name).join(', ') || 'none'}</div>`
+                        ? html`<div class="tools">${msg(str`Tools: ${tools.map((t) => t.name).join(', ') || msg('none')}`)}</div>`
                         : nothing}
                       ${preview !== undefined ? html`<pre class="preview">${preview}</pre>` : nothing}
                     </li>

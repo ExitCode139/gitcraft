@@ -18,6 +18,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import type {
@@ -597,13 +598,13 @@ export class UiSearchDialog extends LitElement {
       }
     } catch (err) {
       if (token === this.searchToken) {
-        const msg =
+        const errMsg =
           err instanceof Error
             ? err.message
             : typeof err === 'object' && err !== null && 'message' in err
               ? String((err as { message: unknown }).message)
               : undefined;
-        this.fail(msg);
+        this.fail(errMsg);
       }
     } finally {
       if (token === this.searchToken) this.searching = false;
@@ -621,7 +622,7 @@ export class UiSearchDialog extends LitElement {
    * still looking at.
    */
   private fail(message?: string): void {
-    this.error = message ?? 'Search failed';
+    this.error = message ?? msg('Search failed');
     this.fileResults = [];
     this.diffResults = [];
     this.commitResults = [];
@@ -684,11 +685,11 @@ export class UiSearchDialog extends LitElement {
               <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
             </svg>
             <div>
-              <div class="title">Search</div>
-              <div class="subtitle">Find text in files, in the current diff, or in history</div>
+              <div class="title">${msg('Search')}</div>
+              <div class="subtitle">${msg('Find text in files, in the current diff, or in history')}</div>
             </div>
           </div>
-          <button class="close-btn" @click=${this.close} aria-label="Close search">
+          <button class="close-btn" @click=${this.close} aria-label=${msg('Close search')}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <line x1="18" y1="6" x2="6" y2="18"></line>
               <line x1="6" y1="6" x2="18" y2="18"></line>
@@ -700,9 +701,9 @@ export class UiSearchDialog extends LitElement {
           <div class="modes">
             ${(
               [
-                ['files', 'Files'],
-                ['diff', 'Diff'],
-                ['commits', 'Commits'],
+                ['files', msg('Files')],
+                ['diff', msg('Diff')],
+                ['commits', msg('Commits')],
               ] as Array<[SearchDialogMode, string]>
             ).map(
               ([value, label]) => html`
@@ -723,11 +724,11 @@ export class UiSearchDialog extends LitElement {
               class="query-input"
               type="text"
               placeholder=${this.mode === 'files'
-                ? 'Search tracked files…'
+                ? msg('Search tracked files…')
                 : this.mode === 'diff'
-                  ? 'Search the current diff…'
-                  : 'Find commits that added or removed…'}
-              aria-label="Search query"
+                  ? msg('Search the current diff…')
+                  : msg('Find commits that added or removed…')}
+              aria-label=${msg('Search query')}
               .value=${this.query}
               @input=${(e: InputEvent) => {
                 this.query = (e.target as HTMLInputElement).value;
@@ -739,7 +740,7 @@ export class UiSearchDialog extends LitElement {
               ?disabled=${!this.canSearch}
               @click=${() => void this.runSearch()}
             >
-              ${this.searching ? 'Searching…' : 'Search'}
+              ${this.searching ? msg('Searching…') : msg('Search')}
             </button>
           </div>
 
@@ -763,7 +764,7 @@ export class UiSearchDialog extends LitElement {
               this.caseSensitive = (e.target as HTMLInputElement).checked;
             }}
           />
-          Case sensitive
+          ${msg('Case sensitive')}
         </label>
         <label>
           <input
@@ -774,13 +775,13 @@ export class UiSearchDialog extends LitElement {
               this.useRegex = (e.target as HTMLInputElement).checked;
             }}
           />
-          Regex
+          ${msg('Regex')}
         </label>
         <input
           class="pattern-input"
           type="text"
-          placeholder="File pattern (e.g. *.ts)"
-          aria-label="File pattern"
+          placeholder=${msg('File pattern (e.g. *.ts)')}
+          aria-label=${msg('File pattern')}
           .value=${this.filePattern}
           @input=${(e: InputEvent) => {
             this.filePattern = (e.target as HTMLInputElement).value;
@@ -802,7 +803,7 @@ export class UiSearchDialog extends LitElement {
               this.staged = false;
             }}
           />
-          Unstaged
+          ${msg('Unstaged')}
         </label>
         <label>
           <input
@@ -814,7 +815,7 @@ export class UiSearchDialog extends LitElement {
               this.staged = true;
             }}
           />
-          Staged
+          ${msg('Staged')}
         </label>
       `;
     }
@@ -829,7 +830,7 @@ export class UiSearchDialog extends LitElement {
             this.useRegex = (e.target as HTMLInputElement).checked;
           }}
         />
-        Regex
+        ${msg('Regex')}
       </label>
       <label>
         <input
@@ -840,25 +841,25 @@ export class UiSearchDialog extends LitElement {
             this.ignoreCase = (e.target as HTMLInputElement).checked;
           }}
         />
-        Ignore case
+        ${msg('Ignore case')}
       </label>
     `;
   }
 
   private renderResults() {
-    if (this.searching) return html`<div class="status">Searching…</div>`;
+    if (this.searching) return html`<div class="status">${msg('Searching…')}</div>`;
     if (this.error) return html`<div class="error">${this.error}</div>`;
 
     const notice = this.repoChanged
-      ? html`<div class="notice">Repository changed — run the search again</div>`
+      ? html`<div class="notice">${msg('Repository changed — run the search again')}</div>`
       : nothing;
 
     if (!this.searched) {
       return html`${notice}
-        <div class="status">Enter a search and press Enter.</div>`;
+        <div class="status">${msg('Enter a search and press Enter.')}</div>`;
     }
     if (!this.hasResults) {
-      return html`${notice}<div class="empty">No matches found</div>`;
+      return html`${notice}<div class="empty">${msg('No matches found')}</div>`;
     }
 
     return html`
@@ -876,18 +877,22 @@ export class UiSearchDialog extends LitElement {
     if (this.mode === 'files') {
       const files = this.fileResults.length;
       const matches = this.totalFileMatches;
-      const base = `${matches} ${matches === 1 ? 'match' : 'matches'} in ${files} ${
-        files === 1 ? 'file' : 'files'
-      }`;
-      return this.capped ? `${base} — showing the first ${FILE_MATCH_CAP}, narrow your search` : base;
+      const base = msg(str`${matches} ${matches === 1 ? msg('match') : msg('matches')} in ${files} ${
+        files === 1 ? msg('file') : msg('files')
+      }`);
+      return this.capped
+        ? msg(str`${base} — showing the first ${FILE_MATCH_CAP}, narrow your search`)
+        : base;
     }
     if (this.mode === 'diff') {
       const n = this.diffResults.length;
-      return `${n} ${n === 1 ? 'match' : 'matches'}`;
+      return msg(str`${n} ${n === 1 ? msg('match') : msg('matches')}`);
     }
     const n = this.commitResults.length;
-    const base = `${n} ${n === 1 ? 'commit' : 'commits'}`;
-    return this.capped ? `${base} — showing the first ${COMMIT_CAP}, narrow your search` : base;
+    const base = msg(str`${n} ${n === 1 ? msg('commit') : msg('commits')}`);
+    return this.capped
+      ? msg(str`${base} — showing the first ${COMMIT_CAP}, narrow your search`)
+      : base;
   }
 
   private renderRowButton(onActivate: () => void, extraClass: string, body: unknown) {

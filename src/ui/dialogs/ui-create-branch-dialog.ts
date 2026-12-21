@@ -5,6 +5,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, state, property, query } from 'lit/decorators.js';
+import { msg } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { createBranch } from '../../services/git.service.ts';
 import { suggestBranchName } from '../../services/ai-explain.service.ts';
@@ -335,13 +336,13 @@ export class UiCreateBranchDialog extends LitElement {
         this.suggestedAlternatives = result.data.alternatives ?? [];
         this.suggestionRationale = result.data.rationale ?? '';
       } else {
-        const msg = result.error?.message ?? 'Failed to suggest branch name with AI';
-        showToast(msg, 'error');
+        const errMsg = result.error?.message ?? msg('Failed to suggest branch name with AI');
+        showToast(errMsg, 'error');
       }
     } catch (err) {
       if (!this.isOpen) return;
-      const msg = err instanceof Error ? err.message : 'Failed to suggest branch name with AI';
-      showToast(msg, 'error');
+      const errMsg = err instanceof Error ? err.message : msg('Failed to suggest branch name with AI');
+      showToast(errMsg, 'error');
     } finally {
       this.isSuggestingName = false;
     }
@@ -373,12 +374,12 @@ export class UiCreateBranchDialog extends LitElement {
     const name = this.branchName.trim();
 
     if (!name) {
-      this.error = 'Please enter a branch name';
+      this.error = msg('Please enter a branch name');
       return;
     }
 
     if (name.startsWith('-') || name.startsWith('.')) {
-      this.error = 'Branch name cannot start with - or .';
+      this.error = msg('Branch name cannot start with - or .');
       return;
     }
 
@@ -390,7 +391,7 @@ export class UiCreateBranchDialog extends LitElement {
     // than blocking on an unrelated operation.
     const needsLock = this.checkoutAfterCreate;
     if (needsLock && !tryAcquireRefOp(repoPath)) {
-      this.error = 'Another operation is already running in this repository.';
+      this.error = msg('Another operation is already running in this repository.');
       return;
     }
 
@@ -416,10 +417,10 @@ export class UiCreateBranchDialog extends LitElement {
         }));
         this.close();
       } else {
-        this.error = result.error?.message ?? 'Failed to create branch';
+        this.error = result.error?.message ?? msg('Failed to create branch');
       }
     } catch (err) {
-      this.error = err instanceof Error ? err.message : 'Unknown error occurred';
+      this.error = err instanceof Error ? err.message : msg('Unknown error occurred');
     } finally {
       this.isCreating = false;
       if (needsLock) releaseRefOp(repoPath);
@@ -453,12 +454,12 @@ export class UiCreateBranchDialog extends LitElement {
   render() {
     return html`
       <ui-modal
-        modalTitle="Create Branch"
+        modalTitle=${msg('Create Branch')}
         @close=${this.handleModalClose}
       >
         <div class="form" @keydown=${this.handleKeyDown}>
           <div class="field">
-            <label for="branch-name-input">Branch Name</label>
+            <label for="branch-name-input">${msg('Branch Name')}</label>
             <div class="input-with-action">
               <input
                 id="branch-name-input"
@@ -472,20 +473,20 @@ export class UiCreateBranchDialog extends LitElement {
                 class="suggest-ai-btn"
                 type="button"
                 data-testid="suggest-branch-ai-btn"
-                title="Suggest branch name from working tree changes with AI"
+                title=${msg('Suggest branch name from working tree changes with AI')}
                 ?disabled=${this.isCreating || this.isSuggestingName}
                 @click=${this.handleSuggestWithAi}
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                   <path d="M12 3l1.9 5.8a2 2 0 001.3 1.3L21 12l-5.8 1.9a2 2 0 00-1.3 1.3L12 21l-1.9-5.8a2 2 0 00-1.3-1.3L3 12l5.8-1.9a2 2 0 001.3-1.3L12 3z"></path>
                 </svg>
-                ${this.isSuggestingName ? 'Suggesting…' : 'Suggest with AI'}
+                ${this.isSuggestingName ? msg('Suggesting…') : msg('Suggest with AI')}
               </button>
             </div>
             ${this.suggestedAlternatives.length > 0
               ? html`
                   <div class="alternatives-row" data-testid="branch-alternatives">
-                    <span class="field-hint">Alternatives:</span>
+                    <span class="field-hint">${msg('Alternatives:')}</span>
                     ${this.suggestedAlternatives.map(
                       (alt) => html`
                         <button
@@ -502,12 +503,12 @@ export class UiCreateBranchDialog extends LitElement {
               : nothing}
             ${this.suggestionRationale
               ? html`<span class="rationale-hint" data-testid="branch-rationale">${this.suggestionRationale}</span>`
-              : html`<span class="field-hint">Use / to organize branches (e.g., feature/, bugfix/)</span>`}
+              : html`<span class="field-hint">${msg('Use / to organize branches (e.g., feature/, bugfix/)')}</span>`}
           </div>
 
           ${this.startPoint ? html`
             <div class="field">
-              <label>Based on</label>
+              <label>${msg('Based on')}</label>
               <input
                 type="text"
                 .value=${this.startPoint}
@@ -525,7 +526,7 @@ export class UiCreateBranchDialog extends LitElement {
               @change=${this.handleCheckoutChange}
               ?disabled=${this.isCreating}
             />
-            <label for="checkout-after">Checkout new branch after creation</label>
+            <label for="checkout-after">${msg('Checkout new branch after creation')}</label>
           </div>
 
           ${this.error
@@ -539,7 +540,7 @@ export class UiCreateBranchDialog extends LitElement {
             @click=${this.close}
             ?disabled=${this.isCreating}
           >
-            Cancel
+            ${msg('Cancel')}
           </button>
           <button
             class="btn btn-primary"
@@ -551,7 +552,7 @@ export class UiCreateBranchDialog extends LitElement {
               // binding and the handler describe different contracts.
               (this.checkoutAfterCreate && this.lock.busy)}
           >
-            ${this.isCreating ? 'Creating...' : 'Create Branch'}
+            ${this.isCreating ? msg('Creating...') : msg('Create Branch')}
           </button>
         </div>
       </ui-modal>
