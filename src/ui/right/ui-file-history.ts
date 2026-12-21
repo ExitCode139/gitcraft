@@ -5,6 +5,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state, query } from 'lit/decorators.js';
+import { msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import { showToast } from '../../services/notification.service.ts';
@@ -311,11 +312,11 @@ export class UiFileHistory extends LitElement {
       if (result.success && result.data) {
         this.entries = result.data;
       } else if (!result.success) {
-        this.error = result.error?.message ?? 'Failed to load file history';
+        this.error = result.error?.message ?? msg('Failed to load file history');
       }
     } catch (err) {
       if (seq !== this.loadSeq) return;
-      this.error = err instanceof Error ? err.message : 'Failed to load file history';
+      this.error = err instanceof Error ? err.message : msg('Failed to load file history');
       console.error('Failed to load file history:', err);
     } finally {
       if (seq === this.loadSeq) {
@@ -356,17 +357,17 @@ export class UiFileHistory extends LitElement {
     const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
 
     if (diffDays === 0) {
-      return 'Today';
+      return msg('Today');
     } else if (diffDays === 1) {
-      return 'Yesterday';
+      return msg('Yesterday');
     } else if (diffDays < 7) {
-      return `${diffDays} days ago`;
+      return msg(str`${diffDays} days ago`);
     } else if (diffDays < 30) {
       const weeks = Math.floor(diffDays / 7);
-      return `${weeks} week${weeks > 1 ? 's' : ''} ago`;
+      return msg(str`${weeks} week${weeks > 1 ? 's' : ''} ago`);
     } else if (diffDays < 365) {
       const months = Math.floor(diffDays / 30);
-      return `${months} month${months > 1 ? 's' : ''} ago`;
+      return msg(str`${months} month${months > 1 ? 's' : ''} ago`);
     } else {
       return date.toLocaleDateString();
     }
@@ -387,12 +388,12 @@ export class UiFileHistory extends LitElement {
    */
   private buildHistoryMenuItems(): UiContextMenuItemSpec[] {
     return [
-      { label: 'View diff', action: 'view-diff' },
-      { label: 'Show commit details', action: 'show-commit' },
-      { label: 'View blame at this commit', action: 'view-blame' },
-      { label: 'Restore this version', action: 'restore-file' },
+      { label: msg('View diff'), action: 'view-diff' },
+      { label: msg('Show commit details'), action: 'show-commit' },
+      { label: msg('View blame at this commit'), action: 'view-blame' },
+      { label: msg('Restore this version'), action: 'restore-file' },
       'sep',
-      { label: 'Copy commit hash', action: 'copy-hash' },
+      { label: msg('Copy commit hash'), action: 'copy-hash' },
     ];
   }
 
@@ -477,12 +478,12 @@ export class UiFileHistory extends LitElement {
     try {
       await navigator.clipboard.writeText(entry.commit.oid);
       showToast(
-        `Copied SHA ${entry.commit.shortId || entry.commit.oid.substring(0, 7)} to clipboard`,
+        msg(str`Copied SHA ${entry.commit.shortId || entry.commit.oid.substring(0, 7)} to clipboard`),
         'success'
       );
     } catch (err) {
       console.error('Failed to copy hash:', err);
-      showToast('Failed to copy hash to clipboard', 'error');
+      showToast(msg('Failed to copy hash to clipboard'), 'error');
     }
   }
 
@@ -496,14 +497,14 @@ export class UiFileHistory extends LitElement {
             <line x1="12" y1="15" x2="12" y2="21"></line>
           </svg>
           <div>
-            <div class="header-title">File History</div>
+            <div class="header-title">${msg('File History')}</div>
             <div class="file-path" title="${this.filePath}">${this.filePath}</div>
           </div>
         </div>
         ${!this.loading ? html`
-          <span class="commit-count">${this.entries.length} commits</span>
+          <span class="commit-count">${msg(str`${this.entries.length} commits`)}</span>
         ` : nothing}
-        <button class="close-btn" @click=${this.handleClose} title="Close">
+        <button class="close-btn" @click=${this.handleClose} title=${msg('Close')}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <line x1="18" y1="6" x2="6" y2="18"></line>
             <line x1="6" y1="6" x2="18" y2="18"></line>
@@ -513,11 +514,11 @@ export class UiFileHistory extends LitElement {
 
       <div class="content">
         ${this.loading
-          ? html`<div class="loading">Loading history...</div>`
+          ? html`<div class="loading">${msg('Loading history...')}</div>`
           : this.error
             ? html`<div class="error">${this.error}</div>`
           : this.entries.length === 0
-            ? html`<div class="empty">No history found for this file</div>`
+            ? html`<div class="empty">${msg('No history found for this file')}</div>`
             : html`
                 <div class="commit-list">
                   ${this.entries.map(entry => html`
@@ -532,9 +533,9 @@ export class UiFileHistory extends LitElement {
                         <button
                           class="view-diff-btn"
                           @click=${(e: Event) => this.handleViewDiff(e, entry)}
-                          title="View diff of ${entry.pathAtCommit} at this commit"
+                          title=${msg(str`View diff of ${entry.pathAtCommit} at this commit`)}
                         >
-                          View
+                          ${msg('View')}
                         </button>
                       </div>
                       <div class="commit-meta">
@@ -573,7 +574,7 @@ export class UiFileHistory extends LitElement {
   private renderContextMenu() {
     return html`
       <ui-context-menu
-        aria-label="File history actions"
+        aria-label=${msg('File history actions')}
         @ctx-action=${this.handleCtxAction}
       ></ui-context-menu>
     `;

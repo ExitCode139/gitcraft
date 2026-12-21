@@ -15,6 +15,7 @@
 
 import type { RenderData, GraphPullRequest } from './virtual-scroll.ts';
 import type { RefInfo, RefType } from '../types/git.types.ts';
+import { msg } from '@lit/localize';
 import { md5 } from '../utils/md5.ts';
 import { resolveBranchColor, desaturateLanePalette, LANE_COLORS_BASE } from './branch-colors.ts';
 import type { GraphDensity } from './graph-density.ts';
@@ -989,26 +990,26 @@ export class CanvasRenderer {
 
     // Commit message header
     ctx.textAlign = 'left';
-    ctx.fillText('COMMIT', messageColumnX, headerY);
+    ctx.fillText(msg('COMMIT'), messageColumnX, headerY);
 
     // Optional author/date headers
     if (authorColumnX !== null) {
-      ctx.fillText('AUTHOR', authorColumnX, headerY);
+      ctx.fillText(msg('AUTHOR'), authorColumnX, headerY);
     }
     if (dateColumnX !== null) {
-      ctx.fillText('DATE', dateColumnX, headerY);
+      ctx.fillText(msg('DATE'), dateColumnX, headerY);
     }
 
     // Stats header - center aligned in its column (compact: no stats column)
     if (statsColumnX !== null) {
       ctx.textAlign = 'center';
-      ctx.fillText('CHANGES', statsColumnX + statsColumnWidth / 2, headerY);
+      ctx.fillText(msg('CHANGES'), statsColumnX + statsColumnWidth / 2, headerY);
     }
 
     // Time header - center aligned in its column (compact: no time column)
     if (timeColumnX !== null) {
       ctx.textAlign = 'center';
-      ctx.fillText('TIME', timeColumnX + timeColumnWidth / 2, headerY);
+      ctx.fillText(msg('TIME'), timeColumnX + timeColumnWidth / 2, headerY);
     }
 
     ctx.globalAlpha = 1.0;

@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state, query } from 'lit/decorators.js';
+import { msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import * as aiService from '../../services/ai.service.ts';
@@ -1512,7 +1513,7 @@ export class UiCommitPanel extends LitElement {
   }
 
   private async handleSaveTemplate(): Promise<void> {
-    const name = await showPrompt('Save Template', 'Enter template name:');
+    const name = await showPrompt(msg('Save Template'), msg('Enter template name:'));
     if (!name) return;
 
     const content = this.description
@@ -1532,7 +1533,7 @@ export class UiCommitPanel extends LitElement {
       await this.loadTemplates();
       this.selectedTemplateId = template.id;
     } else {
-      showToast(`Failed to save template: ${result.error?.message ?? 'Unknown error'}`, 'error');
+      showToast(msg(str`Failed to save template: ${result.error?.message ?? msg('Unknown error')}`), 'error');
     }
   }
 
@@ -1578,7 +1579,7 @@ export class UiCommitPanel extends LitElement {
       target.checked = false;
       this.signOff = false;
       showToast(
-        'No git identity configured — set user.name and user.email to sign off',
+        msg('No git identity configured — set user.name and user.email to sign off'),
         'error'
       );
       return;
@@ -1615,7 +1616,7 @@ export class UiCommitPanel extends LitElement {
       if (this.repositoryPath !== repoPath) return;
 
       if (!result.success) {
-        this.suggestionsError = result.error?.message ?? 'Could not read recent commit authors';
+        this.suggestionsError = result.error?.message ?? msg('Could not read recent commit authors');
         this.authorSuggestions = [];
         return;
       }
@@ -1635,7 +1636,7 @@ export class UiCommitPanel extends LitElement {
       this.authorSuggestions = suggestions;
     } catch (err) {
       if (this.repositoryPath !== repoPath) return;
-      this.suggestionsError = err instanceof Error ? err.message : 'Could not read recent commit authors';
+      this.suggestionsError = err instanceof Error ? err.message : msg('Could not read recent commit authors');
       this.authorSuggestions = [];
     } finally {
       this.loadingSuggestions = false;
@@ -1656,7 +1657,7 @@ export class UiCommitPanel extends LitElement {
     if (this.coAuthors.some((c) => sameCoAuthor(c, coAuthor))) {
       // Adding the same co-author twice is a no-op — say so rather than
       // leaving the click looking broken.
-      this.coAuthorError = `${coAuthor.email} is already a co-author`;
+      this.coAuthorError = msg(str`${coAuthor.email} is already a co-author`);
       return false;
     }
     this.coAuthors = [...this.coAuthors, coAuthor];
@@ -1672,7 +1673,7 @@ export class UiCommitPanel extends LitElement {
   private handleAddCoAuthor(): void {
     const { coAuthor, error } = parseCoAuthorInput(this.coAuthorInput);
     if (!coAuthor) {
-      this.coAuthorError = error ?? 'Invalid co-author';
+      this.coAuthorError = error ?? msg('Invalid co-author');
       return;
     }
     if (this.addCoAuthor(coAuthor)) {
@@ -1808,13 +1809,13 @@ export class UiCommitPanel extends LitElement {
       // path: an unborn HEAD, or a ref deleted out from under the app.)
       this.amend = false;
       showToast(
-        result.error?.message ?? 'Could not read the last commit to amend',
+        result.error?.message ?? msg('Could not read the last commit to amend'),
         'error'
       );
     } catch (err) {
       if (this.repositoryPath !== repoPath) return;
       console.error('Failed to fetch last commit:', err);
-      showToast(`Failed to fetch last commit: ${err instanceof Error ? err.message : String(err)}`, 'error');
+      showToast(msg(str`Failed to fetch last commit: ${err instanceof Error ? err.message : String(err)}`), 'error');
     }
   }
 
@@ -1878,11 +1879,11 @@ export class UiCommitPanel extends LitElement {
 
         this.description = result.data.body ?? '';
       } else {
-        this.generationError = result.error?.message ?? 'Failed to generate message';
+        this.generationError = result.error?.message ?? msg('Failed to generate message');
       }
     } catch (err) {
       if (this.repositoryPath !== repoPath) return;
-      this.generationError = err instanceof Error ? err.message : 'Unknown error';
+      this.generationError = err instanceof Error ? err.message : msg('Unknown error');
     } finally {
       this.isGenerating = false;
     }
@@ -1904,11 +1905,11 @@ export class UiCommitPanel extends LitElement {
         this.vibeCheckResult = result.data;
         this.showVibeDetails = result.data.findings.length > 0;
       } else {
-        this.generationError = result.error?.message ?? 'Vibe check failed';
+        this.generationError = result.error?.message ?? msg('Vibe check failed');
       }
     } catch (err) {
       if (this.repositoryPath !== repoPath) return;
-      this.generationError = err instanceof Error ? err.message : 'Vibe check failed';
+      this.generationError = err instanceof Error ? err.message : msg('Vibe check failed');
     } finally {
       this.isAnalyzing = false;
     }
@@ -1931,14 +1932,14 @@ export class UiCommitPanel extends LitElement {
         this.showSplitDetails = result.data.shouldSplit;
         if (!result.data.shouldSplit) {
           // Success path with nothing to render otherwise — give explicit feedback.
-          showToast('Staged changes look cohesive — no split needed', 'info');
+          showToast(msg('Staged changes look cohesive — no split needed'), 'info');
         }
       } else {
-        this.generationError = result.error?.message ?? 'Split check failed';
+        this.generationError = result.error?.message ?? msg('Split check failed');
       }
     } catch (err) {
       if (this.repositoryPath !== repoPath) return;
-      this.generationError = err instanceof Error ? err.message : 'Split check failed';
+      this.generationError = err instanceof Error ? err.message : msg('Split check failed');
     } finally {
       this.isAnalyzingSplit = false;
     }
@@ -1954,7 +1955,7 @@ export class UiCommitPanel extends LitElement {
     const groupSet = new Set(files);
     const status = await gitService.getStatus(this.repositoryPath);
     if (!status.success) {
-      showToast(status.error?.message ?? 'Failed to isolate group', 'error');
+      showToast(status.error?.message ?? msg('Failed to isolate group'), 'error');
       return;
     }
     const otherStaged = (status.data ?? [])
@@ -1964,17 +1965,17 @@ export class UiCommitPanel extends LitElement {
     if (otherStaged.length > 0) {
       const unstage = await gitService.unstageFiles(this.repositoryPath, { paths: otherStaged });
       if (!unstage.success) {
-        showToast(unstage.error?.message ?? 'Failed to isolate group', 'error');
+        showToast(unstage.error?.message ?? msg('Failed to isolate group'), 'error');
         return;
       }
     }
 
     const result = await gitService.stageFiles(this.repositoryPath, { paths: files });
     if (result.success) {
-      showToast(`Staged ${files.length} files`, 'success');
+      showToast(msg(str`Staged ${files.length} files`), 'success');
       window.dispatchEvent(new CustomEvent('status-refresh'));
     } else {
-      showToast(result.error?.message ?? 'Failed to stage files', 'error');
+      showToast(result.error?.message ?? msg('Failed to stage files'), 'error');
     }
   }
 
@@ -1993,7 +1994,7 @@ export class UiCommitPanel extends LitElement {
     if (this.repositoryPath === repoPath) {
       this.error = message;
     } else {
-      showToast(`${this.repoLabel(repoPath)}: ${message}`, 'error');
+      showToast(msg(str`${this.repoLabel(repoPath)}: ${message}`), 'error');
     }
   }
 
@@ -2019,7 +2020,7 @@ export class UiCommitPanel extends LitElement {
         const validation = await gitService.validateCommitMessage(message, this.commitRules);
         if (validation.success && validation.data && !validation.data.isValid) {
           const errors = validation.data.errors.map(e => e.message).join('; ');
-          this.reportCommitFailure(repoPath, `Commit message validation failed: ${errors}`);
+          this.reportCommitFailure(repoPath, msg(str`Commit message validation failed: ${errors}`));
           return;
         }
       }
@@ -2039,7 +2040,7 @@ export class UiCommitPanel extends LitElement {
             this.scope = conventionalBeforeAmend.scope;
             this.scopeChosen = conventionalBeforeAmend.scopeChosen;
           }
-          this.success = `Created commit ${result.data?.shortId}`;
+          this.success = msg(str`Created commit ${result.data?.shortId}`);
           this.summary = '';
           this.description = '';
           this.amend = false;
@@ -2074,7 +2075,7 @@ export class UiCommitPanel extends LitElement {
           // is no longer showing it.
           this.draftCache.delete(repoPath);
           showToast(
-            `Created commit ${result.data?.shortId} in ${this.repoLabel(repoPath)}`,
+            msg(str`Created commit ${result.data?.shortId} in ${this.repoLabel(repoPath)}`),
             'success'
           );
         }
@@ -2103,10 +2104,10 @@ export class UiCommitPanel extends LitElement {
         // A declined confirm — the pushed-amend warning, or the network gate —
         // is the user's own decision, already accounted for. Showing it in the
         // red error banner reports their click back to them as a failure.
-        this.reportCommitFailure(repoPath, result.error?.message ?? 'Failed to create commit');
+        this.reportCommitFailure(repoPath, result.error?.message ?? msg('Failed to create commit'));
       }
     } catch (err) {
-      this.reportCommitFailure(repoPath, err instanceof Error ? err.message : 'Unknown error');
+      this.reportCommitFailure(repoPath, err instanceof Error ? err.message : msg('Unknown error'));
     } finally {
       this.isCommitting = false;
       releaseRefOp(repoPath);
@@ -2123,8 +2124,8 @@ export class UiCommitPanel extends LitElement {
     if (trailers.length === 0) return nothing;
 
     return html`
-      <div class="trailers-preview" role="status" aria-label="Trailers added to this commit">
-        <span class="trailers-title">Trailers</span>
+      <div class="trailers-preview" role="status" aria-label=${msg('Trailers added to this commit')}>
+        <span class="trailers-title">${msg('Trailers')}</span>
         ${trailers.map((trailer) => {
           const coAuthor = this.coAuthors.find(
             (c) => formatTrailer(coAuthoredByTrailer(c)) === formatTrailer(trailer)
@@ -2134,10 +2135,10 @@ export class UiCommitPanel extends LitElement {
               <span>${formatTrailer(trailer)}</span>
               <button
                 class="trailer-remove"
-                title=${coAuthor ? `Remove ${coAuthor.email}` : 'Turn off sign-off'}
+                title=${coAuthor ? msg(str`Remove ${coAuthor.email}`) : msg('Turn off sign-off')}
                 aria-label=${coAuthor
-                  ? `Remove co-author ${coAuthor.name} <${coAuthor.email}>`
-                  : 'Turn off sign-off'}
+                  ? msg(str`Remove co-author ${coAuthor.name} <${coAuthor.email}>`)
+                  : msg('Turn off sign-off')}
                 @click=${() => (coAuthor ? this.handleRemoveCoAuthor(coAuthor) : (this.signOff = false))}
               >
                 ✕
@@ -2152,24 +2153,24 @@ export class UiCommitPanel extends LitElement {
   private renderCoAuthorDropdown() {
     return html`
       <div class="coauthor-dropdown" id="coauthor-dropdown">
-        <div class="coauthor-dropdown-header">Add co-author</div>
+        <div class="coauthor-dropdown-header">${msg('Add co-author')}</div>
         <div class="coauthor-entry">
           <input
             type="text"
             class="coauthor-input"
-            aria-label="Co-author name and email"
-            placeholder="Name &lt;email@example.com&gt;"
+            aria-label=${msg('Co-author name and email')}
+            placeholder=${msg('Name <email@example.com>')}
             .value=${this.coAuthorInput}
             @input=${this.handleCoAuthorInput}
             @keydown=${this.handleCoAuthorKeyDown}
           />
-          <button class="coauthor-add-btn" @click=${this.handleAddCoAuthor}>Add</button>
+          <button class="coauthor-add-btn" @click=${this.handleAddCoAuthor}>${msg('Add')}</button>
         </div>
         ${this.coAuthorError
           ? html`<div class="coauthor-error" role="alert">${this.coAuthorError}</div>`
           : nothing}
         ${this.loadingSuggestions
-          ? html`<div class="coauthor-empty">Loading recent authors...</div>`
+          ? html`<div class="coauthor-empty">${msg('Loading recent authors...')}</div>`
           : this.suggestionsError
             ? html`<div class="coauthor-error" role="alert">${this.suggestionsError}</div>`
             : this.visibleSuggestions.length > 0
@@ -2185,7 +2186,7 @@ export class UiCommitPanel extends LitElement {
                     </button>
                   `
                 )
-              : html`<div class="coauthor-empty">No other recent authors in this repository</div>`}
+              : html`<div class="coauthor-empty">${msg('No other recent authors in this repository')}</div>`}
       </div>
     `;
   }
@@ -2217,9 +2218,9 @@ export class UiCommitPanel extends LitElement {
 
     return html`
       <div class="header">
-        <span>Commit</span>
+        <span>${msg('Commit')}</span>
         <span class="staged-count ${this.stagedCount > 0 ? 'has-staged' : ''}">
-          ${this.stagedCount} staged ${this.stagedCount === 1 ? 'file' : 'files'}
+          ${msg(str`${this.stagedCount} staged ${this.stagedCount === 1 ? 'file' : 'files'}`)}
         </span>
         <div class="header-actions">
           ${this.aiAvailable && this.stagedCount > 0 && this.aiProviders.length > 0 ? html`
@@ -2228,10 +2229,10 @@ export class UiCommitPanel extends LitElement {
               .value=${this.selectedAiProvider}
               @change=${this.handleAiProviderChange}
               ?disabled=${this.isGenerating}
-              title="Choose which AI provider generates the commit message"
-              aria-label="AI provider"
+              title=${msg('Choose which AI provider generates the commit message')}
+              aria-label=${msg('AI provider')}
             >
-              <option value="">Auto</option>
+              <option value="">${msg('Auto')}</option>
               ${this.aiProviders.map((p) => html`
                 <option value=${p.providerType}>${p.name}</option>
               `)}
@@ -2242,8 +2243,8 @@ export class UiCommitPanel extends LitElement {
             @click=${this.aiAvailable ? this.handleGenerateMessage : this.handleOpenSettings}
             ?disabled=${this.isGenerating || (this.aiAvailable && this.stagedCount === 0)}
             title=${this.aiAvailable
-              ? (this.stagedCount === 0 ? 'Stage changes to generate a commit message' : 'Generate commit message using AI')
-              : (this.aiUnavailableReason || (this.stagedCount > 0 ? 'Configure an AI provider in Settings' : 'Stage changes and configure AI to generate commit messages'))}
+              ? (this.stagedCount === 0 ? msg('Stage changes to generate a commit message') : msg('Generate commit message using AI'))
+              : (this.aiUnavailableReason || (this.stagedCount > 0 ? msg('Configure an AI provider in Settings') : msg('Stage changes and configure AI to generate commit messages')))}
           >
             ${this.isGenerating ? html`
               <svg class="spinner" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -2260,7 +2261,7 @@ export class UiCommitPanel extends LitElement {
           <button
             class="icon-btn"
             @click=${this.handleSaveTemplate}
-            title="Save as template"
+            title=${msg('Save as template')}
             ?disabled=${!this.summary.trim()}
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -2279,7 +2280,7 @@ export class UiCommitPanel extends LitElement {
             .value=${this.selectedTemplateId}
             @change=${this.handleTemplateChange}
           >
-            <option value="">Select template...</option>
+            <option value="">${msg('Select template...')}</option>
             ${this.templates.map(t => html`
               <option value=${t.id}>${t.name}</option>
             `)}
@@ -2294,34 +2295,34 @@ export class UiCommitPanel extends LitElement {
               class="check-btn"
               @click=${this.handleVibeCheck}
               ?disabled=${this.isAnalyzing}
-              title="Check staged changes for secrets, complexity, and quality issues"
+              title=${msg('Check staged changes for secrets, complexity, and quality issues')}
             >
-              ${this.isAnalyzing ? 'Checking...' : html`<svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0a8 8 0 1 0 0 16A8 8 0 0 0 8 0zm3.28 5.78l-4 4a.75.75 0 0 1-1.06 0l-2-2a.75.75 0 1 1 1.06-1.06L6.75 8.19l3.47-3.47a.75.75 0 1 1 1.06 1.06z"/></svg> Vibe Check`}
+              ${this.isAnalyzing ? msg('Checking...') : html`<svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0a8 8 0 1 0 0 16A8 8 0 0 0 8 0zm3.28 5.78l-4 4a.75.75 0 0 1-1.06 0l-2-2a.75.75 0 1 1 1.06-1.06L6.75 8.19l3.47-3.47a.75.75 0 1 1 1.06 1.06z"/></svg> ${msg('Vibe Check')}`}
             </button>
             <button
               class="check-btn"
               @click=${this.handleSuggestSplits}
               ?disabled=${this.isAnalyzingSplit}
-              title="Check if staged changes should be split into separate commits"
+              title=${msg('Check if staged changes should be split into separate commits')}
             >
-              ${this.isAnalyzingSplit ? 'Analyzing...' : html`<svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><path d="M5 3.25a.25.25 0 0 1 .25-.25h5.5a.25.25 0 0 1 .25.25v5.5a.25.25 0 0 1-.25.25h-5.5a.25.25 0 0 1-.25-.25v-5.5zM5 11.75a.25.25 0 0 1 .25-.25h5.5a.25.25 0 0 1 .25.25v1.5a.25.25 0 0 1-.25.25h-5.5a.25.25 0 0 1-.25-.25v-1.5z"/></svg> Split Check`}
+              ${this.isAnalyzingSplit ? msg('Analyzing...') : html`<svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><path d="M5 3.25a.25.25 0 0 1 .25-.25h5.5a.25.25 0 0 1 .25.25v5.5a.25.25 0 0 1-.25.25h-5.5a.25.25 0 0 1-.25-.25v-5.5zM5 11.75a.25.25 0 0 1 .25-.25h5.5a.25.25 0 0 1 .25.25v1.5a.25.25 0 0 1-.25.25h-5.5a.25.25 0 0 1-.25-.25v-1.5z"/></svg> ${msg('Split Check')}`}
             </button>
           ` : nothing}
           <button
             class="check-btn hunk-split-btn"
             @click=${() => this.handleOpenAiStagingModal('hunk-split')}
             ?disabled=${!this.repositoryPath}
-            title="Split diff hunks into atomic commit groups"
+            title=${msg('Split diff hunks into atomic commit groups')}
           >
-            Hunk Split
+            ${msg('Hunk Split')}
           </button>
           <button
             class="check-btn fixup-target-btn"
             @click=${() => this.handleOpenAiStagingModal('fixup')}
             ?disabled=${!this.repositoryPath}
-            title="Suggest a recent commit to target with fixup!"
+            title=${msg('Suggest a recent commit to target with fixup!')}
           >
-            Suggest Fixup Target
+            ${msg('Suggest Fixup Target')}
           </button>
         </div>
 
@@ -2333,8 +2334,7 @@ export class UiCommitPanel extends LitElement {
               </div>
               ${this.vibeCheckResult.aiAnalysisRan === false ? html`
                 <div class="vibe-ai-warning" role="status">
-                  AI analysis did not run, so only the secret scan was
-                  performed${this.vibeCheckResult.aiError ? html`: ${this.vibeCheckResult.aiError}` : nothing}
+                  ${msg('AI analysis did not run, so only the secret scan was performed')}${this.vibeCheckResult.aiError ? html`: ${this.vibeCheckResult.aiError}` : nothing}
                 </div>
               ` : nothing}
               ${this.showVibeDetails && this.vibeCheckResult.findings.length > 0 ? html`
@@ -2355,8 +2355,8 @@ export class UiCommitPanel extends LitElement {
             <div class="split-result">
               <div class="split-header" @click=${() => { this.showSplitDetails = !this.showSplitDetails; }}>
                 <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><path d="M5 3.25a.25.25 0 0 1 .25-.25h5.5a.25.25 0 0 1 .25.25v5.5a.25.25 0 0 1-.25.25h-5.5a.25.25 0 0 1-.25-.25v-5.5z"/></svg>
-                <span>Split into ${this.splitSuggestion.groups.length} commits recommended</span>
-                <button class="dismiss-btn" @click=${(e: Event) => { e.stopPropagation(); this.splitSuggestion = null; }}>Dismiss</button>
+                <span>${msg(str`Split into ${this.splitSuggestion.groups.length} commits recommended`)}</span>
+                <button class="dismiss-btn" @click=${(e: Event) => { e.stopPropagation(); this.splitSuggestion = null; }}>${msg('Dismiss')}</button>
               </div>
               ${this.showSplitDetails ? html`
                 <div class="split-groups">
@@ -2365,7 +2365,7 @@ export class UiCommitPanel extends LitElement {
                     <div class="split-group">
                       <div class="group-header">
                         <strong>${g.label}</strong>
-                        <button class="stage-group-btn" @click=${() => this.handleStageGroup(g.files)}>Stage</button>
+                        <button class="stage-group-btn" @click=${() => this.handleStageGroup(g.files)}>${msg('Stage')}</button>
                       </div>
                       <div class="group-message">${g.suggestedMessage}</div>
                       <div class="group-files">${g.files.join(', ')}</div>
@@ -2397,7 +2397,7 @@ export class UiCommitPanel extends LitElement {
           <input
             type="text"
             class="scope-input"
-            placeholder="scope (optional)"
+            placeholder=${msg('scope (optional)')}
             .value=${this.scope}
             @input=${this.handleScopeInput}
           />
@@ -2407,7 +2407,7 @@ export class UiCommitPanel extends LitElement {
       <div class="message-container">
         <textarea
           class="summary-input ${summaryOverLimit ? 'over-limit' : ''}"
-          placeholder="${this.conventionalMode ? 'Description (required)' : 'Summary (required)'}"
+          placeholder=${this.conventionalMode ? msg('Description (required)') : msg('Summary (required)')}
           rows="1"
           .value=${this.summary}
           @input=${this.handleSummaryInput}
@@ -2422,7 +2422,7 @@ export class UiCommitPanel extends LitElement {
             <button
               class="history-btn"
               @click=${this.handleHistoryToggle}
-              title="Recent commit messages"
+              title=${msg('Recent commit messages')}
               ?disabled=${this.commitHistory.length === 0}
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -2433,22 +2433,25 @@ export class UiCommitPanel extends LitElement {
             ${this.showHistory ? html`
               <div class="history-dropdown">
                 <div class="history-dropdown-header">
-                  <span>Recent messages</span>
-                  <button class="history-clear-btn" @click=${this.handleClearHistory}>Clear</button>
+                  <span>${msg('Recent messages')}</span>
+                  <button class="history-clear-btn" @click=${this.handleClearHistory}>${msg('Clear')}</button>
                 </div>
                 ${this.commitHistory.length > 0
                   ? this.commitHistory.map(
-                      (msg) => html`
+                      // NOT named `msg`: the localize import is in scope here and a
+                      // shadowing parameter would turn any future msg('…') call in
+                      // this callback into a call on a string.
+                      (historyMsg) => html`
                         <button
                           class="history-item"
-                          @click=${() => this.handleHistorySelect(msg)}
-                          title=${msg}
+                          @click=${() => this.handleHistorySelect(historyMsg)}
+                          title=${historyMsg}
                         >
-                          ${msg.split('\n')[0]}
+                          ${historyMsg.split('\n')[0]}
                         </button>
                       `
                     )
-                  : html`<div class="history-empty">No recent messages</div>`}
+                  : html`<div class="history-empty">${msg('No recent messages')}</div>`}
               </div>
             ` : nothing}
           </div>
@@ -2456,7 +2459,7 @@ export class UiCommitPanel extends LitElement {
 
         <textarea
           class="description-input"
-          placeholder="Body (optional)"
+          placeholder=${msg('Body (optional)')}
           .value=${this.description}
           @input=${this.handleDescriptionInput}
           @keydown=${this.handleKeyDown}
@@ -2470,7 +2473,7 @@ export class UiCommitPanel extends LitElement {
             .checked=${this.amend}
             @change=${this.handleAmendToggle}
           />
-          Amend${this.amend && this.lastCommit ? ` (${this.lastCommit.shortId})` : ''}
+          ${msg('Amend')}${this.amend && this.lastCommit ? ` (${this.lastCommit.shortId})` : ''}
         </label>
 
         <label class="conventional-toggle">
@@ -2479,16 +2482,16 @@ export class UiCommitPanel extends LitElement {
             .checked=${this.conventionalMode}
             @change=${this.handleConventionalToggle}
           />
-          Conventional
+          ${msg('Conventional')}
         </label>
 
         <label
           class="signoff-toggle ${identityMissing ? 'disabled' : ''}"
           title=${identityMissing
-            ? 'No git identity configured — set user.name and user.email to sign off'
+            ? msg('No git identity configured — set user.name and user.email to sign off')
             : this.hasIdentity
-              ? `Add Signed-off-by: ${this.identityName} <${this.identityEmail}>`
-              : 'Add a Signed-off-by trailer using your git identity'}
+              ? msg(str`Add Signed-off-by: ${this.identityName} <${this.identityEmail}>`)
+              : msg('Add a Signed-off-by trailer using your git identity')}
         >
           <input
             type="checkbox"
@@ -2496,18 +2499,18 @@ export class UiCommitPanel extends LitElement {
             ?disabled=${identityMissing}
             @change=${this.handleSignOffToggle}
           />
-          Sign off
+          ${msg('Sign off')}
         </label>
 
         <div class="coauthor-wrapper">
           <button
             class="coauthor-btn"
             @click=${this.handleCoAuthorsToggle}
-            title="Add Co-authored-by trailers"
+            title=${msg('Add Co-authored-by trailers')}
             aria-expanded=${this.showCoAuthors ? 'true' : 'false'}
             aria-controls="coauthor-dropdown"
           >
-            Co-authors${this.coAuthors.length > 0 ? ` (${this.coAuthors.length})` : ''}
+            ${msg('Co-authors')}${this.coAuthors.length > 0 ? ` (${this.coAuthors.length})` : ''}
           </button>
           ${this.showCoAuthors ? this.renderCoAuthorDropdown() : nothing}
         </div>
@@ -2515,8 +2518,8 @@ export class UiCommitPanel extends LitElement {
 
       ${identityMissing ? html`
         <div class="trailer-hint" role="status">
-          <span>No git identity configured, so commits cannot be signed off.</span>
-          <button @click=${this.handleOpenGitConfig}>Configure identity</button>
+          <span>${msg('No git identity configured, so commits cannot be signed off.')}</span>
+          <button @click=${this.handleOpenGitConfig}>${msg('Configure identity')}</button>
         </div>
       ` : nothing}
 
@@ -2530,12 +2533,12 @@ export class UiCommitPanel extends LitElement {
           class="commit-btn"
           ?disabled=${!this.canCommit}
           @click=${this.handleCommit}
-          title="Commit staged changes (${navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'}+Enter)"
+          title=${msg(str`Commit staged changes (${navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'}+Enter)`)}
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <polyline points="20 6 9 17 4 12"></polyline>
           </svg>
-          ${this.isCommitting ? 'Committing...' : 'Commit'}
+          ${this.isCommitting ? msg('Committing...') : msg('Commit')}
         </button>
       </div>
 

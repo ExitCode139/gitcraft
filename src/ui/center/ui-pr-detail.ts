@@ -17,6 +17,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { msg, str } from '@lit/localize';
 import { sharedStyles, buttonStyles } from '../../styles/shared-styles.ts';
 import { openExternalUrl } from '../../utils/external-link.ts';
 import { showToast } from '../../services/notification.service.ts';
@@ -215,7 +216,7 @@ export class UiPrDetail extends LitElement {
     const target = await detectPullRequestProvider(repoPath);
     if (seq !== this.loadSeq) return;
     if (!target) {
-      this.bodyError = 'No hosting provider detected for this repository.';
+      this.bodyError = msg('No hosting provider detected for this repository.');
       return;
     }
     this.targetName = target.providerName;
@@ -229,10 +230,10 @@ export class UiPrDetail extends LitElement {
     ]);
     if (seq !== this.loadSeq) return;
 
-    this.bodyError = bodyResult.success ? null : bodyResult.error?.message ?? 'Failed to load the description';
+    this.bodyError = bodyResult.success ? null : bodyResult.error?.message ?? msg('Failed to load the description');
     this.body = bodyResult.success ? bodyResult.data ?? '' : null;
 
-    this.commentsError = commentsResult.success ? null : commentsResult.error?.message ?? 'Failed to load comments';
+    this.commentsError = commentsResult.success ? null : commentsResult.error?.message ?? msg('Failed to load comments');
     this.comments = commentsResult.success ? commentsResult.data ?? [] : [];
     this.commentsLoaded = commentsResult.success;
   }
@@ -242,7 +243,7 @@ export class UiPrDetail extends LitElement {
     if (!target) return;
     const token = await getProviderToken(target);
     const result = await getPullRequestBody(target, token, this.pullRequest!.number);
-    this.bodyError = result.success ? null : result.error?.message ?? 'Failed to load the description';
+    this.bodyError = result.success ? null : result.error?.message ?? msg('Failed to load the description');
     this.body = result.success ? result.data ?? '' : null;
   }
 
@@ -260,7 +261,7 @@ export class UiPrDetail extends LitElement {
         body: bodyText,
       });
       if (!result.success) {
-        showToast(result.error?.message ?? 'Failed to post the comment', 'error');
+        showToast(result.error?.message ?? msg('Failed to post the comment'), 'error');
         return;
       }
       // Success: clear the form and refetch so the server's copy (id,
@@ -280,14 +281,14 @@ export class UiPrDetail extends LitElement {
     if (this.bodyError) {
       return html`
         <div class="detail-section">
-          <div class="section-title">Description</div>
+          <div class="section-title">${msg('Description')}</div>
           <div class="pr-body-error">
             <span>${this.bodyError}</span>
             <button
               class="btn btn-secondary btn-sm pr-body-retry"
               @click=${() => void this.retryBody()}
             >
-              Retry
+              ${msg('Retry')}
             </button>
           </div>
         </div>
@@ -296,17 +297,17 @@ export class UiPrDetail extends LitElement {
     if (this.body === null) {
       return html`
         <div class="detail-section">
-          <div class="section-title">Description</div>
-          <div class="comments-empty">Loading…</div>
+          <div class="section-title">${msg('Description')}</div>
+          <div class="comments-empty">${msg('Loading…')}</div>
         </div>
       `;
     }
     return html`
       <div class="detail-section">
-        <div class="section-title">Description</div>
+        <div class="section-title">${msg('Description')}</div>
         ${this.body
           ? html`<div class="pr-body-text">${this.body}</div>`
-          : html`<div class="comments-empty">No description provided.</div>`}
+          : html`<div class="comments-empty">${msg('No description provided.')}</div>`}
       </div>
     `;
   }
@@ -314,12 +315,12 @@ export class UiPrDetail extends LitElement {
   private renderCommentsSection(): ReturnType<LitElement['render']> {
     return html`
       <div class="detail-section">
-        <div class="section-title">Comments</div>
+        <div class="section-title">${msg('Comments')}</div>
         ${this.commentsError
           ? html`<div class="comments-error">${this.commentsError}</div>`
           : this.comments.length === 0
             ? html`<div class="comments-empty">
-                ${this.commentsLoaded ? 'No comments yet.' : 'Loading…'}
+                ${this.commentsLoaded ? msg('No comments yet.') : msg('Loading…')}
               </div>`
             : this.comments.map(
                 (c) => html`
@@ -338,7 +339,7 @@ export class UiPrDetail extends LitElement {
         <div class="comment-form">
           <textarea
             class="comment-body-input"
-            placeholder="Leave a comment…"
+            placeholder=${msg('Leave a comment…')}
             .value=${this.commentBody}
             @input=${(e: Event) => {
               this.commentBody = (e.target as HTMLTextAreaElement).value;
@@ -349,7 +350,7 @@ export class UiPrDetail extends LitElement {
             ?disabled=${this.posting || !this.commentBody.trim()}
             @click=${() => void this.submitComment()}
           >
-            ${this.posting ? 'Posting…' : 'Comment'}
+            ${this.posting ? msg('Posting…') : msg('Comment')}
           </button>
         </div>
       </div>
@@ -372,7 +373,7 @@ export class UiPrDetail extends LitElement {
               }),
             )}
         >
-          ← Back
+          ← ${msg('Back')}
         </button>
         <div class="header-text">
           <div class="pr-title">${pr.title}</div>
@@ -382,16 +383,16 @@ export class UiPrDetail extends LitElement {
             <span>${pr.sourceBranch} → ${pr.targetBranch}</span>
           </div>
         </div>
-        ${pr.draft ? html`<span class="pr-badge">Draft</span>` : nothing}
+        ${pr.draft ? html`<span class="pr-badge">${msg('Draft')}</span>` : nothing}
         ${pr.status
           ? html`<span class="pr-badge conflicts">${pr.status}</span>`
           : nothing}
         <button
           class="btn btn-secondary btn-sm view-on-provider"
-          title="Open this request in your browser"
+          title=${msg('Open this request in your browser')}
           @click=${() => void openExternalUrl(pr.url)}
         >
-          View on ${this.targetName ?? 'provider'}
+          ${msg(str`View on ${this.targetName ?? msg('provider')}`)}
         </button>
       </div>
       ${this.renderBodySection()}

@@ -8,6 +8,7 @@
 
 import { LitElement, html, css, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { msg } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import {
   explainGitTarget,
@@ -335,11 +336,11 @@ export class UiAiExplainDrawer extends LitElement {
         this.explanation = result.data;
         this.lastLoadedKey = key;
       } else {
-        this.error = result.error?.message ?? 'Failed to generate AI explanation';
+        this.error = result.error?.message ?? msg('Failed to generate AI explanation');
       }
     } catch (err) {
       if (gen !== this.requestGeneration) return;
-      this.error = err instanceof Error ? err.message : 'Failed to generate AI explanation';
+      this.error = err instanceof Error ? err.message : msg('Failed to generate AI explanation');
     } finally {
       if (gen === this.requestGeneration) {
         this.loading = false;
@@ -353,20 +354,20 @@ export class UiAiExplainDrawer extends LitElement {
     const lines: string[] = [
       `## ${e.title}`,
       '',
-      `**Intent:** ${e.intent}`,
+      `**${msg('Intent:')}** ${e.intent}`,
       '',
       e.summary,
     ];
 
     if (e.keyChanges.length > 0) {
-      lines.push('', '### Key Changes');
+      lines.push('', `### ${msg('Key Changes')}`);
       for (const item of e.keyChanges) {
         lines.push(`- ${item}`);
       }
     }
 
     if (e.risks.length > 0) {
-      lines.push('', '### Potential Risks');
+      lines.push('', `### ${msg('Potential Risks')}`);
       for (const risk of e.risks) {
         lines.push(`- ${risk}`);
       }
@@ -380,9 +381,9 @@ export class UiAiExplainDrawer extends LitElement {
     if (!md) return;
     try {
       await navigator.clipboard.writeText(md);
-      showToast('Explanation copied as Markdown', 'success');
+      showToast(msg('Explanation copied as Markdown'), 'success');
     } catch {
-      showToast('Failed to copy explanation to clipboard', 'error');
+      showToast(msg('Failed to copy explanation to clipboard'), 'error');
     }
   }
 
@@ -401,20 +402,20 @@ export class UiAiExplainDrawer extends LitElement {
     const exp = this.explanation;
 
     return html`
-      <div class="drawer" role="region" aria-label="AI Explanation">
+      <div class="drawer" role="region" aria-label=${msg('AI Explanation')}>
         <div class="drawer-header">
           <div class="title-row">
             <svg class="sparkle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <path d="M12 3l1.9 5.8a2 2 0 001.3 1.3L21 12l-5.8 1.9a2 2 0 00-1.3 1.3L12 21l-1.9-5.8a2 2 0 00-1.3-1.3L3 12l5.8-1.9a2 2 0 001.3-1.3L12 3z"></path>
             </svg>
-            <span class="drawer-title">AI Explanation</span>
+            <span class="drawer-title">${msg('AI Explanation')}</span>
             ${exp
               ? html`
                   <span
                     class="provider-pill ${exp.isLocal ? 'local' : 'cloud'}"
                     data-testid="provider-pill"
                   >
-                    ${exp.isLocal ? 'Local' : 'Cloud'} · ${exp.providerUsed}
+                    ${exp.isLocal ? msg('Local') : msg('Cloud')} · ${exp.providerUsed}
                   </span>
                 `
               : nothing}
@@ -424,32 +425,32 @@ export class UiAiExplainDrawer extends LitElement {
             <button
               class="action-btn"
               type="button"
-              title="Regenerate explanation"
+              title=${msg('Regenerate explanation')}
               data-testid="regenerate-btn"
               ?disabled=${this.loading}
               @click=${this.handleRegenerate}
             >
-              Regenerate
+              ${msg('Regenerate')}
             </button>
             <button
               class="action-btn"
               type="button"
-              title="Copy explanation as Markdown"
+              title=${msg('Copy explanation as Markdown')}
               data-testid="copy-markdown-btn"
               ?disabled=${this.loading || !exp}
               @click=${this.handleCopyMarkdown}
             >
-              Copy Markdown
+              ${msg('Copy Markdown')}
             </button>
             <button
               class="action-btn"
               type="button"
-              title="Close explanation"
-              aria-label="Close explanation"
+              title=${msg('Close explanation')}
+              aria-label=${msg('Close explanation')}
               data-testid="close-explain-btn"
               @click=${this.handleClose}
             >
-              Close
+              ${msg('Close')}
             </button>
           </div>
         </div>
@@ -458,7 +459,7 @@ export class UiAiExplainDrawer extends LitElement {
           ? html`
               <div class="loading-row" data-testid="explain-loading">
                 <span class="spinner"></span>
-                <span>Analyzing changes with AI…</span>
+                <span>${msg('Analyzing changes with AI…')}</span>
               </div>
               ${this.streamBuffer
                 ? html`<pre class="stream-preview" data-testid="stream-preview">${this.streamBuffer}</pre>`
@@ -471,7 +472,7 @@ export class UiAiExplainDrawer extends LitElement {
               <div class="error-box" role="alert" data-testid="explain-error">
                 <span>${this.error}</span>
                 <button class="action-btn" type="button" @click=${this.handleRegenerate}>
-                  Retry
+                  ${msg('Retry')}
                 </button>
               </div>
             `
@@ -482,15 +483,15 @@ export class UiAiExplainDrawer extends LitElement {
               <div class="explanation-body" data-testid="explanation-body">
                 <div class="headline" data-testid="explanation-title">${exp.title}</div>
 
-                <div class="block-label">Intent</div>
+                <div class="block-label">${msg('Intent')}</div>
                 <div class="block-text" data-testid="explanation-intent">${exp.intent}</div>
 
-                <div class="block-label">Summary</div>
+                <div class="block-label">${msg('Summary')}</div>
                 <div class="block-text" data-testid="explanation-summary">${exp.summary}</div>
 
                 ${exp.keyChanges.length > 0
                   ? html`
-                      <div class="block-label">Key Changes</div>
+                      <div class="block-label">${msg('Key Changes')}</div>
                       <ul class="bullet-list" data-testid="explanation-key-changes">
                         ${exp.keyChanges.map((item) => html`<li>${item}</li>`)}
                       </ul>
@@ -499,7 +500,7 @@ export class UiAiExplainDrawer extends LitElement {
 
                 ${exp.risks.length > 0
                   ? html`
-                      <div class="block-label">Potential Risks</div>
+                      <div class="block-label">${msg('Potential Risks')}</div>
                       <ul class="bullet-list" data-testid="explanation-risks">
                         ${exp.risks.map((risk) => html`<li>${risk}</li>`)}
                       </ul>

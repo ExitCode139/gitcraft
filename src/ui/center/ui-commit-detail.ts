@@ -25,6 +25,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { getCommitFiles } from '../../services/git.service.ts';
 import type { Commit, CommitFileEntry } from '../../types/git.types.ts';
@@ -272,10 +273,10 @@ export class UiCommitDetail extends LitElement {
       <div class="view-head">
         <button
           class="cdv-back"
-          title="Back to the commit list"
+          title=${msg('Back to the commit list')}
           @click=${this.handleBack}
-        >← Back to history</button>
-        <span class="vh-title">Commit Detail</span>
+        >← ${msg('Back to history')}</button>
+        <span class="vh-title">${msg('Commit Detail')}</span>
         <span class="cdv-oid">${shortOid}</span>
         ${subject ? html`<span class="cdv-subject" title=${subject}>${subject}</span>` : nothing}
         <span class="cdv-meta">
@@ -289,11 +290,11 @@ export class UiCommitDetail extends LitElement {
   private renderFiles() {
     if (!this.loaded) return nothing;
     if (this.entries.length === 0) {
-      return html`<div class="cdv-empty">No files in this commit</div>`;
+      return html`<div class="cdv-empty">${msg('No files in this commit')}</div>`;
     }
     return html`
       <div class="view-body">
-        <div class="files-label">Files changed (${this.entries.length})</div>
+        <div class="files-label">${msg(str`Files changed (${this.entries.length})`)}</div>
         ${this.entries.map(
           (entry) => html`
             <button

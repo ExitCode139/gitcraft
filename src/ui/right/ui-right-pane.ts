@@ -32,6 +32,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { msg } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import {
   getStatus,
@@ -731,12 +732,12 @@ export class UiRightPane extends LitElement {
     const { staged, unstaged, untracked } = this.groupWorking(this.workingEntries);
     const total = staged.length + unstaged.length + untracked.length;
     if (total === 0) {
-      return html`<div class="rp-list-empty">No changes</div>`;
+      return html`<div class="rp-list-empty">${msg('No changes')}</div>`;
     }
     return html`
-      ${staged.length > 0 ? this.renderGroup('staged', 'Staged', staged) : nothing}
-      ${unstaged.length > 0 ? this.renderGroup('unstaged', 'Unstaged', unstaged) : nothing}
-      ${untracked.length > 0 ? this.renderGroup('untracked', 'Untracked', untracked) : nothing}
+      ${staged.length > 0 ? this.renderGroup('staged', msg('Staged'), staged) : nothing}
+      ${unstaged.length > 0 ? this.renderGroup('unstaged', msg('Unstaged'), unstaged) : nothing}
+      ${untracked.length > 0 ? this.renderGroup('untracked', msg('Untracked'), untracked) : nothing}
     `;
   }
 
@@ -756,7 +757,7 @@ export class UiRightPane extends LitElement {
               <span class="st-badge ${this.badgeClass(entry.status)}">${this.statusLetter(entry.status)}</span>
               <span class="path">${entry.path}</span>
               ${this.partialStagedPaths.includes(entry.path)
-                ? html`<span class="partial-marker" title="Partially staged">◐</span>`
+                ? html`<span class="partial-marker" title=${msg('Partially staged')}>◐</span>`
                 : nothing}
             </div>
           `
@@ -767,7 +768,7 @@ export class UiRightPane extends LitElement {
 
   private renderCommitList() {
     if (this.commitEntries.length === 0) {
-      return html`<div class="rp-list-empty">No files in this commit</div>`;
+      return html`<div class="rp-list-empty">${msg('No files in this commit')}</div>`;
     }
     return html`
       <div data-group="commit">
@@ -809,7 +810,7 @@ export class UiRightPane extends LitElement {
             <button
               class="rp-close-btn"
               @click=${() => this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }))}
-              title="Close diff (Esc)"
+              title=${msg('Close diff (Esc)')}
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -843,7 +844,7 @@ export class UiRightPane extends LitElement {
           ></ui-file-history>
         `;
       default:
-        return html`<div class="rp-empty">Select a file to view its diff</div>`;
+        return html`<div class="rp-empty">${msg('Select a file to view its diff')}</div>`;
     }
   }
 
@@ -876,7 +877,7 @@ export class UiRightPane extends LitElement {
           class="rp-commit-bar"
           role="button"
           tabindex="0"
-          title=${this.commitHeaderCollapsed ? 'Expand commit details' : 'Collapse commit details'}
+          title=${this.commitHeaderCollapsed ? msg('Expand commit details') : msg('Collapse commit details')}
           @click=${this.toggleCommitHeader}
           @keydown=${(e: KeyboardEvent) => {
             if (e.key === 'Enter' || e.key === ' ') {
@@ -961,7 +962,7 @@ export class UiRightPane extends LitElement {
     // column, no header, no fetch: the loaders below are keyed on
     // 'working'/'commit' and never run for 'empty'.
     if (this.mode === 'empty') {
-      return html`<div class="rp-empty">Select a commit to see its details</div>`;
+      return html`<div class="rp-empty">${msg('Select a commit to see its details')}</div>`;
     }
     return html`
       ${this.mode === 'commit' && this.commit ? this.renderCommitHeader() : nothing}
@@ -969,7 +970,7 @@ export class UiRightPane extends LitElement {
         ? html`
             <div
               class="rp-row-handle"
-              title="Resize commit details"
+              title=${msg('Resize commit details')}
               @mousedown=${this.handleRowHandleMouseDown}
               @dblclick=${this.handleRowHandleDoubleClick}
             ></div>
@@ -983,7 +984,7 @@ export class UiRightPane extends LitElement {
               </div>
               <div
                 class="rp-col-handle"
-                title="Resize file column"
+                title=${msg('Resize file column')}
                 @mousedown=${(e: MouseEvent) => {
                   // Hand the pointer position to the shell, which owns the drag
                   // machinery (document-level mousemove/mouseup + persistence).

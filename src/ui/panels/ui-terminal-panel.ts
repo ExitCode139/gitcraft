@@ -9,6 +9,7 @@
 
 import { LitElement, html, css, nothing, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
+import { msg, str } from '@lit/localize';
 import { sharedStyles, buttonStyles } from '../../styles/shared-styles.ts';
 import { xtermStyles } from '../../styles/xterm-styles.ts';
 import * as gitService from '../../services/git.service.ts';
@@ -256,7 +257,7 @@ export class UiTerminalPanel extends LitElement {
         this.syncSessions();
       }
       if (session.status === 'failed') {
-        showToast(`Could not start terminal: ${session.error}`, 'error');
+        showToast(msg(str`Could not start terminal: ${session.error}`), 'error');
       }
     } finally {
       this.creating = false;
@@ -284,8 +285,8 @@ export class UiTerminalPanel extends LitElement {
     return html`
       <select
         class="cwd-select"
-        aria-label="Directory for new terminal"
-        title="Directory for new terminal"
+        aria-label=${msg('Directory for new terminal')}
+        title=${msg('Directory for new terminal')}
         .value=${this.selectedCwd}
         @change=${(e: Event) => {
           this.selectedCwd = (e.target as HTMLSelectElement).value;
@@ -301,7 +302,7 @@ export class UiTerminalPanel extends LitElement {
   render() {
     return html`
       <div class="header">
-        <div class="tabs" role="tablist" aria-label="Terminals">
+        <div class="tabs" role="tablist" aria-label=${msg('Terminals')}>
           ${this.sessions.map(
             (s) => html`
               <div
@@ -310,9 +311,9 @@ export class UiTerminalPanel extends LitElement {
                 tabindex="0"
                 aria-selected=${s.key === this.activeKey ? 'true' : 'false'}
                 title=${s.status === 'exited'
-                  ? `${s.cwd} (exited${s.exitCode !== null ? ` with code ${s.exitCode}` : ''})`
+                  ? msg(str`${s.cwd} (exited${s.exitCode !== null ? msg(str` with code ${s.exitCode}`) : ''})`)
                   : s.status === 'failed'
-                    ? `${s.cwd} (failed to start)`
+                    ? msg(str`${s.cwd} (failed to start)`)
                     : s.cwd}
                 @click=${() => this.selectTab(s.key)}
                 @keydown=${(e: KeyboardEvent) => {
@@ -322,8 +323,8 @@ export class UiTerminalPanel extends LitElement {
                 <span class="tab-label">${s.label}</span>
                 <button
                   class="tab-close"
-                  aria-label="Close terminal ${s.label}"
-                  title="Close terminal"
+                  aria-label=${msg(str`Close terminal ${s.label}`)}
+                  title=${msg('Close terminal')}
                   @click=${(e: Event) => void this.closeTab(e, s.key)}
                 >×</button>
               </div>
@@ -333,15 +334,15 @@ export class UiTerminalPanel extends LitElement {
         ${this.renderCwdPicker()}
         <button
           class="icon-btn new-terminal-btn"
-          aria-label="New terminal"
-          title="New terminal"
+          aria-label=${msg('New terminal')}
+          title=${msg('New terminal')}
           ?disabled=${this.creating}
           @click=${() => void this.newTerminal()}
         >+</button>
         <button
           class="icon-btn close-panel-btn"
-          aria-label="Hide terminal panel"
-          title="Hide terminal panel (terminals keep running)"
+          aria-label=${msg('Hide terminal panel')}
+          title=${msg('Hide terminal panel (terminals keep running)')}
           @click=${this.handleClose}
         >×</button>
       </div>
@@ -350,9 +351,9 @@ export class UiTerminalPanel extends LitElement {
           ? html`<div class="terminal-container" role="tabpanel"></div>`
           : html`
               <div class="empty-state">
-                <span>No terminals open</span>
+                <span>${msg('No terminals open')}</span>
                 <button class="btn btn-sm" @click=${() => void this.newTerminal()}>
-                  New Terminal
+                  ${msg('New Terminal')}
                 </button>
               </div>
             `}

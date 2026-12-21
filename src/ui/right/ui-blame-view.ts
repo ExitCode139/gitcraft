@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state, query } from 'lit/decorators.js';
+import { msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { codeStyles } from '../../styles/code-styles.ts';
 import { getFileBlame } from '../../services/git.service.ts';
@@ -420,13 +421,13 @@ export class UiBlameView extends CodeRenderMixin(LitElement) {
       } else {
         this.lines = [];
         this.processLinesIntoGroups();
-        this.error = result.error?.message ?? 'Failed to load blame';
+        this.error = result.error?.message ?? msg('Failed to load blame');
       }
     } catch (e) {
       if (seq !== this.loadSeq) return;
       this.lines = [];
       this.processLinesIntoGroups();
-      this.error = e instanceof Error ? e.message : 'Failed to load blame';
+      this.error = e instanceof Error ? e.message : msg('Failed to load blame');
     } finally {
       if (seq === this.loadSeq) {
         this.isLoading = false;
@@ -498,10 +499,10 @@ export class UiBlameView extends CodeRenderMixin(LitElement) {
    */
   private buildBlameMenuItems(): UiContextMenuItemSpec[] {
     return [
-      { label: 'Show commit details', action: 'show-commit' },
-      { label: 'Copy commit hash', action: 'copy-hash' },
+      { label: msg('Show commit details'), action: 'show-commit' },
+      { label: msg('Copy commit hash'), action: 'copy-hash' },
       'sep',
-      { label: 'Copy line', action: 'copy-line' },
+      { label: msg('Copy line'), action: 'copy-line' },
     ];
   }
 
@@ -534,12 +535,12 @@ export class UiBlameView extends CodeRenderMixin(LitElement) {
     try {
       await navigator.clipboard.writeText(group.commitOid);
       showToast(
-        `Copied SHA ${group.commitShortId || group.commitOid.substring(0, 7)} to clipboard`,
+        msg(str`Copied SHA ${group.commitShortId || group.commitOid.substring(0, 7)} to clipboard`),
         'success'
       );
     } catch (err) {
       console.error('Failed to copy hash:', err);
-      showToast('Failed to copy hash to clipboard', 'error');
+      showToast(msg('Failed to copy hash to clipboard'), 'error');
     }
   }
 
@@ -549,10 +550,10 @@ export class UiBlameView extends CodeRenderMixin(LitElement) {
     this.contextMenu = { ...this.contextMenu, visible: false };
     try {
       await navigator.clipboard.writeText(line.content);
-      showToast('Copied line to clipboard', 'success');
+      showToast(msg('Copied line to clipboard'), 'success');
     } catch (err) {
       console.error('Failed to copy line:', err);
-      showToast('Failed to copy line to clipboard', 'error');
+      showToast(msg('Failed to copy line to clipboard'), 'error');
     }
   }
 
@@ -571,7 +572,7 @@ export class UiBlameView extends CodeRenderMixin(LitElement) {
             </svg>
             <span class="file-path">${this.filePath}</span>
           </div>
-          <button class="close-btn" @click=${this.handleClose} title="Close">
+          <button class="close-btn" @click=${this.handleClose} title=${msg('Close')}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <line x1="18" y1="6" x2="6" y2="18"></line>
               <line x1="6" y1="6" x2="18" y2="18"></line>
@@ -580,7 +581,7 @@ export class UiBlameView extends CodeRenderMixin(LitElement) {
         </div>
         <div class="loading">
           <div class="loading-spinner"></div>
-          <span>Loading blame...</span>
+          <span>${msg('Loading blame...')}</span>
         </div>
       `;
     }
@@ -595,7 +596,7 @@ export class UiBlameView extends CodeRenderMixin(LitElement) {
             </svg>
             <span class="file-path">${this.filePath}</span>
           </div>
-          <button class="close-btn" @click=${this.handleClose} title="Close">
+          <button class="close-btn" @click=${this.handleClose} title=${msg('Close')}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <line x1="18" y1="6" x2="6" y2="18"></line>
               <line x1="6" y1="6" x2="18" y2="18"></line>
@@ -614,7 +615,7 @@ export class UiBlameView extends CodeRenderMixin(LitElement) {
     }
 
     if (!this.filePath) {
-      return html`<div class="empty">Select a file to view blame</div>`;
+      return html`<div class="empty">${msg('Select a file to view blame')}</div>`;
     }
 
     return html`
@@ -628,11 +629,11 @@ export class UiBlameView extends CodeRenderMixin(LitElement) {
         </div>
         ${this.commitOid ? html`
           <div class="commit-badge">
-            <span>at</span>
+            <span>${msg('at')}</span>
             <code>${this.commitOid.substring(0, 7)}</code>
           </div>
         ` : nothing}
-        <button class="close-btn" @click=${this.handleClose} title="Close blame view (Esc)">
+        <button class="close-btn" @click=${this.handleClose} title=${msg('Close blame view (Esc)')}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <line x1="18" y1="6" x2="6" y2="18"></line>
             <line x1="6" y1="6" x2="18" y2="18"></line>
@@ -642,15 +643,15 @@ export class UiBlameView extends CodeRenderMixin(LitElement) {
 
       <div class="stats-bar">
         <div class="stat">
-          <span>Lines:</span>
+          <span>${msg('Lines:')}</span>
           <span class="stat-value">${this.lines.length}</span>
         </div>
         <div class="stat">
-          <span>Authors:</span>
+          <span>${msg('Authors:')}</span>
           <span class="stat-value">${this.uniqueAuthors.size}</span>
         </div>
         <div class="stat">
-          <span>Commits:</span>
+          <span>${msg('Commits:')}</span>
           <span class="stat-value">${this.uniqueCommits.size}</span>
         </div>
       </div>
@@ -718,7 +719,7 @@ export class UiBlameView extends CodeRenderMixin(LitElement) {
   private renderContextMenu() {
     return html`
       <ui-context-menu
-        aria-label="Blame line actions"
+        aria-label=${msg('Blame line actions')}
         @ctx-action=${this.handleCtxAction}
       ></ui-context-menu>
     `;

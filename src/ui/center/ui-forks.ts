@@ -22,6 +22,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
+import { msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { openExternalUrl } from '../../utils/external-link.ts';
 import * as forkService from '../../services/fork.service.ts';
@@ -296,7 +297,7 @@ export class UiForks extends LitElement {
     try {
       const result = await forkService.listForks();
       if (!result.success) {
-        const message = result.error?.message ?? 'Failed to load forks';
+        const message = result.error?.message ?? msg('Failed to load forks');
         // The backend's no-credential answer; everything else is a real error
         // with its own message. The connect affordance lives in the existing
         // integrations surface — this state only has to say so.
@@ -359,7 +360,7 @@ export class UiForks extends LitElement {
     if (!branch) {
       forkService.applySyncOutcome(row, {
         state: 'error',
-        message: 'The fork has no default branch to sync.',
+        message: msg('The fork has no default branch to sync.'),
       });
       this.requestUpdate();
       return;
@@ -387,13 +388,13 @@ export class UiForks extends LitElement {
   private statusText(row: ForkRow): string {
     if (row.statusError) return row.statusError;
     const s = row.status;
-    if (!s) return this.statusLoading ? 'Checking…' : '—';
-    if (s.behindBy === 0 && s.aheadBy === 0) return 'Up to date';
+    if (!s) return this.statusLoading ? msg('Checking…') : '—';
+    if (s.behindBy === 0 && s.aheadBy === 0) return msg('Up to date');
     if (s.behindBy > 0 && s.aheadBy > 0) {
-      return `Diverged · ${s.aheadBy} ahead, ${s.behindBy} behind`;
+      return msg(str`Diverged · ${s.aheadBy} ahead, ${s.behindBy} behind`);
     }
-    if (s.behindBy > 0) return `${s.behindBy} behind ${row.fork.parentFullName}`;
-    return `${s.aheadBy} ahead`;
+    if (s.behindBy > 0) return msg(str`${s.behindBy} behind ${row.fork.parentFullName}`);
+    return msg(str`${s.aheadBy} ahead`);
   }
 
   private statusClass(row: ForkRow): string {
@@ -408,28 +409,26 @@ export class UiForks extends LitElement {
       <div class="forks">
         <div class="header">
           <div class="header-text">
-            <span class="title">Forks</span>
+            <span class="title">${msg('Forks')}</span>
             <span class="subtitle" data-testid="forks-count">
               ${this.loading
-                ? 'Loading forks…'
+                ? msg('Loading forks…')
                 : this.rows.length === 0
                   ? ''
                   : this.behindCount > 0
-                    ? `${this.behindCount} of ${this.rows.length} forks behind`
-                    : 'All forks up to date'}
+                    ? msg(str`${this.behindCount} of ${this.rows.length} forks behind`)
+                    : msg('All forks up to date')}
             </span>
           </div>
           <div class="header-actions">
             ${this.progress
               ? html`<span class="progress" data-testid="sync-progress">
-                  Syncing ${this.progress.done} of ${this.progress.total} —
-                  ${this.progress.fork.fullName}
+                  ${msg(str`Syncing ${this.progress.done} of ${this.progress.total} — ${this.progress.fork.fullName}`)}
                 </span>`
               : nothing}
             ${this.summary
               ? html`<span class="summary" data-testid="sync-summary">
-                  ${this.summary.synced} synced · ${this.summary.upToDate} up to date ·
-                  ${this.summary.conflicts} conflicts · ${this.summary.errors} errors
+                  ${msg(str`${this.summary.synced} synced · ${this.summary.upToDate} up to date · ${this.summary.conflicts} conflicts · ${this.summary.errors} errors`)}
                 </span>`
               : nothing}
             <button
@@ -438,10 +437,10 @@ export class UiForks extends LitElement {
               ?disabled=${this.syncing || this.behindCount === 0}
               @click=${() => void this.runSyncAll()}
             >
-              ${this.behindCount > 0 ? `Sync All (${this.behindCount})` : 'Sync All'}
+              ${this.behindCount > 0 ? msg(str`Sync All (${this.behindCount})`) : msg('Sync All')}
             </button>
             <button data-testid="refresh-btn" ?disabled=${this.loading} @click=${() => void this.load()}>
-              Refresh
+              ${msg('Refresh')}
             </button>
           </div>
         </div>
@@ -449,23 +448,22 @@ export class UiForks extends LitElement {
         ${this.notConnected
           ? html`<div class="state" data-testid="not-connected">
               <span>
-                GitHub is not connected. Connect your GitHub account to list and
-                sync your forks.
+                ${msg('GitHub is not connected. Connect your GitHub account to list and sync your forks.')}
               </span>
               <button class="connect" data-testid="connect-github-btn" @click=${this.handleConnect}>
-                Connect GitHub…
+                ${msg('Connect GitHub…')}
               </button>
             </div>`
           : this.error
             ? html`<div class="state" data-testid="forks-error">
                 <span>${this.error}</span>
                 <button class="retry" data-testid="retry-btn" @click=${() => void this.load()}>
-                  Retry
+                  ${msg('Retry')}
                 </button>
               </div>`
             : this.rows.length === 0 && !this.loading
               ? html`<div class="state" data-testid="empty">
-                  No forks found — you don't own any forks on GitHub.
+                  ${msg("No forks found — you don't own any forks on GitHub.")}
                 </div>`
               : html`
                   <div class="list" data-testid="forks-list">
@@ -473,7 +471,7 @@ export class UiForks extends LitElement {
                   </div>
                   ${this.hasMore
                     ? html`<span class="more-note" data-testid="more-note">
-                        The listing walked its page cap — more forks may exist beyond these.
+                        ${msg('The listing walked its page cap — more forks may exist beyond these.')}
                       </span>`
                     : nothing}
                 `}
@@ -501,10 +499,10 @@ export class UiForks extends LitElement {
         </span>
         <div class="row-actions">
           ${row.syncing
-            ? html`<span class="syncing-text">Syncing…</span>`
+            ? html`<span class="syncing-text">${msg('Syncing…')}</span>`
             : nothing}
           ${row.sync?.state === 'synced'
-            ? html`<span class="outcome synced" data-testid="sync-outcome">Synced</span>`
+            ? html`<span class="outcome synced" data-testid="sync-outcome">${msg('Synced')}</span>`
             : nothing}
           ${row.sync?.state === 'conflict'
             ? html`<button
@@ -513,7 +511,7 @@ export class UiForks extends LitElement {
                 title=${row.sync.message}
                 @click=${() => void openExternalUrl(row.fork.htmlUrl)}
               >
-                Resolve on GitHub
+                ${msg('Resolve on GitHub')}
               </button>`
             : nothing}
           ${row.sync?.state === 'error'
@@ -530,7 +528,7 @@ export class UiForks extends LitElement {
                 data-testid="sync-btn"
                 @click=${() => void this.syncOne(row)}
               >
-                Sync
+                ${msg('Sync')}
               </button>`
             : nothing}
         </div>

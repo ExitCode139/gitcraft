@@ -33,6 +33,7 @@
  */
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { msg, str } from '@lit/localize';
 import {
   createCommit,
   discardChanges,
@@ -512,7 +513,7 @@ export class UiWorkingCopy extends LitElement {
     // The old gn-file-status surfaced get_status failures inline (.error) —
     // a silent empty list reads as a clean working tree. Same feedback
     // contract as the stage/unstage toasts below.
-    this.error = result.success ? null : (result.error?.message ?? 'Failed to load status');
+    this.error = result.success ? null : (result.error?.message ?? msg('Failed to load status'));
     this.entries = result.success && result.data ? result.data : [];
     // Re-point the diff target at the fresh entry: staging a file flips its
     // isStaged, and the diff column must follow the index side. A file that
@@ -573,7 +574,7 @@ export class UiWorkingCopy extends LitElement {
     const conflicted = this.entries.filter((e) => !e.isStaged && e.isConflicted);
     if (conflicted.length > 0) {
       showToast(
-        `${conflicted.length} conflicted file${conflicted.length === 1 ? '' : 's'} skipped — resolve ${conflicted.length === 1 ? 'it' : 'them'} in the merge editor first`,
+        msg(str`${conflicted.length} conflicted file${conflicted.length === 1 ? '' : 's'} skipped — resolve ${conflicted.length === 1 ? msg('it') : msg('them')} in the merge editor first`),
         'warning'
       );
     }
@@ -584,7 +585,7 @@ export class UiWorkingCopy extends LitElement {
     await this.applyOptimistic(
       optimisticStageEntries,
       () => stageFiles(repoPath, { paths }),
-      'Failed to stage files'
+      msg('Failed to stage files')
     );
   }
 
@@ -603,7 +604,7 @@ export class UiWorkingCopy extends LitElement {
     await this.applyOptimistic(
       optimisticUnstageEntries,
       () => unstageFiles(repoPath, { paths }),
-      'Failed to unstage files'
+      msg('Failed to unstage files')
     );
   }
 
@@ -676,7 +677,7 @@ export class UiWorkingCopy extends LitElement {
         if (fresh) {
           if (fresh.isConflicted) {
             showToast(
-              `"${fresh.path}" is conflicted — resolve it in the merge editor first`,
+              msg(str`"${fresh.path}" is conflicted — resolve it in the merge editor first`),
               'warning',
             );
             return;
@@ -684,7 +685,7 @@ export class UiWorkingCopy extends LitElement {
           await this.applyOptimistic(
             optimisticStageEntries,
             () => stageFiles(repoPath, { paths: [fresh.path] }),
-            'Failed to stage files',
+            msg('Failed to stage files'),
           );
           return;
         }
@@ -697,7 +698,7 @@ export class UiWorkingCopy extends LitElement {
           await this.applyOptimistic(
             optimisticUnstageEntries,
             () => unstageFiles(repoPath, { paths: [fresh.path] }),
-            'Failed to unstage files',
+            msg('Failed to unstage files'),
           );
           return;
         }
@@ -785,7 +786,7 @@ export class UiWorkingCopy extends LitElement {
       await this.applyOptimistic(
         optimisticStageEntries,
         () => stageFiles(repoPath, { paths: [path] }),
-        'Failed to stage file',
+        msg('Failed to stage file'),
       );
     } finally {
       dragDropService.endDrag();
@@ -815,7 +816,7 @@ export class UiWorkingCopy extends LitElement {
     await this.applyOptimistic(
       optimisticStageEntries,
       () => stageFiles(repoPath, { paths: [entry.path] }),
-      'Failed to stage file'
+      msg('Failed to stage file')
     );
   }
 
@@ -825,7 +826,7 @@ export class UiWorkingCopy extends LitElement {
     await this.applyOptimistic(
       optimisticUnstageEntries,
       () => unstageFiles(repoPath, { paths: [entry.path] }),
-      'Failed to unstage file'
+      msg('Failed to unstage file')
     );
   }
 
@@ -841,11 +842,11 @@ export class UiWorkingCopy extends LitElement {
     const repoPath = this.repositoryPath;
     if (!repoPath) return;
     if (this.discarding) {
-      showToast('Another operation is already running in this repository.', 'warning');
+      showToast(msg('Another operation is already running in this repository.'), 'warning');
       return;
     }
     if (!tryAcquireRefOp(repoPath)) {
-      showToast('Another operation is already running in this repository.', 'warning');
+      showToast(msg('Another operation is already running in this repository.'), 'warning');
       return;
     }
     this.discarding = true;
@@ -855,7 +856,7 @@ export class UiWorkingCopy extends LitElement {
       if (result.success) {
         await this.loadStatus();
       } else {
-        showToast(result.error?.message ?? 'Failed to discard changes', 'error');
+        showToast(result.error?.message ?? msg('Failed to discard changes'), 'error');
       }
     } finally {
       this.discarding = false;
@@ -910,7 +911,7 @@ export class UiWorkingCopy extends LitElement {
         // Parity with the old right-panel composer: a failed commit must not
         // be silent — the message stays in the form so the user can retry, and
         // the toast is the only feedback (same rule as the stage/unstage toasts).
-        showToast(result.error?.message ?? 'Failed to commit', 'error');
+        showToast(result.error?.message ?? msg('Failed to commit'), 'error');
         log.warn('wc: create_commit failed', result.error?.message);
       }
     } finally {
@@ -951,7 +952,7 @@ export class UiWorkingCopy extends LitElement {
                     e.stopPropagation();
                     void this.handleRowUnstage(entry);
                   }}
-                  >Unstage</button
+                  >${msg('Unstage')}</button
                 >`
               : html`
                   <button
@@ -960,7 +961,7 @@ export class UiWorkingCopy extends LitElement {
                       e.stopPropagation();
                       void this.handleRowStage(entry);
                     }}
-                    >Stage</button
+                    >${msg('Stage')}</button
                   >
                   <button
                     class="danger"
@@ -969,7 +970,7 @@ export class UiWorkingCopy extends LitElement {
                       e.stopPropagation();
                       void this.handleRowDiscard(entry);
                     }}
-                    >Discard</button
+                    >${msg('Discard')}</button
                   >
                 `}
         </span>
@@ -1000,16 +1001,16 @@ export class UiWorkingCopy extends LitElement {
           ${label} (<span class="wc-group-count">${entries.length}</span>)
           ${entries.length > 0 && allButton === 'unstage'
             ? html`<button class="wc-unstage-all-btn" @click=${() => void this.unstageAll()}>
-                Unstage all
+                ${msg('Unstage all')}
               </button>`
             : entries.length > 0 && allButton === 'stage'
               ? html`<button class="wc-stage-all-btn" @click=${() => void this.stageAll()}>
-                  Stage all
+                  ${msg('Stage all')}
                 </button>`
               : nothing}
         </div>
         ${entries.length === 0 && allButton === 'unstage'
-          ? html`<div class="side-empty">Nothing staged</div>`
+          ? html`<div class="side-empty">${msg('Nothing staged')}</div>`
           : nothing}
         ${entries.map((entry) => this.renderRow(entry))}
       </div>
@@ -1027,7 +1028,7 @@ export class UiWorkingCopy extends LitElement {
         <input
           class="summary wc-summary"
           type="text"
-          placeholder="Commit summary"
+          placeholder=${msg('Commit summary')}
           .value=${this.subject}
           ?disabled=${this.committing}
           @input=${this.handleSummaryInput}
@@ -1035,21 +1036,21 @@ export class UiWorkingCopy extends LitElement {
         />
         <textarea
           class="desc wc-desc"
-          placeholder="Description (optional)"
+          placeholder=${msg('Description (optional)')}
           .value=${this.desc}
           ?disabled=${this.committing}
           @input=${this.handleDescInput}
           @keydown=${this.handleDescKeydown}
         ></textarea>
         <div class="composer-actions">
-          <span class="wc-branch">on ${this.branchName ?? 'unknown branch'}</span>
+          <span class="wc-branch">${msg(str`on ${this.branchName ?? msg('unknown branch')}`)}</span>
           <span class="spacer"></span>
           <button
             class="commit-btn wc-commit-btn"
             ?disabled=${!canCommit}
             @click=${() => void this.handleCommit()}
           >
-            ${this.committing ? 'Committing…' : 'Commit'}
+            ${this.committing ? msg('Committing…') : msg('Commit')}
           </button>
         </div>
       </div>
@@ -1069,10 +1070,10 @@ export class UiWorkingCopy extends LitElement {
             ${this.error
               ? html`<div class="error" role="alert">${this.error}</div>`
               : html`
-                  ${this.renderGroup('staged', 'Staged Changes', this.stagedEntries, 'unstage')}
-                  ${this.renderGroup('changes', 'Changes', this.changesEntries, 'stage')}
+                  ${this.renderGroup('staged', msg('Staged Changes'), this.stagedEntries, 'unstage')}
+                  ${this.renderGroup('changes', msg('Changes'), this.changesEntries, 'stage')}
                   ${untracked.length > 0
-                    ? this.renderGroup('untracked', 'Untracked', untracked, null)
+                    ? this.renderGroup('untracked', msg('Untracked'), untracked, null)
                     : nothing}
                 `}
           </div>

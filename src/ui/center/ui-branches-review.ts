@@ -22,6 +22,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import type { BranchComparison, CompareCommit, ChangedFile } from '../../services/git.service.ts';
@@ -343,11 +344,11 @@ export class UiBranchesReview extends LitElement {
           void this.runCompare();
         }
       } else {
-        this.error = result.error?.message ?? 'Failed to load branches';
+        this.error = result.error?.message ?? msg('Failed to load branches');
       }
     } catch (err) {
       if (this.repositoryPath !== repoPath || this.requestedFor !== repoPath) return;
-      this.error = err instanceof Error ? err.message : 'Failed to load branches';
+      this.error = err instanceof Error ? err.message : msg('Failed to load branches');
     } finally {
       if (this.repositoryPath === repoPath && this.requestedFor === repoPath) {
         this.loadingBranches = false;
@@ -382,11 +383,11 @@ export class UiBranchesReview extends LitElement {
       if (result.success && result.data) {
         this.comparison = result.data;
       } else {
-        this.error = result.error?.message ?? 'Failed to compare refs';
+        this.error = result.error?.message ?? msg('Failed to compare refs');
       }
     } catch (err) {
       if (generation !== this.compareGeneration) return;
-      this.error = err instanceof Error ? err.message : 'Failed to compare refs';
+      this.error = err instanceof Error ? err.message : msg('Failed to compare refs');
     } finally {
       if (generation === this.compareGeneration) this.comparing = false;
     }
@@ -432,7 +433,7 @@ export class UiBranchesReview extends LitElement {
       <button
         class="row"
         type="button"
-        title="Show ${commit.shortOid} in graph"
+        title=${msg(str`Show ${commit.shortOid} in graph`)}
         @click=${() => this.handleShowCommit(commit.oid)}
       >
         <span class="oid">${commit.shortOid}</span>
@@ -467,23 +468,23 @@ export class UiBranchesReview extends LitElement {
     return html`
       <div class="summary" data-testid="comparison-summary">
         <div class="stat">
-          <span class="stat-label">Ahead</span>
+          <span class="stat-label">${msg('Ahead')}</span>
           <span class="stat-value">${c.ahead}</span>
         </div>
         <div class="stat">
-          <span class="stat-label">Behind</span>
+          <span class="stat-label">${msg('Behind')}</span>
           <span class="stat-value">${c.behind}</span>
         </div>
         <div class="stat">
-          <span class="stat-label">Merge base</span>
+          <span class="stat-label">${msg('Merge base')}</span>
           <span class="stat-value">${c.mergeBase.slice(0, 7)}</span>
         </div>
         <div class="stat">
-          <span class="stat-label">Files changed</span>
+          <span class="stat-label">${msg('Files changed')}</span>
           <span class="stat-value">${files.length}</span>
         </div>
         <div class="stat">
-          <span class="stat-label">Lines</span>
+          <span class="stat-label">${msg('Lines')}</span>
           <span class="stat-value">
             <span class="additions">+${c.totalAdditions}</span>
             <span class="deletions">-${c.totalDeletions}</span>
@@ -493,15 +494,14 @@ export class UiBranchesReview extends LitElement {
 
       ${identical
         ? html`<div class="status" data-testid="identical">
-            ${c.compareRef} and ${c.baseRef} point at the same content — nothing to compare.
+            ${msg(str`${c.compareRef} and ${c.baseRef} point at the same content — nothing to compare.`)}
           </div>`
         : nothing}
 
       ${commitsAhead.length > 0
         ? html`
             <div class="section-title">
-              ${commitsAhead.length} commit${commitsAhead.length === 1 ? '' : 's'} only on
-              ${c.compareRef}
+              ${msg(str`${commitsAhead.length} commit${commitsAhead.length === 1 ? '' : 's'} only on ${c.compareRef}`)}
             </div>
             <div class="list" data-testid="commits-ahead">
               ${commitsAhead.map((commit) => this.renderCommitRow(commit))}
@@ -512,8 +512,7 @@ export class UiBranchesReview extends LitElement {
       ${commitsBehind.length > 0
         ? html`
             <div class="section-title">
-              ${commitsBehind.length} commit${commitsBehind.length === 1 ? '' : 's'} only on
-              ${c.baseRef}
+              ${msg(str`${commitsBehind.length} commit${commitsBehind.length === 1 ? '' : 's'} only on ${c.baseRef}`)}
             </div>
             <div class="list" data-testid="commits-behind">
               ${commitsBehind.map((commit) => this.renderCommitRow(commit))}
@@ -523,7 +522,7 @@ export class UiBranchesReview extends LitElement {
 
       ${files.length > 0
         ? html`
-            <div class="section-title">Changed files</div>
+            <div class="section-title">${msg('Changed files')}</div>
             <div class="list" data-testid="files-changed">
               ${files.map((file) => this.renderFileRow(file))}
             </div>
@@ -538,7 +537,7 @@ export class UiBranchesReview extends LitElement {
       <div class="review">
         <div class="controls">
           <div class="field">
-            <label for="branches-review-base">Base</label>
+            <label for="branches-review-base">${msg('Base')}</label>
             <select
               id="branches-review-base"
               data-testid="base-select"
@@ -554,8 +553,8 @@ export class UiBranchesReview extends LitElement {
             class="swap-btn"
             type="button"
             data-testid="swap-btn"
-            title="Swap base and compare"
-            aria-label="Swap base and compare"
+            title=${msg('Swap base and compare')}
+            aria-label=${msg('Swap base and compare')}
             @click=${this.handleSwap}
             ?disabled=${this.comparing || !this.baseRef || !this.compareRef}
           >
@@ -566,7 +565,7 @@ export class UiBranchesReview extends LitElement {
             </svg>
           </button>
           <div class="field">
-            <label for="branches-review-compare">Compare</label>
+            <label for="branches-review-compare">${msg('Compare')}</label>
             <select
               id="branches-review-compare"
               data-testid="compare-select"
@@ -585,17 +584,17 @@ export class UiBranchesReview extends LitElement {
             @click=${() => void this.runCompare()}
             ?disabled=${!this.canCompare}
           >
-            ${this.comparing ? 'Comparing…' : 'Compare'}
+            ${this.comparing ? msg('Comparing…') : msg('Compare')}
           </button>
         </div>
 
         ${this.error ? html`<div class="error-message" data-testid="review-error">${this.error}</div>` : nothing}
 
         ${this.loadingBranches && options.length === 0
-          ? html`<div class="status">Loading branches…</div>`
+          ? html`<div class="status">${msg('Loading branches…')}</div>`
           : nothing}
         ${!this.loadingBranches && options.length === 0 && !this.error
-          ? html`<div class="status">No branches to compare.</div>`
+          ? html`<div class="status">${msg('No branches to compare.')}</div>`
           : nothing}
 
         ${this.renderResult()}

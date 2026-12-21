@@ -5,6 +5,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { msg, str } from '@lit/localize';
 import { sharedStyles, buttonStyles } from '../../styles/shared-styles.ts';
 import {
   type OutputLogEntry,
@@ -345,7 +346,7 @@ export class UiOutputPanel extends LitElement {
     if (!this.repositoryPath) return;
     const result = await gitService.openTerminal(this.repositoryPath);
     if (!result.success) {
-      showToast(result.error?.message ?? 'Failed to open terminal', 'error');
+      showToast(result.error?.message ?? msg('Failed to open terminal'), 'error');
     }
   }
 
@@ -370,7 +371,7 @@ export class UiOutputPanel extends LitElement {
     const duration =
       entry.durationMs === undefined ? '' : formatDuration(entry.durationMs);
     const tooltip = synthesized
-      ? `${line}\n\nEquivalent command — GitCraft performed this with libgit2 (IPC: ${entry.command})`
+      ? `${line}\n\n${msg(str`Equivalent command — GitCraft performed this with libgit2 (IPC: ${entry.command})`)}`
       : line;
 
     return html`
@@ -378,7 +379,7 @@ export class UiOutputPanel extends LitElement {
         <div
           class="entry-header"
           @click=${() => this.toggleEntry(entry.id)}
-          title="${tooltip}"
+          title=${tooltip}
         >
           <svg class="expand-icon ${expanded ? 'expanded' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <polyline points="9 18 15 12 9 6"></polyline>
@@ -388,7 +389,7 @@ export class UiOutputPanel extends LitElement {
           ${synthesized
             ? html`<span
                 class="synth-mark"
-                aria-label="Equivalent command — performed with libgit2"
+                aria-label=${msg('Equivalent command — performed with libgit2')}
                 >${SYNTHESIZED_MARK}</span
               >`
             : nothing}
@@ -407,8 +408,8 @@ export class UiOutputPanel extends LitElement {
               // explanation of why the row is empty.
               html`<div class="entry-output empty-output">
                 ${entry.success
-                  ? 'Completed with no output.'
-                  : 'Failed with no output.'}
+                  ? msg('Completed with no output.')
+                  : msg('Failed with no output.')}
               </div>`
           : nothing}
       </div>
@@ -421,7 +422,7 @@ export class UiOutputPanel extends LitElement {
     return html`
       <div class="header">
         <span class="header-title">
-          Output
+          ${msg('Output')}
           ${visible.length > 0
             ? html`<span class="entry-count">(${visible.length})</span>`
             : nothing}
@@ -430,8 +431,8 @@ export class UiOutputPanel extends LitElement {
           <input
             class="filter-input"
             type="text"
-            placeholder="Filter output..."
-            aria-label="Filter output"
+            placeholder=${msg('Filter output...')}
+            aria-label=${msg('Filter output')}
             .value=${this.filterText}
             @input=${(e: Event) => {
               this.filterText = (e.target as HTMLInputElement).value;
@@ -441,24 +442,24 @@ export class UiOutputPanel extends LitElement {
             ? html`
                 <button
                   class="terminal-btn embedded-terminal-btn"
-                  title="Show the built-in terminal for this repository"
+                  title=${msg('Show the built-in terminal for this repository')}
                   @click=${this.handleShowEmbeddedTerminal}
                 >
-                  Terminal
+                  ${msg('Terminal')}
                 </button>
                 <button
                   class="terminal-btn open-terminal-btn"
-                  title="Open the repository in your system terminal app"
+                  title=${msg('Open the repository in your system terminal app')}
                   @click=${() => void this.handleOpenTerminal()}
                 >
-                  External Terminal
+                  ${msg('External Terminal')}
                 </button>
               `
             : nothing}
           ${this.repoEntries.length > 0
             ? html`
                 <button class="clear-btn" @click=${this.handleClear}>
-                  Clear
+                  ${msg('Clear')}
                 </button>
               `
             : nothing}
@@ -466,8 +467,8 @@ export class UiOutputPanel extends LitElement {
             ? html`
                 <button
                   class="close-btn"
-                  title="Close output panel"
-                  aria-label="Close output panel"
+                  title=${msg('Close output panel')}
+                  aria-label=${msg('Close output panel')}
                   @click=${() =>
                     this.dispatchEvent(
                       new CustomEvent('close', { bubbles: true, composed: true })
@@ -481,14 +482,12 @@ export class UiOutputPanel extends LitElement {
       </div>
       <div class="entries">
         ${visible.length === 0
-          ? html`<div class="empty">No output yet</div>`
+          ? html`<div class="empty">${msg('No output yet')}</div>`
           : visible.map((entry) => this.renderEntry(entry))}
       </div>
       ${hasSynthesized
         ? html`<div class="legend">
-            ${SYNTHESIZED_MARK} GitCraft runs these operations with libgit2 —
-            the line shown is the equivalent <code>git</code> command, not one
-            that was executed.
+            ${SYNTHESIZED_MARK} ${msg('GitCraft runs these operations with libgit2 — the line shown is the equivalent')} <code>git</code> ${msg('command, not one that was executed.')}
           </div>`
         : nothing}
     `;

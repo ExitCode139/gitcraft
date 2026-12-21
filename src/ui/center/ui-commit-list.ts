@@ -23,6 +23,7 @@
  */
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { getCommitHistory, getCommitTotal } from '../../services/git/repository.ts';
 import { getRefsByCommit } from '../../services/git/diff-blame.ts';
@@ -482,7 +483,7 @@ export class UiCommitList extends LitElement {
         this.commits = this.dedupe(history.data);
         this.refsByCommit = refs.success && refs.data ? refs.data : {};
       } else {
-        this.error = history.error?.message ?? 'Failed to load commit history';
+        this.error = history.error?.message ?? msg('Failed to load commit history');
       }
 
       const total = await getCommitTotal(path);
@@ -494,7 +495,7 @@ export class UiCommitList extends LitElement {
       );
     } catch (err) {
       if (version !== this.loadVersion) return;
-      this.error = err instanceof Error ? err.message : 'Failed to load commit history';
+      this.error = err instanceof Error ? err.message : msg('Failed to load commit history');
     } finally {
       if (version === this.loadVersion) {
         this.loading = false;
@@ -532,7 +533,7 @@ export class UiCommitList extends LitElement {
         // A failed page keeps the list usable and stops the auto-chase;
         // the notice says so once (the old canvas did the same).
         this.hasMore = false;
-        this.notify({ message: 'Failed to load more history', type: 'error' });
+        this.notify({ message: msg('Failed to load more history'), type: 'error' });
       }
     } catch {
       if (version === this.loadVersion) this.hasMore = false;
@@ -772,7 +773,7 @@ export class UiCommitList extends LitElement {
         }),
       );
     } catch {
-      this.notify({ message: 'Failed to copy the commit id', type: 'error' });
+      this.notify({ message: msg('Failed to copy the commit id'), type: 'error' });
     }
   }
 
@@ -871,12 +872,17 @@ export class UiCommitList extends LitElement {
     const then = new Date(timestamp * 1000);
     const now = new Date();
     const secs = Math.floor((now.getTime() - then.getTime()) / 1000);
-    const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    if (secs >= 0 && secs < 60) return 'just now';
-    if (secs >= 0 && secs < 3600) return `${Math.floor(secs / 60)}m ago`;
-    if (secs >= 0 && secs < 86400) return `${Math.floor(secs / 3600)}h ago`;
-    if (secs >= 0 && secs < 172800) return 'yesterday';
-    if (secs >= 0 && secs < 604800) return `${Math.floor(secs / 86400)}d ago`;
+    // Function-local (not a module constant) so the month names resolve in the
+    // current locale rather than freezing at import time.
+    const MONTHS = [
+      msg('Jan'), msg('Feb'), msg('Mar'), msg('Apr'), msg('May'), msg('Jun'),
+      msg('Jul'), msg('Aug'), msg('Sep'), msg('Oct'), msg('Nov'), msg('Dec'),
+    ];
+    if (secs >= 0 && secs < 60) return msg('just now');
+    if (secs >= 0 && secs < 3600) return msg(str`${Math.floor(secs / 60)}m ago`);
+    if (secs >= 0 && secs < 86400) return msg(str`${Math.floor(secs / 3600)}h ago`);
+    if (secs >= 0 && secs < 172800) return msg('yesterday');
+    if (secs >= 0 && secs < 604800) return msg(str`${Math.floor(secs / 86400)}d ago`);
     const sameYear = then.getFullYear() === now.getFullYear();
     const base = `${MONTHS[then.getMonth()]} ${then.getDate()}`;
     return sameYear ? base : `${base}, ${then.getFullYear()}`;
@@ -951,11 +957,11 @@ export class UiCommitList extends LitElement {
     // Q4 guards — a filtered or partially-loaded list does not show the whole
     // reorderable history, so refuse and say why (hint throttled per session).
     if (this.searchFilter?.query?.trim() || this.refFilter) {
-      this.reorderHint('Reorder needs the full history — clear the filter first');
+      this.reorderHint(msg('Reorder needs the full history — clear the filter first'));
       return;
     }
     if (!this.hasCompletedLoad || this.hasMore) {
-      this.reorderHint('Reorder needs the full history — keep scrolling until it is fully loaded');
+      this.reorderHint(msg('Reorder needs the full history — keep scrolling until it is fully loaded'));
       return;
     }
     // Slice-1 busy pattern: a running operation forbids SILENTLY (no hint) —
@@ -966,11 +972,11 @@ export class UiCommitList extends LitElement {
     const result = computeReorder(this.commits, this.getHeadOid(), dragged, commit.oid, side);
     if (!result.ok) {
       if (result.reason === 'merge-in-range') {
-        this.reorderHint('History contains merges — use interactive rebase');
+        this.reorderHint(msg('History contains merges — use interactive rebase'));
       } else if (result.reason === 'no-base') {
-        this.reorderHint('Cannot reorder from the root commit');
+        this.reorderHint(msg('Cannot reorder from the root commit'));
       } else if (result.reason === 'not-reachable') {
-        this.reorderHint('Only commits on the current branch history can be reordered');
+        this.reorderHint(msg('Only commits on the current branch history can be reordered'));
       }
       // 'noop' stays silent (R9): the forbidden look, no hint.
       return;
@@ -1025,7 +1031,7 @@ export class UiCommitList extends LitElement {
         // Invoke-level guard (dirty tree, mid-operation, set mismatch): the
         // backend changed nothing, so surface its message and do NOT refetch.
         this.notify({
-          message: result.error?.message ?? 'Failed to reorder commits',
+          message: result.error?.message ?? msg('Failed to reorder commits'),
           type: 'error',
         });
       } else {
@@ -1033,16 +1039,16 @@ export class UiCommitList extends LitElement {
         if (data?.hasConflicts) {
           // Conflict: the backend restored HEAD and left the ref unmoved.
           this.notify({
-            message: 'Reorder hit a conflict — history left unchanged',
+            message: msg('Reorder hit a conflict — history left unchanged'),
             type: 'error',
           });
         } else if (data?.success) {
           this.notify({
-            message: `Reordered ${data.reorderedCount} commit${data.reorderedCount === 1 ? '' : 's'}`,
+            message: msg(str`Reordered ${data.reorderedCount} commit${data.reorderedCount === 1 ? '' : 's'}`),
             type: 'success',
           });
         } else {
-          this.notify({ message: 'Failed to reorder commits', type: 'error' });
+          this.notify({ message: msg('Failed to reorder commits'), type: 'error' });
         }
         // Success and conflict both refetch: the rewrite (or the restore) can
         // leave the loaded list stale, and the shell's refresh revalidates the
@@ -1153,10 +1159,10 @@ export class UiCommitList extends LitElement {
 
     return html`
       <div class="view-head">
-        <span class="vh-title">History</span>
+        <span class="vh-title">${msg('History')}</span>
         <span class="vh-sub">
           ${this.hasCompletedLoad && !this.error
-            ? `${visible.length} commit${visible.length === 1 ? '' : 's'}`
+            ? msg(str`${visible.length} commit${visible.length === 1 ? '' : 's'}`)
             : ''}
         </span>
       </div>
@@ -1164,22 +1170,22 @@ export class UiCommitList extends LitElement {
         class="view-body"
         tabindex="0"
         role="listbox"
-        aria-label="Commit history"
+        aria-label=${msg('Commit history')}
         @scroll=${this.handleScroll}
         @keydown=${this.handleKeyDown}
       >
         ${this.error
           ? html`<div class="error-panel" role="alert">
               ${this.error}
-              <button @click=${() => void this.load()}>Retry</button>
+              <button @click=${() => void this.load()}>${msg('Retry')}</button>
             </div>`
           : nothing}
         ${this.loading && !this.hasCompletedLoad
-          ? html`<div class="spinner" role="status">Loading history…</div>`
+          ? html`<div class="spinner" role="status">${msg('Loading history…')}</div>`
           : nothing}
         ${this.hasCompletedLoad && !this.error && visible.length === 0
           ? html`<div class="empty-note">
-              ${this.searchFilter?.query || this.refFilter ? 'No commits match.' : 'No commits yet.'}
+              ${this.searchFilter?.query || this.refFilter ? msg('No commits match.') : msg('No commits yet.')}
             </div>`
           : nothing}
         <div

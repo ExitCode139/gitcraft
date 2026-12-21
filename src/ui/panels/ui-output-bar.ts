@@ -19,6 +19,7 @@
 
 import { LitElement, html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { msg } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import {
   type OutputLogEntry,
@@ -146,7 +147,7 @@ export class UiOutputBar extends LitElement {
           class="bar"
           role="button"
           tabindex="0"
-          title="Output"
+          title=${msg('Output')}
           @click=${this.handleToggle}
           @keydown=${(e: KeyboardEvent) => {
             if (e.key === 'Enter' || e.key === ' ') {
@@ -155,7 +156,7 @@ export class UiOutputBar extends LitElement {
             }
           }}
         >
-          <span class="bar-placeholder">Output</span>
+          <span class="bar-placeholder">${msg('Output')}</span>
           <span class="bar-arrow" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <polyline points="18 15 12 9 6 15"></polyline>
@@ -171,7 +172,7 @@ export class UiOutputBar extends LitElement {
         class="bar"
         role="button"
         tabindex="0"
-        title="Toggle Output Panel"
+        title=${msg('Toggle Output Panel')}
         @click=${this.handleToggle}
         @keydown=${(e: KeyboardEvent) => {
           if (e.key === 'Enter' || e.key === ' ') {
@@ -182,7 +183,7 @@ export class UiOutputBar extends LitElement {
       >
         <span
           class="bar-dot ${latest.success ? 'success' : 'failure'}"
-          aria-label=${latest.success ? 'succeeded' : 'failed'}
+          aria-label=${latest.success ? msg('succeeded') : msg('failed')}
         ></span>
         <span class="bar-command"
           >${latest.synthesized ? SYNTHESIZED_MARK : ''}${commandLine}</span
