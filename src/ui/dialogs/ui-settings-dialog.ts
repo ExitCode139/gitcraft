@@ -18,6 +18,7 @@ import {
 import type { DiffWhitespaceMode } from '../../types/api.types.ts';
 import { supportedLocales, resolveLocale, type Locale } from '../../i18n/index.ts';
 import { sharedStyles } from '../../styles/shared-styles.ts';
+import { composeMarker, formatBuiltAt, getBuildInfo } from '../build-info.ts';
 import {
   getAppVersion,
   checkForUpdate,
@@ -2292,8 +2293,9 @@ export class UiSettingsDialog extends LitElement {
           <div class="setting-row">
             <div class="version-info">
               <span class="version-text">
-                ${msg('Version:')} <span class="version-number">${this.appVersion || msg('Loading...')}</span>
+                ${msg('Version:')} <span class="version-number">${composeMarker(getBuildInfo())}</span>
               </span>
+              <div class="version-text build-time">Built: ${formatBuiltAt(getBuildInfo().builtAt)}</div>
               ${this.updateStatus === 'checking' ? html`
                 <span class="update-status">${msg('Checking for updates...')}</span>
               ` : this.updateStatus === 'available' ? html`

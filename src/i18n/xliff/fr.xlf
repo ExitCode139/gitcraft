@@ -374,9 +374,6 @@
 <trans-unit id="s7b7163270e57e8b4">
   <source>Refresh</source>
   <target>Actualiser</target></trans-unit>
-<trans-unit id="s49730f3d5751a433">
-  <source>Loading...</source>
-  <target>Chargement...</target></trans-unit>
 <trans-unit id="s5b1ccdf16a13c3fe">
   <source>MCP Server</source>
   <target>Serveur MCP</target></trans-unit>

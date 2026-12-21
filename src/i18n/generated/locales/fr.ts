@@ -87,7 +87,6 @@
 's4573a518af68b9d0': `Toutes les branches`,
 's4795644f9fe85a17': `(Non vérifié - absent de votre liste des distants autorisés)`,
 's480fd2e6a8201911': `Contraste élevé`,
-'s49730f3d5751a433': `Chargement...`,
 's4b120030d9dcb60b': `Suit le réglage de contraste élevé de votre système — le graphe est dessiné dans un canvas, le système ne peut donc pas le recolorer. Choisissez une palette pour passer outre.`,
 's4c4f86583941fa63': `Outil externe pour résoudre les conflits de fusion`,
 's4e1daa44a0a614fe': `Toujours ajouter un Signed-off-by aux commits`,
