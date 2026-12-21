@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state, query } from 'lit/decorators.js';
+import { msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import {
@@ -895,8 +896,8 @@ export class UiBranchList extends LitElement {
         hostHasRepositories: state.openRepositories.length > 0,
         entries: {
           'ui-branch-cleanup-dialog': {
-            dismissed: 'branch cleanup cancelled',
-            running: 'branch cleanup',
+            dismissed: msg('branch cleanup cancelled'),
+            running: msg('branch cleanup'),
           },
         },
       });
@@ -1053,8 +1054,8 @@ export class UiBranchList extends LitElement {
    */
   private get createRequestLabel(): string {
     return this.prProvider?.provider === 'gitlab'
-      ? 'Create merge request...'
-      : 'Create pull request...';
+      ? msg('Create merge request...')
+      : msg('Create pull request...');
   }
 
   /**
@@ -1065,12 +1066,12 @@ export class UiBranchList extends LitElement {
    * on the server to open it from.
    */
   private createRequestBlockedReason(branch: Branch): string | null {
-    if (!this.prProviderResolved) return 'Checking for a hosting provider...';
+    if (!this.prProviderResolved) return msg('Checking for a hosting provider...');
     if (!this.prProvider) {
-      return 'No GitHub, GitLab, Bitbucket or Azure DevOps remote was detected for this repository';
+      return msg('No GitHub, GitLab, Bitbucket or Azure DevOps remote was detected for this repository');
     }
     if (!branch.upstream) {
-      return `Push ${branch.shorthand} and set its upstream first`;
+      return msg(str`Push ${branch.shorthand} and set its upstream first`);
     }
     return null;
   }
@@ -1231,7 +1232,7 @@ export class UiBranchList extends LitElement {
           this.localBranchesByName = new Map();
           this.worktreesByBranch = new Map();
           this.cleanupCandidateNames = new Set();
-          this.error = branchesResult.error?.message ?? 'Failed to load branches';
+          this.error = branchesResult.error?.message ?? msg('Failed to load branches');
         }
         return;
       }
@@ -1272,7 +1273,7 @@ export class UiBranchList extends LitElement {
         this.stacksError = null;
       } else {
         this.stacks = [];
-        this.stacksError = stacksResult?.error?.message ?? 'Failed to load stacks';
+        this.stacksError = stacksResult?.error?.message ?? msg('Failed to load stacks');
       }
 
       // ONE flat list (the Local block renders without prefix groups);
@@ -1301,7 +1302,7 @@ export class UiBranchList extends LitElement {
 
     } catch (err) {
       if (this.repositoryPath === loadedPath) {
-        this.error = err instanceof Error ? err.message : 'Unknown error';
+        this.error = err instanceof Error ? err.message : msg('Unknown error');
       }
     } finally {
       // A stale load must not stomp the loading state of the load that the
@@ -1513,7 +1514,7 @@ export class UiBranchList extends LitElement {
         const opened = await openOrSwitchWorktreeTab(wt.path);
         if (opened) {
           const folderName = wt.path.replace(/\\/g, '/').replace(/\/+$/, '').split('/').pop() || wt.path;
-          showToast(`Switched to worktree "${folderName}" (${branch.shorthand})`, 'info');
+          showToast(msg(str`Switched to worktree "${folderName}" (${branch.shorthand})`), 'info');
         }
         return;
       }
@@ -1537,7 +1538,7 @@ export class UiBranchList extends LitElement {
       if (result.success && result.data?.success) {
         const data = result.data;
         if (data.stashed && data.stashConflict) {
-          showToast(`Switched to ${branch.shorthand} — stash conflicts need resolution`, 'warning');
+          showToast(msg(str`Switched to ${branch.shorthand} — stash conflicts need resolution`), 'warning');
           this.dispatchEvent(new CustomEvent('open-conflict-dialog', {
             bubbles: true,
             composed: true,
@@ -1570,7 +1571,7 @@ export class UiBranchList extends LitElement {
         // a way forward, and this is the surface most checkouts come from.
         showErrorWithSuggestion(
           result.data?.message || result.error?.message || '',
-          'Checkout failed',
+          msg('Checkout failed'),
         );
       }
     } finally {
@@ -1605,25 +1606,25 @@ export class UiBranchList extends LitElement {
     const items: UiContextMenuItemSpec[] = [];
     if (!isHead) {
       items.push({
-        label: linkedWorktree ? 'Switch to Worktree Tab' : 'Checkout',
+        label: linkedWorktree ? msg('Switch to Worktree Tab') : msg('Checkout'),
         action: 'checkout',
         disabled: this.operationInProgress,
       });
     }
     items.push({
-      label: 'Reveal in History',
+      label: msg('Reveal in History'),
       action: 'reveal-history',
       disabled: !branch.targetOid,
     });
     if (isLocal && !isHead && !linkedWorktree) {
-      items.push({ label: 'Open in New Worktree...', action: 'open-worktree' });
+      items.push({ label: msg('Open in New Worktree...'), action: 'open-worktree' });
     }
-    items.push({ label: 'Create branch from here', action: 'create-branch-from' });
+    items.push({ label: msg('Create branch from here'), action: 'create-branch-from' });
     if (!isHead) {
-      items.push({ label: 'Compare with current branch', action: 'compare' });
+      items.push({ label: msg('Compare with current branch'), action: 'compare' });
     }
     if (!isLocal) {
-      items.push({ label: 'Track this branch', action: 'track-remote' });
+      items.push({ label: msg('Track this branch'), action: 'track-remote' });
     }
     if (isLocal) {
       items.push({
@@ -1633,22 +1634,22 @@ export class UiBranchList extends LitElement {
       });
     }
     items.push({
-      label: this.hiddenBranches.has(branch.name) ? 'Show branch' : 'Hide branch',
+      label: this.hiddenBranches.has(branch.name) ? msg('Show branch') : msg('Hide branch'),
       action: 'toggle-hide',
     });
     if (!isHead) {
       items.push({
-        label: 'Merge into current branch',
+        label: msg('Merge into current branch'),
         action: 'merge',
         disabled: this.operationInProgress,
       });
       items.push({
-        label: 'Rebase current onto this',
+        label: msg('Rebase current onto this'),
         action: 'rebase',
         disabled: this.operationInProgress,
       });
       items.push({
-        label: 'Interactive rebase onto this',
+        label: msg('Interactive rebase onto this'),
         action: 'interactive-rebase',
         disabled: this.operationInProgress,
       });
@@ -1656,26 +1657,26 @@ export class UiBranchList extends LitElement {
     if (isLocal) {
       items.push('sep');
       items.push({
-        label: inStack ? 'Change Stack Parent...' : 'Stack on...',
+        label: inStack ? msg('Change Stack Parent...') : msg('Stack on...'),
         action: 'stack-on',
       });
       if (inStack) {
-        items.push({ label: 'Remove from Stack', action: 'remove-from-stack' });
+        items.push({ label: msg('Remove from Stack'), action: 'remove-from-stack' });
       }
     }
     if (isLocal && !isHead) {
       items.push('sep');
       items.push({
-        label: branch.upstream ? 'Change Upstream...' : 'Set Upstream...',
+        label: branch.upstream ? msg('Change Upstream...') : msg('Set Upstream...'),
         action: 'set-upstream',
       });
       if (branch.upstream) {
-        items.push({ label: 'Unset Upstream', action: 'unset-upstream' });
+        items.push({ label: msg('Unset Upstream'), action: 'unset-upstream' });
       }
       items.push('sep');
-      items.push({ label: 'Rename', action: 'rename', disabled: this.operationInProgress });
+      items.push({ label: msg('Rename'), action: 'rename', disabled: this.operationInProgress });
       items.push({
-        label: 'Delete branch',
+        label: msg('Delete branch'),
         action: 'delete-branch',
         disabled: this.operationInProgress,
       });
@@ -1683,7 +1684,7 @@ export class UiBranchList extends LitElement {
     if (!isLocal) {
       items.push('sep');
       items.push({
-        label: 'Delete remote branch',
+        label: msg('Delete remote branch'),
         action: 'delete-remote-branch',
         disabled: this.operationInProgress,
       });
@@ -1778,7 +1779,7 @@ export class UiBranchList extends LitElement {
 
     this.contextMenu = { ...this.contextMenu, visible: false };
 
-    const newName = await showPrompt('Rename Branch', `Rename branch "${branch.name}" to:`, branch.name);
+    const newName = await showPrompt(msg('Rename Branch'), msg(str`Rename branch "${branch.name}" to:`), branch.name);
     if (!newName || newName === branch.name) {
       this.releaseOperation(lockedRepo);
       return;
@@ -1795,12 +1796,12 @@ export class UiBranchList extends LitElement {
         // Every other mutating handler in this file toasts. Rename did not, and
         // the list is often filtered or scrolled, so the renamed row may not
         // even be on screen — success was the only outcome that said nothing.
-        showToast(`Renamed ${branch.shorthand} to ${newName.trim()}`, 'success');
+        showToast(msg(str`Renamed ${branch.shorthand} to ${newName.trim()}`), 'success');
         await this.loadBranches();
         this.dispatchBranchesChanged(repoPath);
       } else {
         console.error('Rename branch failed:', result.error);
-        showToast(`Failed to rename branch: ${result.error?.message ?? 'Unknown error'}`, 'error');
+        showToast(msg(str`Failed to rename branch: ${result.error?.message ?? msg('Unknown error')}`), 'error');
       }
     } finally {
       this.releaseOperation(lockedRepo);
@@ -1820,8 +1821,8 @@ export class UiBranchList extends LitElement {
     this.contextMenu = { ...this.contextMenu, visible: false };
 
     const confirmed = await showConfirm(
-      'Delete Branch',
-      `Are you sure you want to delete the branch "${branch.shorthand}"?\n\nThis action cannot be undone.`,
+      msg('Delete Branch'),
+      msg(str`Are you sure you want to delete the branch "${branch.shorthand}"?\n\nThis action cannot be undone.`),
       'warning'
     );
 
@@ -1844,8 +1845,8 @@ export class UiBranchList extends LitElement {
       // this menu, and the squash-finish flow directs users here.
       if (!result.success && /not fully merged/i.test(result.error?.message ?? '')) {
         const forceConfirmed = await showConfirm(
-          'Branch Not Fully Merged',
-          `"${branch.shorthand}" is not fully merged (its changes may have been squash-merged). Force delete it anyway?\n\nThis action cannot be undone.`,
+          msg('Branch Not Fully Merged'),
+          msg(str`"${branch.shorthand}" is not fully merged (its changes may have been squash-merged). Force delete it anyway?\n\nThis action cannot be undone.`),
           'warning'
         );
         if (!forceConfirmed) {
@@ -1853,7 +1854,7 @@ export class UiBranchList extends LitElement {
           // as "the delete did nothing and nobody will say why". The unmerged
           // refusal that explains it was consumed by the escalation prompt.
           showToast(
-            `"${branch.shorthand}" was not deleted — it is not fully merged`,
+            msg(str`"${branch.shorthand}" was not deleted — it is not fully merged`),
             'warning'
           );
           return;
@@ -1867,11 +1868,11 @@ export class UiBranchList extends LitElement {
         // toasts, and Branch Cleanup toasts. Here the only signal was a row
         // vanishing from a list that is often filtered or scrolled away from
         // the deleted row — the same gap fixed on the sibling tag list.
-        showToast(`Deleted branch ${branch.shorthand}`, 'success');
+        showToast(msg(str`Deleted branch ${branch.shorthand}`), 'success');
         this.dispatchBranchesChanged(repoPath);
       } else {
         console.error('Delete branch failed:', result.error);
-        showToast(`Failed to delete branch: ${result.error?.message ?? 'Unknown error'}`, 'error');
+        showToast(msg(str`Failed to delete branch: ${result.error?.message ?? msg('Unknown error')}`), 'error');
       }
     } finally {
       this.releaseOperation(lockedRepo);
@@ -1892,8 +1893,8 @@ export class UiBranchList extends LitElement {
     const branchName = branch.shorthand || (slashIndex > 0 ? branch.name.slice(slashIndex + 1) : branch.name);
 
     const confirmed = await showConfirm(
-      'Delete Remote Branch',
-      `Are you sure you want to delete "${branchName}" from remote "${remote}"?\n\nThis will delete the branch on the remote server and cannot be undone.`,
+      msg('Delete Remote Branch'),
+      msg(str`Are you sure you want to delete "${branchName}" from remote "${remote}"?\n\nThis will delete the branch on the remote server and cannot be undone.`),
       'warning'
     );
 
@@ -1911,11 +1912,11 @@ export class UiBranchList extends LitElement {
 
       if (result.success) {
         await this.loadBranches();
-        showToast(`Deleted remote branch ${branch.name}`, 'success');
+        showToast(msg(str`Deleted remote branch ${branch.name}`), 'success');
         this.dispatchBranchesChanged(repoPath);
       } else if (!gitService.isNetworkGateRefusal(result.error)) {
         console.error('Delete remote branch failed:', result.error);
-        showToast(`Failed to delete remote branch: ${result.error?.message ?? 'Unknown error'}`, 'error');
+        showToast(msg(str`Failed to delete remote branch: ${result.error?.message ?? msg('Unknown error')}`), 'error');
       }
     } finally {
       this.releaseOperation(lockedRepo);
@@ -1939,8 +1940,8 @@ export class UiBranchList extends LitElement {
     // in-memory in the backend, so it cannot race the merge it precedes.
     const prediction = await mergePreviewSummary(repoPath, branch.name);
     const confirmed = await showConfirm(
-      'Merge Branch',
-      `Merge "${branch.name}" into the current branch?${prediction}`,
+      msg('Merge Branch'),
+      msg(str`Merge "${branch.name}" into the current branch?${prediction}`),
       'info'
     );
 
@@ -1965,7 +1966,7 @@ export class UiBranchList extends LitElement {
         // The same operation from the graph's ref label toasts. Here nothing
         // visibly changes on an up-to-date merge or a no-op rebase, so without
         // this the user cannot tell a completed operation from a dead click.
-        showToast(`Merged ${branch.shorthand}`, 'success');
+        showToast(msg(str`Merged ${branch.shorthand}`), 'success');
         this.dispatchBranchesChanged(repoPath);
       } else if (result.error?.code === 'MERGE_CONFLICT') {
         // Open the conflict-resolution dialog (same flow as the drag-drop path)
@@ -1976,7 +1977,7 @@ export class UiBranchList extends LitElement {
         }));
       } else {
         console.error('Merge failed:', result.error);
-        showToast(`Merge failed: ${result.error?.message ?? 'Unknown error'}`, 'error');
+        showToast(msg(str`Merge failed: ${result.error?.message ?? msg('Unknown error')}`), 'error');
       }
     } finally {
       this.releaseOperation(lockedRepo);
@@ -1995,8 +1996,8 @@ export class UiBranchList extends LitElement {
     // invoked on, even if the user switches tabs while the confirm is up.
     const repoPath = this.repositoryPath;
     const confirmed = await showConfirm(
-      'Rebase Branch',
-      `Rebase current branch onto "${branch.name}"?\n\nThis will rewrite commit history.`,
+      msg('Rebase Branch'),
+      msg(str`Rebase current branch onto "${branch.name}"?\n\nThis will rewrite commit history.`),
       'warning'
     );
 
@@ -2029,7 +2030,7 @@ export class UiBranchList extends LitElement {
         }));
       } else {
         console.error('Rebase failed:', result.error);
-        showToast(`Rebase failed: ${result.error?.message ?? 'Unknown error'}`, 'error');
+        showToast(msg(str`Rebase failed: ${result.error?.message ?? msg('Unknown error')}`), 'error');
       }
     } finally {
       this.releaseOperation(lockedRepo);
@@ -2139,7 +2140,7 @@ export class UiBranchList extends LitElement {
       });
 
       if (!createResult.success) {
-        showToast(`Failed to create branch: ${createResult.error?.message ?? 'Unknown error'}`, 'error');
+        showToast(msg(str`Failed to create branch: ${createResult.error?.message ?? msg('Unknown error')}`), 'error');
         return;
       }
 
@@ -2150,7 +2151,7 @@ export class UiBranchList extends LitElement {
       );
 
       if (upstreamResult.success) {
-        showToast(`Tracking ${remoteBranchRef} as ${localName}`, 'success');
+        showToast(msg(str`Tracking ${remoteBranchRef} as ${localName}`), 'success');
         await this.loadBranches();
         this.dispatchBranchesChanged(repoPath);
       } else {
@@ -2160,15 +2161,14 @@ export class UiBranchList extends LitElement {
         // this branch" again) then failed at createBranch with "branch already
         // exists" and never reached the upstream step: a dead end.
         showToast(
-          `Created ${localName} but failed to set upstream: ` +
-            `${upstreamResult.error?.message ?? 'Unknown error'}`,
+          msg(str`Created ${localName} but failed to set upstream: ${upstreamResult.error?.message ?? msg('Unknown error')}`),
           'warning',
         );
         await this.loadBranches();
         this.dispatchBranchesChanged(repoPath);
       }
     } catch (err) {
-      showToast(`Failed to track branch: ${err instanceof Error ? err.message : 'Unknown error'}`, 'error');
+      showToast(msg(str`Failed to track branch: ${err instanceof Error ? err.message : msg('Unknown error')}`), 'error');
     }
   }
 
@@ -2184,7 +2184,7 @@ export class UiBranchList extends LitElement {
     // repo is active when the prompt resolves, not the one it was invoked on.
     const repoPath = this.repositoryPath;
     const defaultUpstream = branch.upstream ?? `origin/${branch.shorthand}`;
-    const upstream = await showPrompt('Set Upstream', `Set upstream for "${branch.shorthand}":`, defaultUpstream);
+    const upstream = await showPrompt(msg('Set Upstream'), msg(str`Set upstream for "${branch.shorthand}":`), defaultUpstream);
     if (!upstream) return;
 
     try {
@@ -2195,14 +2195,14 @@ export class UiBranchList extends LitElement {
       );
 
       if (result.success) {
-        showToast(`Upstream set to ${upstream.trim()}`, 'success');
+        showToast(msg(str`Upstream set to ${upstream.trim()}`), 'success');
         await this.loadBranches();
         this.dispatchBranchesChanged(repoPath);
       } else {
-        showToast(`Failed to set upstream: ${result.error?.message ?? 'Unknown error'}`, 'error');
+        showToast(msg(str`Failed to set upstream: ${result.error?.message ?? msg('Unknown error')}`), 'error');
       }
     } catch (err) {
-      showToast(`Failed to set upstream: ${err instanceof Error ? err.message : 'Unknown error'}`, 'error');
+      showToast(msg(str`Failed to set upstream: ${err instanceof Error ? err.message : msg('Unknown error')}`), 'error');
     }
   }
 
@@ -2219,8 +2219,8 @@ export class UiBranchList extends LitElement {
     const head = Array.from(this.localBranchesByName.values()).find((b) => b.isHead && b.name !== branch.name);
     const fallback = this.localBranchesByName.has('main') && branch.name !== 'main' ? 'main' : '';
     const answer = await showPrompt(
-      'Stack Branch',
-      `Stack "${branch.shorthand}" on which branch?`,
+      msg('Stack Branch'),
+      msg(str`Stack "${branch.shorthand}" on which branch?`),
       current ?? head?.name ?? fallback,
     );
     const parent = answer?.trim();
@@ -2229,14 +2229,14 @@ export class UiBranchList extends LitElement {
     try {
       const result = await gitService.setBranchParent(repoPath, branch.name, parent);
       if (result.success) {
-        showToast(`${branch.shorthand} is now stacked on ${parent}`, 'success');
+        showToast(msg(str`${branch.shorthand} is now stacked on ${parent}`), 'success');
         await this.loadBranches();
         this.dispatchBranchesChanged(repoPath);
       } else {
-        showToast(`Failed to stack branch: ${result.error?.message ?? 'Unknown error'}`, 'error');
+        showToast(msg(str`Failed to stack branch: ${result.error?.message ?? msg('Unknown error')}`), 'error');
       }
     } catch (err) {
-      showToast(`Failed to stack branch: ${err instanceof Error ? err.message : 'Unknown error'}`, 'error');
+      showToast(msg(str`Failed to stack branch: ${err instanceof Error ? err.message : msg('Unknown error')}`), 'error');
     }
   }
 
@@ -2251,7 +2251,7 @@ export class UiBranchList extends LitElement {
     try {
       const preview = await gitService.previewRestack(repoPath, base);
       if (!preview.success || !preview.data) {
-        showToast(`Could not check the stack: ${preview.error?.message ?? 'Unknown error'}`, 'error');
+        showToast(msg(str`Could not check the stack: ${preview.error?.message ?? msg('Unknown error')}`), 'error');
         return;
       }
       const plan = preview.data;
@@ -2261,13 +2261,13 @@ export class UiBranchList extends LitElement {
         return;
       }
       if (!plan.hasChanges) {
-        showToast(`The stack on ${base} is already up to date`, 'info');
+        showToast(msg(str`The stack on ${base} is already up to date`), 'info');
         await this.loadBranches();
         return;
       }
       const confirmed = await showConfirm(
-        'Restack',
-        `Restack the branches on ${base}?\n\n${restackSummaryLines(plan).join('\n')}\n\nThis rewrites their commits.`,
+        msg('Restack'),
+        msg(str`Restack the branches on ${base}?\n\n${restackSummaryLines(plan).join('\n')}\n\nThis rewrites their commits.`),
         'warning',
       );
       if (!confirmed) return;
@@ -2275,11 +2275,11 @@ export class UiBranchList extends LitElement {
       const result = await gitService.restackStack(repoPath, base);
       if (result.success && result.data) {
         const n = restackedCount(result.data);
-        showToast(n > 0 ? `Restacked ${n} branch${n === 1 ? '' : 'es'} on ${base}` : `Stack on ${base} updated`, 'success');
+        showToast(n > 0 ? msg(str`Restacked ${n} branch${n === 1 ? '' : 'es'} on ${base}`) : msg(str`Stack on ${base} updated`), 'success');
         await this.loadBranches();
         this.dispatchBranchesChanged(repoPath);
       } else {
-        showToast(`Restack failed: ${result.error?.message ?? 'Unknown error'}`, 'error');
+        showToast(msg(str`Restack failed: ${result.error?.message ?? msg('Unknown error')}`), 'error');
       }
     } finally {
       this.releaseOperation(repoPath);
@@ -2300,30 +2300,30 @@ export class UiBranchList extends LitElement {
     try {
       const token = await getProviderToken(target);
       if (!token) {
-        showToast(`Connect a ${target.providerName} account to sync ${target.itemNounPlural}`, 'error');
+        showToast(msg(str`Connect a ${target.providerName} account to sync ${target.itemNounPlural}`), 'error');
         return;
       }
       const plan = await planStackPullRequests(stack, this.localBranchesByName, target, token);
       if (!plan.success || !plan.data) {
-        showToast(`Could not read ${target.itemNounPlural} from ${target.providerName}: ${plan.error?.message ?? 'Unknown error'}`, 'error');
+        showToast(msg(str`Could not read ${target.itemNounPlural} from ${target.providerName}: ${plan.error?.message ?? msg('Unknown error')}`), 'error');
         return;
       }
       const steps = plan.data;
       const describe = (st: StackPrStep): string => {
         switch (st.action) {
-          case 'create': return `• ${st.branch}: open a ${noun} into ${st.base}`;
-          case 'retarget': return `• ${st.branch}: retarget ${noun} ${st.existing?.number ?? ''} from ${st.existing?.targetBranch} to ${st.base}`;
-          case 'refresh': return `• ${st.branch}: update the stack table on ${noun} ${st.existing?.number ?? ''}`;
-          case 'skip': return `• ${st.branch}: skipped — ${st.reason}`;
+          case 'create': return msg(str`• ${st.branch}: open a ${noun} into ${st.base}`);
+          case 'retarget': return msg(str`• ${st.branch}: retarget ${noun} ${st.existing?.number ?? ''} from ${st.existing?.targetBranch} to ${st.base}`);
+          case 'refresh': return msg(str`• ${st.branch}: update the stack table on ${noun} ${st.existing?.number ?? ''}`);
+          case 'skip': return msg(str`• ${st.branch}: skipped — ${st.reason}`);
         }
       };
       if (!steps.some((st) => st.action !== 'skip')) {
-        showToast(`Nothing to sync: ${steps.map((st) => `${st.branch} — ${st.reason}`).join('; ')}`, 'warning');
+        showToast(msg(str`Nothing to sync: ${steps.map((st) => `${st.branch} — ${st.reason}`).join('; ')}`), 'warning');
         return;
       }
       const confirmed = await showConfirm(
-        `Sync stack ${target.itemNounPlural}`,
-        `On ${target.providerName} (${target.repoLabel}):\n\n${steps.map(describe).join('\n')}`,
+        msg(str`Sync stack ${target.itemNounPlural}`),
+        msg(str`On ${target.providerName} (${target.repoLabel}):\n\n${steps.map(describe).join('\n')}`),
         'info',
       );
       if (!confirmed) return;
@@ -2334,7 +2334,7 @@ export class UiBranchList extends LitElement {
       // The request list refreshes on the app's repository refresh.
       this.dispatchBranchesChanged(repoPath);
     } catch (err) {
-      showToast(`Failed to sync ${target.itemNounPlural}: ${err instanceof Error ? err.message : 'Unknown error'}`, 'error');
+      showToast(msg(str`Failed to sync ${target.itemNounPlural}: ${err instanceof Error ? err.message : msg('Unknown error')}`), 'error');
     } finally {
       this.stackPrSyncing = false;
     }
@@ -2350,14 +2350,14 @@ export class UiBranchList extends LitElement {
     try {
       const result = await gitService.clearBranchParent(repoPath, branch.name);
       if (result.success) {
-        showToast(`${branch.shorthand} removed from its stack`, 'success');
+        showToast(msg(str`${branch.shorthand} removed from its stack`), 'success');
         await this.loadBranches();
         this.dispatchBranchesChanged(repoPath);
       } else {
-        showToast(`Failed to remove from stack: ${result.error?.message ?? 'Unknown error'}`, 'error');
+        showToast(msg(str`Failed to remove from stack: ${result.error?.message ?? msg('Unknown error')}`), 'error');
       }
     } catch (err) {
-      showToast(`Failed to remove from stack: ${err instanceof Error ? err.message : 'Unknown error'}`, 'error');
+      showToast(msg(str`Failed to remove from stack: ${err instanceof Error ? err.message : msg('Unknown error')}`), 'error');
     }
   }
 
@@ -2375,14 +2375,14 @@ export class UiBranchList extends LitElement {
       );
 
       if (result.success) {
-        showToast(`Upstream removed for ${branch.shorthand}`, 'success');
+        showToast(msg(str`Upstream removed for ${branch.shorthand}`), 'success');
         await this.loadBranches();
         this.dispatchBranchesChanged(repoPath);
       } else {
-        showToast(`Failed to unset upstream: ${result.error?.message ?? 'Unknown error'}`, 'error');
+        showToast(msg(str`Failed to unset upstream: ${result.error?.message ?? msg('Unknown error')}`), 'error');
       }
     } catch (err) {
-      showToast(`Failed to unset upstream: ${err instanceof Error ? err.message : 'Unknown error'}`, 'error');
+      showToast(msg(str`Failed to unset upstream: ${err instanceof Error ? err.message : msg('Unknown error')}`), 'error');
     }
   }
 
@@ -2412,8 +2412,8 @@ export class UiBranchList extends LitElement {
 
     return html`
       <span class="ahead-behind">
-        ${ahead > 0 ? html`<span class="ahead" title="${ahead} commit${ahead > 1 ? 's' : ''} ahead of remote">↑${ahead}</span>` : nothing}
-        ${behind > 0 ? html`<span class="behind" title="${behind} commit${behind > 1 ? 's' : ''} behind remote">↓${behind}</span>` : nothing}
+        ${ahead > 0 ? html`<span class="ahead" title=${msg(str`${ahead} commit${ahead > 1 ? 's' : ''} ahead of remote`)}>↑${ahead}</span>` : nothing}
+        ${behind > 0 ? html`<span class="behind" title=${msg(str`${behind} commit${behind > 1 ? 's' : ''} behind remote`)}>↓${behind}</span>` : nothing}
       </span>
     `;
   }
@@ -2444,14 +2444,14 @@ export class UiBranchList extends LitElement {
 
     // Calculate how long ago the last commit was
     const lastCommit = branch.lastCommitTimestamp;
-    let title = 'Stale branch';
+    let title = msg('Stale branch');
     if (lastCommit) {
       const daysAgo = Math.floor((Date.now() / 1000 - lastCommit) / (24 * 60 * 60));
       const months = Math.floor(daysAgo / 30);
       if (months >= 1) {
-        title = `Last commit ${months} month${months > 1 ? 's' : ''} ago`;
+        title = msg(str`Last commit ${months} month${months > 1 ? 's' : ''} ago`);
       } else {
-        title = `Last commit ${daysAgo} days ago`;
+        title = msg(str`Last commit ${daysAgo} days ago`);
       }
     }
 
@@ -2474,7 +2474,7 @@ export class UiBranchList extends LitElement {
     return html`
       <span
         class="worktree-badge"
-        title="Checked out in worktree: ${folderName} (${wt.path}) — click to open tab"
+        title=${msg(str`Checked out in worktree: ${folderName} (${wt.path}) — click to open tab`)}
         @click=${async (e: Event) => {
           e.stopPropagation();
           if (!wt.isPrunable) {
@@ -2544,17 +2544,17 @@ export class UiBranchList extends LitElement {
         ${showUpstreamLine ? html`
           <div class="branch-info">
             <span class="branch-name" title="${rowTooltip}">${displayName}</span>
-            <span class="branch-upstream" title="Tracking ${branch.upstream}">→ ${branch.upstream}</span>
+            <span class="branch-upstream" title=${msg(str`Tracking ${branch.upstream}`)}>→ ${branch.upstream}</span>
           </div>
         ` : html`<span class="branch-name" title="${rowTooltip}">${displayName}</span>`}
         ${this.renderWorktreeBadge(branch)}
         ${this.renderAheadBehind(branch)}
         ${this.renderStaleIndicator(branch)}
         ${isDropTarget ? html`
-          <span class="drop-indicator ${this.dropAction}">${this.dropAction === 'merge' ? 'Merge' : 'Rebase'}</span>
+          <span class="drop-indicator ${this.dropAction}">${this.dropAction === 'merge' ? msg('Merge') : msg('Rebase')}</span>
         ` : nothing}
         ${this.cherryDropTarget === branch.name ? html`
-          <span class="drop-indicator cherry">Cherry-pick</span>
+          <span class="drop-indicator cherry">${msg('Cherry-pick')}</span>
         ` : nothing}
       </li>
     `;
@@ -2790,8 +2790,8 @@ export class UiBranchList extends LitElement {
         // gestures, so it is the one that most needs the warning.
         const prediction = await mergePreviewSummary(repoPath, sourceBranch.name);
         const confirmed = await showConfirm(
-          'Merge Branch',
-          `Merge "${sourceBranch.name}" into the current branch?${prediction}`,
+          msg('Merge Branch'),
+          msg(str`Merge "${sourceBranch.name}" into the current branch?${prediction}`),
           'info'
         );
         if (!confirmed) return;
@@ -2804,7 +2804,7 @@ export class UiBranchList extends LitElement {
 
         if (result.success) {
           await this.loadBranches();
-          showToast(`Merged ${sourceBranch.shorthand}`, 'success');
+          showToast(msg(str`Merged ${sourceBranch.shorthand}`), 'success');
           this.dispatchBranchesChanged(repoPath);
         } else if (result.error?.code === 'MERGE_CONFLICT') {
           this.dispatchEvent(new CustomEvent('merge-conflict', {
@@ -2816,7 +2816,7 @@ export class UiBranchList extends LitElement {
           // No checkout happens on this arm — the target IS HEAD, so
           // saying "Switched to <branch>" would describe a switch that
           // never occurred and send the user looking for a way back.
-          showToast(`Merge failed: ${result.error?.message ?? 'Unknown error'}`, 'error');
+          showToast(msg(str`Merge failed: ${result.error?.message ?? msg('Unknown error')}`), 'error');
         }
       } else {
         // Rebase current branch onto source
@@ -2824,8 +2824,8 @@ export class UiBranchList extends LitElement {
         // drag is the least deliberate of the three gestures — alt-drag is easy
         // to trigger by accident — so it is the one that most needs it.
         const confirmed = await showConfirm(
-          'Rebase Branch',
-          `Rebase current branch onto "${sourceBranch.name}"?\n\nThis will rewrite commit history.`,
+          msg('Rebase Branch'),
+          msg(str`Rebase current branch onto "${sourceBranch.name}"?\n\nThis will rewrite commit history.`),
           'warning'
         );
         if (!confirmed) return;
@@ -2850,12 +2850,12 @@ export class UiBranchList extends LitElement {
           // No checkout happens on this arm — the target IS HEAD, so
           // saying "Switched to <branch>" would describe a switch that
           // never occurred and send the user looking for a way back.
-          showToast(`Rebase failed: ${result.error?.message ?? 'Unknown error'}`, 'error');
+          showToast(msg(str`Rebase failed: ${result.error?.message ?? msg('Unknown error')}`), 'error');
         }
       }
     } else {
       // Dropping on a non-HEAD branch: need to checkout first, then merge/rebase
-      const actionText = action === 'merge' ? 'merge' : 'rebase onto';
+      const actionText = action === 'merge' ? msg('merge') : msg('rebase onto');
       // Previewed against the TARGET branch, not HEAD: this arm checks the
       // target out first and merges into that, so a prediction against the
       // branch the user is leaving would describe a different merge.
@@ -2864,9 +2864,9 @@ export class UiBranchList extends LitElement {
           ? await mergePreviewSummary(repoPath, sourceBranch.name, targetBranch.name)
           : '';
       const confirmed = await showConfirm(
-        action === 'merge' ? 'Merge Branch' : 'Rebase Branch',
-        `This will checkout "${targetBranch.name}" and ${actionText} "${sourceBranch.name}". Continue?` +
-          (action === 'rebase' ? `\n\nThis will rewrite commit history.` : '') +
+        action === 'merge' ? msg('Merge Branch') : msg('Rebase Branch'),
+        msg(str`This will checkout "${targetBranch.name}" and ${actionText} "${sourceBranch.name}". Continue?`) +
+          (action === 'rebase' ? msg('\n\nThis will rewrite commit history.') : '') +
           prediction,
         action === 'merge' ? 'info' : 'warning'
       );
@@ -2882,15 +2882,15 @@ export class UiBranchList extends LitElement {
         console.error('Checkout failed:', checkoutResult.data?.message || checkoutResult.error);
         showErrorWithSuggestion(
           checkoutResult.data?.message || checkoutResult.error?.message || '',
-          'Checkout failed',
+          msg('Checkout failed'),
         );
         return;
       }
 
       if (checkoutResult.data.stashed && checkoutResult.data.stashConflict) {
-        const actionName = action === 'merge' ? 'merge' : 'rebase';
+        const actionName = action === 'merge' ? msg('merge') : msg('rebase');
         showToast(
-          `Switched to ${targetBranch.shorthand}, but re-applying your stashed changes hit conflicts. The ${actionName} was NOT started — resolve the stash conflicts, then re-run the ${actionName}.`,
+          msg(str`Switched to ${targetBranch.shorthand}, but re-applying your stashed changes hit conflicts. The ${actionName} was NOT started — resolve the stash conflicts, then re-run the ${actionName}.`),
           'warning',
         );
         this.dispatchEvent(new CustomEvent('open-conflict-dialog', {
@@ -2926,7 +2926,7 @@ export class UiBranchList extends LitElement {
 
         if (result.success) {
           await this.loadBranches();
-          showToast(`Merged ${sourceBranch.shorthand}`, 'success');
+          showToast(msg(str`Merged ${sourceBranch.shorthand}`), 'success');
           this.dispatchBranchesChanged(repoPath);
         } else if (result.error?.code === 'MERGE_CONFLICT') {
           this.dispatchEvent(new CustomEvent('merge-conflict', {
@@ -2940,8 +2940,7 @@ export class UiBranchList extends LitElement {
           await this.loadBranches();
           this.dispatchBranchesChanged(repoPath);
           showToast(
-            `Switched to ${targetBranch.shorthand}, but the merge failed: ` +
-              `${result.error?.message ?? 'Unknown error'}`,
+            msg(str`Switched to ${targetBranch.shorthand}, but the merge failed: ${result.error?.message ?? msg('Unknown error')}`),
             'error'
           );
         }
@@ -2968,8 +2967,7 @@ export class UiBranchList extends LitElement {
           await this.loadBranches();
           this.dispatchBranchesChanged(repoPath);
           showToast(
-            `Switched to ${targetBranch.shorthand}, but the rebase failed: ` +
-              `${result.error?.message ?? 'Unknown error'}`,
+            msg(str`Switched to ${targetBranch.shorthand}, but the rebase failed: ${result.error?.message ?? msg('Unknown error')}`),
             'error'
           );
         }
@@ -2987,7 +2985,7 @@ export class UiBranchList extends LitElement {
   private renderContextMenu() {
     return html`
       <ui-context-menu
-        aria-label="Branch actions"
+        aria-label=${msg('Branch actions')}
         @ctx-action=${this.handleCtxAction}
       ></ui-context-menu>
     `;
@@ -3001,14 +2999,14 @@ export class UiBranchList extends LitElement {
             class="cleanup-btn"
             @click=${this.handleOpenCleanupDialog}
             title=${this.cleanupCheckFailed
-              ? 'Could not check for cleanup candidates — open to retry'
-              : `${this.getCleanupCandidateCount()} branch${this.getCleanupCandidateCount() === 1 ? '' : 'es'} can be reviewed for cleanup`}
+              ? msg('Could not check for cleanup candidates — open to retry')
+              : msg(str`${this.getCleanupCandidateCount()} branch${this.getCleanupCandidateCount() === 1 ? '' : 'es'} can be reviewed for cleanup`)}
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <polyline points="3 6 5 6 21 6"></polyline>
               <path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"></path>
             </svg>
-            Clean up
+            ${msg('Clean up')}
             ${this.cleanupCheckFailed
               ? nothing
               : html`<span class="badge">${this.getCleanupCandidateCount()}</span>`}
@@ -3017,8 +3015,8 @@ export class UiBranchList extends LitElement {
         <div style="flex:1"></div>
         <button
           class="controls-btn ${this.showFilter ? 'active' : ''}"
-          title="Filter branches"
-          aria-label="Filter branches"
+          title=${msg('Filter branches')}
+          aria-label=${msg('Filter branches')}
           @click=${this.toggleFilter}
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -3028,8 +3026,8 @@ export class UiBranchList extends LitElement {
         </button>
         <button
           class="controls-btn ${this.showSortMenu ? 'active' : ''}"
-          title="Sort branches"
-          aria-label="Sort branches"
+          title=${msg('Sort branches')}
+          aria-label=${msg('Sort branches')}
           @click=${this.toggleSortMenu}
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -3040,8 +3038,8 @@ export class UiBranchList extends LitElement {
         </button>
         <button
           class="controls-btn"
-          title="Create branch"
-          aria-label="Create branch"
+          title=${msg('Create branch')}
+          aria-label=${msg('Create branch')}
           @click=${this.handleCreateBranch}
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -3059,12 +3057,12 @@ export class UiBranchList extends LitElement {
    *  mode (which anchors it at the top of the list body instead). */
   private renderSortMenu() {
     return this.showSortMenu ? html`
-      <div class="sort-menu" role="menu" aria-label="Sort options" @click=${(e: Event) => e.stopPropagation()}>
+      <div class="sort-menu" role="menu" aria-label=${msg('Sort options')} @click=${(e: Event) => e.stopPropagation()}>
         <button class="sort-option ${this.sortMode === 'name' ? 'active' : ''}" role="menuitem" @click=${() => this.setSortMode('name')}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <path d="M4 6h7M4 12h5M4 18h3M17 6v12M14 18l3 3 3-3"></path>
           </svg>
-          Name (A-Z)
+          ${msg('Name (A-Z)')}
         </button>
         <button class="sort-option ${this.sortMode === 'date' ? 'active' : ''}" role="menuitem" @click=${() => this.setSortMode('date')}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -3073,7 +3071,7 @@ export class UiBranchList extends LitElement {
             <line x1="8" y1="2" x2="8" y2="6"></line>
             <line x1="3" y1="10" x2="21" y2="10"></line>
           </svg>
-          Date (Newest)
+          ${msg('Date (Newest)')}
         </button>
         <button class="sort-option ${this.sortMode === 'date-asc' ? 'active' : ''}" role="menuitem" @click=${() => this.setSortMode('date-asc')}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -3082,7 +3080,7 @@ export class UiBranchList extends LitElement {
             <line x1="8" y1="2" x2="8" y2="6"></line>
             <line x1="3" y1="10" x2="21" y2="10"></line>
           </svg>
-          Date (Oldest)
+          ${msg('Date (Oldest)')}
         </button>
       </div>
     ` : nothing;
@@ -3099,13 +3097,13 @@ export class UiBranchList extends LitElement {
         <input
           class="filter-input"
           type="text"
-          placeholder="Filter branches..."
-          aria-label="Filter branches"
+          placeholder=${msg('Filter branches...')}
+          aria-label=${msg('Filter branches')}
           .value=${this.filterText}
           @input=${this.handleFilterInput}
         />
         ${this.filterText ? html`
-          <button class="filter-clear" aria-label="Clear filter" @click=${this.clearFilter}>
+          <button class="filter-clear" aria-label=${msg('Clear filter')} @click=${this.clearFilter}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <line x1="18" y1="6" x2="6" y2="18"></line>
               <line x1="6" y1="6" x2="18" y2="18"></line>
@@ -3149,7 +3147,7 @@ export class UiBranchList extends LitElement {
       ${dialogs}
       ${this.renderContextMenu()}
       ${this.loading
-        ? html`<div class="loading">Loading branches...</div>`
+        ? html`<div class="loading">${msg('Loading branches...')}</div>`
         : this.error
           ? html`<div class="error">${this.error}</div>`
           : this.renderBody()}
@@ -3164,7 +3162,7 @@ export class UiBranchList extends LitElement {
    */
   private renderStacks() {
     if (this.stacksError) {
-      return html`<div class="stacks-error" role="status">Could not load stacks: ${this.stacksError}</div>`;
+      return html`<div class="stacks-error" role="status">${msg(str`Could not load stacks: ${this.stacksError}`)}</div>`;
     }
     if (this.stacks.length === 0) return nothing;
     const expanded = this.expandedGroups.has('stacks');
@@ -3174,37 +3172,37 @@ export class UiBranchList extends LitElement {
           role="button"
           tabindex="0"
           aria-expanded=${expanded}
-          aria-label="Stacks, ${this.stacks.length}"
+          aria-label=${msg(str`Stacks, ${this.stacks.length}`)}
           @click=${() => this.toggleGroup('stacks')}
           @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.toggleGroup('stacks'); } }}
         >
           <svg class="chevron ${expanded ? 'expanded' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <polyline points="9 18 15 12 9 6"></polyline>
           </svg>
-          <span class="group-name">Stacks</span>
+          <span class="group-name">${msg('Stacks')}</span>
           <span class="group-count">${this.stacks.length}</span>
         </div>
         ${expanded ? this.stacks.map((stack) => html`
-          <ul class="stack" role="list" aria-label="Stack on ${stack.base}">
+          <ul class="stack" role="list" aria-label=${msg(str`Stack on ${stack.base}`)}>
             <li class="stack-base" role="listitem">
-              <span>on ${stack.base}</span>
+              <span>${msg(str`on ${stack.base}`)}</span>
               ${stack.branches.some((b) => b.behind > 0 && !b.parentMissing) ? html`
                 <button
                   class="restack-btn"
                   data-base=${stack.base}
                   ?disabled=${this.operationInProgress}
-                  title="Replay every branch of this stack onto its parent's latest commit"
+                  title=${msg('Replay every branch of this stack onto its parent\'s latest commit')}
                   @click=${() => this.handleRestack(stack.base)}
-                >Restack</button>
+                >${msg('Restack')}</button>
               ` : nothing}
               ${this.prProvider ? html`
                 <button
                   class="restack-btn sync-prs-btn"
                   data-base=${stack.base}
                   ?disabled=${this.stackPrSyncing}
-                  title="Open or update one ${this.prProvider.itemNoun} per branch of this stack on ${this.prProvider.providerName}, each based on the branch below it"
+                  title=${msg(str`Open or update one ${this.prProvider.itemNoun} per branch of this stack on ${this.prProvider.providerName}, each based on the branch below it`)}
                   @click=${() => this.handleSyncStackPrs(stack)}
-                >${this.prProvider.provider === 'gitlab' ? 'Sync MRs' : 'Sync PRs'}</button>
+                >${this.prProvider.provider === 'gitlab' ? msg('Sync MRs') : msg('Sync PRs')}</button>
               ` : nothing}
             </li>
             ${stack.branches.map((entry) => {
@@ -3216,19 +3214,19 @@ export class UiBranchList extends LitElement {
                   data-branch=${entry.name}
                   style="padding-left: ${(this.treeEmbed ? 24 : 8) + entry.depth * 12}px"
                   title=${entry.parentMissing
-                    ? `${entry.name}: its parent ${entry.parent} no longer exists`
-                    : `${entry.name}, stacked on ${entry.parent}`}
+                    ? msg(str`${entry.name}: its parent ${entry.parent} no longer exists`)
+                    : msg(str`${entry.name}, stacked on ${entry.parent}`)}
                   @click=${() => branch && this.handleBranchClick(branch)}
                   @dblclick=${() => branch && this.handleCheckout(branch)}
                   @contextmenu=${(e: MouseEvent) => branch && this.handleContextMenu(e, branch)}
                 >
                   ${this.renderBranchIcon(entry.isHead)}
                   <span class="branch-name">${entry.name}</span>
-                  <span class="stack-ahead" title="${entry.ahead} commit${entry.ahead === 1 ? '' : 's'} on top of ${entry.parent}">+${entry.ahead}</span>
+                  <span class="stack-ahead" title=${msg(str`${entry.ahead} commit${entry.ahead === 1 ? '' : 's'} on top of ${entry.parent}`)}>+${entry.ahead}</span>
                   ${entry.parentMissing ? html`
-                    <span class="stack-badge warning">parent missing</span>
+                    <span class="stack-badge warning">${msg('parent missing')}</span>
                   ` : entry.behind > 0 ? html`
-                    <span class="stack-badge" title="${entry.parent} has ${entry.behind} commit${entry.behind === 1 ? '' : 's'} this branch does not">needs restack</span>
+                    <span class="stack-badge" title=${msg(str`${entry.parent} has ${entry.behind} commit${entry.behind === 1 ? '' : 's'} this branch does not`)}>${msg('needs restack')}</span>
                   ` : nothing}
                 </li>
               `;
@@ -3246,7 +3244,7 @@ export class UiBranchList extends LitElement {
       const visible = this.sortBranches(this.filterBranches(this.remoteBranches));
       return html`
         ${visible.length === 0
-          ? html`<div class="empty">No remote branches</div>`
+          ? html`<div class="empty">${msg('No remote branches')}</div>`
           : html`
               <ul class="branch-list" role="list">
                 ${visible.map((b) => this.renderBranchItem(b))}
@@ -3267,7 +3265,7 @@ export class UiBranchList extends LitElement {
       return html`
         ${this.renderFilterBar()}
         ${visible.length === 0
-          ? html`<div class="empty">No branches on ${this.remoteName}</div>`
+          ? html`<div class="empty">${msg(str`No branches on ${this.remoteName}`)}</div>`
           : html`
               <ul class="branch-list" role="list">
                 ${visible.map((b) => this.renderBranchItem(b))}
@@ -3293,7 +3291,7 @@ export class UiBranchList extends LitElement {
                 <polyline points="3 6 5 6 21 6"></polyline>
                 <path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"></path>
               </svg>
-              Clean up
+              ${msg('Clean up')}
               ${this.cleanupCheckFailed
                 ? nothing
                 : html`<span class="badge">${this.getCleanupCandidateCount()}</span>`}

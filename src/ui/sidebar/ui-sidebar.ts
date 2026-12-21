@@ -35,6 +35,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { msg } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { icon } from '../icons.ts';
 import { repositoryStore } from '../../stores/index.ts';
@@ -466,7 +467,7 @@ export class UiSidebar extends LitElement {
 
   render() {
     if (!this.repositoryPath) {
-      return html`<div class="placeholder">No repository open</div>`;
+      return html`<div class="placeholder">${msg('No repository open')}</div>`;
     }
 
     const localOpen = this.expandedSections.has('local');
@@ -478,61 +479,61 @@ export class UiSidebar extends LitElement {
     return html`
       <div class="side-scroll">
         <div class="sec-label">
-          Workspace
+          ${msg('Workspace')}
           <button
             class="sec-hide"
-            title="Hide the sidebar"
+            title=${msg('Hide the sidebar')}
             @click=${this.handleHideSidebar}
           >
-            Hide
+            ${msg('Hide')}
           </button>
         </div>
         <button
           class="side-row ${this.centerMode === 'working-copy' ? 'active' : ''}"
           data-view="working-copy"
-          title="Show the working copy in the center pane"
+          title=${msg('Show the working copy in the center pane')}
           @click=${() => this.handleModeChange('working-copy')}
         >
           ${ICON.wc}
-          <span class="side-title">Working Copy</span>
+          <span class="side-title">${msg('Working Copy')}</span>
           ${this.wcCount > 0 ? html`<span class="badge">${this.wcCount}</span>` : nothing}
         </button>
         <button
           class="side-row ${this.centerMode === 'graph' ? 'active' : ''}"
           data-view="history"
-          title="Show the commit history in the center pane"
+          title=${msg('Show the commit history in the center pane')}
           @click=${this.handleHistoryClick}
         >
           ${ICON.hist}
-          <span class="side-title">History</span>
+          <span class="side-title">${msg('History')}</span>
         </button>
         <button
           class="side-row ${this.centerMode === 'stashes' ? 'active' : ''}"
           data-view="stashes"
-          title="Show stashes in the center pane"
+          title=${msg('Show stashes in the center pane')}
           @click=${() => this.handleModeChange('stashes')}
         >
           ${ICON.stash}
-          <span class="side-title">Stashes</span>
+          <span class="side-title">${msg('Stashes')}</span>
           ${this.stashCount > 0 ? html`<span class="badge">${this.stashCount}</span>` : nothing}
         </button>
         <button
           class="side-row ${this.centerMode === 'pull-requests' ? 'active' : ''}"
           data-view="pull-requests"
-          title="Show pull requests in the center pane"
+          title=${msg('Show pull requests in the center pane')}
           @click=${() => this.handleModeChange('pull-requests')}
         >
           ${ICON.pr}
-          <span class="side-title">Pull Requests</span>
+          <span class="side-title">${msg('Pull Requests')}</span>
         </button>
         <button
           class="side-row ${this.centerMode === 'branches-review' ? 'active' : ''}"
           data-view="branches-review"
-          title="Review how a branch relates to its base — ahead/behind, commits, changed files"
+          title=${msg('Review how a branch relates to its base — ahead/behind, commits, changed files')}
           @click=${() => this.handleModeChange('branches-review')}
         >
           ${ICON.review}
-          <span class="side-title">Branches Review</span>
+          <span class="side-title">${msg('Branches Review')}</span>
         </button>
 
         <!-- Account-level GitHub features live in their own top-level block,
@@ -543,23 +544,23 @@ export class UiSidebar extends LitElement {
         <button
           class="side-row ${this.centerMode === 'forks' ? 'active' : ''}"
           data-view="forks"
-          title="See which of your GitHub forks are behind their parents and sync them"
+          title=${msg('See which of your GitHub forks are behind their parents and sync them')}
           @click=${() => this.handleModeChange('forks')}
         >
           ${ICON.fork}
-          <span class="side-title">Forks</span>
+          <span class="side-title">${msg('Forks')}</span>
         </button>
 
         <div class="sec-label">
-          Branches
-          <button title="Create branch…" aria-label="Create branch" @click=${this.handleCreateBranch}>
+          ${msg('Branches')}
+          <button title=${msg('Create branch…')} aria-label=${msg('Create branch')} @click=${this.handleCreateBranch}>
             ${ICON.plus}
           </button>
         </div>
         <button class="side-row" data-node="local" @click=${() => this.toggleSection('local')}>
           ${this.chevron(localOpen)}
           ${ICON.branch}
-          <span class="side-title">Local</span>
+          <span class="side-title">${msg('Local')}</span>
         </button>
         <div class="side-body ${localOpen ? '' : 'collapsed'}">
           <ui-branch-list
@@ -572,15 +573,15 @@ export class UiSidebar extends LitElement {
           ></ui-branch-list>
         </div>
         <div class="sec-label">
-          Tags
-          <button title="Create tag…" aria-label="Create tag" @click=${this.handleCreateTag}>
+          ${msg('Tags')}
+          <button title=${msg('Create tag…')} aria-label=${msg('Create tag')} @click=${this.handleCreateTag}>
             ${ICON.plus}
           </button>
         </div>
         <button class="side-row" data-node="tags" @click=${() => this.toggleSection('tags')}>
           ${this.chevron(tagsOpen)}
           ${ICON.tag}
-          <span class="side-title">All tags</span>
+          <span class="side-title">${msg('All tags')}</span>
           ${this.tagCount > 0 ? html`<span class="badge">${this.tagCount}</span>` : nothing}
         </button>
         <div class="side-body ${tagsOpen ? '' : 'collapsed'}">
@@ -594,11 +595,11 @@ export class UiSidebar extends LitElement {
 
         <!-- Tower full-sidebar reference (2026-12-18): Remotes is a TOP-LEVEL
              section peer of Branches and Tags, not nested inside Branches. -->
-        <div class="sec-label">Remotes</div>
+        <div class="sec-label">${msg('Remotes')}</div>
         <button class="side-row" data-node="remote" @click=${() => this.toggleSection('remote')}>
           ${this.chevron(remoteOpen)}
           ${ICON.remote}
-          <span class="side-title">Remote</span>
+          <span class="side-title">${msg('Remote')}</span>
         </button>
         <div class="side-body ${remoteOpen ? '' : 'collapsed'}">
           <ui-branch-list
@@ -616,11 +617,11 @@ export class UiSidebar extends LitElement {
              Branches / Tags / Remotes (Tower shows it there). The body stays
              mounted when collapsed (guardrail 1); adding a worktree stays at
              the existing worktree-dialog entry point, so no "+" here. -->
-        <div class="sec-label">Worktrees</div>
+        <div class="sec-label">${msg('Worktrees')}</div>
         <button class="side-row" data-node="worktrees" @click=${() => this.toggleSection('worktrees')}>
           ${this.chevron(worktreesOpen)}
           ${ICON.worktree}
-          <span class="side-title">Worktrees</span>
+          <span class="side-title">${msg('Worktrees')}</span>
         </button>
         <div class="side-body ${worktreesOpen ? '' : 'collapsed'}">
           <ui-worktree-list
@@ -638,11 +639,11 @@ export class UiSidebar extends LitElement {
              the guarded init/update/remove flows stay in one place. -->
         ${this.submoduleCount > 0
           ? html`
-            <div class="sec-label">Submodules</div>
+            <div class="sec-label">${msg('Submodules')}</div>
             <button class="side-row" data-node="submodules" @click=${() => this.toggleSection('submodules')}>
               ${this.chevron(submodulesOpen)}
               ${ICON.submodule}
-              <span class="side-title">Submodules</span>
+              <span class="side-title">${msg('Submodules')}</span>
             </button>
             <div class="side-body ${submodulesOpen ? '' : 'collapsed'}">
               <ui-submodule-list
@@ -658,7 +659,7 @@ export class UiSidebar extends LitElement {
           <input
             id="side-filter-input"
             type="text"
-            placeholder="Filter refs…  ( / )"
+            placeholder=${msg('Filter refs…  ( / )')}
             .value=${this.refFilterQuery}
             @input=${this.handleFilterInput}
           />

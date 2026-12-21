@@ -21,6 +21,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state, query } from 'lit/decorators.js';
+import { msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { getWorktrees, type Worktree } from '../../services/git.service.ts';
 import { runRemoveWorktreeFlow } from '../../utils/worktree-removal.ts';
@@ -103,7 +104,7 @@ export class UiWorktreeList extends LitElement {
         this.worktrees = result.data;
         this.error = '';
       } else {
-        this.error = result.error?.message || 'Failed to load worktrees';
+        this.error = result.error?.message || msg('Failed to load worktrees');
       }
       this.lastLoadedPath = repoPath;
     } finally {
@@ -137,10 +138,10 @@ export class UiWorktreeList extends LitElement {
 
   private buildMenuItems(worktree: Worktree): UiContextMenuItemSpec[] {
     return [
-      { label: 'Open in Tab', action: 'open', arg: worktree.path },
+      { label: msg('Open in Tab'), action: 'open', arg: worktree.path },
       'sep',
       {
-        label: 'Remove',
+        label: msg('Remove'),
         action: 'remove',
         arg: worktree.path,
         disabled: worktree.isMain || this.isCurrentWorktree(worktree),
@@ -206,8 +207,8 @@ export class UiWorktreeList extends LitElement {
     const branchLabel = worktree.branch
       ? worktree.branch
       : worktree.headOid
-        ? `detached @ ${worktree.headOid.slice(0, 7)}`
-        : 'detached';
+        ? msg(str`detached @ ${worktree.headOid.slice(0, 7)}`)
+        : msg('detached');
     const folderName =
       worktree.path.replace(/\\/g, '/').replace(/\/+$/, '').split('/').pop() || worktree.path;
     const isCurrent = this.isCurrentWorktree(worktree);
@@ -216,7 +217,7 @@ export class UiWorktreeList extends LitElement {
     return html`
       <div
         class="wt-item ${worktree.isPrunable ? 'prunable' : ''} ${isCurrent ? 'current' : ''}"
-        title="${worktree.path}${isCurrent ? ' — current repository' : ''}"
+        title="${worktree.path}${isCurrent ? msg(' — current repository') : ''}"
         @click=${() => this.handleRowClick(worktree)}
         @contextmenu=${(e: MouseEvent) => this.handleContextMenu(e, worktree)}
       >
@@ -232,12 +233,12 @@ export class UiWorktreeList extends LitElement {
           <span class="wt-path">${folderName}</span>
         </span>
         ${worktree.isLocked
-          ? html`<span class="wt-chip locked" title="${worktree.lockReason || 'Locked'}">locked</span>`
+          ? html`<span class="wt-chip locked" title="${worktree.lockReason || msg('Locked')}">${msg('locked')}</span>`
           : nothing}
         ${worktree.isPrunable
-          ? html`<span class="wt-chip prunable" title="Directory is missing — prune to remove">prunable</span>`
+          ? html`<span class="wt-chip prunable" title=${msg('Directory is missing — prune to remove')}>${msg('prunable')}</span>`
           : nothing}
-        ${removing ? html`<span class="wt-spinner" aria-label="Removing"></span>` : nothing}
+        ${removing ? html`<span class="wt-spinner" aria-label=${msg('Removing')}></span>` : nothing}
       </div>
     `;
   }
@@ -361,14 +362,14 @@ export class UiWorktreeList extends LitElement {
       return html`<div class="error">${this.error}</div>`;
     }
     if (this.worktrees.length === 0) {
-      return html`<div class="empty">No worktrees</div>`;
+      return html`<div class="empty">${msg('No worktrees')}</div>`;
     }
     return html`
       <div class="wt-list">
         ${this.worktrees.map((w) => this.renderRow(w))}
       </div>
       <ui-context-menu
-        aria-label="Worktree actions"
+        aria-label=${msg('Worktree actions')}
         @ctx-action=${this.handleCtxAction}
       ></ui-context-menu>
     `;

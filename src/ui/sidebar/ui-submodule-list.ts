@@ -27,6 +27,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { getSubmodules, type Submodule, type SubmoduleStatus } from '../../services/git.service.ts';
 
@@ -85,7 +86,7 @@ export class UiSubmoduleList extends LitElement {
         this.submodules = result.data;
         this.error = '';
       } else {
-        this.error = result.error?.message || 'Failed to load submodules';
+        this.error = result.error?.message || msg('Failed to load submodules');
       }
     } finally {
       this.loading = false;
@@ -107,15 +108,15 @@ export class UiSubmoduleList extends LitElement {
 
   private renderStatusChip(status: SubmoduleStatus) {
     if (status === 'current') return nothing;
-    const label = status === 'uninitialized' ? 'not initialized' : status;
-    return html`<span class="sm-chip ${status}" title=${`Submodule status: ${status}`}>${label}</span>`;
+    const label = status === 'uninitialized' ? msg('not initialized') : status;
+    return html`<span class="sm-chip ${status}" title=${msg(str`Submodule status: ${status}`)}>${label}</span>`;
   }
 
   private renderRow(submodule: Submodule) {
     return html`
       <div
         class="sm-item"
-        title="${submodule.path} — manage in the Submodules dialog"
+        title=${msg(str`${submodule.path} — manage in the Submodules dialog`)}
         @click=${this.handleRowClick}
       >
         <span class="sm-icon" aria-hidden="true">
@@ -244,7 +245,7 @@ export class UiSubmoduleList extends LitElement {
     // The host hides the whole section when the repo has no submodules, so an
     // empty list here is a transient state (e.g. mid-reload), not the norm.
     if (this.submodules.length === 0) {
-      return html`<div class="empty">No submodules</div>`;
+      return html`<div class="empty">${msg('No submodules')}</div>`;
     }
     return html`
       <div class="sm-list">
