@@ -1,4 +1,4 @@
-import { msg } from "@lit/localize";
+import { msg, str } from "@lit/localize";
 import { invokeCommand } from "../tauri-api.ts";
 import { trackedFilesCache, createCacheKey } from "../cache.service.ts";
 import { showConfirm } from "../dialog.service.ts";
@@ -284,12 +284,10 @@ export async function createCommit(
   if (args.amend && (await amendWouldRewritePublishedHistory(path))) {
     const proceed = await showConfirm(
       msg("Amend a pushed commit?"),
-      msg(
-        "This commit is already on the remote. Amending replaces it, so your " +
-          "branch and its upstream will diverge and the next push will be " +
-          "rejected until you force push — which discards any work others based " +
-          "on it.\n\nAmend anyway?",
-      ),
+      // One str`` unit, not + concatenation: lit-localize extracts msg() only
+      // from a literal or a str`` template, so a concatenated argument would
+      // silently never translate (the coverage contract test fails on it).
+      msg(str`This commit is already on the remote. Amending replaces it, so your branch and its upstream will diverge and the next push will be rejected until you force push — which discards any work others based on it.\n\nAmend anyway?`),
       "warning",
     );
     if (!proceed) {
