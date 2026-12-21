@@ -5,6 +5,7 @@
 
 import { html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
+import { msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import { invokeCommand } from '../../services/tauri-api.ts';
@@ -53,10 +54,6 @@ const WORK_ITEMS_PAGE_SIZE = 50;
  */
 const PIPELINE_RUNS_PAGE_SIZE = 20;
 const PULL_REQUESTS_PAGE_SIZE = 100;
-
-/** Shown when a PAT connect succeeded but writing the keyring git credential did not. */
-const GIT_CRED_WRITE_FAILED_TOAST =
-  'Connected, but saving git credentials failed — push/pull may prompt for credentials';
 
 /** OAuth tokens carried from an Entra sign-in through org resolution to persistence. */
 interface EntraTokens {
@@ -573,7 +570,7 @@ color: var(--text);
       if (this.entraFlowGeneration !== this.entraGeneration) return;
       if (state.status === 'error') {
         this.oauthPending = false;
-        this.error = state.error ?? 'Microsoft sign-in failed';
+        this.error = state.error ?? msg('Microsoft sign-in failed');
         showToast(this.error, 'error');
       }
     });
@@ -731,7 +728,7 @@ color: var(--text);
       }
     } catch (err) {
       if (generation !== this.loadGeneration) return;
-      this.error = err instanceof Error ? err.message : 'Failed to load data';
+      this.error = err instanceof Error ? err.message : msg('Failed to load data');
     } finally {
       if (generation === this.loadGeneration) {
         this.initInFlight = false;
@@ -970,7 +967,7 @@ color: var(--text);
     try {
       await this.checkStoredToken();
     } catch (err) {
-      this.error = err instanceof Error ? err.message : 'Failed to read the stored token';
+      this.error = err instanceof Error ? err.message : msg('Failed to read the stored token');
       return;
     }
 
@@ -1077,7 +1074,7 @@ color: var(--text);
         if (!result.success) {
           // A genuine backend failure (not merely "this isn't an Azure DevOps repo",
           // which surfaces as success with null data) must not fail silently.
-          this.error = result.error?.message ?? 'Failed to detect Azure DevOps repository';
+          this.error = result.error?.message ?? msg('Failed to detect Azure DevOps repository');
         } else if (loadData && !this.isAddingAccount && this.accounts.length > 0) {
           if (!this.selectedAccountId) {
             const preferred =
@@ -1166,7 +1163,7 @@ color: var(--text);
       if (result.success && result.data) {
         this.pullRequests = result.data;
       } else {
-        this.error = result.error?.message ?? 'Failed to load pull requests';
+        this.error = result.error?.message ?? msg('Failed to load pull requests');
       }
     } catch (err) {
       if (
@@ -1176,7 +1173,7 @@ color: var(--text);
       ) {
         return;
       }
-      this.error = err instanceof Error ? err.message : 'Failed to load pull requests';
+      this.error = err instanceof Error ? err.message : msg('Failed to load pull requests');
     } finally {
       if (
         this.repositoryPath === targetRepoPath &&
@@ -1270,7 +1267,7 @@ color: var(--text);
       if (result.success && result.data) {
         this.workItems = result.data;
       } else if (!result.success) {
-        this.error = result.error?.message ?? 'Failed to load work items';
+        this.error = result.error?.message ?? msg('Failed to load work items');
       }
     } catch (err) {
       if (
@@ -1280,7 +1277,7 @@ color: var(--text);
       ) {
         return;
       }
-      this.error = err instanceof Error ? err.message : 'Failed to load work items';
+      this.error = err instanceof Error ? err.message : msg('Failed to load work items');
     }
   }
 
@@ -1314,7 +1311,7 @@ color: var(--text);
       if (result.success && result.data) {
         this.pipelineRuns = result.data;
       } else if (!result.success) {
-        this.error = result.error?.message ?? 'Failed to load pipeline runs';
+        this.error = result.error?.message ?? msg('Failed to load pipeline runs');
       }
     } catch (err) {
       if (
@@ -1324,7 +1321,7 @@ color: var(--text);
       ) {
         return;
       }
-      this.error = err instanceof Error ? err.message : 'Failed to load pipeline runs';
+      this.error = err instanceof Error ? err.message : msg('Failed to load pipeline runs');
     }
   }
 
@@ -1383,7 +1380,7 @@ color: var(--text);
         const orgsResult = await gitService.listAdoOrganizations(tokens.accessToken);
         if (generation !== this.entraGeneration) return; // dialog closed/cancelled
         if (!orgsResult.success || !orgsResult.data) {
-          this.error = orgsResult.error?.message ?? 'Failed to list Azure DevOps organizations';
+          this.error = orgsResult.error?.message ?? msg('Failed to list Azure DevOps organizations');
           showToast(this.error, 'error');
           return;
         }
@@ -1396,7 +1393,7 @@ color: var(--text);
           this.needsOrgSelection = true;
           return;
         } else {
-          this.error = 'No Azure DevOps organizations found for this Microsoft account';
+          this.error = msg('No Azure DevOps organizations found for this Microsoft account');
           showToast(this.error, 'error');
           return;
         }
@@ -1405,7 +1402,7 @@ color: var(--text);
       await this.finalizeEntraLogin(tokens, org, generation);
     } catch (err) {
       if (generation !== this.entraGeneration) return;
-      this.error = err instanceof Error ? err.message : 'Failed to complete Microsoft sign-in';
+      this.error = err instanceof Error ? err.message : msg('Failed to complete Microsoft sign-in');
       showToast(this.error, 'error');
     } finally {
       this.finishAccountOp();
@@ -1439,7 +1436,7 @@ color: var(--text);
         this.availableOrgs = [];
       }
     } catch (err) {
-      this.error = err instanceof Error ? err.message : 'Failed to complete Microsoft sign-in';
+      this.error = err instanceof Error ? err.message : msg('Failed to complete Microsoft sign-in');
       showToast(this.error, 'error');
       // Keep the picker + tokens so the user can retry or choose another org.
     } finally {
@@ -1585,7 +1582,7 @@ color: var(--text);
       } else {
         log.warn('Failed to store Azure DevOps git credentials for push/pull:', cred1.error ?? cred2.error);
         if (generation === this.entraGeneration) {
-          showToast('Signed in, but saving git credentials failed — push/pull may prompt for credentials', 'error');
+          showToast(msg('Signed in, but saving git credentials failed — push/pull may prompt for credentials'), 'error');
         }
       }
       if (generation !== this.entraGeneration) return;
@@ -1595,7 +1592,7 @@ color: var(--text);
         .setAccountConnectionStatus(connectedAccountId, 'connected');
       if (this.selectedAccountId !== connectedAccountId) return;
       this.connectionStatus = result.data;
-      showToast('Connected to Azure DevOps via Microsoft Entra ID', 'success');
+      showToast(msg('Connected to Azure DevOps via Microsoft Entra ID'), 'success');
 
       if (this.open && this.repositoryPath && !this.detectedRepo) {
         await this.detectRepo(false, false);
@@ -1612,8 +1609,8 @@ color: var(--text);
         await this.loadAllData(accessToken);
       }
     } else {
-      this.error = 'Connection verification failed';
-      showToast('OAuth token received but connection verification failed', 'error');
+      this.error = msg('Connection verification failed');
+      showToast(msg('OAuth token received but connection verification failed'), 'error');
     }
   }
 
@@ -1701,7 +1698,7 @@ color: var(--text);
         selectedAccountOrg &&
         this.normalizeOrg(selectedAccountOrg) !== this.normalizeOrg(organization)
       ) {
-        this.error = `Selected account is configured for organization "${selectedAccountOrg}". Enter a token for "${organization}" or add a new account.`;
+        this.error = msg(str`Selected account is configured for organization "${selectedAccountOrg}". Enter a token for "${organization}" or add a new account.`);
         return;
       }
 
@@ -1709,7 +1706,7 @@ color: var(--text);
       const token = await this.getSelectedAccountToken(organization);
       if (generation !== this.loadGeneration) return;
       if (!token) {
-        this.error = 'No stored token found';
+        this.error = msg('No stored token found');
         return;
       }
 
@@ -1717,7 +1714,7 @@ color: var(--text);
       const verifyResult = await gitService.checkAdoConnectionWithToken(organization, token);
       if (generation !== this.loadGeneration) return;
       if (!verifyResult.success || !verifyResult.data?.connected) {
-        this.error = verifyResult.error?.message ?? 'Connection failed - token may have expired';
+        this.error = verifyResult.error?.message ?? msg('Connection failed - token may have expired');
         return;
       }
 
@@ -1740,7 +1737,8 @@ color: var(--text);
       // failed keyring write must be surfaced rather than silently reporting Connected.
       // Non-fatal: the connection itself succeeded.
       if (!(await this.syncGitCredentials(organization, token))) {
-        showToast(GIT_CRED_WRITE_FAILED_TOAST, 'error');
+        // PAT connect succeeded but the keyring write did not — non-fatal, say so.
+        showToast(msg('Connected, but saving git credentials failed — push/pull may prompt for credentials'), 'error');
       }
       if (generation !== this.loadGeneration) return;
 
@@ -1759,7 +1757,7 @@ color: var(--text);
       }
     } catch (err) {
       if (generation !== this.loadGeneration) return;
-      this.error = err instanceof Error ? err.message : 'Failed to connect';
+      this.error = err instanceof Error ? err.message : msg('Failed to connect');
     } finally {
       this.finishAccountOp(generation);
     }
@@ -1781,7 +1779,7 @@ color: var(--text);
       let verifyResult;
       try {
         const timeoutPromise = new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error('Connection timed out - please try again')), 15000)
+          setTimeout(() => reject(new Error(msg('Connection timed out - please try again'))), 15000)
         );
         verifyResult = await Promise.race([
           gitService.checkAdoConnectionWithToken(organization, tokenToSave),
@@ -1790,13 +1788,13 @@ color: var(--text);
       } catch (ipcError) {
         if (generation !== this.loadGeneration) return;
         log.error('handleSaveToken: IPC error:', ipcError);
-        this.error = `Connection failed: ${ipcError instanceof Error ? ipcError.message : String(ipcError)}`;
+        this.error = msg(str`Connection failed: ${ipcError instanceof Error ? ipcError.message : String(ipcError)}`);
         return;
       }
       log.debug('handleSaveToken: verifyResult:', verifyResult);
       if (!verifyResult.success || !verifyResult.data?.connected) {
         if (generation === this.loadGeneration) {
-          this.error = verifyResult.error?.message ?? 'Invalid token or connection failed';
+          this.error = verifyResult.error?.message ?? msg('Invalid token or connection failed');
         }
         return;
       }
@@ -1880,7 +1878,7 @@ color: var(--text);
       if (await this.syncGitCredentials(organization, tokenToSave)) {
         log.debug(`Stored git credentials in keyring for dev.azure.com and ${organization}.visualstudio.com`);
       } else {
-        showToast(GIT_CRED_WRITE_FAILED_TOAST, 'error');
+        showToast(msg('Connected, but saving git credentials failed — push/pull may prompt for credentials'), 'error');
       }
       if (generation !== this.loadGeneration || this.selectedAccountId !== connectedAccountId) return;
 
@@ -1904,7 +1902,7 @@ color: var(--text);
       }
     } catch (err) {
       if (generation !== this.loadGeneration) return;
-      this.error = err instanceof Error ? err.message : 'Failed to connect';
+      this.error = err instanceof Error ? err.message : msg('Failed to connect');
       if (!this.tokenInput) {
         this.tokenInput = tokenToSave;
       }
@@ -1965,7 +1963,7 @@ color: var(--text);
       ? this.accounts.find((a) => a.id === accountId)
       : undefined;
     const account = accountId
-      ? (selected ?? ({ id: accountId, name: 'this account' } as IntegrationAccount))
+      ? (selected ?? ({ id: accountId, name: msg('this account') } as IntegrationAccount))
       : undefined;
     const organization =
       (selected?.config.type === 'azure-devops' ? selected.config.organization : '') ||
@@ -2028,7 +2026,7 @@ color: var(--text);
       if (result.success && result.data) {
         this.createPrDescription = result.data.body;
       } else {
-        showToast(result.error?.message ?? 'Failed to generate description', 'error');
+        showToast(result.error?.message ?? msg('Failed to generate description'), 'error');
       }
     } finally {
       if (this.repositoryPath === repoPath && this.repoGeneration === repoGen) {
@@ -2049,8 +2047,8 @@ color: var(--text);
     };
 
     await this.runCreateOperation({
-      successMessage: 'Pull request created successfully',
-      failureMessage: 'Failed to create pull request',
+      successMessage: msg('Pull request created successfully'),
+      failureMessage: msg('Failed to create pull request'),
       getToken: async (targetAccountId) => {
         const token = await this.getSelectedAccountToken(
           this.detectedRepo?.organization,
@@ -2101,8 +2099,8 @@ color: var(--text);
     };
 
     await this.runCreateOperation({
-      successMessage: 'Work item created successfully',
-      failureMessage: 'Failed to create work item',
+      successMessage: msg('Work item created successfully'),
+      failureMessage: msg('Failed to create work item'),
       getToken: async (accountId) => {
         const token = await this.getSelectedAccountToken(
           targetDetectedRepo.organization,
@@ -2162,10 +2160,10 @@ color: var(--text);
           </div>
           <div class="connection-actions">
             <button class="btn btn-danger" @click=${this.handleDisconnect} ?disabled=${this.isLoading}>
-              Disconnect
+              ${msg('Disconnect')}
             </button>
             <button class="btn btn-danger-outline" @click=${this.handleDeleteIntegration} ?disabled=${this.isLoading}>
-              Delete
+              ${msg('Delete')}
             </button>
           </div>
         </div>
@@ -2179,11 +2177,11 @@ color: var(--text);
           <button
             style="flex:1;padding:8px;border:none;cursor:pointer;font-size:13px;background:${this.authMethod === 'oauth' ? 'var(--accent)' : 'transparent'};color:${this.authMethod === 'oauth' ? 'white' : 'var(--text-2)'}"
             @click=${() => this.setAuthMethod('oauth')}
-          >Sign in with Microsoft</button>
+          >${msg('Sign in with Microsoft')}</button>
           <button
             style="flex:1;padding:8px;border:none;border-left:1px solid var(--border);cursor:pointer;font-size:13px;background:${this.authMethod === 'pat' ? 'var(--accent)' : 'transparent'};color:${this.authMethod === 'pat' ? 'white' : 'var(--text-2)'}"
             @click=${() => this.setAuthMethod('pat')}
-          >Personal Access Token</button>
+          >${msg('Personal Access Token')}</button>
         </div>
 
         ${this.authMethod === 'oauth' ? html`
@@ -2191,23 +2189,23 @@ color: var(--text);
           ${this.oauthPending ? html`
             <div style="display:flex;align-items:center;gap:8px;padding:12px;color:var(--text-2)">
               <div style="width:16px;height:16px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin 0.8s linear infinite"></div>
-              ${this.isLoading ? 'Connecting to Azure DevOps...' : 'Complete sign-in in your browser...'}
-              <button class="btn" @click=${this.handleCancelEntraOAuth}>Cancel</button>
+              ${this.isLoading ? msg('Connecting to Azure DevOps...') : msg('Complete sign-in in your browser...')}
+              <button class="btn" @click=${this.handleCancelEntraOAuth}>${msg('Cancel')}</button>
             </div>
           ` : this.needsOrgSelection ? html`
             <div class="form-group">
-              <label>Select an organization</label>
+              <label>${msg('Select an organization')}</label>
               ${this.availableOrgs.map(org => html`
                 <button class="btn" @click=${() => this.handleSelectOrg(org)} ?disabled=${this.isLoading}>${org.name}</button>
               `)}
               ${this.isLoading ? html`
                 <div style="display:flex;align-items:center;gap:8px;padding-top:4px;color:var(--text-2)">
                   <div style="width:16px;height:16px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin 0.8s linear infinite"></div>
-                  Connecting...
+                  ${msg('Connecting...')}
                 </div>
               ` : nothing}
               <div class="btn-row">
-                <button class="btn" @click=${this.handleCancelOrgSelection} ?disabled=${this.isLoading}>Cancel</button>
+                <button class="btn" @click=${this.handleCancelOrgSelection} ?disabled=${this.isLoading}>${msg('Cancel')}</button>
               </div>
             </div>
           ` : html`
@@ -2216,7 +2214,7 @@ color: var(--text);
                 class="ms-signin-btn"
                 @click=${this.handleStartEntraOAuth}
                 ?disabled=${this.isLoading || this.oauthPending || this.isDetectingRepo}
-                aria-label="Sign in with Microsoft"
+                aria-label=${msg('Sign in with Microsoft')}
               >
                 <svg width="21" height="21" viewBox="0 0 21 21" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
                   <rect x="1" y="1" width="9" height="9" fill="#f25022" />
@@ -2224,17 +2222,17 @@ color: var(--text);
                   <rect x="11" y="1" width="9" height="9" fill="#7fba00" />
                   <rect x="11" y="11" width="9" height="9" fill="#ffb900" />
                 </svg>
-                Sign in with Microsoft
+                ${msg('Sign in with Microsoft')}
               </button>
             </div>
             <span class="help-text">
-              Signs in with your Microsoft work or school account via the browser. No setup required.
+              ${msg('Signs in with your Microsoft work or school account via the browser. No setup required.')}
             </span>
           `}
         ` : html`
           <!-- PAT Form -->
           <div class="form-group">
-            <label>Organization</label>
+            <label>${msg('Organization')}</label>
             <input
               type="text"
               placeholder="my-organization"
@@ -2242,12 +2240,12 @@ color: var(--text);
               @input=${(e: Event) => this.organizationInput = (e.target as HTMLInputElement).value}
             />
             <span class="help-text">
-              Your Azure DevOps organization name (from dev.azure.com/{organization})
+              ${msg('Your Azure DevOps organization name (from dev.azure.com/{organization})')}
             </span>
           </div>
 
           <div class="form-group">
-            <label>Personal Access Token (org-scoped)</label>
+            <label>${msg('Personal Access Token (org-scoped)')}</label>
             <input
               type="password"
               placeholder=${this.hasStoredToken ? '••••••••••••••••••••••••••••••••' : 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'}
@@ -2256,16 +2254,16 @@ color: var(--text);
             />
             <span class="help-text">
               ${this.hasStoredToken
-                ? html`Token saved securely. Enter a new token to update, or click Connect to use the saved token.`
-                : html`Create an <strong>organization-scoped</strong> token at
+                ? html`${msg('Token saved securely. Enter a new token to update, or click Connect to use the saved token.')}`
+                : html`${msg('Create an')} <strong>${msg('organization-scoped')}</strong> ${msg('token at')}
                   <a
                     class="help-link"
                     href="https://dev.azure.com/${this.organizationInput || '{org}'}/_usersSettings/tokens"
                     @click=${handleExternalLink}
-                  >Azure DevOps Settings</a>.
-                  Required scopes: <strong>Code (Read & Write)</strong>, <strong>Work Items (Read)</strong>, <strong>Build (Read)</strong>, and <strong>User Profile (Read)</strong>.
+                  >${msg('Azure DevOps Settings')}</a>.
+                  ${msg('Required scopes:')} <strong>Code (Read & Write)</strong>, <strong>Work Items (Read)</strong>, <strong>Build (Read)</strong>, ${msg('and')} <strong>User Profile (Read)</strong>.
                   <br><br>
-                  <em>Note: Global PATs are deprecated (March 2026) and will stop working December 2026. Use organization-scoped tokens instead.</em>`
+                  <em>${msg('Note: Global PATs are deprecated (March 2026) and will stop working December 2026. Use organization-scoped tokens instead.')}</em>`
               }
             </span>
           </div>
@@ -2276,7 +2274,7 @@ color: var(--text);
                 @click=${this.handleDeleteIntegration}
                 ?disabled=${this.isLoading}
               >
-                Delete Integration
+                ${msg('Delete Integration')}
               </button>
             ` : nothing}
             <button
@@ -2284,7 +2282,7 @@ color: var(--text);
               @click=${this.tokenInput.trim() ? this.handleSaveToken : this.handleConnectWithStoredToken}
               ?disabled=${this.isLoading || this.isDetectingRepo || !this.organizationInput.trim() || (!this.tokenInput.trim() && !this.hasStoredToken)}
             >
-              Connect
+              ${msg('Connect')}
             </button>
           </div>
         `}
@@ -2308,8 +2306,8 @@ color: var(--text);
         </svg>
         <p>
           ${isOrgMismatch
-            ? `Connected to ${connectedOrg}, not ${decodedRepoOrg}. Connect to Azure DevOps (${decodedRepoOrg}) to view ${feature}`
-            : `Connect to Azure DevOps to view ${feature}`}
+            ? msg(str`Connected to ${connectedOrg}, not ${decodedRepoOrg}. Connect to Azure DevOps (${decodedRepoOrg}) to view ${feature}`)
+            : msg(str`Connect to Azure DevOps to view ${feature}`)}
         </p>
       </div>
     `;
@@ -2317,7 +2315,7 @@ color: var(--text);
 
   private renderPullRequestsTab() {
     if (!this.isConnectedForDetectedRepo()) {
-      return this.renderNotConnected('pull requests');
+      return this.renderNotConnected(msg('pull requests'));
     }
 
     if (!this.detectedRepo) {
@@ -2334,17 +2332,17 @@ color: var(--text);
     return html`
       <div class="filter-row">
         <select class="filter-select" @change=${this.handlePrFilterChange}>
-          <option value="active" ?selected=${this.prFilter === 'active'}>Active</option>
-          <option value="completed" ?selected=${this.prFilter === 'completed'}>Completed</option>
-          <option value="abandoned" ?selected=${this.prFilter === 'abandoned'}>Abandoned</option>
-          <option value="all" ?selected=${this.prFilter === 'all'}>All</option>
+          <option value="active" ?selected=${this.prFilter === 'active'}>${msg('Active')}</option>
+          <option value="completed" ?selected=${this.prFilter === 'completed'}>${msg('Completed')}</option>
+          <option value="abandoned" ?selected=${this.prFilter === 'abandoned'}>${msg('Abandoned')}</option>
+          <option value="all" ?selected=${this.prFilter === 'all'}>${msg('All')}</option>
         </select>
         <button class="btn" @click=${() => this.activeTab = 'create-pr'}>
-          + New PR
+          ${msg('+ New PR')}
         </button>
       </div>
 
-      ${this.isLoading ? html`<div class="loading">Loading pull requests...</div>` : ''}
+      ${this.isLoading ? html`<div class="loading">${msg('Loading pull requests...')}</div>` : ''}
 
       ${!this.isLoading && this.pullRequests.length === 0 ? html`
         <div class="empty-state">
@@ -2353,7 +2351,7 @@ color: var(--text);
             <circle cx="6" cy="6" r="3"></circle>
             <path d="M6 21V9a9 9 0 0 0 9 9"></path>
           </svg>
-          <p>No ${this.prFilter} pull requests</p>
+          <p>${msg(str`No ${this.prFilter} pull requests`)}</p>
         </div>
       ` : ''}
 
@@ -2365,9 +2363,9 @@ color: var(--text);
               <div class="pr-info">
                 <div class="pr-title">${pr.title}</div>
                 <div class="pr-meta">
-                  <span class="pr-state ${pr.isDraft ? 'draft' : pr.status}">${pr.isDraft ? 'Draft' : pr.status}</span>
+                  <span class="pr-state ${pr.isDraft ? 'draft' : pr.status}">${pr.isDraft ? msg('Draft') : pr.status}</span>
                   <span class="pr-branch">${pr.sourceRefName} → ${pr.targetRefName}</span>
-                  <span>by ${pr.createdBy.displayName}</span>
+                  <span>${msg(str`by ${pr.createdBy.displayName}`)}</span>
                   <span>${this.formatDate(pr.creationDate)}</span>
                 </div>
               </div>
@@ -2375,10 +2373,10 @@ color: var(--text);
                 <button
                   class="btn pr-comments-toggle"
                   data-testid="pr-comments-toggle-${pr.pullRequestId}"
-                  title="Review comments"
+                  title=${msg('Review comments')}
                   @click=${() => this.togglePrComments(pr.pullRequestId)}
                 >
-                  Comments${this.prComments[pr.pullRequestId] ? ` (${this.prComments[pr.pullRequestId].length})` : ''}
+                  ${msg('Comments')}${this.prComments[pr.pullRequestId] ? ` (${this.prComments[pr.pullRequestId].length})` : ''}
                 </button>
               </div>
             </div>
@@ -2393,12 +2391,12 @@ color: var(--text);
       </div>
       ${this.pullRequests.length >= PULL_REQUESTS_PAGE_SIZE ? html`
         <p class="help-text capped-list-hint" style="text-align:center;padding-top:8px">
-          Showing the first ${PULL_REQUESTS_PAGE_SIZE} pull requests; more may exist.
+          ${msg(str`Showing the first ${PULL_REQUESTS_PAGE_SIZE} pull requests; more may exist.`)}
           <a
             class="help-link"
             href="https://dev.azure.com/${this.detectedRepo.organization}/${this.detectedRepo.project}/_git/${this.detectedRepo.repository}/pullrequests${prListQuery}"
             @click=${handleExternalLink}
-          >Open in Azure DevOps</a> for the full list.
+          >${msg('Open in Azure DevOps')}</a> ${msg('for the full list.')}
         </p>
       ` : nothing}
     `;
@@ -2406,7 +2404,7 @@ color: var(--text);
 
   private renderWorkItemsTab() {
     if (!this.isConnectedForDetectedRepo()) {
-      return this.renderNotConnected('work items');
+      return this.renderNotConnected(msg('work items'));
     }
 
     if (!this.detectedRepo) {
@@ -2417,7 +2415,7 @@ color: var(--text);
       return html`
         <div class="filter-row">
           <button class="btn" @click=${() => this.activeTab = 'create-work-item'}>
-            + New Work Item
+            ${msg('+ New Work Item')}
           </button>
         </div>
         <div class="empty-state">
@@ -2425,7 +2423,7 @@ color: var(--text);
             <path d="M9 11l3 3L22 4"></path>
             <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
           </svg>
-          <p>No work items assigned to you</p>
+          <p>${msg('No work items assigned to you')}</p>
         </div>
       `;
     }
@@ -2433,7 +2431,7 @@ color: var(--text);
     return html`
       <div class="filter-row">
         <button class="btn" @click=${() => this.activeTab = 'create-work-item'}>
-          + New Work Item
+          ${msg('+ New Work Item')}
         </button>
       </div>
       <div class="pr-list">
@@ -2445,7 +2443,7 @@ color: var(--text);
               <div class="work-item-meta">
                 <span class="work-item-type ${this.getWorkItemTypeClass(item.workItemType)}">${item.workItemType}</span>
                 <span class="work-item-state">${item.state}</span>
-                ${item.assignedTo ? html`<span>Assigned to ${item.assignedTo.displayName}</span>` : ''}
+                ${item.assignedTo ? html`<span>${msg(str`Assigned to ${item.assignedTo.displayName}`)}</span>` : ''}
                 <span>${this.formatDate(item.createdDate)}</span>
               </div>
             </div>
@@ -2454,12 +2452,12 @@ color: var(--text);
       </div>
       ${this.workItems.length >= WORK_ITEMS_PAGE_SIZE ? html`
         <p class="help-text capped-list-hint" style="text-align:center;padding-top:8px">
-          Showing your ${WORK_ITEMS_PAGE_SIZE} most recent.
+          ${msg(str`Showing your ${WORK_ITEMS_PAGE_SIZE} most recent.`)}
           ${this.detectedRepo ? html`<a
             class="help-link"
             href="https://dev.azure.com/${this.detectedRepo.organization}/${this.detectedRepo.project}/_workitems/"
             @click=${handleExternalLink}
-          >Open in Azure DevOps</a> for the full list.` : nothing}
+          >${msg('Open in Azure DevOps')}</a> ${msg('for the full list.')}` : nothing}
         </p>
       ` : nothing}
     `;
@@ -2467,7 +2465,7 @@ color: var(--text);
 
   private renderPipelinesTab() {
     if (!this.isConnectedForDetectedRepo()) {
-      return this.renderNotConnected('pipelines');
+      return this.renderNotConnected(msg('pipelines'));
     }
 
     if (!this.detectedRepo) {
@@ -2480,7 +2478,7 @@ color: var(--text);
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M22 12h-4l-3 9L9 3l-3 9H2"></path>
           </svg>
-          <p>No pipeline runs found</p>
+          <p>${msg('No pipeline runs found')}</p>
         </div>
       `;
     }
@@ -2510,12 +2508,12 @@ color: var(--text);
       </div>
       ${this.pipelineRuns.length >= PIPELINE_RUNS_PAGE_SIZE ? html`
         <p class="help-text capped-list-hint" style="text-align:center;padding-top:8px">
-          Showing the ${PIPELINE_RUNS_PAGE_SIZE} most recent pipeline runs; more may exist.
+          ${msg(str`Showing the ${PIPELINE_RUNS_PAGE_SIZE} most recent pipeline runs; more may exist.`)}
           <a
             class="help-link"
             href="https://dev.azure.com/${this.detectedRepo.organization}/${this.detectedRepo.project}/_build?view=runs"
             @click=${handleExternalLink}
-          >Open in Azure DevOps</a> for the full list.
+          >${msg('Open in Azure DevOps')}</a> ${msg('for the full list.')}
         </p>
       ` : nothing}
     `;
@@ -2525,35 +2523,35 @@ color: var(--text);
     return html`
       <div class="token-form">
         <div class="form-group">
-          <label>Title</label>
+          <label>${msg('Title')}</label>
           <input
             type="text"
-            placeholder="Pull request title"
+            placeholder=${msg('Pull request title')}
             .value=${this.createPrTitle}
             @input=${(e: Event) => this.createPrTitle = (e.target as HTMLInputElement).value}
           />
         </div>
         <div class="form-group">
           <div style="display:flex;align-items:center;justify-content:space-between">
-            <label>Description</label>
+            <label>${msg('Description')}</label>
             <button
               class="btn btn-sm"
               style="font-size:12px;padding:2px 8px;display:flex;align-items:center;gap:4px"
               @click=${this.handleGeneratePrDescription}
               ?disabled=${this.generatingPrDescription || !this.createPrSource || !this.createPrTarget}
-              title="Generate description using AI"
+              title=${msg('Generate description using AI')}
             >
-              ${this.generatingPrDescription ? 'Generating...' : html`<svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a3.5 3.5 0 0 0-3.5 3.5c0 1.193.603 2.26 1.5 2.898V9.5a1 1 0 0 0 .293.707l1 1a1 1 0 0 0 1.414 0l1-1A1 1 0 0 0 10 9.5V7.398A3.496 3.496 0 0 0 11.5 4.5 3.5 3.5 0 0 0 8 1z"/></svg> AI Generate`}
+              ${this.generatingPrDescription ? msg('Generating...') : html`<svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a3.5 3.5 0 0 0-3.5 3.5c0 1.193.603 2.26 1.5 2.898V9.5a1 1 0 0 0 .293.707l1 1a1 1 0 0 0 1.414 0l1-1A1 1 0 0 0 10 9.5V7.398A3.496 3.496 0 0 0 11.5 4.5 3.5 3.5 0 0 0 8 1z"/></svg> ${msg('AI Generate')}`}
             </button>
           </div>
           <textarea
-            placeholder="Describe your changes..."
+            placeholder=${msg('Describe your changes...')}
             .value=${this.createPrDescription}
             @input=${(e: Event) => this.createPrDescription = (e.target as HTMLTextAreaElement).value}
           ></textarea>
         </div>
         <div class="form-group">
-          <label>Source Branch</label>
+          <label>${msg('Source Branch')}</label>
           <input
             type="text"
             placeholder="feature/my-branch"
@@ -2562,7 +2560,7 @@ color: var(--text);
           />
         </div>
         <div class="form-group">
-          <label>Target Branch</label>
+          <label>${msg('Target Branch')}</label>
           <input
             type="text"
             placeholder="main"
@@ -2578,19 +2576,19 @@ color: var(--text);
               .checked=${this.createPrDraft}
               @change=${(e: Event) => this.createPrDraft = (e.target as HTMLInputElement).checked}
             />
-            <label for="pr-draft">Create as draft</label>
+            <label for="pr-draft">${msg('Create as draft')}</label>
           </div>
         </div>
         <div class="btn-row">
           <button class="btn" @click=${() => this.activeTab = 'pull-requests'}>
-            Cancel
+            ${msg('Cancel')}
           </button>
           <button
             class="btn btn-primary"
             @click=${this.handleCreatePr}
             ?disabled=${this.isLoading || !this.detectedRepo || !this.createPrTitle.trim() || !this.createPrSource.trim() || !this.createPrTarget.trim()}
           >
-            Create Pull Request
+            ${msg('Create Pull Request')}
           </button>
         </div>
       </div>
@@ -2601,7 +2599,7 @@ color: var(--text);
     return html`
       <div class="token-form">
         <div class="form-group">
-          <label>Type</label>
+          <label>${msg('Type')}</label>
           <select
             class="filter-select"
             @change=${(e: Event) => this.createWorkItemType = (e.target as HTMLSelectElement).value}
@@ -2614,32 +2612,32 @@ color: var(--text);
           </select>
         </div>
         <div class="form-group">
-          <label>Title</label>
+          <label>${msg('Title')}</label>
           <input
             type="text"
-            placeholder="Work item title"
+            placeholder=${msg('Work item title')}
             .value=${this.createWorkItemTitle}
             @input=${(e: Event) => this.createWorkItemTitle = (e.target as HTMLInputElement).value}
           />
         </div>
         <div class="form-group">
-          <label>Description</label>
+          <label>${msg('Description')}</label>
           <textarea
-            placeholder="Describe the work item..."
+            placeholder=${msg('Describe the work item...')}
             .value=${this.createWorkItemDescription}
             @input=${(e: Event) => this.createWorkItemDescription = (e.target as HTMLTextAreaElement).value}
           ></textarea>
         </div>
         <div class="btn-row">
           <button class="btn" @click=${() => this.activeTab = 'work-items'}>
-            Cancel
+            ${msg('Cancel')}
           </button>
           <button
             class="btn btn-primary"
             @click=${this.handleCreateWorkItem}
             ?disabled=${this.isLoading || !this.detectedRepo || !this.createWorkItemTitle.trim()}
           >
-            Create Work Item
+            ${msg('Create Work Item')}
           </button>
         </div>
       </div>
@@ -2656,7 +2654,7 @@ color: var(--text);
         </svg>
         <div>
           <div class="repo-name">${decodeURIComponent(this.detectedRepo.organization)}/${decodeURIComponent(this.detectedRepo.project)}/${decodeURIComponent(this.detectedRepo.repository)}</div>
-          <div class="repo-remote">via ${this.detectedRepo.remoteName}</div>
+          <div class="repo-remote">${msg(str`via ${this.detectedRepo.remoteName}`)}</div>
         </div>
       </div>
     `;
@@ -2685,7 +2683,7 @@ color: var(--text);
       <ui-modal
         .open=${this.open}
         ?backButton=${this.backButton}
-        modalTitle="Azure DevOps"
+        .modalTitle=${msg('Azure DevOps')}
         @close=${this.handleClose}
       >
         <div class="content">
@@ -2707,25 +2705,25 @@ color: var(--text);
               class="tab ${this.activeTab === 'connection' ? 'active' : ''}"
               @click=${() => this.activeTab = 'connection'}
             >
-              Connection
+              ${msg('Connection')}
             </button>
             <button
               class="tab ${this.activeTab === 'pull-requests' ? 'active' : ''}"
               @click=${() => { this.activeTab = 'pull-requests'; this.loadPullRequests(); }}
             >
-              Pull Requests
+              ${msg('Pull Requests')}
             </button>
             <button
               class="tab ${this.activeTab === 'work-items' ? 'active' : ''}"
               @click=${() => { this.activeTab = 'work-items'; this.loadWorkItems(); }}
             >
-              My Work Items
+              ${msg('My Work Items')}
             </button>
             <button
               class="tab ${this.activeTab === 'pipelines' ? 'active' : ''}"
               @click=${() => { this.activeTab = 'pipelines'; this.loadPipelineRuns(); }}
             >
-              Pipelines
+              ${msg('Pipelines')}
             </button>
           </div>
 

@@ -5,6 +5,7 @@
 
 import { html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
+import { msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import { showConfirm } from '../../services/dialog.service.ts';
@@ -440,12 +441,12 @@ export class UiRemoteDialog extends UiRepoScopedDialogBase {
         this.remotes = result.data;
       } else {
         this.remotes = [];
-        this.error = result.error?.message ?? 'Failed to load remotes';
+        this.error = result.error?.message ?? msg('Failed to load remotes');
       }
     } catch (err) {
       if (!this.isCurrentRepoLoad(gen, targetRepo) || (this.pinnedRepoPath && targetRepo !== this.pinnedRepoPath)) return;
       this.remotes = [];
-      this.error = err instanceof Error ? err.message : 'Unknown error';
+      this.error = err instanceof Error ? err.message : msg('Unknown error');
     } finally {
       if (this.isCurrentRepoLoad(gen, targetRepo) && (!this.pinnedRepoPath || targetRepo === this.pinnedRepoPath)) {
         this.loading = false;
@@ -547,11 +548,11 @@ export class UiRemoteDialog extends UiRepoScopedDialogBase {
         await this.loadRemotes(targetRepo);
         this.dispatchRepoEvent('remotes-changed', targetRepo);
       } else if (targetRepo === this.pinnedRepoPath && this.repositoryPath === targetRepo) {
-        this.error = result.error?.message ?? 'Failed to add remote';
+        this.error = result.error?.message ?? msg('Failed to add remote');
       }
     } catch (err) {
       if (targetRepo === this.pinnedRepoPath && this.repositoryPath === targetRepo) {
-        this.error = err instanceof Error ? err.message : 'Unknown error';
+        this.error = err instanceof Error ? err.message : msg('Unknown error');
       }
     } finally {
       this.saving = false;
@@ -580,7 +581,7 @@ export class UiRemoteDialog extends UiRepoScopedDialogBase {
 
       if (!result.success) {
         if (targetRepo === this.pinnedRepoPath && this.repositoryPath === targetRepo) {
-          this.error = result.error?.message ?? 'Failed to update URL';
+          this.error = result.error?.message ?? msg('Failed to update URL');
         }
         return;
       }
@@ -604,7 +605,7 @@ export class UiRemoteDialog extends UiRepoScopedDialogBase {
           if (targetRepo === this.pinnedRepoPath && this.repositoryPath === targetRepo) {
             this.error =
               result.error?.message ??
-              (wantsPushUrl ? 'Failed to update push URL' : 'Failed to clear push URL');
+              (wantsPushUrl ? msg('Failed to update push URL') : msg('Failed to clear push URL'));
           }
           return;
         }
@@ -617,7 +618,7 @@ export class UiRemoteDialog extends UiRepoScopedDialogBase {
       this.dispatchRepoEvent('remotes-changed', targetRepo);
     } catch (err) {
       if (targetRepo === this.pinnedRepoPath && this.repositoryPath === targetRepo) {
-        this.error = err instanceof Error ? err.message : 'Unknown error';
+        this.error = err instanceof Error ? err.message : msg('Unknown error');
       }
     } finally {
       this.saving = false;
@@ -652,11 +653,11 @@ export class UiRemoteDialog extends UiRepoScopedDialogBase {
         await this.loadRemotes(targetRepo);
         this.dispatchRepoEvent('remotes-changed', targetRepo);
       } else if (targetRepo === this.pinnedRepoPath && this.repositoryPath === targetRepo) {
-        this.error = result.error?.message ?? 'Failed to rename remote';
+        this.error = result.error?.message ?? msg('Failed to rename remote');
       }
     } catch (err) {
       if (targetRepo === this.pinnedRepoPath && this.repositoryPath === targetRepo) {
-        this.error = err instanceof Error ? err.message : 'Unknown error';
+        this.error = err instanceof Error ? err.message : msg('Unknown error');
       }
     } finally {
       this.saving = false;
@@ -673,15 +674,15 @@ export class UiRemoteDialog extends UiRepoScopedDialogBase {
         silent: true,
       });
       if (result.success) {
-        showToast(`Fetched from ${remote.name}`, 'success');
+        showToast(msg(str`Fetched from ${remote.name}`), 'success');
         this.dispatchRepoEvent('remotes-changed', targetRepo);
       } else if (!gitService.isNetworkGateRefusal(result.error)) {
         // A gate refusal already announced itself, and a declined confirm is
         // the user's own decision — reporting either back is a lie.
-        showToast(`Fetch failed: ${result.error?.message ?? 'Unknown error'}`, 'error');
+        showToast(msg(str`Fetch failed: ${result.error?.message ?? msg('Unknown error')}`), 'error');
       }
     } catch (err) {
-      showToast(`Fetch failed: ${err instanceof Error ? err.message : 'Unknown error'}`, 'error');
+      showToast(msg(str`Fetch failed: ${err instanceof Error ? err.message : msg('Unknown error')}`), 'error');
     } finally {
       this.fetchingRemote = null;
     }
@@ -698,17 +699,17 @@ export class UiRemoteDialog extends UiRepoScopedDialogBase {
       if (result.success && result.data) {
         const count = result.data.branchesPruned.length;
         if (count === 0) {
-          showToast(`Nothing to prune from ${remote.name}`, 'info');
+          showToast(msg(str`Nothing to prune from ${remote.name}`), 'info');
         } else {
-          showToast(`Pruned ${count} stale tracking branch${count !== 1 ? 'es' : ''} from ${remote.name}`, 'success');
+          showToast(msg(str`Pruned ${count} stale tracking branch${count !== 1 ? 'es' : ''} from ${remote.name}`), 'success');
           await this.loadRemotes(targetRepo);
           this.dispatchRepoEvent('remotes-changed', targetRepo);
         }
       } else if (!gitService.isNetworkGateRefusal(result.error)) {
-        showToast(`Prune failed: ${result.error?.message ?? 'Unknown error'}`, 'error');
+        showToast(msg(str`Prune failed: ${result.error?.message ?? msg('Unknown error')}`), 'error');
       }
     } catch (err) {
-      showToast(`Prune failed: ${err instanceof Error ? err.message : 'Unknown error'}`, 'error');
+      showToast(msg(str`Prune failed: ${err instanceof Error ? err.message : msg('Unknown error')}`), 'error');
     } finally {
       this.pruningRemote = null;
     }
@@ -730,8 +731,8 @@ export class UiRemoteDialog extends UiRepoScopedDialogBase {
     const targetRepo = this.pinnedRepoPath || this.repositoryPath;
 
     const confirmed = await showConfirm(
-      'Remove Remote',
-      `Are you sure you want to remove the remote "${remote.name}"?\n\nThis will not delete the remote repository, only the local reference.`,
+      msg('Remove Remote'),
+      msg(str`Are you sure you want to remove the remote "${remote.name}"?\n\nThis will not delete the remote repository, only the local reference.`),
       'warning'
     );
 
@@ -753,18 +754,18 @@ export class UiRemoteDialog extends UiRepoScopedDialogBase {
       if (result.success) {
         await this.loadRemotes(targetRepo);
         this.dispatchRepoEvent('remotes-changed', targetRepo);
-        showToast(`Removed remote ${remote.name}`, 'success');
+        showToast(msg(str`Removed remote ${remote.name}`), 'success');
       } else {
         // Match the toast pattern used by sibling list-row actions
         // (handleFetchRemote, handlePruneRemote).
         showToast(
-          `Failed to remove remote: ${result.error?.message ?? 'Unknown error'}`,
+          msg(str`Failed to remove remote: ${result.error?.message ?? msg('Unknown error')}`),
           'error',
         );
       }
     } catch (err) {
       showToast(
-        `Failed to remove remote: ${err instanceof Error ? err.message : 'Unknown error'}`,
+        msg(str`Failed to remove remote: ${err instanceof Error ? err.message : msg('Unknown error')}`),
         'error',
       );
     } finally {
@@ -774,16 +775,16 @@ export class UiRemoteDialog extends UiRepoScopedDialogBase {
 
   private getTitle(): string {
     switch (this.mode) {
-      case 'add': return 'Add Remote';
-      case 'edit': return 'Edit Remote URL';
-      case 'rename': return 'Rename Remote';
-      default: return 'Remotes';
+      case 'add': return msg('Add Remote');
+      case 'edit': return msg('Edit Remote URL');
+      case 'rename': return msg('Rename Remote');
+      default: return msg('Remotes');
     }
   }
 
   private renderRemoteList() {
     if (this.loading) {
-      return html`<div class="loading">Loading remotes...</div>`;
+      return html`<div class="loading">${msg('Loading remotes...')}</div>`;
     }
 
     if (this.remotes.length === 0) {
@@ -794,9 +795,9 @@ export class UiRemoteDialog extends UiRepoScopedDialogBase {
             <line x1="2" y1="12" x2="22" y2="12"></line>
             <path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"></path>
           </svg>
-          <div>No remotes configured</div>
+          <div>${msg('No remotes configured')}</div>
           <div style="font-size: var(--font-size-xs); margin-top: var(--spacing-xs);">
-            Add a remote to push and pull changes
+            ${msg('Add a remote to push and pull changes')}
           </div>
         </div>
         ${this.error ? html`<div class="error">${this.error}</div>` : nothing}
@@ -819,13 +820,13 @@ export class UiRemoteDialog extends UiRepoScopedDialogBase {
               <div class="remote-name">${remote.name}</div>
               <div class="remote-url" title="${remote.url}">${remote.url}</div>
               ${remote.pushUrl && remote.pushUrl !== remote.url ? html`
-                <div class="remote-url" title="Push: ${remote.pushUrl}">Push: ${remote.pushUrl}</div>
+                <div class="remote-url" title=${msg(str`Push: ${remote.pushUrl}`)}>${msg('Push:')} ${remote.pushUrl}</div>
               ` : nothing}
             </div>
             <div class="remote-actions">
               <button
                 class="action-btn"
-                title="Fetch"
+                title=${msg('Fetch')}
                 ?disabled=${this.fetchingRemote === remote.name}
                 @click=${() => this.handleFetchRemote(remote)}
               >
@@ -837,7 +838,7 @@ export class UiRemoteDialog extends UiRepoScopedDialogBase {
               </button>
               <button
                 class="action-btn"
-                title="Prune stale tracking branches"
+                title=${msg('Prune stale tracking branches')}
                 ?disabled=${this.pruningRemote === remote.name}
                 @click=${() => this.handlePruneRemote(remote)}
               >
@@ -851,7 +852,7 @@ export class UiRemoteDialog extends UiRepoScopedDialogBase {
               </button>
               <button
                 class="action-btn"
-                title="Edit URL"
+                title=${msg('Edit URL')}
                 @click=${() => this.startEdit(remote)}
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -860,7 +861,7 @@ export class UiRemoteDialog extends UiRepoScopedDialogBase {
               </button>
               <button
                 class="action-btn"
-                title="Rename"
+                title=${msg('Rename')}
                 @click=${() => this.startRename(remote)}
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -870,7 +871,7 @@ export class UiRemoteDialog extends UiRepoScopedDialogBase {
               </button>
               <button
                 class="action-btn danger"
-                title="Remove"
+                title=${msg('Remove')}
                 ?disabled=${this.removingRemote === remote.name}
                 @click=${() => this.handleRemove(remote)}
               >
@@ -890,7 +891,7 @@ export class UiRemoteDialog extends UiRepoScopedDialogBase {
     return html`
       <div class="form">
         <div class="form-group">
-          <label class="form-label">Name</label>
+          <label class="form-label">${msg('Name')}</label>
           <input
             type="text"
             class="form-input"
@@ -898,10 +899,10 @@ export class UiRemoteDialog extends UiRepoScopedDialogBase {
             .value=${this.formName}
             @input=${(e: Event) => { this.formName = (e.target as HTMLInputElement).value; }}
           />
-          <div class="form-hint">A short name to identify this remote</div>
+          <div class="form-hint">${msg('A short name to identify this remote')}</div>
         </div>
         <div class="form-group">
-          <label class="form-label">URL</label>
+          <label class="form-label">${msg('URL')}</label>
           <input
             type="text"
             class="form-input mono"
@@ -909,7 +910,7 @@ export class UiRemoteDialog extends UiRepoScopedDialogBase {
             .value=${this.formUrl}
             @input=${(e: Event) => { this.formUrl = (e.target as HTMLInputElement).value; }}
           />
-          <div class="form-hint">HTTPS or SSH URL of the remote repository</div>
+          <div class="form-hint">${msg('HTTPS or SSH URL of the remote repository')}</div>
         </div>
         ${this.error ? html`<div class="error">${this.error}</div>` : nothing}
       </div>
@@ -920,7 +921,7 @@ export class UiRemoteDialog extends UiRepoScopedDialogBase {
     return html`
       <div class="form">
         <div class="form-group">
-          <label class="form-label">Fetch URL</label>
+          <label class="form-label">${msg('Fetch URL')}</label>
           <input
             type="text"
             class="form-input mono"
@@ -929,15 +930,15 @@ export class UiRemoteDialog extends UiRepoScopedDialogBase {
           />
         </div>
         <div class="form-group">
-          <label class="form-label">Push URL (optional)</label>
+          <label class="form-label">${msg('Push URL (optional)')}</label>
           <input
             type="text"
             class="form-input mono"
-            placeholder="Same as fetch URL if empty"
+            placeholder=${msg('Same as fetch URL if empty')}
             .value=${this.formPushUrl}
             @input=${(e: Event) => { this.formPushUrl = (e.target as HTMLInputElement).value; }}
           />
-          <div class="form-hint">Set a different URL for push operations</div>
+          <div class="form-hint">${msg('Set a different URL for push operations')}</div>
         </div>
         ${this.error ? html`<div class="error">${this.error}</div>` : nothing}
       </div>
@@ -948,7 +949,7 @@ export class UiRemoteDialog extends UiRepoScopedDialogBase {
     return html`
       <div class="form">
         <div class="form-group">
-          <label class="form-label">New Name</label>
+          <label class="form-label">${msg('New Name')}</label>
           <input
             type="text"
             class="form-input"
@@ -975,7 +976,7 @@ export class UiRemoteDialog extends UiRepoScopedDialogBase {
       return html`
         <div class="footer-left"></div>
         <button class="btn btn-primary" @click=${this.startAdd}>
-          Add Remote
+          ${msg('Add Remote')}
         </button>
       `;
     }
@@ -993,13 +994,13 @@ export class UiRemoteDialog extends UiRepoScopedDialogBase {
         : () => this.handleSaveUrl();
 
     return html`
-      <button class="btn btn-secondary" @click=${this.resetForm}>Cancel</button>
+      <button class="btn btn-secondary" @click=${this.resetForm}>${msg('Cancel')}</button>
       <button
         class="btn btn-primary"
         ?disabled=${!canSave || this.saving}
         @click=${handleSave}
       >
-        ${this.saving ? 'Saving...' : 'Save'}
+        ${this.saving ? msg('Saving...') : msg('Save')}
       </button>
     `;
   }

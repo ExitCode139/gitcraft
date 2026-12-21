@@ -14,6 +14,7 @@
 
 import { LitElement, html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { keyboardService, type Shortcut, type ShortcutBinding } from '../../services/keyboard.service.ts';
 import { showConfirm } from '../../services/dialog.service.ts';
@@ -362,7 +363,7 @@ export class UiKeyboardShortcutsDialog extends LitElement {
         this.recordedBinding = null;
         this.conflictError = null;
       } else {
-        this.conflictError = 'This key combination is already in use';
+        this.conflictError = msg('This key combination is already in use');
         // Show the attempted binding briefly
         this.recordedBinding = binding;
         setTimeout(() => {
@@ -404,8 +405,8 @@ export class UiKeyboardShortcutsDialog extends LitElement {
 
   private async resetAllBindings(): Promise<void> {
     const confirmed = await showConfirm(
-      'Reset Keyboard Shortcuts',
-      'Reset all keyboard shortcuts to their default bindings?'
+      msg('Reset Keyboard Shortcuts'),
+      msg('Reset all keyboard shortcuts to their default bindings?')
     );
     if (confirmed) {
       keyboardService.resetAllBindings();
@@ -470,7 +471,7 @@ export class UiKeyboardShortcutsDialog extends LitElement {
     const keys = this.formatKeyCombo(shortcut);
     return html`
       <div class="shortcut-row">
-        <span class="shortcut-description">${shortcut.description}</span>
+        <span class="shortcut-description">${shortcut.description()}</span>
         <div class="shortcut-keys">
           ${keys.map((key, i) => html`
             <span class="key">${key}</span>
@@ -485,7 +486,7 @@ export class UiKeyboardShortcutsDialog extends LitElement {
     id: string;
     binding: ShortcutBinding;
     defaultBinding: ShortcutBinding;
-    description: string;
+    description: () => string;
     category: string;
     isCustomized: boolean;
   }) {
@@ -495,17 +496,17 @@ export class UiKeyboardShortcutsDialog extends LitElement {
 
     return html`
       <div class="shortcut-row ${item.isCustomized ? 'customized' : ''}">
-        <span class="shortcut-description">${item.description}</span>
+        <span class="shortcut-description">${item.description()}</span>
         <div class="shortcut-actions" style="display: flex; align-items: center;">
           <button
             type="button"
             class="shortcut-keys editable ${isEditing ? 'recording' : ''}"
             @click=${() => this.startEditing(item.id)}
-            title="Click or press Enter to change shortcut"
-            aria-label="Change shortcut for ${item.description}"
+            title=${msg('Click or press Enter to change shortcut')}
+            aria-label=${msg(str`Change shortcut for ${item.description()}`)}
           >
             ${isEditing ? html`
-              <span class="key recording-hint">Press a key... (Esc to cancel)</span>
+              <span class="key recording-hint">${msg('Press a key... (Esc to cancel)')}</span>
             ` : keys.map((key, i) => html`
               <span class="key">${key}</span>
               ${i < keys.length - 1 ? html`<span class="key-separator"></span>` : ''}
@@ -515,7 +516,7 @@ export class UiKeyboardShortcutsDialog extends LitElement {
             <button
               class="reset-btn"
               @click=${(e: Event) => { e.stopPropagation(); this.resetBinding(item.id); }}
-              title="Reset to default"
+              title=${msg('Reset to default')}
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
@@ -575,11 +576,11 @@ export class UiKeyboardShortcutsDialog extends LitElement {
     const categories = Array.from(byCategory.entries());
 
     return html`
-      <ui-modal .open=${this.open} modalTitle="Keyboard Shortcuts" @close=${this.handleModalClose}>
+      <ui-modal .open=${this.open} .modalTitle=${msg('Keyboard Shortcuts')} @close=${this.handleModalClose}>
         ${hasCustomBindings ? html`
           <div class="body-actions">
             <button class="reset-all-btn" @click=${this.resetAllBindings}>
-              Reset All
+              ${msg('Reset All')}
             </button>
           </div>
         ` : ''}
@@ -597,34 +598,34 @@ export class UiKeyboardShortcutsDialog extends LitElement {
 
           ${this.vimMode ? html`
             <div class="category">
-              <div class="category-title">Vim Mode (not customizable)</div>
+              <div class="category-title">${msg('Vim Mode (not customizable)')}</div>
               <div class="shortcuts-list">
                 <div class="shortcut-row">
-                  <span class="shortcut-description">Previous commit</span>
+                  <span class="shortcut-description">${msg('Previous commit')}</span>
                   <div class="shortcut-keys"><span class="key">K</span></div>
                 </div>
                 <div class="shortcut-row">
-                  <span class="shortcut-description">Next commit</span>
+                  <span class="shortcut-description">${msg('Next commit')}</span>
                   <div class="shortcut-keys"><span class="key">J</span></div>
                 </div>
                 <div class="shortcut-row">
-                  <span class="shortcut-description">First commit</span>
+                  <span class="shortcut-description">${msg('First commit')}</span>
                   <div class="shortcut-keys">
                     <span class="key">G</span><span class="key">G</span>
                   </div>
                 </div>
                 <div class="shortcut-row">
-                  <span class="shortcut-description">Last commit</span>
+                  <span class="shortcut-description">${msg('Last commit')}</span>
                   <div class="shortcut-keys">
                     <span class="key">Shift</span><span class="key">G</span>
                   </div>
                 </div>
                 <div class="shortcut-row">
-                  <span class="shortcut-description">Search</span>
+                  <span class="shortcut-description">${msg('Search')}</span>
                   <div class="shortcut-keys"><span class="key">/</span></div>
                 </div>
                 <div class="shortcut-row">
-                  <span class="shortcut-description">Open selection</span>
+                  <span class="shortcut-description">${msg('Open selection')}</span>
                   <div class="shortcut-keys"><span class="key">o</span></div>
                 </div>
               </div>
@@ -636,32 +637,32 @@ export class UiKeyboardShortcutsDialog extends LitElement {
           of the section. Verified against ui-diff-view local keydown handler
           and ui-commit-list Ctrl+C copy-sha. -->
           <div class="category">
-            <div class="category-title">Within views</div>
+            <div class="category-title">${msg('Within views')}</div>
             <div class="shortcuts-list">
               <div class="shortcut-row">
-                <span class="shortcut-description">Next hunk (diff)</span>
+                <span class="shortcut-description">${msg('Next hunk (diff)')}</span>
                 <div class="shortcut-keys">
                   <span class="key">]</span><span class="key-separator"></span>
                   <span class="key">Alt</span><span class="key">↓</span>
                 </div>
               </div>
               <div class="shortcut-row">
-                <span class="shortcut-description">Previous hunk (diff)</span>
+                <span class="shortcut-description">${msg('Previous hunk (diff)')}</span>
                 <div class="shortcut-keys">
                   <span class="key">[</span><span class="key-separator"></span>
                   <span class="key">Alt</span><span class="key">↑</span>
                 </div>
               </div>
               <div class="shortcut-row">
-                <span class="shortcut-description">Stage current hunk (diff)</span>
+                <span class="shortcut-description">${msg('Stage current hunk (diff)')}</span>
                 <div class="shortcut-keys"><span class="key">s</span></div>
               </div>
               <div class="shortcut-row">
-                <span class="shortcut-description">Unstage current hunk (diff)</span>
+                <span class="shortcut-description">${msg('Unstage current hunk (diff)')}</span>
                 <div class="shortcut-keys"><span class="key">u</span></div>
               </div>
               <div class="shortcut-row">
-                <span class="shortcut-description">Copy commit SHA (commit list)</span>
+                <span class="shortcut-description">${msg('Copy commit SHA (commit list)')}</span>
                 <div class="shortcut-keys">
                   <span class="key">Ctrl</span><span class="key">C</span>
                 </div>
@@ -671,11 +672,11 @@ export class UiKeyboardShortcutsDialog extends LitElement {
         </div>
 
         <div slot="footer" class="footer">
-          <span>Select a shortcut to edit • Press <span class="key">Esc</span> to cancel</span>
+          <span>${msg('Select a shortcut to edit • Press ')}<span class="key">Esc</span>${msg(' to cancel')}</span>
           <div class="vim-toggle">
-            <label @click=${this.toggleVimMode}>Vim-style navigation</label>
+            <label @click=${this.toggleVimMode}>${msg('Vim-style navigation')}</label>
             <ui-toggle
-              label="Vim-style navigation"
+              .label=${msg('Vim-style navigation')}
               .checked=${this.vimMode}
               @change=${this.toggleVimMode}
             ></ui-toggle>
