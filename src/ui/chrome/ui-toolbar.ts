@@ -21,6 +21,7 @@
  */
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { icon } from '../icons.ts';
 import { repositoryStore, type OpenRepository } from '../../stores/index.ts';
@@ -529,21 +530,21 @@ export class UiToolbar extends LitElement {
         </span>
         <span class="repo-badges">
           ${ab && (ab.ahead > 0 || ab.behind > 0)
-            ? html`<span title="${ab.ahead} ahead, ${ab.behind} behind upstream"
+            ? html`<span title=${msg(str`${ab.ahead} ahead, ${ab.behind} behind upstream`)}
                 >${ab.ahead > 0 ? html`<span>↑${ab.ahead}</span>` : nothing}${ab.behind > 0
                   ? html`<span>↓${ab.behind}</span>`
                   : nothing}</span
               >`
             : nothing}
           ${dirty
-            ? html`<span class="repo-dirty" title="Uncommitted changes" aria-label="Uncommitted changes"></span>`
+            ? html`<span class="repo-dirty" title=${msg('Uncommitted changes')} aria-label=${msg('Uncommitted changes')}></span>`
             : nothing}
         </span>
         <button
           class="repo-close"
           data-action="close"
-          title="Close this repository"
-          aria-label=${`Close ${repo.repository.name}`}
+          title=${msg('Close this repository')}
+          aria-label=${msg(str`Close ${repo.repository.name}`)}
           @click=${(e: Event) => this.handleCloseRepo(e, repo.repository.path)}
         >
           ×
@@ -583,10 +584,10 @@ export class UiToolbar extends LitElement {
     const repo = this.activeRepo;
     const path = repo?.repository.path;
     const shortcut = this.remoteShortcut(op);
-    const name = { fetch: 'Fetch', pull: 'Pull', push: 'Push' }[op];
+    const name = { fetch: msg('Fetch'), pull: msg('Pull'), push: msg('Push') }[op];
 
     if (!repo) {
-      return { disabled: true, idle: false, count: 0, label: `${name} — open a repository first` };
+      return { disabled: true, idle: false, count: 0, label: msg(str`${name} — open a repository first`) };
     }
     if (knownToHaveNoRemote(repo)) {
       return { disabled: true, idle: false, count: 0, label: noRemoteButtonLabel(name) };
@@ -602,10 +603,10 @@ export class UiToolbar extends LitElement {
       // tooltip never claims a push is running during a fetch.
       const reason =
         running === op
-          ? `${name} already in progress…`
+          ? msg(str`${name} already in progress…`)
           : running !== undefined
-            ? `${name} — a ${running} is already running in this repository`
-            : `${name} — an operation is already running in this repository`;
+            ? msg(str`${name} — a ${running} is already running in this repository`)
+            : msg(str`${name} — an operation is already running in this repository`);
       return { disabled: true, idle: false, count: 0, label: reason };
     }
 
@@ -615,7 +616,7 @@ export class UiToolbar extends LitElement {
     const branch = repo.currentBranch?.shorthand ?? 'HEAD';
 
     if (op === 'fetch') {
-      return { disabled: false, idle: false, count: 0, label: `Fetch from remote (${shortcut})` };
+      return { disabled: false, idle: false, count: 0, label: msg(str`Fetch from remote (${shortcut})`) };
     }
     if (op === 'pull') {
       return {
@@ -624,8 +625,8 @@ export class UiToolbar extends LitElement {
         count: behind,
         label:
           behind > 0
-            ? `Pull ${behind} incoming commit${behind === 1 ? '' : 's'} into ${branch} (${shortcut})`
-            : `Pull from remote — nothing to pull right now (${shortcut})`,
+            ? msg(str`Pull ${behind} incoming commit${behind === 1 ? '' : 's'} into ${branch} (${shortcut})`)
+            : msg(str`Pull from remote — nothing to pull right now (${shortcut})`),
       };
     }
     // Push. A branch with no upstream has no ahead count and is never "up to
@@ -636,7 +637,7 @@ export class UiToolbar extends LitElement {
         disabled: false,
         idle: false,
         count: 0,
-        label: `Push ${branch} to remote — it has no upstream yet (${shortcut})`,
+        label: msg(str`Push ${branch} to remote — it has no upstream yet (${shortcut})`),
       };
     }
     return {
@@ -645,8 +646,8 @@ export class UiToolbar extends LitElement {
       count: ahead,
       label:
         ahead > 0
-          ? `Push ${ahead} local commit${ahead === 1 ? '' : 's'} from ${branch} (${shortcut})`
-          : `Push to remote — nothing to push (${shortcut})`,
+          ? msg(str`Push ${ahead} local commit${ahead === 1 ? '' : 's'} from ${branch} (${shortcut})`)
+          : msg(str`Push to remote — nothing to push (${shortcut})`),
     };
   }
 
@@ -660,7 +661,7 @@ export class UiToolbar extends LitElement {
   private handleRemoteAction(op: RemoteOp): void {
     const repo = this.activeRepo;
     if (!repo) {
-      showToast('Please open a repository first', 'warning');
+      showToast(msg('Please open a repository first'), 'warning');
       return;
     }
     if (knownToHaveNoRemote(repo)) {
@@ -735,12 +736,12 @@ export class UiToolbar extends LitElement {
   render() {
     const active = this.activeRepo;
     return html`
-      <div class="toolbar" role="toolbar" aria-label="Main toolbar">
+      <div class="toolbar" role="toolbar" aria-label=${msg('Main toolbar')}>
         <button
           class="tb-btn"
           data-nav="back"
-          title="Back (Alt+Left)"
-          aria-label="Back"
+          title=${msg('Back (Alt+Left)')}
+          aria-label=${msg('Back')}
           ?disabled=${!this.canGoBack}
           @click=${() => this.emitIcon('nav-back')}
         >
@@ -749,8 +750,8 @@ export class UiToolbar extends LitElement {
         <button
           class="tb-btn"
           data-nav="forward"
-          title="Forward (Alt+Right)"
-          aria-label="Forward"
+          title=${msg('Forward (Alt+Right)')}
+          aria-label=${msg('Forward')}
           ?disabled=${!this.canGoForward}
           @click=${() => this.emitIcon('nav-forward')}
         >
@@ -760,7 +761,7 @@ export class UiToolbar extends LitElement {
         <div class="tb-sep"></div>
         <div class="search-box">
           ${icon('search', 13)}
-          <input type="text" placeholder="Search commits…" aria-label="Search commits" @input=${this.handleSearchInput} />
+          <input type="text" placeholder=${msg('Search commits…')} aria-label=${msg('Search commits')} @input=${this.handleSearchInput} />
         </div>
 
         <div class="tb-sep"></div>
@@ -773,8 +774,8 @@ export class UiToolbar extends LitElement {
         <button
           class="icon-btn"
           data-icon="settings"
-          title="Settings"
-          aria-label="Settings"
+          title=${msg('Settings')}
+          aria-label=${msg('Settings')}
           @click=${() => this.emitIcon('open-settings')}
         >
           ${icon('settings', 15)}
@@ -782,8 +783,8 @@ export class UiToolbar extends LitElement {
         <button
           class="icon-btn"
           data-icon="palette"
-          title="Command palette (Ctrl+P)"
-          aria-label="Command palette"
+          title=${msg('Command palette (Ctrl+P)')}
+          aria-label=${msg('Command palette')}
           @click=${() => this.emitIcon('open-command-palette')}
         >
           ${icon('square-terminal', 15)}
@@ -791,8 +792,8 @@ export class UiToolbar extends LitElement {
         <button
           class="icon-btn"
           data-icon="profiles"
-          title="Profiles"
-          aria-label="Profiles"
+          title=${msg('Profiles')}
+          aria-label=${msg('Profiles')}
           @click=${() => this.emitIcon('open-profile-manager')}
         >
           ${icon('user', 15)}
@@ -800,8 +801,8 @@ export class UiToolbar extends LitElement {
         <button
           class="icon-btn"
           data-icon="accounts"
-          title="Accounts"
-          aria-label="Accounts"
+          title=${msg('Accounts')}
+          aria-label=${msg('Accounts')}
           @click=${() => this.emitIcon('manage-accounts')}
         >
           ${icon('shield', 15)}
@@ -812,14 +813,14 @@ export class UiToolbar extends LitElement {
         <div class="chip-wrap">
           <button
             class="repo-chip"
-            title=${active?.repository.path ?? 'Open a repository'}
+            title=${active?.repository.path ?? msg('Open a repository')}
             aria-haspopup="menu"
             aria-expanded=${this.dropOpen ? 'true' : 'false'}
             @click=${this.toggleDrop}
           >
             ${icon('folder', 15)}
             <span class="chip-label">
-              ${active ? active.repository.name : 'Open Repository'}
+              ${active ? active.repository.name : msg('Open Repository')}
             </span>
             ${icon('chevron-down', 11)}
           </button>
@@ -829,7 +830,7 @@ export class UiToolbar extends LitElement {
                 <div
                   class="repo-drop"
                   role="menu"
-                  aria-label="Open repositories"
+                  aria-label=${msg('Open repositories')}
                   tabindex="-1"
                   @keydown=${this.handleDropKeydown}
                 >
@@ -844,7 +845,7 @@ export class UiToolbar extends LitElement {
                       );
                     }}
                   >
-                    Open Repository…
+                    ${msg('Open Repository…')}
                   </button>
                   <button
                     class="drop-action"
@@ -853,7 +854,7 @@ export class UiToolbar extends LitElement {
                       this.handleCloneRepo();
                     }}
                   >
-                    Clone Repository…
+                    ${msg('Clone Repository…')}
                   </button>
                   <button
                     class="drop-action"
@@ -862,7 +863,7 @@ export class UiToolbar extends LitElement {
                       this.handleInitRepo();
                     }}
                   >
-                    New Repository…
+                    ${msg('New Repository…')}
                   </button>
                   <div class="drop-sep"></div>
                   <button
@@ -870,21 +871,21 @@ export class UiToolbar extends LitElement {
                     ?disabled=${this.openRepositories.length < 2}
                     @click=${this.handleCloseOthers}
                   >
-                    Close Others
+                    ${msg('Close Others')}
                   </button>
                   <button
                     class="drop-action"
                     ?disabled=${this.activeIndex >= this.openRepositories.length - 1}
                     @click=${this.handleCloseTabsToRight}
                   >
-                    Close Tabs to the Right
+                    ${msg('Close Tabs to the Right')}
                   </button>
                   <button
                     class="drop-action"
                     ?disabled=${this.openRepositories.length === 0}
                     @click=${this.handleCloseAll}
                   >
-                    Close All
+                    ${msg('Close All')}
                   </button>
                 </div>
               `

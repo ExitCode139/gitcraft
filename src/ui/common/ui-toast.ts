@@ -21,6 +21,7 @@
 
 import { LitElement, html, css } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
+import { msg } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { uiStore, type Toast } from '../../stores/ui.store.ts';
 
@@ -265,7 +266,7 @@ export class UiToast extends LitElement {
             <button
               class="toast-close"
               @click=${() => this.handleClose(toast.id)}
-              title="Dismiss"
+              title=${msg('Dismiss')}
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <line x1="18" y1="6" x2="6" y2="18"></line>

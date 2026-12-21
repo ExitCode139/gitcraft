@@ -9,6 +9,7 @@
  */
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
+import { msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 
 @customElement('ui-statusbar')
@@ -72,7 +73,7 @@ export class UiStatusbar extends LitElement {
     const ab = this.aheadCount > 0 || this.behindCount > 0;
     return html`
       <footer class="statusbar">
-        <span class="s-branch" title="Current branch">
+        <span class="s-branch" title=${msg('Current branch')}>
           <svg
             width="12"
             height="12"
@@ -90,7 +91,7 @@ export class UiStatusbar extends LitElement {
           ${this.headRef ?? 'HEAD'}
         </span>
         ${ab
-          ? html`<span class="s-counts" title="Divergence from upstream">
+          ? html`<span class="s-counts" title=${msg('Divergence from upstream')}>
               ${this.aheadCount > 0
                 ? html`<span class="s-ahead">↑${this.aheadCount}</span>`
                 : nothing}
@@ -100,8 +101,8 @@ export class UiStatusbar extends LitElement {
             </span>`
           : nothing}
         ${this.dirtyCount > 0
-          ? html`<span class="s-counts" title="Uncommitted changes"
-              >${this.dirtyCount} uncommitted</span
+          ? html`<span class="s-counts" title=${msg('Uncommitted changes')}
+              >${msg(str`${this.dirtyCount} uncommitted`)}</span
             >`
           : nothing}
         <span class="spacer"></span>

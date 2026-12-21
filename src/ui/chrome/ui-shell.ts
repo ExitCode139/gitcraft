@@ -1,6 +1,7 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, state, query } from 'lit/decorators.js';
-import { localized, msg } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
+import { getLocale } from '../../i18n/index.ts';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { repositoryStore, uiStore, type OpenRepository } from '../../stores/index.ts';
 import {
@@ -74,9 +75,13 @@ const REBASE_STATES: readonly RepositoryState[] = ['rebase', 'rebase-interactive
  *
  * Matches the label ui-command-palette gives every branch entry
  * ("Switch to <branch>"), so a prefix match puts them all above every other
- * command. Kept as a constant so the two cannot drift silently.
+ * command. Kept as ONE source so the two cannot drift silently.
+ *
+ * A function, not a module-level const: the label goes through msg(), and a
+ * module-evaluated msg() result would freeze in the startup locale after a
+ * language switch.
  */
-const SWITCH_BRANCH_PALETTE_QUERY = 'Switch to ';
+const SWITCH_BRANCH_PALETTE_QUERY = (): string => msg('Switch to ');
 
 /**
  * How a repository state reads in user-facing prose.
@@ -1407,7 +1412,7 @@ export class AppShell extends LitElement {
     const repoPath = repo.repository.path;
     const result = await gitService.getStacks(repoPath);
     if (!result.success) {
-      showToast(`Could not read stacks: ${result.error?.message ?? 'Unknown error'}`, 'error');
+      showToast(msg(str`Could not read stacks: ${result.error?.message ?? msg('Unknown error')}`), 'error');
       return;
     }
     const step = stackStep(result.data ?? [], repo.currentBranch?.name ?? null, direction);
@@ -1429,27 +1434,27 @@ export class AppShell extends LitElement {
     if (!repoPath) return;
     const last = await gitService.getLastRecompose(repoPath);
     if (!last.success) {
-      showToast(`Could not check the last recompose: ${last.error?.message ?? 'Unknown error'}`, 'error');
+      showToast(msg(str`Could not check the last recompose: ${last.error?.message ?? msg('Unknown error')}`), 'error');
       return;
     }
     if (!last.data) {
-      showToast('There is no recompose to undo (or the branch has moved on since)', 'info');
+      showToast(msg('There is no recompose to undo (or the branch has moved on since)'), 'info');
       return;
     }
     const record = last.data;
     const confirmed = await showConfirm(
-      'Undo recompose',
-      `Put ${record.branch} back to how it was before the last recompose (${record.before.slice(0, 7)})?`,
+      msg('Undo recompose'),
+      msg(str`Put ${record.branch} back to how it was before the last recompose (${record.before.slice(0, 7)})?`),
       'warning',
     );
     if (!confirmed) return;
     await this.runRefExclusive(repoPath, async () => {
       const result = await gitService.undoRecompose(repoPath);
       if (result.success) {
-        showToast(`Restored ${record.branch} to before the recompose`, 'success');
+        showToast(msg(str`Restored ${record.branch} to before the recompose`), 'success');
         this.refreshConflictDialogRepo(repoPath);
       } else {
-        showToast(`Undo failed: ${result.error?.message ?? 'Unknown error'}`, 'error');
+        showToast(msg(str`Undo failed: ${result.error?.message ?? msg('Unknown error')}`), 'error');
       }
     });
   }
@@ -1835,14 +1840,14 @@ export class AppShell extends LitElement {
       !repositoryStore.getState().openRepositories.some((r) => r.repository.path === repoPath)
     ) {
       showToast(
-        'Conflicts were detected in a repository whose tab was closed — reopen it to resolve them',
+        msg('Conflicts were detected in a repository whose tab was closed — reopen it to resolve them'),
         'warning',
       );
       return;
     }
     if (dialogs.isOpen('conflict')) {
       showToast(
-        'A conflict resolution is already in progress — finish or close it first',
+        msg('A conflict resolution is already in progress — finish or close it first'),
         'warning',
       );
       return;
@@ -1920,7 +1925,7 @@ export class AppShell extends LitElement {
     const repoPath = customEvent.detail.repositoryPath;
     if (repoPath && this.activeRepository?.repository.path !== repoPath) {
       showToast(
-        'Repository changed — switch back to that repository tab to view this commit in the graph',
+        msg('Repository changed — switch back to that repository tab to view this commit in the graph'),
         'info',
         4000,
       );
@@ -2001,7 +2006,7 @@ export class AppShell extends LitElement {
       ) {
         this.closeConflictDialog();
         showToast(
-          'The repository tab was closed — reopen it to continue resolving its conflicts',
+          msg('The repository tab was closed — reopen it to continue resolving its conflicts'),
           'warning',
         );
       }
@@ -2029,135 +2034,135 @@ export class AppShell extends LitElement {
         hostHasRepositories: state.openRepositories.length > 0,
         entries: {
           'ui-cherry-pick-dialog': {
-            dismissed: 'cherry-pick cancelled',
-            running: 'cherry-pick',
+            dismissed: msg('cherry-pick cancelled'),
+            running: msg('cherry-pick'),
           },
           'ui-interactive-rebase-dialog': {
-            dismissed: 'interactive rebase cancelled',
-            running: 'interactive rebase',
+            dismissed: msg('interactive rebase cancelled'),
+            running: msg('interactive rebase'),
           },
           // create-branch even moves HEAD via checkout, so a "cancelled" it did
           // not honour is a silent mutation of a repo not in the tab bar.
           'ui-create-tag-dialog': {
-            dismissed: 'tag creation cancelled',
-            running: 'tag creation',
+            dismissed: msg('tag creation cancelled'),
+            running: msg('tag creation'),
           },
           'ui-create-branch-dialog': {
-            dismissed: 'branch creation cancelled',
-            running: 'branch creation',
+            dismissed: msg('branch creation cancelled'),
+            running: msg('branch creation'),
           },
           'ui-clean-dialog': {
-            dismissed: 'clean cancelled',
-            running: 'clean',
+            dismissed: msg('clean cancelled'),
+            running: msg('clean'),
             clearFlag: () => { dialogs.close('clean'); },
           },
           // No clearFlag: this dialog owns its own open state via open()/close(),
           // like ui-create-branch-dialog.
           'ui-export-import-dialog': {
-            dismissed: 'export/import cancelled',
-            running: 'patch/bundle operation',
+            dismissed: msg('export/import cancelled'),
+            running: msg('patch/bundle operation'),
           },
           'ui-start-agent-dialog': {
-            dismissed: 'agent task cancelled',
-            running: 'agent worktree setup',
+            dismissed: msg('agent task cancelled'),
+            running: msg('agent worktree setup'),
             clearFlag: () => { dialogs.close('startAgent'); },
           },
           'ui-change-feed-dialog': {
-            dismissed: 'agent change feed closed',
-            running: 'accept/revert of an agent change',
+            dismissed: msg('agent change feed closed'),
+            running: msg('accept/revert of an agent change'),
             clearFlag: () => { dialogs.close('changeFeed'); },
           },
           'ui-agent-sessions-dialog': {
-            dismissed: 'agent sessions closed',
-            running: 'agent session refresh',
+            dismissed: msg('agent sessions closed'),
+            running: msg('agent session refresh'),
             clearFlag: () => { dialogs.close('agentSessions'); },
           },
           'ui-checkpoints-dialog': {
-            dismissed: 'checkpoints closed',
-            running: 'checkpoint restore',
+            dismissed: msg('checkpoints closed'),
+            running: msg('checkpoint restore'),
             clearFlag: () => { dialogs.close('checkpoints'); },
           },
           'ui-commit-composer-dialog': {
-            dismissed: 'commit composer closed',
-            running: 'recompose',
+            dismissed: msg('commit composer closed'),
+            running: msg('recompose'),
             clearFlag: () => { dialogs.close('commitComposer'); },
           },
           'ui-reflog-dialog': {
-            dismissed: 'undo history closed',
-            running: 'reset',
+            dismissed: msg('undo history closed'),
+            running: msg('reset'),
             clearFlag: () => { dialogs.close('reflog'); },
           },
           // Read-only: it never reports work in flight, so the sweep always
           // takes the dismissal branch here.
           'ui-describe-dialog': {
-            dismissed: 'describe closed',
-            running: 'describe',
+            dismissed: msg('describe closed'),
+            running: msg('describe'),
           },
           'ui-compare-branches-dialog': {
-            dismissed: 'branch comparison closed',
-            running: 'branch comparison',
+            dismissed: msg('branch comparison closed'),
+            running: msg('branch comparison'),
           },
           'ui-search-dialog': {
-            dismissed: 'search closed',
-            running: 'search',
+            dismissed: msg('search closed'),
+            running: msg('search'),
             clearFlag: () => { dialogs.close('search'); },
           },
           'ui-remote-dialog': {
-            dismissed: 'remote management closed',
-            running: 'remote update',
+            dismissed: msg('remote management closed'),
+            running: msg('remote update'),
             clearFlag: () => { dialogs.close('remotes'); },
           },
           // Closing this one DESTROYS the element (its render block is gated on
           // the repositoryHealth dialog), so it implements closeWhenIdle() and the
           // sweep hands the close over rather than orphaning a running gc.
           'ui-repository-health-dialog': {
-            dismissed: 'repository health closed',
-            running: 'maintenance operation',
+            dismissed: msg('repository health closed'),
+            running: msg('maintenance operation'),
             clearFlag: () => { dialogs.close('repositoryHealth'); },
           },
           'ui-worktree-dialog': {
-            dismissed: 'worktrees closed',
-            running: 'worktree removal',
+            dismissed: msg('worktrees closed'),
+            running: msg('worktree removal'),
             clearFlag: () => { dialogs.close('worktrees'); },
           },
           'ui-submodule-dialog': {
-            dismissed: 'submodules closed',
-            running: 'submodule removal',
+            dismissed: msg('submodules closed'),
+            running: msg('submodule removal'),
             clearFlag: () => { dialogs.close('submodules'); },
           },
           'ui-lfs-dialog': {
-            dismissed: 'Git LFS closed',
-            running: 'LFS prune',
+            dismissed: msg('Git LFS closed'),
+            running: msg('LFS prune'),
             clearFlag: () => { dialogs.close('lfs'); },
           },
           'ui-gpg-dialog': {
-            dismissed: 'signing settings closed',
-            running: 'signing update',
+            dismissed: msg('signing settings closed'),
+            running: msg('signing update'),
             clearFlag: () => { dialogs.close('gpg'); },
           },
           'ui-config-dialog': {
-            dismissed: 'configuration closed',
-            running: 'configuration save',
+            dismissed: msg('configuration closed'),
+            running: msg('configuration save'),
             clearFlag: () => { dialogs.close('config'); },
           },
           'ui-credentials-dialog': {
-            dismissed: 'credentials closed',
-            running: 'credential test',
+            dismissed: msg('credentials closed'),
+            running: msg('credential test'),
             clearFlag: () => { dialogs.close('credentials'); },
           },
           'ui-hooks-dialog': {
-            dismissed: 'hooks closed',
-            running: 'hook save',
+            dismissed: msg('hooks closed'),
+            running: msg('hook save'),
             clearFlag: () => { dialogs.close('hooks'); },
           },
           'ui-gitignore-dialog': {
-            dismissed: 'ignore rules closed',
-            running: 'ignore rule update',
+            dismissed: msg('ignore rules closed'),
+            running: msg('ignore rule update'),
             clearFlag: () => { dialogs.close('gitignore'); },
           },
           'ui-changelog-dialog': {
-            dismissed: 'changelog closed',
-            running: 'changelog generation',
+            dismissed: msg('changelog closed'),
+            running: msg('changelog generation'),
           },
         },
       });
@@ -2452,7 +2457,7 @@ export class AppShell extends LitElement {
       // reflog (Q-P3-4); undo-last-action remains palette-only.
       createTag: this.requiresRepository(() => this.createTagDialog?.open()),
       switchBranch: this.requiresRepository(() => {
-        void this.openCommandPalette(SWITCH_BRANCH_PALETTE_QUERY);
+        void this.openCommandPalette(SWITCH_BRANCH_PALETTE_QUERY());
       }),
       redoLastAction: this.requiresRepository(() => {
         void this.handleRedoLastGitAction();
@@ -2588,7 +2593,7 @@ export class AppShell extends LitElement {
     } catch (error) {
       log.error('Failed to initialize unified profiles:', error);
       showToast(
-        error instanceof Error ? error.message : 'Failed to initialize unified profiles',
+        error instanceof Error ? error.message : msg('Failed to initialize unified profiles'),
         'error'
       );
     }
@@ -2598,7 +2603,7 @@ export class AppShell extends LitElement {
     // Update available - show notification
     const unlistenAvailable = await updateService.onUpdateAvailable((event) => {
       showToast(
-        `Update available: v${event.latestVersion}`,
+        msg(str`Update available: v${event.latestVersion}`),
         'info',
         10000
       );
@@ -2607,19 +2612,19 @@ export class AppShell extends LitElement {
 
     // Update downloading
     const unlistenDownloading = await updateService.onUpdateDownloading(() => {
-      showToast('Downloading update...', 'info', 5000);
+      showToast(msg('Downloading update...'), 'info', 5000);
     });
     this.updateUnlisteners.push(unlistenDownloading);
 
     // Update ready - will restart
     const unlistenReady = await updateService.onUpdateReady(() => {
-      showToast('Update installed - restarting...', 'success', 3000);
+      showToast(msg('Update installed - restarting...'), 'success', 3000);
     });
     this.updateUnlisteners.push(unlistenReady);
 
     // Update error
     const unlistenError = await updateService.onUpdateError((error) => {
-      showToast(`Update failed: ${error.message}`, 'error', 8000);
+      showToast(msg(str`Update failed: ${error.message}`), 'error', 8000);
     });
     this.updateUnlisteners.push(unlistenError);
   }
@@ -2640,11 +2645,11 @@ export class AppShell extends LitElement {
       if (suggestion && !suggestion.isConfigured) {
         const features = suggestion.features.slice(0, 2).join(', ');
         showToast(
-          `${suggestion.providerName} repository detected. Connect to enable ${features}.`,
+          msg(str`${suggestion.providerName} repository detected. Connect to enable ${features}.`),
           'info',
           12000,
           {
-            label: 'Configure',
+            label: msg('Configure'),
             callback: () => this.openIntegrationDialog(suggestion.provider),
           }
         );
@@ -2762,7 +2767,7 @@ export class AppShell extends LitElement {
 
   toggleLeftPanel(): void {
     if (this.leftPanelVisible && this.hasSidebarDialogOpen()) {
-      showToast('Close the open dialog before hiding the sidebar', 'info');
+      showToast(msg('Close the open dialog before hiding the sidebar'), 'info');
       return;
     }
     uiStore.getState().togglePanel('left');
@@ -2820,7 +2825,7 @@ export class AppShell extends LitElement {
     repoPath: string,
   ): void {
     if (data.stashed && data.stashConflict) {
-      showToast(`Switched to ${refName} — stash conflicts need resolution`, 'warning');
+      showToast(msg(str`Switched to ${refName} — stash conflicts need resolution`), 'warning');
       // Open the conflict dialog so the user can resolve the failed stash pop.
       // Auto-stash is pop semantics: the entry must be dropped once its changes
       // are applied and resolved. Identified by oid rather than assumed to sit
@@ -2874,10 +2879,10 @@ export class AppShell extends LitElement {
     try {
       const result = await gitService.undoLastAction(repoPath);
       if (result.success && result.data) {
-        showToast(`Undid action: ${result.data.description}`, 'success');
+        showToast(msg(str`Undid action: ${result.data.description}`), 'success');
         await this.handleRefresh();
       } else {
-        showToast(result.error?.message ?? 'Nothing to undo', 'info');
+        showToast(result.error?.message ?? msg('Nothing to undo'), 'info');
       }
     } finally {
       this.releaseRefOperation(repoPath);
@@ -2894,10 +2899,10 @@ export class AppShell extends LitElement {
     try {
       const result = await gitService.redoLastAction(repoPath);
       if (result.success && result.data) {
-        showToast(`Redid action: ${result.data.description}`, 'success');
+        showToast(msg(str`Redid action: ${result.data.description}`), 'success');
         await this.handleRefresh();
       } else {
-        showToast(result.error?.message ?? 'Nothing to redo', 'info');
+        showToast(result.error?.message ?? msg('Nothing to redo'), 'info');
       }
     } finally {
       this.releaseRefOperation(repoPath);
@@ -2947,9 +2952,9 @@ export class AppShell extends LitElement {
   private handleCherryPickComplete(e: CustomEvent): void {
     const { sourceCommit, noCommit, repositoryPath } = e.detail;
     if (noCommit) {
-      showToast(`Staged changes from ${sourceCommit.oid.substring(0, 7)}`, 'success');
+      showToast(msg(str`Staged changes from ${sourceCommit.oid.substring(0, 7)}`), 'success');
     } else {
-      showToast(`Cherry-picked ${sourceCommit.oid.substring(0, 7)}`, 'success');
+      showToast(msg(str`Cherry-picked ${sourceCommit.oid.substring(0, 7)}`), 'success');
     }
     // Pinned refresh: after a mid-operation tab switch the cherry-pick
     // completed on the ORIGINATING repo — refreshing the active tab would
@@ -2995,8 +3000,8 @@ export class AppShell extends LitElement {
     this.resetConflictDetailState();
     this.openConflictDialogPinned(repositoryPath);
     notifyWarning(
-      'Cherry-pick Conflict',
-      'Conflicts detected during cherry-pick. Please resolve conflicts to continue.',
+      msg('Cherry-pick Conflict'),
+      msg('Conflicts detected during cherry-pick. Please resolve conflicts to continue.'),
       !settingsStore.getState().showNativeNotifications
     );
     this.refreshConflictDialogRepo(repositoryPath ?? null);
@@ -3048,7 +3053,7 @@ export class AppShell extends LitElement {
     const operationType = this.deriveConflictOperationType();
     if (operationType === null) {
       showToast(
-        `Conflicts from an external ${this.activeRepository.repository.state} operation — resolve them with git in a terminal`,
+        msg(str`Conflicts from an external ${this.activeRepository.repository.state} operation — resolve them with git in a terminal`),
         'warning',
       );
       return;
@@ -3094,7 +3099,7 @@ export class AppShell extends LitElement {
     // Reject an unabortable state BEFORE prompting — otherwise the user
     // confirms a destructive action that was never going to run.
     if (!ABORTABLE_STATES.includes(state)) {
-      showToast(`Cannot abort operation: ${state}`, 'error');
+      showToast(msg(str`Cannot abort operation: ${state}`), 'error');
       return;
     }
 
@@ -3123,9 +3128,9 @@ export class AppShell extends LitElement {
     this.abortInProgress = true;
 
     const confirmed = await showConfirm(
-      `Abort ${operationLabel(state)}?`,
-      `This discards all conflict resolutions and restores the working tree to ` +
-        `its state before the ${operationLabel(state)} began. This cannot be undone.`,
+      msg(str`Abort ${operationLabel(state)}?`),
+      msg(str`This discards all conflict resolutions and restores the working tree to `) +
+        msg(str`its state before the ${operationLabel(state)} began. This cannot be undone.`),
       'warning'
     );
 
@@ -3155,18 +3160,18 @@ export class AppShell extends LitElement {
           // Unreachable while ABORTABLE_STATES gates entry above. Kept explicit
           // so that adding a state to that list without adding a case here
           // fails loudly instead of silently running an unrelated abort.
-          showToast(`Cannot abort operation: ${state}`, 'error');
+          showToast(msg(str`Cannot abort operation: ${state}`), 'error');
           return;
       }
 
       if (result.success) {
-        showToast(`Aborted ${operationLabel(state)}`, 'success');
+        showToast(msg(str`Aborted ${operationLabel(state)}`), 'success');
         // `path` was captured before the abort await — pin the refresh to it so
         // a mid-abort tab switch doesn't refresh the wrong repo.
         this.refreshConflictDialogRepo(path);
       } else {
         log.error('Abort failed:', result.error);
-        showToast(result.error?.message || 'Abort failed', 'error');
+        showToast(result.error?.message || msg('Abort failed'), 'error');
       }
     } finally {
       this.abortInProgress = false;
@@ -3194,7 +3199,7 @@ export class AppShell extends LitElement {
     // Reject an unskippable state BEFORE doing anything, so the handler can
     // never run a skip the banner was not offering.
     if (!SKIPPABLE_STATES.includes(state)) {
-      showToast(`Cannot skip operation: ${state}`, 'error');
+      showToast(msg(str`Cannot skip operation: ${state}`), 'error');
       return;
     }
 
@@ -3217,9 +3222,9 @@ export class AppShell extends LitElement {
       // this runs with a pinned path.
       if ((repo.status ?? []).some((f) => f.isConflicted)) {
         const confirmed = await showConfirm(
-          `Skip ${operationLabel(state)}?`,
-          `This commit will not be applied and the conflict resolutions for it are ` +
-            `discarded. Commits already applied stay, and the rest of the range continues.`,
+          msg(str`Skip ${operationLabel(state)}?`),
+          msg(str`This commit will not be applied and the conflict resolutions for it are `) +
+            msg(str`discarded. Commits already applied stay, and the rest of the range continues.`),
           'warning'
         );
         if (!confirmed) return;
@@ -3236,18 +3241,18 @@ export class AppShell extends LitElement {
           // Unreachable while SKIPPABLE_STATES gates entry above. Kept explicit
           // so that adding a state to that list without adding a case here
           // fails loudly instead of silently running an unrelated skip.
-          showToast(`Cannot skip operation: ${state}`, 'error');
+          showToast(msg(str`Cannot skip operation: ${state}`), 'error');
           return;
       }
 
       if (result.success) {
-        showToast(`Skipped ${operationLabel(state)}`, 'success');
+        showToast(msg(str`Skipped ${operationLabel(state)}`), 'success');
         // `path` was captured before the skip await — pin the refresh to it so
         // a mid-skip tab switch doesn't refresh the wrong repo.
         this.refreshConflictDialogRepo(path);
       } else {
         log.error('Skip failed:', result.error);
-        showToast(result.error?.message || 'Skip failed', 'error');
+        showToast(result.error?.message || msg('Skip failed'), 'error');
       }
     } finally {
       this.skipInProgress = false;
@@ -3268,7 +3273,7 @@ export class AppShell extends LitElement {
       .getState()
       .openRepositories.some((r) => r.repository.path === repoPath);
     if (!open) {
-      showToast('That repository is no longer open', 'warning');
+      showToast(msg('That repository is no longer open'), 'warning');
       return null;
     }
     return repoPath;
@@ -3315,7 +3320,7 @@ export class AppShell extends LitElement {
       .openRepositories.find((r) => r.repository.path === repoPath);
     if (!repo) {
       showToast(
-        `Cannot force delete ${branchName}: its repository is no longer open`,
+        msg(str`Cannot force delete ${branchName}: its repository is no longer open`),
         'warning'
       );
       return;
@@ -3328,11 +3333,11 @@ export class AppShell extends LitElement {
     // here too, and the toast button must not be the cheaper route to the same
     // irreversible outcome.
     const confirmed = await showConfirm(
-      'Force Delete Branch',
-      `"${branchName}" in ${repo.repository.name} has commits that are not ` +
-        `merged anywhere else. Force deleting it discards those commits ` +
-        `permanently — they will be recoverable only through the reflog. ` +
-        `Continue?`,
+      msg('Force Delete Branch'),
+      msg(str`"${branchName}" in ${repo.repository.name} has commits that are not `) +
+        msg(str`merged anywhere else. Force deleting it discards those commits `) +
+        msg(str`permanently — they will be recoverable only through the reflog. `) +
+        msg(str`Continue?`),
       'warning'
     );
 
@@ -3342,13 +3347,13 @@ export class AppShell extends LitElement {
       const result = await gitService.deleteBranch(repoPath, branchName, true);
       if (result.success) {
         this.refreshConflictDialogRepo(repoPath);
-        showToast(`Force deleted branch ${branchName}`, 'success');
+        showToast(msg(str`Force deleted branch ${branchName}`), 'success');
       } else {
-        showToast(result.error?.message || 'Force delete failed', 'error');
+        showToast(result.error?.message || msg('Force delete failed'), 'error');
       }
     } catch (err) {
       showToast(
-        `Force delete failed: ${err instanceof Error ? err.message : 'Unknown error'}`,
+        msg(str`Force delete failed: ${err instanceof Error ? err.message : msg('Unknown error')}`),
         'error'
       );
     }
@@ -3429,7 +3434,7 @@ export class AppShell extends LitElement {
       initDialog.open(path);
       return;
     }
-    showToast('Could not open the Initialize Repository dialog', 'error');
+    showToast(msg('Could not open the Initialize Repository dialog'), 'error');
   };
 
   /** Start listening for folders dropped onto the window. */
@@ -3578,7 +3583,7 @@ export class AppShell extends LitElement {
     // The dialog is open but could not be reached, so the create form was never
     // prefilled. Say so rather than leaving the user staring at a blank form
     // wondering which branch it is about.
-    showToast('Could not open the create form. Fill in the branch manually.', 'error');
+    showToast(msg('Could not open the create form. Fill in the branch manually.'), 'error');
   };
 
   private setIntegrationDialogOpen(type: IntegrationType, open: boolean): void {
@@ -3651,11 +3656,11 @@ export class AppShell extends LitElement {
     // confirm has to say which ref it is about to overwrite.
     const branch = repo.currentBranch?.shorthand ?? repo.repository.headRef;
     const confirmed = await showConfirm(
-      'Force Push',
-      `This replaces "${branch}" on the remote of ${repo.repository.name} with your ` +
-        `local commits. Any commits on the remote that you do not have will be ` +
-        `removed from it. The push is refused if the remote has moved since your ` +
-        `last fetch.`,
+      msg('Force Push'),
+      msg(str`This replaces "${branch}" on the remote of ${repo.repository.name} with your `) +
+        msg(str`local commits. Any commits on the remote that you do not have will be `) +
+        msg(str`removed from it. The push is refused if the remote has moved since your `) +
+        msg(str`last fetch.`),
       'error'
     );
     if (!confirmed) return;
@@ -3663,7 +3668,7 @@ export class AppShell extends LitElement {
     // must not be the way around it.
     if (!(await checkPushGuardrail(repoPath))) return;
 
-    const opId = progressService.startOperation('push', 'Force pushing to remote...', {
+    const opId = progressService.startOperation('push', msg('Force pushing to remote...'), {
       cancellable: true,
     });
     const result = await gitService.push({
@@ -3682,13 +3687,13 @@ export class AppShell extends LitElement {
     } else {
       progressService.failOperation(opId);
       if (gitService.isOperationCancelled(result.error)) {
-        showToast('Force push cancelled', 'info');
+        showToast(msg('Force push cancelled'), 'info');
       } else if (!gitService.isNetworkGateRefusal(result.error)) {
         // NOT through showErrorWithSuggestion: a force push that is itself
         // rejected would match the same branch that produced this toast and
         // offer Force Push again, an unbounded loop over the one action that
         // discards remote commits.
-        showToast(result.error?.message || 'Force push failed', 'error');
+        showToast(result.error?.message || msg('Force push failed'), 'error');
       }
     }
   }
@@ -3729,7 +3734,7 @@ export class AppShell extends LitElement {
     const remoteResult = await gitService.getPushRemote(repoPath, remote);
     if (!remoteResult.success || !remoteResult.data) {
       showToast(
-        `Could not determine the tag destination: ${remoteResult.error?.message ?? 'Unknown error'}`,
+        msg(str`Could not determine the tag destination: ${remoteResult.error?.message ?? msg('Unknown error')}`),
         'error',
       );
       return;
@@ -3737,10 +3742,10 @@ export class AppShell extends LitElement {
     const destination = remoteResult.data;
 
     const confirmed = await showConfirm(
-      'Force Push Tag',
-      `This moves the tag "${tagName}" on "${destination}" in ` +
-        `${repo.repository.name} to your local commit. Anyone who already fetched ` +
-        `the tag keeps the old one until they delete it locally.`,
+      msg('Force Push Tag'),
+      msg(str`This moves the tag "${tagName}" on "${destination}" in `) +
+        msg(str`${repo.repository.name} to your local commit. Anyone who already fetched `) +
+        msg(str`the tag keeps the old one until they delete it locally.`),
       'error'
     );
     if (!confirmed) return;
@@ -3756,14 +3761,14 @@ export class AppShell extends LitElement {
     });
     if (result.success) {
       showToast(
-        `Force pushed tag ${tagName} to ${destination}`,
+        msg(str`Force pushed tag ${tagName} to ${destination}`),
         'success',
       );
       this.refreshConflictDialogRepo(repoPath);
     } else if (!gitService.isNetworkGateRefusal(result.error)) {
       // Plain toast, same reason as forcePush: routing through the suggestion
       // service would offer Force Push Tag again.
-      showToast(result.error?.message || 'Force push tag failed', 'error');
+      showToast(result.error?.message || msg('Force push tag failed'), 'error');
     }
   }
 
@@ -4096,14 +4101,14 @@ export class AppShell extends LitElement {
       log.error('Failed to checkout branch:', result.data?.message || result.error);
       showErrorWithSuggestion(
         result.data?.message || result.error?.message || '',
-        'Failed to checkout branch',
+        msg('Failed to checkout branch'),
       );
     }
   }
 
   private handleCopySha(e: CustomEvent<{ sha: string }>): void {
     // Show brief feedback that SHA was copied
-    showToast(`Copied SHA ${e.detail.sha} to clipboard`, 'success');
+    showToast(msg(str`Copied SHA ${e.detail.sha} to clipboard`), 'success');
   }
 
   /**
@@ -4117,8 +4122,13 @@ export class AppShell extends LitElement {
   ): void {
     const { action, commitOid } = e.detail;
     const shortOid = commitOid.substring(0, 7);
-    const verb = action === 'added' ? 'added to' : action === 'updated' ? 'updated on' : 'removed from';
-    showToast(`Note ${verb} ${shortOid}`, 'success');
+    const verb =
+      action === 'added'
+        ? msg('added to')
+        : action === 'updated'
+          ? msg('updated on')
+          : msg('removed from');
+    showToast(msg(str`Note ${verb} ${shortOid}`), 'success');
   }
 
   /**
@@ -4224,7 +4234,7 @@ export class AppShell extends LitElement {
     const editing = this.diffView;
     if (editing?.hasUnsavedEdits) {
       showToast(
-        `Unsaved edits to ${editing.editingPath ?? 'this file'} were discarded`,
+        msg(str`Unsaved edits to ${editing.editingPath ?? msg('this file')} were discarded`),
         'warning'
       );
     }
@@ -4359,7 +4369,7 @@ export class AppShell extends LitElement {
     this.selectedCommitRefs = [];
     this.selectedCommits = [];
     if (!this.commitList?.hasLoadedCommit(filter.oid)) {
-      showToast(`'${filter.name}' is older than the loaded history`, 'info', 4000);
+      showToast(msg(str`'${filter.name}' is older than the loaded history`), 'info', 4000);
     }
     this.handleModeChange(new CustomEvent('mode-change', { detail: 'graph' }));
   }
@@ -4515,12 +4525,12 @@ export class AppShell extends LitElement {
 
   private getDiffTitle(): string {
     if (this.diffFile) {
-      return this.diffFile.isStaged ? 'Staged Changes' : 'Working Changes';
+      return this.diffFile.isStaged ? msg('Staged Changes') : msg('Working Changes');
     }
     if (this.diffCommitFile) {
-      return `Commit ${this.diffCommitFile.commitOid.substring(0, 7)}`;
+      return msg(str`Commit ${this.diffCommitFile.commitOid.substring(0, 7)}`);
     }
-    return 'Diff';
+    return msg('Diff');
   }
 
   private getDiffPath(): string {
@@ -4555,7 +4565,7 @@ export class AppShell extends LitElement {
    */
   handlePaletteInteractiveRebase(): void {
     if (!this.selectedCommit) {
-      showToast('Select a commit in the graph first — the rebase plans from it', 'info');
+      showToast(msg('Select a commit in the graph first — the rebase plans from it'), 'info');
       return;
     }
     void this.interactiveRebaseDialog?.open(this.selectedCommit.oid);
@@ -4579,7 +4589,7 @@ export class AppShell extends LitElement {
       );
       return;
     }
-    showToast('Open a file diff first — blame needs a file', 'info');
+    showToast(msg('Open a file diff first — blame needs a file'), 'info');
   }
 
   /** The pull-requests center mode, through the same announcement the sidebar makes. */
@@ -4714,7 +4724,7 @@ export class AppShell extends LitElement {
             repositoryStore.getState().updateActiveRepository(result.data);
           }
         } else if (!result.success) {
-          showToast(result.error?.message ?? 'Failed to refresh repository', 'error');
+          showToast(result.error?.message ?? msg('Failed to refresh repository'), 'error');
         }
       }
       // Wait for the parallel reads to settle before announcing the refresh.
@@ -4894,7 +4904,7 @@ export class AppShell extends LitElement {
       status.find((f) => f.path === e.detail.filePath);
     if (!entry) {
       showToast(
-        'That file is no longer in the working-tree changes — refresh and search again',
+        msg('That file is no longer in the working-tree changes — refresh and search again'),
         'info',
         4000,
       );
@@ -4941,20 +4951,20 @@ export class AppShell extends LitElement {
           // Build search index in background (non-blocking).
           searchIndexService.buildIndex(path);
         } else {
-          const message = result.error?.message ?? 'Failed to open repository';
+          const message = result.error?.message ?? msg('Failed to open repository');
           store.setError(message);
           // repositoryStore.error has no render sink, so surface it directly.
           showToast(message, 'error');
         }
       } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
+        const message = err instanceof Error ? err.message : msg('Unknown error');
         store.setError(message);
         showToast(message, 'error');
       } finally {
         store.setLoading(false);
       }
     } catch (error) {
-      showToast(error instanceof Error ? error.message : 'Failed to open repository', 'error');
+      showToast(error instanceof Error ? error.message : msg('Failed to open repository'), 'error');
     }
   }
 
@@ -5000,7 +5010,7 @@ export class AppShell extends LitElement {
         } else {
           this.paletteBranches = [];
           showToast(
-            `Failed to load branches: ${branchResult.error?.message ?? 'Unknown error'}`,
+            msg(str`Failed to load branches: ${branchResult.error?.message ?? msg('Unknown error')}`),
             'error',
           );
         }
@@ -5010,7 +5020,7 @@ export class AppShell extends LitElement {
       } else {
         this.paletteTrackedFiles = [];
         showToast(
-          `Failed to load tracked files: ${filesResult.error?.message ?? 'Unknown error'}`,
+          msg(str`Failed to load tracked files: ${filesResult.error?.message ?? msg('Unknown error')}`),
           'error',
         );
       }
@@ -5047,7 +5057,7 @@ export class AppShell extends LitElement {
       if (!this.activeRepository) {
         uiStore.getState().addToast({
           type: 'warning',
-          message: 'Please open a repository first',
+          message: msg('Please open a repository first'),
           duration: 3000,
         });
         return;
@@ -5087,7 +5097,7 @@ export class AppShell extends LitElement {
     const action = resolveMenuAction(id, this.getPaletteCommands(), this.appMenuShellHandlers());
     if (!action) {
       log.warn(`No handler for application menu item "${id}"`);
-      showToast('That menu action is not available', 'error');
+      showToast(msg('That menu action is not available'), 'error');
       return;
     }
     action();
@@ -5101,8 +5111,8 @@ export class AppShell extends LitElement {
   private appMenuShellHandlers(): MenuShellHandlers {
     return {
       openRepository: () => { void this.handleOpenRepository(); },
-      cloneRepository: () => this.dispatchToToolbar('clone-repository', 'Clone Repository'),
-      initRepository: () => this.dispatchToToolbar('init-repository', 'New Repository'),
+      cloneRepository: () => this.dispatchToToolbar('clone-repository', msg('Clone Repository')),
+      initRepository: () => this.dispatchToToolbar('init-repository', msg('New Repository')),
       closeRepositoryTab: this.requiresRepository(() => {
         repositoryStore.getState().removeRepository(this.activeRepository!.repository.path);
       }),
@@ -5112,7 +5122,7 @@ export class AppShell extends LitElement {
       // that lands on the full command list and leaves the user to type is a
       // dead end, not a switcher.
       switchBranch: this.requiresRepository(() => {
-        void this.openCommandPalette(SWITCH_BRANCH_PALETTE_QUERY);
+        void this.openCommandPalette(SWITCH_BRANCH_PALETTE_QUERY());
       }),
       commandPalette: () => {
         void this.openCommandPalette();
@@ -5145,7 +5155,7 @@ export class AppShell extends LitElement {
   private dispatchToToolbar(eventName: string, label: string): void {
     const toolbar = this.shadowRoot?.querySelector('ui-toolbar');
     if (!toolbar) {
-      showToast(`${label} is not available right now`, 'error');
+      showToast(msg(str`${label} is not available right now`), 'error');
       return;
     }
     toolbar.dispatchEvent(new CustomEvent(eventName));
@@ -5159,12 +5169,12 @@ export class AppShell extends LitElement {
       // IPC version stayed the static base release forever).
       const info = getBuildInfo();
       await showMessage(
-        'About GitCraft',
-        `GitCraft ${composeMarker(info)}\n\nA fully-featured, open-source, cross-platform Git GUI client.`
+        msg('About GitCraft'),
+        msg(str`GitCraft ${composeMarker(info)}\n\nA fully-featured, open-source, cross-platform Git GUI client.`)
       );
     } catch (error) {
       log.warn('Failed to show the About dialog:', error);
-      showToast('Could not show application information', 'error');
+      showToast(msg('Could not show application information'), 'error');
     }
   }
 
@@ -5185,14 +5195,18 @@ export class AppShell extends LitElement {
    */
   private getPaletteCommands(): PaletteCommand[] {
     const mod = navigator.platform.includes('Mac') ? '⌘' : 'Ctrl';
-    if (this.paletteCommandsCache && this.paletteCommandsCacheKey === mod) {
+    // The locale is part of the cache key: the table's labels go through
+    // msg(), and a memo keyed only on the modifier would hand back the
+    // startup locale's labels after a language switch.
+    const cacheKey = `${mod}:${getLocale()}`;
+    if (this.paletteCommandsCache && this.paletteCommandsCacheKey === cacheKey) {
       return this.paletteCommandsCache;
     }
     const commands: PaletteCommand[] = [
       ...buildPaletteCommands(this satisfies PaletteCommandHost),
       {
         id: 'jira-issues',
-        label: 'Jira Issues...',
+        label: msg('Jira Issues...'),
         category: 'action',
         icon: 'globe',
         action: this.requiresRepository(() => {
@@ -5203,7 +5217,7 @@ export class AppShell extends LitElement {
         // P1-S1 Task 5: show/hide the detail dock. Hidden ≠ unmounted —
         // the dock keeps its listeners and scroll position (guardrail).
         id: 'toggle-detail-dock',
-        label: 'Toggle Detail Pane',
+        label: msg('Toggle Detail Pane'),
         category: 'navigation',
         action: () => {
           this.detailDockVisible = !this.detailDockVisible;
@@ -5211,7 +5225,7 @@ export class AppShell extends LitElement {
         },
       },
     ];
-    this.paletteCommandsCacheKey = mod;
+    this.paletteCommandsCacheKey = cacheKey;
     this.paletteCommandsCache = commands;
     return commands;  }
 
@@ -5263,7 +5277,7 @@ export class AppShell extends LitElement {
       for (const { persisted, repo } of results) {
         if (!repo) {
           repositoryStore.getState().prunePersistedRepo(persisted.path);
-          showToast(`Could not restore repository "${persisted.name}" (${persisted.path})`, 'error');
+          showToast(msg(str`Could not restore repository "${persisted.name}" (${persisted.path})`), 'error');
         }
       }
 
@@ -5419,7 +5433,7 @@ export class AppShell extends LitElement {
     this.autoFetchFailureReported.add(repoPath);
     const repoName = repoPath.split(/[\\/]/).filter(Boolean).pop() || repoPath;
     showToast(
-      `${repoName}: auto-fetch failed${message ? ` — ${message}` : ''}. Ahead/behind counts may be stale.`,
+      msg(str`${repoName}: auto-fetch failed${message ? ` — ${message}` : ''}. Ahead/behind counts may be stale.`),
       'warning',
       6000,
     );
@@ -5483,7 +5497,7 @@ export class AppShell extends LitElement {
   }): void => {
     const repoName = event.repoPath.split(/[\\/]/).filter(Boolean).pop() || event.repoPath;
     showToast(
-      `${repoName}: remote has ${event.behind} new commit${event.behind !== 1 ? 's' : ''} available`,
+      msg(str`${repoName}: remote has ${event.behind} new commit${event.behind !== 1 ? 's' : ''} available`),
       'info',
       5000,
     );
@@ -5582,8 +5596,8 @@ export class AppShell extends LitElement {
     // runRefExclusive before this runs and released in its finally, so the
     // cancel path needs no extra bookkeeping.
     const message = await showPrompt(
-      'Stash Changes',
-      'Message for this stash (optional):',
+      msg('Stash Changes'),
+      msg('Message for this stash (optional):'),
       '',
       'WIP'
     );
@@ -5604,13 +5618,13 @@ export class AppShell extends LitElement {
     if (result.success) {
       if (result.data === null) {
         // Clean working tree: nothing to stash — informational, not an error.
-        showToast('No local changes to save', 'info');
+        showToast(msg('No local changes to save'), 'info');
         return;
       }
-      showToast('Stash created', 'success');
+      showToast(msg('Stash created'), 'success');
       this.refreshConflictDialogRepo(repoPath);
     } else {
-      showToast(result.error?.message ?? 'Failed to create stash', 'error');
+      showToast(result.error?.message ?? msg('Failed to create stash'), 'error');
     }
   }
 
@@ -5659,9 +5673,9 @@ export class AppShell extends LitElement {
       showToast(
         result.success
           ? aggressive
-            ? 'Aggressive garbage collection completed'
-            : 'Garbage collection completed'
-          : `Garbage collection failed: ${result.error?.message ?? 'Unknown error'}`,
+            ? msg('Aggressive garbage collection completed')
+            : msg('Garbage collection completed')
+          : msg(str`Garbage collection failed: ${result.error?.message ?? msg('Unknown error')}`),
         result.success ? 'success' : 'error'
       );
     } finally {
@@ -5696,7 +5710,7 @@ export class AppShell extends LitElement {
     showToast(
       result.success
         ? summariseFsck(result.data?.message)
-        : `Repository integrity check failed: ${result.error?.message ?? 'Unknown error'}`,
+        : msg(str`Repository integrity check failed: ${result.error?.message ?? msg('Unknown error')}`),
       result.success ? 'success' : 'error'
     );
   }
@@ -5729,8 +5743,8 @@ export class AppShell extends LitElement {
         .finally(() => releaseMaintenance(repoPath));
       showToast(
         result.success
-          ? 'Pruned unreachable objects'
-          : `Prune failed: ${result.error?.message ?? 'Unknown error'}`,
+          ? msg('Pruned unreachable objects')
+          : msg(str`Prune failed: ${result.error?.message ?? msg('Unknown error')}`),
         result.success ? 'success' : 'error'
       );
     } finally {
@@ -5767,7 +5781,7 @@ export class AppShell extends LitElement {
       this.refreshConflictDialogRepo(repoPath);
     } else {
       log.error('Failed to checkout branch:', result.data?.message || result.error);
-      showErrorWithSuggestion(result.data?.message || result.error?.message || '', 'Failed to checkout branch');
+      showErrorWithSuggestion(result.data?.message || result.error?.message || '', msg('Failed to checkout branch'));
     }
   }
 
@@ -5786,7 +5800,7 @@ export class AppShell extends LitElement {
     );
     if (!result.success || !result.data?.success) {
       const message =
-        result.data?.message || result.error?.message || 'Failed to open file in editor';
+        result.data?.message || result.error?.message || msg('Failed to open file in editor');
       log.error('Failed to open file in editor:', message);
       showToast(message, 'error');
     } else if (result.data.notice) {
@@ -5809,7 +5823,7 @@ export class AppShell extends LitElement {
         if (result.success && result.data) {
           repositoryStore.getState().addRepository(result.data);
         } else {
-          showToast(result.error?.message ?? 'Failed to open repository', 'error');
+          showToast(result.error?.message ?? msg('Failed to open repository'), 'error');
           return;
         }
       }
@@ -5819,7 +5833,7 @@ export class AppShell extends LitElement {
       this.blameCommitOid = null;
       dialogs.open('blame');
     } catch (error) {
-      showToast(error instanceof Error ? error.message : 'Failed to open repository', 'error');
+      showToast(error instanceof Error ? error.message : msg('Failed to open repository'), 'error');
     }
   }
 
@@ -5835,9 +5849,9 @@ export class AppShell extends LitElement {
     // Two distinct miss cases need different guidance: a commit hidden by
     // the branch-visibility filter will NEVER appear through scrolling
     if (this.commitList?.hasLoadedCommit(oid)) {
-      showToast('Commit is hidden by the branch visibility filter — show its branch to reveal it', 'info', 4000);
+      showToast(msg('Commit is hidden by the branch visibility filter — show its branch to reveal it'), 'info', 4000);
     } else {
-      showToast('Commit is not loaded in the graph yet — scroll further back to load it', 'info', 4000);
+      showToast(msg('Commit is not loaded in the graph yet — scroll further back to load it'), 'info', 4000);
     }
   }
 
@@ -5924,10 +5938,9 @@ export class AppShell extends LitElement {
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
         </svg>
-        <div class="window-drop-overlay-title">Drop a folder to open it</div>
+        <div class="window-drop-overlay-title">${msg('Drop a folder to open it')}</div>
         <div class="window-drop-overlay-hint">
-          It opens in a new tab. Git repositories open straight away; any other folder can be
-          scanned or initialized.
+          ${msg('It opens in a new tab. Git repositories open straight away; any other folder can be scanned or initialized.')}
         </div>
       </div>
     `;
@@ -5939,7 +5952,7 @@ export class AppShell extends LitElement {
         e.preventDefault();
         const main = this.shadowRoot?.querySelector('#main-content') as HTMLElement;
         main?.focus();
-      }}>Skip to main content</a>
+      }}>${msg('Skip to main content')}</a>
 
       ${this.globalLoading ? html`<div class="global-loading-bar"></div>` : ''}
 
@@ -6059,22 +6072,22 @@ export class AppShell extends LitElement {
                           </svg>
                         </span>
                         <span class="operation-text">
-                          ${this.activeRepository.repository.state === 'cherrypick' ? 'Cherry-pick in progress' :
-                            this.activeRepository.repository.state === 'merge' ? 'Merge in progress' :
+                          ${this.activeRepository.repository.state === 'cherrypick' ? msg('Cherry-pick in progress') :
+                            this.activeRepository.repository.state === 'merge' ? msg('Merge in progress') :
                             this.activeRepository.repository.state === 'rebase' ||
                             this.activeRepository.repository.state === 'rebase-interactive' ||
-                            this.activeRepository.repository.state === 'rebase-merge' ? 'Rebase in progress' :
-                            this.activeRepository.repository.state === 'revert' ? 'Revert in progress' :
-                            this.activeRepository.repository.state === 'bisect' ? 'Bisect in progress' :
-                            this.activeRepository.repository.state === 'clean' ? 'Conflicts need resolution' :
-                            `Operation in progress: ${this.activeRepository.repository.state}`}
+                            this.activeRepository.repository.state === 'rebase-merge' ? msg('Rebase in progress') :
+                            this.activeRepository.repository.state === 'revert' ? msg('Revert in progress') :
+                            this.activeRepository.repository.state === 'bisect' ? msg('Bisect in progress') :
+                            this.activeRepository.repository.state === 'clean' ? msg('Conflicts need resolution') :
+                            msg(str`Operation in progress: ${this.activeRepository.repository.state}`)}
                         </span>
                         <div class="operation-banner-actions">
                           ${this.canResolveConflicts(this.activeRepository.repository.state) ||
                           (this.activeRepository.repository.state === 'clean' && this.hasConflictedFiles)
                             ? html`
                                 <button class="operation-btn operation-btn-primary" @click=${this.handleOpenConflictDialog}>
-                                  Resolve Conflicts
+                                  ${msg('Resolve Conflicts')}
                                 </button>
                               `
                             : ''}
@@ -6086,9 +6099,9 @@ export class AppShell extends LitElement {
                                   this.abortInProgress ||
                                   this.isRefOperationInFlight()}
                                   @click=${() => this.handleSkipOperation()}
-                                  title="Do not apply this commit; keep what is already applied"
+                                  title=${msg('Do not apply this commit; keep what is already applied')}
                                 >
-                                  Skip
+                                  ${msg('Skip')}
                                 </button>
                               `
                             : ''}
@@ -6101,7 +6114,7 @@ export class AppShell extends LitElement {
                                   this.isRefOperationInFlight()}
                                   @click=${() => this.handleAbortOperation()}
                                 >
-                                  Abort
+                                  ${msg('Abort')}
                                 </button>
                               `
                             : ''}
@@ -6111,7 +6124,7 @@ export class AppShell extends LitElement {
                                   class="operation-btn operation-btn-primary"
                                   @click=${() => { dialogs.open('bisect'); }}
                                 >
-                                  Manage Bisect
+                                  ${msg('Manage Bisect')}
                                 </button>
                               `
                             : ''}
@@ -6126,7 +6139,7 @@ export class AppShell extends LitElement {
                                   class="operation-btn manage-todo-btn"
                                   @click=${() => this.handleManageRebaseTodo()}
                                 >
-                                  Manage Todo
+                                  ${msg('Manage Todo')}
                                 </button>
                               `
                             : ''}
@@ -6141,11 +6154,11 @@ export class AppShell extends LitElement {
                              a status chip naming the ref, with the one gesture
                              that clears it (the History header clears it too). -->
                         <div class="ref-filter-chip" role="status">
-                          <span>History: ${this.activeRefFilter.name}</span>
+                          <span>${msg(str`History: ${this.activeRefFilter.name}`)}</span>
                           <button
                             class="ref-filter-chip-clear"
-                            title="Clear filter"
-                            aria-label="Clear ref filter"
+                            title=${msg('Clear filter')}
+                            aria-label=${msg('Clear ref filter')}
                             @click=${() => this.applyRefFilter(null)}
                           >×</button>
                         </div>
@@ -6297,7 +6310,7 @@ export class AppShell extends LitElement {
                           <span class="analytics-overlay-title">Repository Analytics</span>
                           <button
                             class="analytics-overlay-close"
-                            title="Close"
+                            title=${msg('Close')}
                             @click=${() => { dialogs.close('analytics'); }}
                           >✕</button>
                         </div>
@@ -6322,7 +6335,7 @@ export class AppShell extends LitElement {
                           <span class="commit-panel-title">Commit</span>
                           <button
                             class="commit-panel-close"
-                            title="Close"
+                            title=${msg('Close')}
                             @click=${() => { dialogs.close('commitPanel'); }}
                           >✕</button>
                         </div>
@@ -6357,7 +6370,7 @@ export class AppShell extends LitElement {
                 ? html`
                     <div
                       class="resize-handle-h ${this.resizing === 'dock' ? 'dragging' : ''}"
-                      title="Resize detail pane"
+                      title=${msg('Resize detail pane')}
                       @mousedown=${(e: MouseEvent) => this.handleResizeStart(e, 'dock')}
                     ></div>
                   `
@@ -6432,7 +6445,7 @@ export class AppShell extends LitElement {
               ? html`
                   <div
                     class="resize-handle-v ${this.resizing === 'output' ? 'dragging' : ''}"
-                    title="Resize output panel"
+                    title=${msg('Resize output panel')}
                     @mousedown=${(e: MouseEvent) => this.handleResizeStart(e, 'output')}
                   ></div>
                   <div class="output-panel-container" style="height: ${this.outputPanelHeight}px">

@@ -5,6 +5,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state, query } from 'lit/decorators.js';
+import { msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { fuzzyScore, highlightMatch } from '../../utils/fuzzy-search.ts';
 import type { Branch, Commit } from '../../types/git.types.ts';
@@ -341,7 +342,7 @@ export class UiCommandPalette extends LitElement {
       .filter(branch => !branch.isHead)
       .map(branch => ({
       id: `branch:${branch.name}`,
-      label: `Switch to ${branch.name}`,
+      label: msg(str`Switch to ${branch.name}`),
       category: 'branch' as const,
       icon: 'branch',
       action: () => {
@@ -358,7 +359,7 @@ export class UiCommandPalette extends LitElement {
       .filter(branch => branch.targetOid)
       .map(branch => ({
         id: `reveal-branch:${branch.name}`,
-        label: `Reveal ${branch.name} in graph`,
+        label: msg(str`Reveal ${branch.name} in graph`),
         category: 'navigation' as const,
         icon: 'branch',
         action: () => {
@@ -372,7 +373,7 @@ export class UiCommandPalette extends LitElement {
 
     const revealTagCommands: PaletteCommand[] = this.tags.map(tag => ({
       id: `reveal-tag:${tag.name}`,
-      label: `Reveal tag ${tag.name} in graph`,
+      label: msg(str`Reveal tag ${tag.name} in graph`),
       category: 'navigation' as const,
       icon: 'commit',
       action: () => {
@@ -677,19 +678,19 @@ export class UiCommandPalette extends LitElement {
 
   private getCategoryLabel(category: string): string {
     switch (category) {
-      case 'recent': return 'Recent';
-      case 'action': return 'Actions';
-      case 'branch': return 'Branches';
-      case 'navigation': return 'Navigation';
-      case 'file': return 'Files';
-      case 'commit': return 'Commits';
+      case 'recent': return msg('Recent');
+      case 'action': return msg('Actions');
+      case 'branch': return msg('Branches');
+      case 'navigation': return msg('Navigation');
+      case 'file': return msg('Files');
+      case 'commit': return msg('Commits');
       default: return category;
     }
   }
 
   private renderCommands() {
     if (this.filteredCommands.length === 0) {
-      return html`<div class="empty">No matching commands</div>`;
+      return html`<div class="empty">${msg('No matching commands')}</div>`;
     }
 
     const grouped = new Map<string, PaletteCommand[]>();
@@ -736,7 +737,7 @@ export class UiCommandPalette extends LitElement {
   render() {
     return html`
       <div class="overlay" @click=${this.handleOverlayClick}></div>
-      <div class="palette" role="dialog" aria-label="Command Palette">
+      <div class="palette" role="dialog" aria-label=${msg('Command Palette')}>
         <div class="search-container">
           <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="11" cy="11" r="8"></circle>
@@ -745,7 +746,7 @@ export class UiCommandPalette extends LitElement {
           <input
             class="search-input"
             type="text"
-            placeholder="Search commands, files, commits..."
+            placeholder=${msg('Search commands, files, commits...')}
             .value=${this.searchQuery}
             @input=${this.handleInput}
             @keydown=${this.handleKeyDown}
@@ -753,16 +754,16 @@ export class UiCommandPalette extends LitElement {
             aria-expanded="true"
             aria-controls="palette-results"
             aria-autocomplete="list"
-            aria-label="Search commands"
+            aria-label=${msg('Search commands')}
           />
         </div>
         <div class="results" id="palette-results" role="listbox">
           ${this.renderCommands()}
         </div>
         <div class="footer">
-          <span class="footer-hint"><kbd>↑↓</kbd> navigate</span>
-          <span class="footer-hint"><kbd>↵</kbd> select</span>
-          <span class="footer-hint"><kbd>esc</kbd> close</span>
+          <span class="footer-hint"><kbd>↑↓</kbd> ${msg('navigate')}</span>
+          <span class="footer-hint"><kbd>↵</kbd> ${msg('select')}</span>
+          <span class="footer-hint"><kbd>esc</kbd> ${msg('close')}</span>
         </div>
       </div>
     `;

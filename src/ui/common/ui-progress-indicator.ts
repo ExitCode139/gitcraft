@@ -5,6 +5,7 @@
 
 import { LitElement, html, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
+import { msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import type { ProgressOperation } from '../../services/progress.service.ts';
 
@@ -275,8 +276,8 @@ export class UiProgressIndicator extends LitElement {
               <button
                 class="cancel-btn"
                 @click=${() => this.handleCancel(op.id)}
-                title="Cancel"
-                aria-label="Cancel ${op.type}"
+                title=${msg('Cancel')}
+                aria-label=${msg(str`Cancel ${op.type}`)}
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <line x1="18" y1="6" x2="6" y2="18"></line>

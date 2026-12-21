@@ -18,7 +18,7 @@
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
 import { expect } from '@open-wc/testing';
 import {
-  UI_APP_MENU,
+  getAppMenu,
   type UiMenubar,
 } from '../ui-menubar.ts';
 import {
@@ -33,7 +33,7 @@ function actionIds(): Set<string> {
 }
 
 function allMenuItems(): Array<{ id: string; label: string; repositoryScoped?: boolean }> {
-  return UI_APP_MENU.flatMap((section) => section.items).filter(
+  return getAppMenu().flatMap((section) => section.items).filter(
     (i): i is { id: string; label: string; repositoryScoped?: boolean } => !('separator' in i)
   );
 }
@@ -55,7 +55,7 @@ describe('ui-menubar', () => {
     // The structure is the port of menu.rs's APP_MENU — File, Repository,
     // Branch, View, Help, in display order, with the real items (not the
     // prototype's mock ones).
-    expect(UI_APP_MENU.map((s) => s.id), 'section order').to.deep.equal([
+    expect(getAppMenu().map((s) => s.id), 'section order').to.deep.equal([
       'file',
       'repository',
       'branch',
@@ -65,7 +65,7 @@ describe('ui-menubar', () => {
 
     const items = allMenuItems();
     const bySection = Object.fromEntries(
-      UI_APP_MENU.map((s) => [
+      getAppMenu().map((s) => [
         s.id,
         s.items
           .filter((i): i is { id: string; label: string } => !('separator' in i))

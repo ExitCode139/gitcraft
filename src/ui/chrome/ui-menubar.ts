@@ -16,6 +16,7 @@
  */
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
+import { msg } from '@lit/localize';
 import {
   MENU_ACTION_EVENT,
   acceleratorForMenuItem,
@@ -61,72 +62,81 @@ const sep = (): UiMenuSeparator => ({ separator: true });
  * The application menu, in display order — the direct port of menu.rs's
  * APP_MENU. Every id must have a matching entry in APP_MENU_ACTIONS
  * (pinned by the menubar tests).
+ *
+ * A function, not a module-level const: the labels go through msg(), and
+ * msg() results must be re-evaluated per render or the menu would stay
+ * frozen in the startup locale after a language switch.
  */
-export const UI_APP_MENU: readonly UiMenuSection[] = [
-  {
-    id: 'file',
-    label: 'File',
-    items: [
-      item('open-repository', 'Open Repository…'),
-      item('clone-repository', 'Clone Repository…'),
-      item('init-repository', 'New Repository…'),
-      sep(),
-      repoItem('close-repository-tab', 'Close Repository Tab'),
-    ],
-  },
-  {
-    id: 'repository',
-    label: 'Repository',
-    items: [
-      repoItem('fetch', 'Fetch'),
-      repoItem('pull', 'Pull'),
-      repoItem('push', 'Push'),
-      sep(),
-      repoItem('remotes', 'Remotes…'),
-      sep(),
-      repoItem('clean', 'Clean Working Directory…'),
-      repoItem('bisect', 'Bisect…'),
-      sep(),
-      repoItem('worktrees', 'Worktrees…'),
-      repoItem('submodules', 'Submodules…'),
-      repoItem('lfs', 'Git LFS…'),
-      repoItem('hooks', 'Hooks…'),
-      sep(),
-      repoItem('config', 'Git Configuration…'),
-      repoItem('gitignore', '.gitignore & .gitattributes…'),
-      repoItem('repository-health', 'Repository Health & Maintenance…'),
-    ],
-  },
-  {
-    id: 'branch',
-    label: 'Branch',
-    items: [
-      repoItem('create-branch', 'New Branch…'),
-      repoItem('switch-branch', 'Switch Branch…'),
-      sep(),
-      repoItem('compare-branches', 'Compare Branches…'),
-      repoItem('branch-cleanup', 'Clean Up Branches…'),
-    ],
-  },
-  {
-    id: 'view',
-    label: 'View',
-    items: [
-      item('toggle-left-panel', 'Toggle Left Panel'),
-      repoItem('toggle-output-panel', 'Toggle Output Panel'),
-      repoItem('show-analytics', 'Show Repository Analytics'),
-      repoItem('show-commit-panel', 'Show Commit Details & Amend'),
-      sep(),
-      item('command-palette', 'Command Palette…'),
-      item('manage-workspaces', 'Manage Workspaces…'),
-    ],
-  },
-  {
-    id: 'help',
-    label: 'Help',
-    items: [item('keyboard-shortcuts', 'Keyboard Shortcuts'), item('about', 'About GitCraft')],
-  },
-];
+export function getAppMenu(): readonly UiMenuSection[] {
+  return [
+    {
+      id: 'file',
+      label: msg('File'),
+      items: [
+        item('open-repository', msg('Open Repository…')),
+        item('clone-repository', msg('Clone Repository…')),
+        item('init-repository', msg('New Repository…')),
+        sep(),
+        repoItem('close-repository-tab', msg('Close Repository Tab')),
+      ],
+    },
+    {
+      id: 'repository',
+      label: msg('Repository'),
+      items: [
+        repoItem('fetch', msg('Fetch')),
+        repoItem('pull', msg('Pull')),
+        repoItem('push', msg('Push')),
+        sep(),
+        repoItem('remotes', msg('Remotes…')),
+        sep(),
+        repoItem('clean', msg('Clean Working Directory…')),
+        repoItem('bisect', msg('Bisect…')),
+        sep(),
+        repoItem('worktrees', msg('Worktrees…')),
+        repoItem('submodules', msg('Submodules…')),
+        repoItem('lfs', msg('Git LFS…')),
+        repoItem('hooks', msg('Hooks…')),
+        sep(),
+        repoItem('config', msg('Git Configuration…')),
+        repoItem('gitignore', msg('.gitignore & .gitattributes…')),
+        repoItem('repository-health', msg('Repository Health & Maintenance…')),
+      ],
+    },
+    {
+      id: 'branch',
+      label: msg('Branch'),
+      items: [
+        repoItem('create-branch', msg('New Branch…')),
+        repoItem('switch-branch', msg('Switch Branch…')),
+        sep(),
+        repoItem('compare-branches', msg('Compare Branches…')),
+        repoItem('branch-cleanup', msg('Clean Up Branches…')),
+      ],
+    },
+    {
+      id: 'view',
+      label: msg('View'),
+      items: [
+        item('toggle-left-panel', msg('Toggle Left Panel')),
+        repoItem('toggle-output-panel', msg('Toggle Output Panel')),
+        repoItem('show-analytics', msg('Show Repository Analytics')),
+        repoItem('show-commit-panel', msg('Show Commit Details & Amend')),
+        sep(),
+        item('command-palette', msg('Command Palette…')),
+        item('manage-workspaces', msg('Manage Workspaces…')),
+      ],
+    },
+    {
+      id: 'help',
+      label: msg('Help'),
+      items: [
+        item('keyboard-shortcuts', msg('Keyboard Shortcuts')),
+        item('about', msg('About GitCraft')),
+      ],
+    },
+  ];
+}
 
 /** Prototype #menubar rules, ported into the component's shadow scope. */
 const menubarStyles = css`
@@ -327,11 +337,11 @@ export class UiMenubar extends LitElement {
   }
 
   override render() {
-    const open = UI_APP_MENU.find((s) => s.id === this.openSection);
+    const open = getAppMenu().find((s) => s.id === this.openSection);
     return html`
       <div class="menubar">
         <span class="app-name">GitCraft</span>
-        ${UI_APP_MENU.map(
+        ${getAppMenu().map(
           (section) => html`
             <button
               class="menu-btn ${this.openSection === section.id ? 'open' : ''}"
