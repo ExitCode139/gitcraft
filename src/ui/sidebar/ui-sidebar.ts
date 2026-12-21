@@ -36,6 +36,7 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { sharedStyles } from '../../styles/shared-styles.ts';
+import { icon } from '../icons.ts';
 import { repositoryStore } from '../../stores/index.ts';
 import { loadJson, saveJson } from '../../utils/panel-persistence.ts';
 import { getStashes } from '../../services/git/branches-tags.ts';
@@ -674,114 +675,27 @@ export class UiSidebar extends LitElement {
   };
 
   private chevron(open: boolean) {
-    return html`
-      <svg class="chev ${open ? 'open' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-        <polyline points="9 18 15 12 9 6"></polyline>
-      </svg>
-    `;
+    return icon('chevron-right', 14, `chev ${open ? 'open' : ''}`);
   }
 }
 
-/** Original minimal stroke icons (no Tower art copied), same lineage as the
- *  old left panel's renderModeIcon set. */
+/** App icon set: vendored Lucide subset via src/ui/icons.ts (one grid, one
+ *  stroke weight app-wide). Regenerate the subset with
+ *  scripts/generate-icons.mjs — do not hand-write svg markup here. */
 const ICON = {
-  wc: html`
-    <svg class="ric" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-      <path d="M12 20h9"></path>
-      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"></path>
-    </svg>
-  `,
-  hist: html`
-    <svg class="ric" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-      <circle cx="6" cy="6" r="2"></circle>
-      <circle cx="6" cy="18" r="2"></circle>
-      <circle cx="18" cy="12" r="2"></circle>
-      <path d="M6 8v8"></path>
-      <path d="M8 6h6a2 2 0 0 1 2 2v2"></path>
-    </svg>
-  `,
-  branch: html`
-    <svg class="ric" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-      <line x1="6" y1="3" x2="6" y2="15"></line>
-      <circle cx="18" cy="6" r="3"></circle>
-      <circle cx="6" cy="18" r="3"></circle>
-      <path d="M18 9a9 9 0 0 1-9 9"></path>
-    </svg>
-  `,
-  remote: html`
-    <svg class="ric" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-      <circle cx="12" cy="12" r="10"></circle>
-      <line x1="2" y1="12" x2="22" y2="12"></line>
-      <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
-    </svg>
-  `,
-  worktree: html`
-    <svg class="ric" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-      <circle cx="6" cy="6" r="3"></circle>
-      <circle cx="18" cy="18" r="3"></circle>
-      <path d="M6 9v3a3 3 0 0 0 3 3h6"></path>
-    </svg>
-  `,
-  submodule: html`
-    <svg class="ric" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-      <path d="M12 2v6"></path>
-      <circle cx="12" cy="10" r="2"></circle>
-      <path d="M12 12v4a4 4 0 0 0 4 4h2"></path>
-      <circle cx="20" cy="20" r="2"></circle>
-    </svg>
-  `,
-  tag: html`
-    <svg class="ric" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-      <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
-      <line x1="7" y1="7" x2="7.01" y2="7"></line>
-    </svg>
-  `,
-  stash: html`
-    <svg class="ric" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-      <path d="M4 8h16v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z"></path>
-      <path d="M4 8l2-4h12l2 4"></path>
-      <path d="M10 12h4"></path>
-    </svg>
-  `,
-  pr: html`
-    <svg class="ric" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-      <circle cx="6" cy="6" r="2"></circle>
-      <circle cx="6" cy="18" r="2"></circle>
-      <circle cx="18" cy="18" r="2"></circle>
-      <path d="M6 8v8"></path>
-      <path d="M13 6l3-3 3 3"></path>
-      <path d="M16 3v8a4 4 0 0 1-4 4h-2"></path>
-    </svg>
-  `,
-  review: html`
-    <svg class="ric" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-      <path d="M16 3l4 4-4 4"></path>
-      <path d="M20 7H8"></path>
-      <path d="M8 21l-4-4 4-4"></path>
-      <path d="M4 17h12"></path>
-    </svg>
-  `,
-  fork: html`
-    <svg class="ric" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-      <circle cx="6" cy="5" r="2"></circle>
-      <circle cx="18" cy="5" r="2"></circle>
-      <circle cx="12" cy="19" r="2"></circle>
-      <path d="M6 7v2a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V7"></path>
-      <path d="M12 12v5"></path>
-    </svg>
-  `,
-  plus: html`
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-      <line x1="12" y1="5" x2="12" y2="19"></line>
-      <line x1="5" y1="12" x2="19" y2="12"></line>
-    </svg>
-  `,
-  search: html`
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-      <circle cx="11" cy="11" r="8"></circle>
-      <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-    </svg>
-  `,
+  wc: icon('pencil', 15, 'ric'),
+  hist: icon('history', 15, 'ric'),
+  branch: icon('git-branch', 15, 'ric'),
+  remote: icon('globe', 15, 'ric'),
+  worktree: icon('layers', 15, 'ric'),
+  submodule: icon('folder-git-2', 15, 'ric'),
+  tag: icon('tag', 15, 'ric'),
+  stash: icon('archive', 15, 'ric'),
+  pr: icon('git-pull-request', 15, 'ric'),
+  review: icon('git-compare', 15, 'ric'),
+  fork: icon('git-fork', 15, 'ric'),
+  plus: icon('plus', 12),
+  search: icon('search', 12),
 };
 
 declare global {
