@@ -199,3 +199,23 @@ Workspace 头加 Hide 收起入口。以下**新功能**延后，排期入既有
 | getRemoteHEAD 回退链 | origin HEAD → upstream HEAD → 默认分支 | `stores/git-store.ts:572` | 低——小改进 |
 
 架构层面（dispatcher+stores、repository state cache）不搬：GitCraft 已有自己的成熟架构。
+
+## 14. UI 视觉系统（2026-12-21 立项，三波完成）
+
+立项文档：`docs/superpowers/specs/2026-12-21-ui-modernization-design.md`。
+方向：Linear 的克制 + Primer 的语义，以开放许可实体落地（Geist / JetBrains Mono，
+OFL；Lucide，ISC）；明确否决 Material / HIG / Fluent 作为主参照。
+
+- **W1 排版**（`e6c660d`）：自托管 Geist Variable + JetBrains Mono Variable；补上
+  从未定义的 `--font-mono` 别名；body 13px；全局 tabular-nums；22 处全大写 section
+  标签改 sentence case（紧凑徽章/状态字母保留大写）。
+- **W2 图标**（`426068b`）：`src/ui/icons.ts` vendored Lucide 子集 53 字形
+  （`scripts/generate-icons.mjs` 可再生；ISC 许可证见 `ICONS-LICENSE.txt`）；侧栏
+  与工具栏迁移；全应用统一 1.75 stroke。其余约 330 处散落内联 SVG 记为 ledger
+  债务，后续波次逐表面迁移。
+- **W3 色彩与质感**（`54e7c44`）：双主题统一同源 palette（light accent #0969da；
+  dark graphite 底 #101214 + accent #4493f8）；per-theme `::selection`；滚动条 /
+  hover / motion 质感精修；hex 散点审计（品牌色与数据 palette 有意保留）。
+
+红线自查：未复制 Tower 视觉素材/字体/文案；gitnado MIT 文本保留；品牌复刻仅限
+OAuth 提供方登录按钮等必要处。
