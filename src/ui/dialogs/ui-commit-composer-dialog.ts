@@ -9,6 +9,7 @@
  */
 import { html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
+import { msg, str } from '@lit/localize';
 import { sharedStyles, buttonStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import * as aiService from '../../services/ai.service.ts';
@@ -211,7 +212,7 @@ export class UiCommitComposerDialog extends UiRepoScopedDialogBase {
       const result = await gitService.getRecomposeSource(repoPath, this.mode === 'range' ? this.base.trim() || null : null);
       if (repoPath !== this.pinnedRepoPath || !this.open) return;
       if (!result.success || !result.data) {
-        this.error = result.error?.message ?? 'Could not read the changes';
+        this.error = result.error?.message ?? msg('Could not read the changes');
         return;
       }
       this.source = result.data;
@@ -229,7 +230,7 @@ export class UiCommitComposerDialog extends UiRepoScopedDialogBase {
     try {
       const result = await aiService.suggestRecompose(this.pinnedRepoPath, source.mode === 'range' ? source.baseOid : null);
       if (!result.success || !result.data) {
-        this.error = `AI suggestion failed: ${result.error?.message ?? 'Unknown error'}. You can still group the files by hand.`;
+        this.error = msg(str`AI suggestion failed: ${result.error?.message ?? msg('Unknown error')}. You can still group the files by hand.`);
         return;
       }
       this.groups = planFromSuggestion(source, result.data.groups);
@@ -252,17 +253,17 @@ export class UiCommitComposerDialog extends UiRepoScopedDialogBase {
         this.groups.map((g) => ({ message: g.message.trim(), files: g.files })),
       );
       if (!result.success || !result.data) {
-        this.error = `Recompose failed: ${result.error?.message ?? 'Unknown error'}`;
+        this.error = msg(str`Recompose failed: ${result.error?.message ?? msg('Unknown error')}`);
         showToast(this.error, 'error');
         return;
       }
       this.applied = { branch: result.data.branch, commits: this.groups.length };
       this.dispatchRepoEvent('recompose-applied', repoPath);
       showToast(
-        `Recomposed ${result.data.branch} into ${this.groups.length} commit${this.groups.length === 1 ? '' : 's'}`,
+        msg(str`Recomposed ${result.data.branch} into ${this.groups.length} commit${this.groups.length === 1 ? '' : 's'}`),
         'success',
         8000,
-        { label: 'Undo', callback: () => void this.undo() },
+        { label: msg('Undo'), callback: () => void this.undo() },
       );
     } finally {
       this.applying = false;
@@ -276,12 +277,12 @@ export class UiCommitComposerDialog extends UiRepoScopedDialogBase {
     try {
       const result = await gitService.undoRecompose(repoPath);
       if (result.success && result.data) {
-        showToast(`Restored ${result.data.branch} to before the recompose`, 'success');
+        showToast(msg(str`Restored ${result.data.branch} to before the recompose`), 'success');
         this.applied = null;
         this.dispatchRepoEvent('recompose-applied', repoPath);
         if (this.open) await this.load();
       } else {
-        showToast(`Undo failed: ${result.error?.message ?? 'Unknown error'}`, 'error');
+        showToast(msg(str`Undo failed: ${result.error?.message ?? msg('Unknown error')}`), 'error');
       }
     } finally {
       releaseRefOp(repoPath);
@@ -309,15 +310,15 @@ export class UiCommitComposerDialog extends UiRepoScopedDialogBase {
     return html`
       <select
         class="move"
-        aria-label="Move ${file} to"
+        aria-label=${msg(str`Move ${file} to`)}
         .value=${currentId === null ? '' : String(currentId)}
         @change=${(e: Event) => {
           const v = (e.target as HTMLSelectElement).value;
           this.groups = moveFile(this.groups, file, v === '' ? null : Number(v));
         }}
       >
-        ${this.groups.map((g, i) => html`<option value=${String(g.id)} ?selected=${g.id === currentId}>Commit ${i + 1}</option>`)}
-        <option value="" ?selected=${currentId === null}>${this.source?.mode === 'worktree' ? 'Leave uncommitted' : 'Unassigned'}</option>
+        ${this.groups.map((g, i) => html`<option value=${String(g.id)} ?selected=${g.id === currentId}>${msg('Commit')} ${i + 1}</option>`)}
+        <option value="" ?selected=${currentId === null}>${this.source?.mode === 'worktree' ? msg('Leave uncommitted') : msg('Unassigned')}</option>
       </select>
     `;
   }
@@ -327,11 +328,11 @@ export class UiCommitComposerDialog extends UiRepoScopedDialogBase {
     if (!s) return nothing;
     return s.mode === 'range'
       ? html`
-          <h4>Now: ${s.commits.length} commit${s.commits.length === 1 ? '' : 's'} on ${s.branch}</h4>
+          <h4>${msg(str`Now: ${s.commits.length} commit${s.commits.length === 1 ? '' : 's'} on ${s.branch}`)}</h4>
           <ol class="before">${s.commits.map((c) => html`<li title=${c.files.join('\n')}>${c.summary || c.oid.slice(0, 7)}</li>`)}</ol>
         `
       : html`
-          <h4>Now: ${s.files.length} uncommitted file${s.files.length === 1 ? '' : 's'}</h4>
+          <h4>${msg(str`Now: ${s.files.length} uncommitted file${s.files.length === 1 ? '' : 's'}`)}</h4>
           <ul class="files">${s.files.map((f) => html`<li><span>${f.path}</span>${f.status}</li>`)}</ul>
         `;
   }
@@ -341,34 +342,34 @@ export class UiCommitComposerDialog extends UiRepoScopedDialogBase {
     if (!s) return nothing;
     const left = unassignedFiles(s, this.groups);
     return html`
-      <h4>After: ${this.groups.length} commit${this.groups.length === 1 ? '' : 's'}</h4>
+      <h4>${msg(str`After: ${this.groups.length} commit${this.groups.length === 1 ? '' : 's'}`)}</h4>
       ${this.groups.map((g, i) => html`
         <div class="group" data-group=${i}>
           <div class="group-head">
             <span class="num">${i + 1}</span>
             <input
               class="message"
-              placeholder="Commit message"
+              placeholder=${msg('Commit message')}
               .value=${g.message}
               @input=${(e: Event) => this.setMessage(g.id, (e.target as HTMLInputElement).value)}
             />
-            <button class="btn btn-sm btn-secondary" title="Move up" ?disabled=${i === 0} @click=${() => this.moveGroup(g.id, -1)}>↑</button>
-            <button class="btn btn-sm btn-secondary" title="Move down" ?disabled=${i === this.groups.length - 1} @click=${() => this.moveGroup(g.id, 1)}>↓</button>
-            <button class="btn btn-sm btn-secondary" data-action="remove-group" title="Remove this commit (its files become unassigned)" @click=${() => this.removeGroup(g.id)}>✕</button>
+            <button class="btn btn-sm btn-secondary" title=${msg('Move up')} ?disabled=${i === 0} @click=${() => this.moveGroup(g.id, -1)}>↑</button>
+            <button class="btn btn-sm btn-secondary" title=${msg('Move down')} ?disabled=${i === this.groups.length - 1} @click=${() => this.moveGroup(g.id, 1)}>↓</button>
+            <button class="btn btn-sm btn-secondary" data-action="remove-group" title=${msg('Remove this commit (its files become unassigned)')} @click=${() => this.removeGroup(g.id)}>✕</button>
           </div>
           <ul class="files">
-            ${g.files.length === 0 ? html`<li class="muted">No files yet</li>` : nothing}
+            ${g.files.length === 0 ? html`<li class="muted">${msg('No files yet')}</li>` : nothing}
             ${g.files.map((f) => html`<li data-file=${f}><span>${f}</span>${this.renderMoveSelect(f, g.id)}</li>`)}
           </ul>
         </div>
       `)}
       ${left.length ? html`
         <div class="group unassigned">
-          <h4>${s.mode === 'worktree' ? 'Left uncommitted' : 'Unassigned'} (${left.length})</h4>
+          <h4>${s.mode === 'worktree' ? msg('Left uncommitted') : msg('Unassigned')} (${left.length})</h4>
           <ul class="files">${left.map((f) => html`<li data-file=${f}><span>${f}</span>${this.renderMoveSelect(f, null)}</li>`)}</ul>
         </div>
       ` : nothing}
-      <button class="btn btn-sm btn-secondary" data-action="add-group" @click=${() => { this.groups = [...this.groups, newGroup()]; }}>Add commit</button>
+      <button class="btn btn-sm btn-secondary" data-action="add-group" @click=${() => { this.groups = [...this.groups, newGroup()]; }}>${msg('Add commit')}</button>
     `;
   }
 
@@ -377,7 +378,7 @@ export class UiCommitComposerDialog extends UiRepoScopedDialogBase {
     const problem = s ? planProblem(s, this.groups) : null;
     const busy = this.loading || this.suggesting || this.applying;
     return html`
-      <ui-modal .open=${this.open} modalTitle="Commit Composer" @close=${() => this.close()}>
+      <ui-modal .open=${this.open} modalTitle=${msg('Commit Composer')} @close=${() => this.close()}>
         <div class="composer">
           <div class="source">
             <select
@@ -386,31 +387,31 @@ export class UiCommitComposerDialog extends UiRepoScopedDialogBase {
               ?disabled=${busy}
               @change=${(e: Event) => { this.mode = (e.target as HTMLSelectElement).value as SourceMode; void this.load(); }}
             >
-              <option value="range">Commits since</option>
-              <option value="worktree">Uncommitted changes</option>
+              <option value="range">${msg('Commits since')}</option>
+              <option value="worktree">${msg('Uncommitted changes')}</option>
             </select>
             ${this.mode === 'range' ? html`
               <input
                 class="base-input"
-                aria-label="Base"
+                aria-label=${msg('Base')}
                 .value=${this.base}
                 @input=${(e: Event) => { this.base = (e.target as HTMLInputElement).value; }}
                 @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter') void this.load(); }}
               />
-              <button class="btn btn-sm btn-secondary" data-action="load" ?disabled=${busy} @click=${() => void this.load()}>Load</button>
+              <button class="btn btn-sm btn-secondary" data-action="load" ?disabled=${busy} @click=${() => void this.load()}>${msg('Load')}</button>
             ` : nothing}
           </div>
 
           ${this.applied ? html`
             <div class="notice" role="status">
-              Recomposed ${this.applied.branch} into ${this.applied.commits} commit${this.applied.commits === 1 ? '' : 's'}.
-              <button class="btn btn-sm btn-secondary" data-action="undo" @click=${() => void this.undo()}>Undo</button>
+              ${msg(str`Recomposed ${this.applied.branch} into ${this.applied.commits} commit${this.applied.commits === 1 ? '' : 's'}.`)}
+              <button class="btn btn-sm btn-secondary" data-action="undo" @click=${() => void this.undo()}>${msg('Undo')}</button>
             </div>
           ` : nothing}
           ${this.error ? html`<div class="error" role="alert">${this.error}</div>` : nothing}
 
-          ${this.loading ? html`<div class="muted">Loading…</div>` : s && s.files.length === 0 ? html`
-            <div class="muted">Nothing to recompose: there are no changes here.</div>
+          ${this.loading ? html`<div class="muted">${msg('Loading…')}</div>` : s && s.files.length === 0 ? html`
+            <div class="muted">${msg('Nothing to recompose: there are no changes here.')}</div>
           ` : s ? html`
             <div class="columns">
               <div>${this.renderBefore()}</div>
@@ -419,17 +420,17 @@ export class UiCommitComposerDialog extends UiRepoScopedDialogBase {
           ` : nothing}
 
           <div class="footer">
-            <span class="problem">${problem ?? (s && s.files.length ? 'Ready to apply' : '')}</span>
+            <span class="problem">${problem ?? (s && s.files.length ? msg('Ready to apply') : '')}</span>
             <button
               class="btn btn-secondary"
               data-action="suggest"
               ?disabled=${!s || !s.files.length || busy || !this.aiAvailable}
-              title=${this.aiAvailable ? 'Ask AI to group the changes and write the messages' : 'Set up an AI provider in Settings to get suggestions; you can group the files by hand'}
+              title=${this.aiAvailable ? msg('Ask AI to group the changes and write the messages') : msg('Set up an AI provider in Settings to get suggestions; you can group the files by hand')}
               @click=${() => void this.suggest()}
-            >${this.suggesting ? 'Suggesting…' : 'Suggest with AI'}</button>
-            <button class="btn btn-secondary" data-action="reset" ?disabled=${!s || busy} @click=${() => { if (s) this.groups = initialPlan(s); }}>Reset</button>
+            >${this.suggesting ? msg('Suggesting…') : msg('Suggest with AI')}</button>
+            <button class="btn btn-secondary" data-action="reset" ?disabled=${!s || busy} @click=${() => { if (s) this.groups = initialPlan(s); }}>${msg('Reset')}</button>
             <button class="btn btn-primary" data-action="apply" ?disabled=${!s || !!problem || busy} @click=${() => void this.apply()}>
-              ${this.applying ? 'Applying…' : 'Apply'}
+              ${this.applying ? msg('Applying…') : msg('Apply')}
             </button>
           </div>
         </div>

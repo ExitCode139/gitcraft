@@ -1,5 +1,6 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
+import { msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as aiService from '../../services/ai.service.ts';
 import type {
@@ -17,23 +18,28 @@ interface TierMetadata {
   description: string;
 }
 
-const TASK_TIERS: readonly TierMetadata[] = [
-  {
-    tier: 'fast_text',
-    label: 'Commit & Naming (Fast Text)',
-    description: 'Commit messages, PR descriptions, changelogs, and reflog matching',
-  },
-  {
-    tier: 'code_review',
-    label: 'Review & Explain (Code Review)',
-    description: 'Pre-commit Vibe Check, staged change analysis, and conflict explanations',
-  },
-  {
-    tier: 'reasoning_merge',
-    label: 'Conflict & History Recompose (Reasoning)',
-    description: 'Three-way merge conflict resolution and multi-commit history recomposition',
-  },
-];
+// A getter, not a module-level const: msg() resolves against the active
+// locale AT CALL TIME, so a module-level table would freeze the startup
+// locale's labels for the life of the process. Rebuilt per call instead.
+function routingCategories(): TierMetadata[] {
+  return [
+    {
+      tier: 'fast_text',
+      label: msg('Commit & Naming (Fast Text)'),
+      description: msg('Commit messages, PR descriptions, changelogs, and reflog matching'),
+    },
+    {
+      tier: 'code_review',
+      label: msg('Review & Explain (Code Review)'),
+      description: msg('Pre-commit Vibe Check, staged change analysis, and conflict explanations'),
+    },
+    {
+      tier: 'reasoning_merge',
+      label: msg('Conflict & History Recompose (Reasoning)'),
+      description: msg('Three-way merge conflict resolution and multi-commit history recomposition'),
+    },
+  ];
+}
 
 @customElement('ui-ai-routing-ledger')
 export class UiAiRoutingLedger extends LitElement {
@@ -411,34 +417,34 @@ export class UiAiRoutingLedger extends LitElement {
   override render() {
     const isLocal = this.isCompletelyLocal();
     const badgeClass = isLocal ? 'local' : 'cloud';
-    const badgeLabel = isLocal ? '100% Local' : 'Cloud Routing';
+    const badgeLabel = isLocal ? msg('100% Local') : msg('Cloud Routing');
 
     return html`
       <div class="panel-card" id="privacy-guarantee-card">
         <div class="card-header">
-          <span class="card-title">Privacy Guarantee & Routing Summary</span>
+          <span class="card-title">${msg('Privacy Guarantee & Routing Summary')}</span>
           <span class="privacy-badge ${badgeClass}" id="privacy-guarantee-badge">
             ${badgeLabel}
           </span>
         </div>
         <div class="card-subtitle">
-          Live breakdown of local vs. cloud AI execution in this session
+          ${msg('Live breakdown of local vs. cloud AI execution in this session')}
         </div>
         <div class="summary-stats">
           <div class="stat-box">
-            <div class="stat-label">Total Calls</div>
+            <div class="stat-label">${msg('Total Calls')}</div>
             <div class="stat-value" id="stat-total-calls">${this.privacySummary.totalCalls}</div>
           </div>
           <div class="stat-box">
-            <div class="stat-label">Local Calls</div>
+            <div class="stat-label">${msg('Local Calls')}</div>
             <div class="stat-value" id="stat-local-calls">${this.privacySummary.localCalls}</div>
           </div>
           <div class="stat-box">
-            <div class="stat-label">Cloud Calls</div>
+            <div class="stat-label">${msg('Cloud Calls')}</div>
             <div class="stat-value" id="stat-cloud-calls">${this.privacySummary.cloudCalls}</div>
           </div>
           <div class="stat-box">
-            <div class="stat-label">Est. Tokens</div>
+            <div class="stat-label">${msg('Est. Tokens')}</div>
             <div class="stat-value" id="stat-est-tokens">${this.privacySummary.totalEstimatedTokens}</div>
           </div>
         </div>
@@ -446,12 +452,12 @@ export class UiAiRoutingLedger extends LitElement {
 
       <div class="panel-card" id="per-task-routing-card">
         <div class="card-header">
-          <span class="card-title">Per-Task Model Routing</span>
+          <span class="card-title">${msg('Per-Task Model Routing')}</span>
         </div>
         <div class="card-subtitle">
-          Route specific AI task tiers to local or cloud models, or leave on Default to use the active provider
+          ${msg('Route specific AI task tiers to local or cloud models, or leave on Default to use the active provider')}
         </div>
-        ${TASK_TIERS.map((meta) => {
+        ${routingCategories().map((meta) => {
           const route = this.taskRoutes[meta.tier];
           const selectedProvider = route?.provider ?? '';
           const selectedModel = route?.model ?? '';
@@ -462,7 +468,7 @@ export class UiAiRoutingLedger extends LitElement {
                 <span class="tier-desc">${meta.description}</span>
               </div>
               <div class="tier-controls">
-                <div class="tier-provider-pills" role="group" aria-label="${meta.label} provider routing">
+                <div class="tier-provider-pills" role="group" aria-label=${msg(str`${meta.label} provider routing`)}>
                   <button
                     type="button"
                     class="tier-provider-btn ${!selectedProvider ? 'active' : ''}"
@@ -470,7 +476,7 @@ export class UiAiRoutingLedger extends LitElement {
                     data-provider=""
                     @click=${() => this.handleTierProviderChange(meta.tier, '')}
                   >
-                    Default
+                    ${msg('Default')}
                   </button>
                   ${this.providers.map(
                     (p) => html`
@@ -480,7 +486,7 @@ export class UiAiRoutingLedger extends LitElement {
                         data-tier=${meta.tier}
                         data-provider=${p.providerType}
                         @click=${() => this.handleTierProviderChange(meta.tier, p.providerType)}
-                        title="${p.name} (${aiService.isLocalProvider(p.providerType) ? 'Local' : 'Cloud'})"
+                        title=${msg(str`${p.name} (${aiService.isLocalProvider(p.providerType) ? msg('Local') : msg('Cloud')})`)}
                       >
                         ${p.name}
                       </button>
@@ -493,7 +499,7 @@ export class UiAiRoutingLedger extends LitElement {
                         type="text"
                         class="tier-model-input"
                         data-tier=${meta.tier}
-                        placeholder="Model override (optional)"
+                        placeholder=${msg('Model override (optional)')}
                         .value=${selectedModel}
                         @change=${(e: Event) =>
                           this.handleTierModelChange(
@@ -512,14 +518,14 @@ export class UiAiRoutingLedger extends LitElement {
 
       <div class="panel-card" id="ai-activity-ledger-card">
         <div class="card-header">
-          <span class="card-title">AI Privacy & Activity Ledger</span>
+          <span class="card-title">${msg('AI Privacy & Activity Ledger')}</span>
           <div class="ledger-actions">
             <button
               class="small-btn"
               id="refresh-ledger-btn"
               @click=${() => this.refreshAll()}
             >
-              Refresh
+              ${msg('Refresh')}
             </button>
             <button
               class="small-btn"
@@ -527,27 +533,27 @@ export class UiAiRoutingLedger extends LitElement {
               ?disabled=${this.ledgerEntries.length === 0}
               @click=${() => this.handleClearLedger()}
             >
-              Clear Ledger
+              ${msg('Clear Ledger')}
             </button>
           </div>
         </div>
         <div class="card-subtitle">
-          Every AI request is logged with its provider, route locality, token estimate, latency, and redacted prompt preview
+          ${msg('Every AI request is logged with its provider, route locality, token estimate, latency, and redacted prompt preview')}
         </div>
         ${this.ledgerEntries.length === 0
-          ? html`<div class="empty-ledger">No AI activity recorded in this session.</div>`
+          ? html`<div class="empty-ledger">${msg('No AI activity recorded in this session.')}</div>`
           : html`
               <table class="ledger-table">
                 <thead>
                   <tr>
-                    <th>Time</th>
-                    <th>Feature</th>
-                    <th>Tier</th>
-                    <th>Provider</th>
-                    <th>Locality</th>
-                    <th>Tokens</th>
-                    <th>Latency</th>
-                    <th>Prompt</th>
+                    <th>${msg('Time')}</th>
+                    <th>${msg('Feature')}</th>
+                    <th>${msg('Tier')}</th>
+                    <th>${msg('Provider')}</th>
+                    <th>${msg('Locality')}</th>
+                    <th>${msg('Tokens')}</th>
+                    <th>${msg('Latency')}</th>
+                    <th>${msg('Prompt')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -561,7 +567,7 @@ export class UiAiRoutingLedger extends LitElement {
                         <td>${aiService.getProviderDisplayName(entry.providerType)} (${entry.model})</td>
                         <td>
                           <span class="route-pill ${entry.isLocal ? 'local' : 'cloud'}">
-                            ${entry.isLocal ? 'Local' : 'Cloud'}
+                            ${entry.isLocal ? msg('Local') : msg('Cloud')}
                           </span>
                         </td>
                         <td>~${entry.estimatedTokens}</td>
@@ -571,7 +577,7 @@ export class UiAiRoutingLedger extends LitElement {
                             class="small-btn toggle-preview-btn"
                             @click=${() => this.togglePreview(entry.id)}
                           >
-                            ${expanded ? 'Hide' : 'Preview'}
+                            ${expanded ? msg('Hide') : msg('Preview')}
                           </button>
                           ${expanded
                             ? html`<div class="prompt-preview">${entry.promptPreview}</div>`

@@ -9,6 +9,7 @@
 
 import { html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
+import { msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import type {
@@ -24,10 +25,10 @@ import '../common/ui-modal.ts';
 
 function timeAgo(seconds: number): string {
   const diff = Math.max(0, Math.floor(Date.now() / 1000) - seconds);
-  if (diff < 60) return 'just now';
-  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
-  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
-  return `${Math.floor(diff / 86400)}d ago`;
+  if (diff < 60) return msg('just now');
+  if (diff < 3600) return msg(str`${Math.floor(diff / 60)}m ago`);
+  if (diff < 86400) return msg(str`${Math.floor(diff / 3600)}h ago`);
+  return msg(str`${Math.floor(diff / 86400)}d ago`);
 }
 
 @customElement('ui-checkpoints-dialog')
@@ -303,7 +304,7 @@ export class UiCheckpointsDialog extends UiRepoScopedDialogBase {
       this.hooksError = null;
     } else {
       this.hooksStatus = null;
-      this.hooksError = result.error?.message ?? 'Could not read the Claude Code hook settings';
+      this.hooksError = result.error?.message ?? msg('Could not read the Claude Code hook settings');
     }
   }
 
@@ -317,7 +318,7 @@ export class UiCheckpointsDialog extends UiRepoScopedDialogBase {
         : await gitService.uninstallAgentHooks(repoPath);
       if (!result.success || !result.data) {
         showToast(
-          `Failed to ${enable ? 'enable' : 'disable'} Claude Code checkpoints: ${result.error?.message ?? 'Unknown error'}`,
+          msg(str`Failed to ${enable ? msg('enable') : msg('disable')} Claude Code checkpoints: ${result.error?.message ?? msg('Unknown error')}`),
           'error',
         );
         return;
@@ -328,8 +329,8 @@ export class UiCheckpointsDialog extends UiRepoScopedDialogBase {
       }
       showToast(
         enable
-          ? 'Claude Code will now take a checkpoint before and after every turn in this repository'
-          : 'Automatic Claude Code checkpoints turned off',
+          ? msg('Claude Code will now take a checkpoint before and after every turn in this repository')
+          : msg('Automatic Claude Code checkpoints turned off'),
         'success',
       );
     } finally {
@@ -352,7 +353,7 @@ export class UiCheckpointsDialog extends UiRepoScopedDialogBase {
     if (gen !== this.loadGeneration || repoPath !== this.pinnedRepoPath) return;
     this.loading = false;
     if (!result.success || !result.data) {
-      this.loadError = result.error?.message ?? 'Failed to load checkpoints';
+      this.loadError = result.error?.message ?? msg('Failed to load checkpoints');
       this.checkpoints = [];
       return;
     }
@@ -370,10 +371,10 @@ export class UiCheckpointsDialog extends UiRepoScopedDialogBase {
     try {
       const result = await gitService.createCheckpoint(repoPath, this.newLabel.trim() || undefined);
       if (!result.success || !result.data) {
-        showToast(`Failed to create checkpoint: ${result.error?.message ?? 'Unknown error'}`, 'error');
+        showToast(msg(str`Failed to create checkpoint: ${result.error?.message ?? msg('Unknown error')}`), 'error');
         return;
       }
-      showToast(`Checkpoint "${result.data.label}" created`, 'success');
+      showToast(msg(str`Checkpoint "${result.data.label}" created`), 'success');
       this.newLabel = '';
       this.notifyChanged(repoPath, false);
       await this.load();
@@ -399,11 +400,8 @@ export class UiCheckpointsDialog extends UiRepoScopedDialogBase {
     if (this.busy) return;
     const repoPath = this.pinnedRepoPath;
     const confirmed = await showConfirm(
-      'Restore checkpoint',
-      `Make the working tree match "${cp.label}"?\n\n` +
-        'Files created since then are removed and changed files are reverted. ' +
-        'HEAD and your commits are not touched, and the current state is saved ' +
-        'as a new checkpoint first, so this can be undone.',
+      msg('Restore checkpoint'),
+      msg(str`Make the working tree match "${cp.label}"?\n\nFiles created since then are removed and changed files are reverted. HEAD and your commits are not touched, and the current state is saved as a new checkpoint first, so this can be undone.`),
       'warning',
     );
     if (!confirmed) return;
@@ -412,11 +410,11 @@ export class UiCheckpointsDialog extends UiRepoScopedDialogBase {
     try {
       const result = await gitService.restoreCheckpoint(repoPath, cp.id);
       if (!result.success || !result.data) {
-        showToast(`Failed to restore checkpoint: ${result.error?.message ?? 'Unknown error'}`, 'error');
+        showToast(msg(str`Failed to restore checkpoint: ${result.error?.message ?? msg('Unknown error')}`), 'error');
         return;
       }
       showToast(
-        `Restored "${cp.label}". The previous state was saved as "${result.data.backup.label}".`,
+        msg(str`Restored "${cp.label}". The previous state was saved as "${result.data.backup.label}".`),
         'success',
       );
       this.notifyChanged(repoPath, true);
@@ -431,8 +429,8 @@ export class UiCheckpointsDialog extends UiRepoScopedDialogBase {
     if (this.busy) return;
     const repoPath = this.pinnedRepoPath;
     const confirmed = await showConfirm(
-      'Delete checkpoint',
-      `Delete checkpoint "${cp.label}"? This cannot be undone.`,
+      msg('Delete checkpoint'),
+      msg(str`Delete checkpoint "${cp.label}"? This cannot be undone.`),
       'warning',
     );
     if (!confirmed) return;
@@ -440,10 +438,10 @@ export class UiCheckpointsDialog extends UiRepoScopedDialogBase {
     try {
       const result = await gitService.deleteCheckpoint(repoPath, cp.id);
       if (!result.success) {
-        showToast(`Failed to delete checkpoint: ${result.error?.message ?? 'Unknown error'}`, 'error');
+        showToast(msg(str`Failed to delete checkpoint: ${result.error?.message ?? msg('Unknown error')}`), 'error');
         return;
       }
-      showToast(`Checkpoint "${cp.label}" deleted`, 'success');
+      showToast(msg(str`Checkpoint "${cp.label}" deleted`), 'success');
       this.notifyChanged(repoPath, false);
       await this.load();
     } finally {
@@ -454,10 +452,10 @@ export class UiCheckpointsDialog extends UiRepoScopedDialogBase {
   private renderFiles(cp: Checkpoint) {
     if (this.expandedId !== cp.id) return nothing;
     const files = this.files.get(cp.id);
-    if (files === undefined) return html`<div class="loading">Loading files…</div>`;
-    if (files === 'error') return html`<div class="error-state">Could not load the files in this checkpoint</div>`;
+    if (files === undefined) return html`<div class="loading">${msg('Loading files…')}</div>`;
+    if (files === 'error') return html`<div class="error-state">${msg('Could not load the files in this checkpoint')}</div>`;
     if (files.length === 0) {
-      return html`<div class="empty-state">No changes compared to the commit it was taken on</div>`;
+      return html`<div class="empty-state">${msg('No changes compared to the commit it was taken on')}</div>`;
     }
     const mark: Record<string, string> = {
       added: 'A',
@@ -482,21 +480,21 @@ export class UiCheckpointsDialog extends UiRepoScopedDialogBase {
     if (this.hooksError) {
       text = this.hooksError;
     } else if (!status) {
-      text = 'Checking Claude Code hooks…';
+      text = msg('Checking Claude Code hooks…');
     } else if (status.installed) {
-      text = 'On — Claude Code takes a checkpoint before and after every turn, and its commits are marked with the session.';
+      text = msg('On — Claude Code takes a checkpoint before and after every turn, and its commits are marked with the session.');
       action = 'disable';
     } else if (status.partial) {
-      text = 'Incomplete — part of the Claude Code hook setup is missing.';
+      text = msg('Incomplete — part of the Claude Code hook setup is missing.');
       action = 'repair';
     } else {
-      text = 'Off — turn on to take a checkpoint before and after every Claude Code turn.';
+      text = msg('Off — turn on to take a checkpoint before and after every Claude Code turn.');
       action = 'enable';
     }
     return html`
       <div class="hooks-row ${this.hooksError ? 'error' : ''}">
         <div class="hooks-text">
-          <span class="hooks-title">Automatic checkpoints for Claude Code</span>
+          <span class="hooks-title">${msg('Automatic checkpoints for Claude Code')}</span>
           <span class="hooks-status">${text}</span>
         </div>
         ${action
@@ -505,7 +503,7 @@ export class UiCheckpointsDialog extends UiRepoScopedDialogBase {
               ?disabled=${this.hooksBusy}
               title=${status?.settingsPath ?? ''}
               @click=${() => void this.handleToggleHooks(action !== 'disable')}
-            >${action === 'enable' ? 'Turn On' : action === 'repair' ? 'Repair' : 'Turn Off'}</button>`
+            >${action === 'enable' ? msg('Turn On') : action === 'repair' ? msg('Repair') : msg('Turn Off')}</button>`
           : nothing}
       </div>
     `;
@@ -513,21 +511,20 @@ export class UiCheckpointsDialog extends UiRepoScopedDialogBase {
 
   private renderList() {
     if (this.loading && this.checkpoints.length === 0) {
-      return html`<div class="loading">Loading checkpoints…</div>`;
+      return html`<div class="loading">${msg('Loading checkpoints…')}</div>`;
     }
     if (this.loadError) {
       return html`
         <div class="error-state">
           ${this.loadError}
-          <div><button class="btn btn-secondary retry-btn" @click=${() => void this.load()}>Retry</button></div>
+          <div><button class="btn btn-secondary retry-btn" @click=${() => void this.load()}>${msg('Retry')}</button></div>
         </div>
       `;
     }
     if (this.checkpoints.length === 0) {
       return html`
         <div class="empty-state">
-          No checkpoints yet. Create one before trying something risky, or let an agent
-          session create them for you.
+          ${msg('No checkpoints yet. Create one before trying something risky, or let an agent session create them for you.')}
         </div>
       `;
     }
@@ -545,22 +542,22 @@ export class UiCheckpointsDialog extends UiRepoScopedDialogBase {
                   <span class="label">${cp.label}</span>
                   <span class="meta">
                     ${timeAgo(cp.createdAt)}
-                    · ${cp.filesChanged} file${cp.filesChanged === 1 ? '' : 's'}
-                    ${cp.branch ? html` · on ${cp.branch}` : nothing}
-                    ${cp.sessionId ? html` · agent <span class="session">${cp.sessionId}</span>` : nothing}
+                    · ${cp.filesChanged} ${msg(str`file${cp.filesChanged === 1 ? '' : 's'}`)}
+                    ${cp.branch ? html` · ${msg('on')} ${cp.branch}` : nothing}
+                    ${cp.sessionId ? html` · ${msg('agent')} <span class="session">${cp.sessionId}</span>` : nothing}
                   </span>
                 </button>
                 <button
                   class="btn btn-secondary restore-btn"
                   ?disabled=${this.busy}
                   @click=${() => void this.handleRestore(cp)}
-                >Restore</button>
+                >${msg('Restore')}</button>
                 <button
                   class="btn btn-ghost delete-btn"
-                  aria-label="Delete checkpoint ${cp.label}"
+                  aria-label=${msg(str`Delete checkpoint ${cp.label}`)}
                   ?disabled=${this.busy}
                   @click=${() => void this.handleDelete(cp)}
-                >Delete</button>
+                >${msg('Delete')}</button>
               </div>
               ${this.renderFiles(cp)}
             </li>
@@ -574,7 +571,7 @@ export class UiCheckpointsDialog extends UiRepoScopedDialogBase {
     return html`
       <ui-modal
         .open=${this.open}
-        modalTitle="Checkpoints"
+        modalTitle=${msg('Checkpoints')}
         @close=${() => {
           if (this.busy || this.hooksBusy) {
             // Keep the modal up: a restore is rewriting the working tree.
@@ -586,16 +583,15 @@ export class UiCheckpointsDialog extends UiRepoScopedDialogBase {
       >
         <div class="content">
           <p class="intro">
-            Snapshots of the working tree, including untracked files. Restoring one never
-            changes your commits.
+            ${msg('Snapshots of the working tree, including untracked files. Restoring one never changes your commits.')}
           </p>
           ${this.renderHooks()}
           <div class="create-row">
             <input
               type="text"
               class="label-input"
-              placeholder="Checkpoint name (optional)"
-              aria-label="Checkpoint name"
+              placeholder=${msg('Checkpoint name (optional)')}
+              aria-label=${msg('Checkpoint name')}
               maxlength="200"
               .value=${this.newLabel}
               @input=${(e: Event) => {
@@ -609,7 +605,7 @@ export class UiCheckpointsDialog extends UiRepoScopedDialogBase {
               class="btn btn-primary create-btn"
               ?disabled=${this.busy}
               @click=${() => void this.handleCreate()}
-            >Create Checkpoint</button>
+            >${msg('Create Checkpoint')}</button>
           </div>
           ${this.renderList()}
         </div>
