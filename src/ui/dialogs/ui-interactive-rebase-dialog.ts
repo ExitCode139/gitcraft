@@ -6,6 +6,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, state, property, query } from 'lit/decorators.js';
+import { msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import { showToast } from '../../services/notification.service.ts';
@@ -17,7 +18,7 @@ import {
   releaseRefOp,
   RefLockController,
 } from '../../utils/ref-lock.ts';
-import { REBASE_PAUSED_MESSAGE } from '../../utils/rebase-messages.ts';
+import { rebasePausedMessage } from '../../utils/rebase-messages.ts';
 
 interface EditableRebaseCommit extends RebaseCommit {
   action: RebaseAction;
@@ -617,9 +618,9 @@ export class UiInteractiveRebaseDialog extends LitElement {
       // instead: say so, and keep Start Rebase disabled.
       if (!this.commits.some((c) => c.oid === options.rewordCommitOid)) {
         this.rewordRefused = true;
-        this.warning =
-          'This commit is not part of the rebase plan, so its message cannot be ' +
-          'rewritten here. Merge commits cannot be reworded by rebase.';
+        this.warning = msg(
+          'This commit is not part of the rebase plan, so its message cannot be rewritten here. Merge commits cannot be reworded by rebase.',
+        );
         return;
       }
 
@@ -630,13 +631,7 @@ export class UiInteractiveRebaseDialog extends LitElement {
       // message. Refuse, the same way an unrebaseable target is refused.
       if (this.mergeCountInRange > 0) {
         this.rewordRefused = true;
-        this.warning =
-          `This commit cannot be reworded here: the range contains ` +
-          `${this.mergeCountInRange} merge ` +
-          `${this.mergeCountInRange === 1 ? 'commit' : 'commits'}, and rebasing ` +
-          `would flatten ${this.mergeCountInRange === 1 ? 'it' : 'them'} and ` +
-          `rewrite the merged-in commits. Reword it from an interactive rebase ` +
-          `you start deliberately instead.`;
+        this.warning = msg(str`This commit cannot be reworded here: the range contains ${this.mergeCountInRange} merge ${this.mergeCountInRange === 1 ? 'commit' : 'commits'}, and rebasing would flatten ${this.mergeCountInRange === 1 ? 'it' : 'them'} and rewrite the merged-in commits. Reword it from an interactive rebase you start deliberately instead.`);
         return;
       }
       this.commits = this.commits.map((c) =>
@@ -707,14 +702,14 @@ export class UiInteractiveRebaseDialog extends LitElement {
     try {
       const stateResult = await gitService.getRebaseState(this.pinnedRepoPath);
       if (!stateResult.success || !stateResult.data) {
-        this.error = stateResult.error?.message ?? 'No rebase is in progress in this repository';
+        this.error = stateResult.error?.message ?? msg('No rebase is in progress in this repository');
         return;
       }
       this.rebaseState = stateResult.data;
 
       const todoResult = await gitService.getRebaseTodo(this.pinnedRepoPath);
       if (!todoResult.success || !todoResult.data) {
-        this.error = todoResult.error?.message ?? 'Failed to load the rebase todo list';
+        this.error = todoResult.error?.message ?? msg('Failed to load the rebase todo list');
         return;
       }
       this.doneEntries = todoResult.data.done ?? [];
@@ -726,7 +721,7 @@ export class UiInteractiveRebaseDialog extends LitElement {
         action: e.action as RebaseAction,
       }));
     } catch (err) {
-      this.error = err instanceof Error ? err.message : 'Failed to load the rebase state';
+      this.error = err instanceof Error ? err.message : msg('Failed to load the rebase state');
     } finally {
       this.loading = false;
     }
@@ -741,7 +736,7 @@ export class UiInteractiveRebaseDialog extends LitElement {
     if (this.executing) return;
     const lockedRepo = this.pinnedRepoPath || this.repositoryPath;
     if (!tryAcquireRefOp(lockedRepo)) {
-      this.error = 'Another operation is already running in this repository.';
+      this.error = msg('Another operation is already running in this repository.');
       return;
     }
 
@@ -760,7 +755,7 @@ export class UiInteractiveRebaseDialog extends LitElement {
       ];
       const written = await gitService.updateRebaseTodo(lockedRepo, entries);
       if (!written.success) {
-        this.error = written.error?.message ?? 'Failed to save the todo list';
+        this.error = written.error?.message ?? msg('Failed to save the todo list');
         return;
       }
 
@@ -773,14 +768,14 @@ export class UiInteractiveRebaseDialog extends LitElement {
             composed: true,
             detail: { operationType: 'rebase', repositoryPath: lockedRepo },
           }));
-          showToast('Rebase paused — resolve conflicts to continue', 'warning');
+          showToast(msg('Rebase paused — resolve conflicts to continue'), 'warning');
         } else {
-          this.error = continued.error?.message ?? 'Failed to continue the rebase';
+          this.error = continued.error?.message ?? msg('Failed to continue the rebase');
         }
         return;
       }
 
-      showToast('Rebase continued', 'success');
+      showToast(msg('Rebase continued'), 'success');
       this.dispatchEvent(new CustomEvent('rebase-complete', {
         detail: { repositoryPath: lockedRepo },
         bubbles: true,
@@ -788,7 +783,7 @@ export class UiInteractiveRebaseDialog extends LitElement {
       }));
       this.close();
     } catch (err) {
-      this.error = err instanceof Error ? err.message : 'Unknown error occurred';
+      this.error = err instanceof Error ? err.message : msg('Unknown error occurred');
     } finally {
       this.executing = false;
       releaseRefOp(lockedRepo);
@@ -814,10 +809,10 @@ export class UiInteractiveRebaseDialog extends LitElement {
         // flattens the topology and rewrites the merged-in side commits.
         this.mergeCountInRange = result.data?.mergeCount ?? 0;
       } else {
-        this.error = result.error?.message ?? 'Failed to load commits';
+        this.error = result.error?.message ?? msg('Failed to load commits');
       }
     } catch (err) {
-      this.error = err instanceof Error ? err.message : 'Unknown error occurred';
+      this.error = err instanceof Error ? err.message : msg('Unknown error occurred');
     } finally {
       this.loading = false;
     }
@@ -877,8 +872,8 @@ export class UiInteractiveRebaseDialog extends LitElement {
     if (unmatchedCommits.length > 0) {
       const commitList = unmatchedCommits.join(', ');
       this.warning = unmatchedCommits.length === 1
-        ? `Commit ${commitList} couldn't find its target and was kept as pick.`
-        : `Commits ${commitList} couldn't find their targets and were kept as picks.`;
+        ? msg(str`Commit ${commitList} couldn't find its target and was kept as pick.`)
+        : msg(str`Commits ${commitList} couldn't find their targets and were kept as picks.`);
     } else {
       this.warning = '';
     }
@@ -909,7 +904,7 @@ export class UiInteractiveRebaseDialog extends LitElement {
           shortId: commit.shortId,
           summary: commit.summary,
           isSquashed: false,
-          error: `Cannot ${commit.action}: no previous commit to combine with`,
+          error: msg(str`Cannot ${commit.action}: no previous commit to combine with`),
         });
         i++;
         continue;
@@ -942,7 +937,7 @@ export class UiInteractiveRebaseDialog extends LitElement {
       let summary = commit.summary;
       if (commit.action === 'reword' && commit.newMessage !== undefined) {
         const firstLine = commit.newMessage.split('\n')[0].trim();
-        summary = firstLine || '(empty message)';
+        summary = firstLine || msg('(empty message)');
       }
 
       preview.push({
@@ -1079,7 +1074,7 @@ export class UiInteractiveRebaseDialog extends LitElement {
     // against the tree this rebase is rewriting.
     const lockedRepo = this.pinnedRepoPath ?? this.repositoryPath;
     if (!tryAcquireRefOp(lockedRepo)) {
-      this.error = 'Another operation is already running in this repository.';
+      this.error = msg('Another operation is already running in this repository.');
       return;
     }
 
@@ -1130,7 +1125,7 @@ export class UiInteractiveRebaseDialog extends LitElement {
         // Every plain-rebase route toasts this. The interactive one — the most
         // consequential of the four, since it rewrites history wholesale — was
         // the only one that closed without a word.
-        showToast(`Rebased onto ${this.onto}`, 'success');
+        showToast(msg(str`Rebased onto ${this.onto}`), 'success');
         this.dispatchEvent(new CustomEvent('rebase-complete', {
           // Same pinning as the conflict sibling below: the refresh must
           // target the repo the rebase ran on, not whichever tab is active
@@ -1152,7 +1147,7 @@ export class UiInteractiveRebaseDialog extends LitElement {
             // "Continue" — so following the old text literally left Abort as
             // the most obvious button, which discards the rebase this message
             // exists to protect.
-            REBASE_PAUSED_MESSAGE,
+            rebasePausedMessage(),
             'warning',
             8000,
           );
@@ -1165,13 +1160,13 @@ export class UiInteractiveRebaseDialog extends LitElement {
             composed: true,
             detail: { operationType: 'rebase', repositoryPath: repoPath },
           }));
-          showToast('Rebase paused — resolve conflicts to continue', 'warning');
+          showToast(msg('Rebase paused — resolve conflicts to continue'), 'warning');
         } else {
-          this.error = result.error?.message ?? 'Failed to execute rebase';
+          this.error = result.error?.message ?? msg('Failed to execute rebase');
         }
       }
     } catch (err) {
-      this.error = err instanceof Error ? err.message : 'Unknown error occurred';
+      this.error = err instanceof Error ? err.message : msg('Unknown error occurred');
     } finally {
       this.executing = false;
       releaseRefOp(lockedRepo);
@@ -1247,8 +1242,8 @@ export class UiInteractiveRebaseDialog extends LitElement {
             <textarea
               class="reword-input"
               rows="2"
-              placeholder="Enter new commit message..."
-              aria-label="New commit message for ${commit.shortId}"
+              placeholder=${msg('Enter new commit message...')}
+              aria-label=${msg(str`New commit message for ${commit.shortId}`)}
               .value=${commit.newMessage ?? this.fullMessage(commit)}
               @input=${(e: Event) => this.handleRewordChange(index, e)}
               ?disabled=${this.executing}
@@ -1280,7 +1275,7 @@ export class UiInteractiveRebaseDialog extends LitElement {
     const preview = this.generatePreview();
 
     if (preview.length === 0) {
-      return html`<div class="preview-empty">All commits will be dropped</div>`;
+      return html`<div class="preview-empty">${msg('All commits will be dropped')}</div>`;
     }
 
     return html`
@@ -1291,10 +1286,10 @@ export class UiInteractiveRebaseDialog extends LitElement {
             ${commit.error ? commit.error : commit.summary}
           </span>
           ${commit.squashedFrom ? html`
-            <span class="squash-badge">+${commit.squashedFrom.length} squashed</span>
+            <span class="squash-badge">${msg(str`+${commit.squashedFrom.length} squashed`)}</span>
           ` : nothing}
           ${commit.error ? html`
-            <span class="error-badge">Error</span>
+            <span class="error-badge">${msg('Error')}</span>
           ` : nothing}
         </div>
       `)}
@@ -1309,16 +1304,16 @@ export class UiInteractiveRebaseDialog extends LitElement {
 
     return html`
       <ui-modal
-        modalTitle="Interactive Rebase"
+        modalTitle=${msg('Interactive Rebase')}
         @close=${this.handleModalClose}
       >
         <div class="form">
           <div class="header-row">
             <div class="header-info">
-              Rebasing current branch onto <strong>${this.onto}</strong>
+              ${msg('Rebasing current branch onto')} <strong>${this.onto}</strong>
               ${this.commits.length > 0 ? html`
                 <span class="commit-count">
-                  (${this.commits.length} commit${this.commits.length !== 1 ? 's' : ''})
+                  ${msg(str`(${this.commits.length} commit${this.commits.length !== 1 ? 's' : ''})`)}
                 </span>
               ` : nothing}
             </div>
@@ -1326,33 +1321,33 @@ export class UiInteractiveRebaseDialog extends LitElement {
               <button
                 class="btn-small ${this.showPreview ? 'active' : ''}"
                 @click=${this.togglePreview}
-                title="Toggle preview panel"
+                title=${msg('Toggle preview panel')}
               >
-                Preview
+                ${msg('Preview')}
               </button>
             </div>
           </div>
 
           ${this.canApplyAutosquash ? html`
             <div class="autosquash-banner">
-              <span>Found commits with <code>fixup!</code> or <code>squash!</code> prefixes</span>
+              <span>${msg('Found commits with')} <code>fixup!</code> ${msg('or')} <code>squash!</code> ${msg('prefixes')}</span>
               <button
                 @click=${this.applyAutosquash}
-                aria-label="Automatically reorder and mark fixup! and squash! commits"
+                aria-label=${msg('Automatically reorder and mark fixup! and squash! commits')}
               >
-                Apply Autosquash
+                ${msg('Apply Autosquash')}
               </button>
             </div>
           ` : nothing}
 
           ${this.loading ? html`
-            <div class="loading">Loading commits...</div>
+            <div class="loading">${msg('Loading commits...')}</div>
           ` : this.commits.length === 0 ? html`
-            <div class="empty">No commits to rebase</div>
+            <div class="empty">${msg('No commits to rebase')}</div>
           ` : html`
             <div class="main-content ${!this.showPreview ? 'preview-hidden' : ''}">
               <div class="editor-section">
-                <div class="section-title">Rebase Plan</div>
+                <div class="section-title">${msg('Rebase Plan')}</div>
                 <div class="commits-list">
                   ${this.commits.map((commit, index) => this.renderCommitRow(commit, index))}
                 </div>
@@ -1360,7 +1355,7 @@ export class UiInteractiveRebaseDialog extends LitElement {
 
               ${this.showPreview ? html`
                 <div class="preview-section">
-                  <div class="section-title">Preview Result</div>
+                  <div class="section-title">${msg('Preview Result')}</div>
                   <div class="preview-list">
                     ${this.renderPreview()}
                   </div>
@@ -1370,24 +1365,24 @@ export class UiInteractiveRebaseDialog extends LitElement {
 
             <div class="stats-row">
               <div class="stat">
-                <span>Resulting:</span>
+                <span>${msg('Resulting:')}</span>
                 <span class="stat-value">${stats.kept}</span>
               </div>
               ${stats.squashed > 0 ? html`
                 <div class="stat">
-                  <span>Squashed:</span>
+                  <span>${msg('Squashed:')}</span>
                   <span class="stat-value">${stats.squashed}</span>
                 </div>
               ` : nothing}
               ${stats.dropped > 0 ? html`
                 <div class="stat">
-                  <span>Dropped:</span>
+                  <span>${msg('Dropped:')}</span>
                   <span class="stat-value">${stats.dropped}</span>
                 </div>
               ` : nothing}
               ${stats.reworded > 0 ? html`
                 <div class="stat">
-                  <span>Reworded:</span>
+                  <span>${msg('Reworded:')}</span>
                   <span class="stat-value">${stats.reworded}</span>
                 </div>
               ` : nothing}
@@ -1397,26 +1392,22 @@ export class UiInteractiveRebaseDialog extends LitElement {
           <div class="help-section">
             <div class="help-text">
               <ul>
-                <li><strong>pick</strong> - use commit as-is</li>
-                <li><strong>reword</strong> - use commit, but edit message</li>
-                <li><strong>edit</strong> - pause to amend commit</li>
-                <li><strong>squash</strong> - meld into previous commit</li>
-                <li><strong>fixup</strong> - like squash, but discard message</li>
-                <li><strong>drop</strong> - remove commit</li>
+                <li><strong>pick</strong> - ${msg('use commit as-is')}</li>
+                <li><strong>reword</strong> - ${msg('use commit, but edit message')}</li>
+                <li><strong>edit</strong> - ${msg('pause to amend commit')}</li>
+                <li><strong>squash</strong> - ${msg('meld into previous commit')}</li>
+                <li><strong>fixup</strong> - ${msg('like squash, but discard message')}</li>
+                <li><strong>drop</strong> - ${msg('remove commit')}</li>
               </ul>
             </div>
             <div class="keyboard-hints">
-              <div>Drag rows to reorder commits</div>
+              <div>${msg('Drag rows to reorder commits')}</div>
             </div>
           </div>
 
           ${this.mergeCountInRange > 0 && !this.rewordRefused
             ? html`<div class="warning-message">
-                This range contains ${this.mergeCountInRange} merge
-                ${this.mergeCountInRange === 1 ? 'commit' : 'commits'}, which are not
-                listed below. Rebasing will flatten
-                ${this.mergeCountInRange === 1 ? 'it' : 'them'} and rewrite the
-                commits that were merged in.
+                ${msg(str`This range contains ${this.mergeCountInRange} merge ${this.mergeCountInRange === 1 ? 'commit' : 'commits'}, which are not listed below. Rebasing will flatten ${this.mergeCountInRange === 1 ? 'it' : 'them'} and rewrite the commits that were merged in.`)}
               </div>`
             : nothing}
           ${this.warning
@@ -1434,14 +1425,14 @@ export class UiInteractiveRebaseDialog extends LitElement {
             @click=${this.close}
             ?disabled=${this.executing}
           >
-            Cancel
+            ${msg('Cancel')}
           </button>
           <button
             class="btn btn-primary"
             @click=${this.handleExecute}
             ?disabled=${!this.canExecute || this.lock.busy}
           >
-            ${this.executing ? 'Rebasing...' : 'Start Rebase'}
+            ${this.executing ? msg('Rebasing...') : msg('Start Rebase')}
           </button>
         </div>
       </ui-modal>
@@ -1458,23 +1449,23 @@ export class UiInteractiveRebaseDialog extends LitElement {
     const hasConflicts = st?.hasConflicts === true;
     return html`
       <ui-modal
-        modalTitle="Rebase in progress"
+        modalTitle=${msg('Rebase in progress')}
         @close=${this.handleModalClose}
       >
         <div class="form">
           ${st ? html`
             <div class="resume-header">
-              Rebasing <strong>${st.headName ?? 'HEAD'}</strong> onto
-              <strong>${st.onto ?? '?'}</strong> — ${st.doneCount}/${st.totalCount} done
+              ${msg('Rebasing')} <strong>${st.headName ?? 'HEAD'}</strong> ${msg('onto')}
+              <strong>${st.onto ?? '?'}</strong> — ${st.doneCount}/${st.totalCount} ${msg('done')}
             </div>
           ` : nothing}
 
           ${this.loading ? html`
-            <div class="loading">Loading todo list...</div>
+            <div class="loading">${msg('Loading todo list...')}</div>
           ` : html`
             ${this.doneEntries.length > 0 ? html`
               <div class="editor-section">
-                <div class="section-title">Done</div>
+                <div class="section-title">${msg('Done')}</div>
                 <div class="commits-list">
                   ${this.doneEntries.map((e) => html`
                     <div class="done-entry">
@@ -1488,9 +1479,9 @@ export class UiInteractiveRebaseDialog extends LitElement {
             ` : nothing}
 
             <div class="editor-section">
-              <div class="section-title">Remaining</div>
+              <div class="section-title">${msg('Remaining')}</div>
               ${this.commits.length === 0 ? html`
-                <div class="empty">No commits left in the todo list</div>
+                <div class="empty">${msg('No commits left in the todo list')}</div>
               ` : html`
                 <div class="commits-list">
                   ${this.commits.map((commit, index) => this.renderCommitRow(commit, index))}
@@ -1500,9 +1491,7 @@ export class UiInteractiveRebaseDialog extends LitElement {
 
             ${hasConflicts ? html`
               <div class="resume-conflict-warning">
-                This rebase is paused on conflicts. Resolve them with the
-                Resolve Conflicts button first — the todo list cannot be
-                edited while a conflict is unresolved.
+                ${msg('This rebase is paused on conflicts. Resolve them with the Resolve Conflicts button first — the todo list cannot be edited while a conflict is unresolved.')}
               </div>
             ` : nothing}
           `}
@@ -1518,7 +1507,7 @@ export class UiInteractiveRebaseDialog extends LitElement {
             @click=${this.close}
             ?disabled=${this.executing}
           >
-            Close
+            ${msg('Close')}
           </button>
           ${!hasConflicts && !this.loading ? html`
             <button
@@ -1526,7 +1515,7 @@ export class UiInteractiveRebaseDialog extends LitElement {
               @click=${this.handleResumeSave}
               ?disabled=${this.executing || this.lock.busy}
             >
-              ${this.executing ? 'Continuing...' : 'Save & Continue'}
+              ${this.executing ? msg('Continuing...') : msg('Save & Continue')}
             </button>
           ` : nothing}
         </div>

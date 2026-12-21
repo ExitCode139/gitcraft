@@ -11,9 +11,11 @@
  * most obvious button — and Abort discards the rebase this message exists to
  * protect.
  */
-export const REBASE_PAUSED_MESSAGE =
-  'Rebase paused — amend the commit, then click "Resolve Conflicts" ' +
-  'in the banner and choose Continue Rebase';
+import { msg, str } from '@lit/localize';
+
+export function rebasePausedMessage(): string {
+  return msg('Rebase paused — amend the commit, then click "Resolve Conflicts" in the banner and choose Continue Rebase');
+}
 
 /**
  * The one wording for "and it dropped N of your commits", shared by every
@@ -29,7 +31,7 @@ export const REBASE_PAUSED_MESSAGE =
  * one has nothing else to say WHAT was skipped.
  */
 export function skippedCommitsSuffix(skipped?: number | null): string {
-  return skipped ? `, skipped ${skipped} commit(s) already applied upstream` : '';
+  return skipped ? msg(str`, skipped ${skipped} commit(s) already applied upstream`) : '';
 }
 
 /**
@@ -41,5 +43,5 @@ export function rebasedOntoMessage(
   target: string,
   skipped?: number | null
 ): string {
-  return `Rebased onto ${target}${skippedCommitsSuffix(skipped)}`;
+  return msg(str`Rebased onto ${target}${skippedCommitsSuffix(skipped)}`);
 }

@@ -1,3 +1,4 @@
+import { msg, str } from '@lit/localize';
 import type { Worktree } from '../services/git.service.ts';
 import { removeWorktree } from '../services/git.service.ts';
 import { showConfirm } from '../services/dialog.service.ts';
@@ -43,7 +44,7 @@ export async function runRemoveWorktreeFlow(
   onRemovalStarted?: () => void,
 ): Promise<RemoveWorktreeOutcome> {
   if (worktree.isMain) {
-    return { status: 'blocked', error: 'Cannot remove the main worktree' };
+    return { status: 'blocked', error: msg('Cannot remove the main worktree') };
   }
   // `git worktree remove` deliberately allows removing the worktree you are
   // standing IN — it refuses only the main one. This app has a second
@@ -55,16 +56,15 @@ export async function runRemoveWorktreeFlow(
   if (isCurrent) {
     return {
       status: 'blocked',
-      error:
-        'Cannot remove the worktree you currently have open. Open a different worktree first.',
+      error: msg('Cannot remove the worktree you currently have open. Open a different worktree first.'),
     };
   }
   if (!tryAcquireRefOpOrWarn(repoPath)) return { status: 'busy' };
 
   try {
     const confirmed = await showConfirm(
-      'Remove Worktree',
-      `Remove the worktree at "${worktree.path}"? Its working directory will be deleted; committed work stays in the repository.`,
+      msg('Remove Worktree'),
+      msg(str`Remove the worktree at "${worktree.path}"? Its working directory will be deleted; committed work stays in the repository.`),
       'warning'
     );
     if (!confirmed) return { status: 'cancelled' };
@@ -79,8 +79,8 @@ export async function runRemoveWorktreeFlow(
     // naming what is at stake.
     if (!result.success && isDirtyWorktreeError(result.error?.message)) {
       const forced = await showConfirm(
-        'Remove Worktree',
-        `The worktree at "${worktree.path}" contains modified or untracked files. Removing it will permanently discard that work. Continue?`,
+        msg('Remove Worktree'),
+        msg(str`The worktree at "${worktree.path}" contains modified or untracked files. Removing it will permanently discard that work. Continue?`),
         'error'
       );
       if (!forced) {
@@ -89,8 +89,7 @@ export async function runRemoveWorktreeFlow(
         // there vanished with the prompt.
         return {
           status: 'failed',
-          error:
-            'Removal cancelled — the worktree still contains modified or untracked files.',
+          error: msg('Removal cancelled — the worktree still contains modified or untracked files.'),
         };
       }
       result = await removeWorktree(repoPath, worktree.path, true);
@@ -100,7 +99,7 @@ export async function runRemoveWorktreeFlow(
       closeRemovedWorktreeTab(worktree.path);
       return { status: 'removed' };
     }
-    return { status: 'failed', error: result.error?.message || 'Failed to remove worktree' };
+    return { status: 'failed', error: result.error?.message || msg('Failed to remove worktree') };
   } finally {
     releaseRefOp(repoPath);
   }

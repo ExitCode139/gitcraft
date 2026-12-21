@@ -1,3 +1,4 @@
+import { msg, str } from '@lit/localize';
 import type { StatusEntry } from '../types/git.types.ts';
 import { settingsStore } from '../stores/settings.store.ts';
 import { showConfirm } from '../services/dialog.service.ts';
@@ -27,38 +28,38 @@ export function discardConfirmCopy(
 ): { title: string; message: string } {
   const untracked = files.filter((f) => f.status === 'untracked').length;
   const tracked = files.length - untracked;
-  const where = scope ? ` in "${scope}"` : '';
+  const where = scope ? msg(str` in "${scope}"`) : '';
   const plural = (n: number) => (n === 1 ? '' : 's');
 
   if (files.length === 1) {
     return untracked === 1
       ? {
-          title: 'Delete Untracked File',
-          message: `Permanently delete the untracked file "${files[0].path}"? It is not in Git and cannot be recovered.`,
+          title: msg('Delete Untracked File'),
+          message: msg(str`Permanently delete the untracked file "${files[0].path}"? It is not in Git and cannot be recovered.`),
         }
       : {
-          title: 'Discard Changes',
-          message: `Discard changes to "${files[0].path}"? This cannot be undone.`,
+          title: msg('Discard Changes'),
+          message: msg(str`Discard changes to "${files[0].path}"? This cannot be undone.`),
         };
   }
 
   if (untracked === 0) {
     return {
-      title: 'Discard Changes',
-      message: `Discard changes to ${tracked} file${plural(tracked)}${where}? This cannot be undone.`,
+      title: msg('Discard Changes'),
+      message: msg(str`Discard changes to ${tracked} file${plural(tracked)}${where}? This cannot be undone.`),
     };
   }
 
   if (tracked === 0) {
     return {
-      title: 'Delete Untracked Files',
-      message: `Permanently delete ${untracked} untracked file${plural(untracked)}${where}? They are not in Git and cannot be recovered.`,
+      title: msg('Delete Untracked Files'),
+      message: msg(str`Permanently delete ${untracked} untracked file${plural(untracked)}${where}? They are not in Git and cannot be recovered.`),
     };
   }
 
   return {
-    title: 'Discard Changes',
-    message: `Discard changes to ${tracked} file${plural(tracked)} and permanently delete ${untracked} untracked file${plural(untracked)}${where}? This cannot be undone.`,
+    title: msg('Discard Changes'),
+    message: msg(str`Discard changes to ${tracked} file${plural(tracked)} and permanently delete ${untracked} untracked file${plural(untracked)}${where}? This cannot be undone.`),
   };
 }
 

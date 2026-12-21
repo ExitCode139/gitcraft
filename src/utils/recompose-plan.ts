@@ -1,3 +1,4 @@
+import { msg, str } from '@lit/localize';
 import type { RecomposeGroup, RecomposeSource } from '../services/git/merge-rebase.ts';
 
 /** A group being edited in the composer (an id keeps rows stable). */
@@ -54,7 +55,7 @@ export function planFromSuggestion(
     if (files.length) plan.push(newGroup(g.suggestedMessage || g.label || '', files));
   }
   const rest = [...changed].filter((f) => !used.has(f)).sort();
-  if (rest.length) plan.push(newGroup('chore: remaining changes', rest));
+  if (rest.length) plan.push(newGroup(msg('chore: remaining changes'), rest));
   return plan;
 }
 
@@ -74,14 +75,14 @@ export function moveFile(groups: DraftGroup[], file: string, toId: number | null
 
 /** Why the plan cannot be applied yet, or null. Mirrors the backend's checks. */
 export function planProblem(source: RecomposeSource, groups: RecomposeGroup[]): string | null {
-  if (groups.length === 0) return 'Add at least one commit';
+  if (groups.length === 0) return msg('Add at least one commit');
   for (const [i, g] of groups.entries()) {
-    if (!g.message.trim()) return `Commit ${i + 1} needs a message`;
-    if (g.files.length === 0) return `Commit ${i + 1} has no files`;
+    if (!g.message.trim()) return msg(str`Commit ${i + 1} needs a message`);
+    if (g.files.length === 0) return msg(str`Commit ${i + 1} has no files`);
   }
   if (source.mode === 'range') {
     const left = unassignedFiles(source, groups);
-    if (left.length) return `Put every changed file in a commit (${left.length} left)`;
+    if (left.length) return msg(str`Put every changed file in a commit (${left.length} left)`);
   }
   return null;
 }

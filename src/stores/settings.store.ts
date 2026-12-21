@@ -32,16 +32,16 @@ export function clampDiffContextLines(value: number): number {
 /**
  * Labels for the whitespace modes the backend implements, in menu order.
  *
- * Source-locale labels, for the surfaces that have not been migrated to
- * `msg()` yet (the diff view's own toolbar). Localised surfaces call
- * `getDiffWhitespaceModes()` instead — the two lists carry the same modes in
- * the same order.
+ * The diff view's toolbar reads these at render time, so each label is a
+ * getter that calls `msg()` on access — the same translation units as
+ * `getDiffWhitespaceModes()`, re-evaluated per locale instead of frozen at
+ * the startup locale the way a module-level const string would be.
  */
 export const DIFF_WHITESPACE_MODES: { value: DiffWhitespaceMode; label: string }[] = [
-  { value: 'none', label: 'Show all whitespace' },
-  { value: 'eol', label: 'Ignore trailing whitespace' },
-  { value: 'change', label: 'Ignore whitespace changes' },
-  { value: 'all', label: 'Ignore all whitespace' },
+  { value: 'none', get label() { return msg('Show all whitespace'); } },
+  { value: 'eol', get label() { return msg('Ignore trailing whitespace'); } },
+  { value: 'change', get label() { return msg('Ignore whitespace changes'); } },
+  { value: 'all', get label() { return msg('Ignore all whitespace'); } },
 ];
 
 /**

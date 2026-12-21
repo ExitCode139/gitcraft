@@ -1,3 +1,4 @@
+import { msg, str } from '@lit/localize';
 import type { Commit } from './types/git.types.ts';
 import type { IntegrationType } from './types/integration-accounts.types.ts';
 import type { OpenRepository } from './stores/index.ts';
@@ -95,28 +96,28 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
   const commands: PaletteCommand[] = [
     {
       id: 'fetch',
-      label: 'Fetch from remote',
+      label: msg('Fetch from remote'),
       category: 'action',
       icon: 'fetch',
       action: shell.requiresRepository(() => shell.handleFetch()),
     },
     {
       id: 'pull',
-      label: 'Pull from remote',
+      label: msg('Pull from remote'),
       category: 'action',
       icon: 'pull',
       action: shell.requiresRepository(() => shell.handlePull()),
     },
     {
       id: 'push',
-      label: 'Push to remote',
+      label: msg('Push to remote'),
       category: 'action',
       icon: 'push',
       action: shell.requiresRepository(() => shell.handlePush()),
     },
     {
       id: 'refresh',
-      label: 'Refresh repository',
+      label: msg('Refresh repository'),
       category: 'action',
       icon: 'refresh',
       // P3-a K2: hints read the LIVE keyboard binding — a hardcoded key
@@ -126,7 +127,7 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
     },
     {
       id: 'graph-jump-head',
-      label: 'Graph: Jump to HEAD',
+      label: msg('Graph: Jump to HEAD'),
       category: 'navigation',
       icon: 'commit',
       action: shell.requiresRepository(() => {
@@ -139,13 +140,13 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
         if (headOid) {
           shell.revealCommitInGraph(headOid);
         } else {
-          showToast('HEAD commit is not loaded in the graph', 'info', 4000);
+          showToast(msg('HEAD commit is not loaded in the graph'), 'info', 4000);
         }
       }),
     },
     {
       id: 'toggle-output-panel',
-      label: 'Toggle Output Panel',
+      label: msg('Toggle Output Panel'),
       category: 'action',
       icon: 'terminal',
       // The panel is rendered only inside the active-repository layout, so
@@ -157,42 +158,42 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
     },
     {
       id: 'toggle-terminal',
-      label: 'Toggle Terminal',
+      label: msg('Toggle Terminal'),
       category: 'action',
       icon: 'terminal',
       action: shell.requiresRepository(() => shell.toggleTerminalPanel()),
     },
     {
       id: 'start-agent-task',
-      label: 'Start agent on a task',
+      label: msg('Start agent on a task'),
       category: 'action',
       icon: 'terminal',
       action: shell.requiresRepository(() => { dialogs.open('startAgent'); }),
     },
     {
       id: 'agent-change-feed',
-      label: 'Review agent changes (live feed)',
+      label: msg('Review agent changes (live feed)'),
       category: 'action',
       icon: 'terminal',
       action: shell.requiresRepository(() => { dialogs.open('changeFeed'); }),
     },
     {
       id: 'new-terminal',
-      label: 'New Terminal',
+      label: msg('New Terminal'),
       category: 'action',
       icon: 'terminal',
       action: shell.requiresRepository(() => shell.openNewTerminal()),
     },
     {
       id: 'stash',
-      label: 'Create stash',
+      label: msg('Create stash'),
       category: 'action',
       icon: 'stash',
       action: shell.requiresRepository(() => shell.handleCreateStash()),
     },
     {
       id: 'create-branch',
-      label: 'Create branch',
+      label: msg('Create branch'),
       category: 'action',
       icon: 'branch',
       shortcut: keyboardService.getDisplayString('new-branch'),
@@ -200,21 +201,21 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
     },
     {
       id: 'create-tag',
-      label: 'Create tag',
+      label: msg('Create tag'),
       category: 'action',
       icon: 'tag',
       action: shell.requiresRepository(() => shell.createTagDialog?.open()),
     },
     {
       id: 'export-archive',
-      label: 'Export archive…',
+      label: msg('Export archive…'),
       category: 'action',
       icon: 'file',
       action: shell.requiresRepository(() => shell.exportImportDialog?.open({ tab: 'archive' })),
     },
     {
       id: 'create-patch',
-      label: 'Create patch from commits…',
+      label: msg('Create patch from commits…'),
       category: 'action',
       icon: 'commit',
       action: shell.requiresRepository(() =>
@@ -227,7 +228,7 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
     },
     {
       id: 'apply-patch',
-      label: 'Apply patch file…',
+      label: msg('Apply patch file…'),
       category: 'action',
       icon: 'commit',
       action: shell.requiresRepository(() =>
@@ -236,7 +237,7 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
     },
     {
       id: 'create-bundle',
-      label: 'Create bundle…',
+      label: msg('Create bundle…'),
       category: 'action',
       icon: 'file',
       action: shell.requiresRepository(() =>
@@ -245,7 +246,7 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
     },
     {
       id: 'import-bundle',
-      label: 'Import bundle…',
+      label: msg('Import bundle…'),
       category: 'action',
       icon: 'file',
       action: shell.requiresRepository(() =>
@@ -254,7 +255,7 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
     },
     {
       id: 'settings',
-      label: 'Open settings',
+      label: msg('Open settings'),
       category: 'action',
       icon: 'settings',
       shortcut: keyboardService.getDisplayString('settings'),
@@ -262,14 +263,14 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
     },
     {
       id: 'remotes',
-      label: 'Manage remotes',
+      label: msg('Manage remotes'),
       category: 'action',
       icon: 'globe',
       action: shell.requiresRepository(() => { dialogs.open('remotes'); }),
     },
     {
       id: 'changelog',
-      label: 'Generate Changelog',
+      label: msg('Generate Changelog'),
       category: 'action',
       icon: 'tag',
       action: shell.requiresRepository(() => {
@@ -279,21 +280,21 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
     },
     {
       id: 'commit-composer',
-      label: 'Recompose commits (Commit Composer)',
+      label: msg('Recompose commits (Commit Composer)'),
       category: 'action',
       icon: 'git-commit',
       action: shell.requiresRepository(() => { dialogs.open('commitComposer'); }),
     },
     {
       id: 'undo-recompose',
-      label: 'Revert last recompose',
+      label: msg('Revert last recompose'),
       category: 'action',
       icon: 'git-commit',
       action: shell.requiresRepository(() => { void shell.undoLastRecompose(); }),
     },
     {
       id: 'smart-undo',
-      label: 'Smart Undo (AI)',
+      label: msg('Smart Undo (AI)'),
       category: 'action',
       icon: 'undo',
       action: shell.requiresRepository(async () => {
@@ -301,7 +302,7 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
         // reflog reset must run on the repo it was invoked on, even if the
         // user switches tabs while any of those dialogs/calls are pending.
         const repoPath = shell.activeRepository!.repository.path;
-        const query = await showPrompt('Smart Undo (AI)', 'Describe what you want to undo (e.g., "before the rebase", "undo last 3 commits"):');
+        const query = await showPrompt(msg('Smart Undo (AI)'), msg('Describe what you want to undo (e.g., "before the rebase", "undo last 3 commits"):'));
         if (!query) return;
 
         const result = await import('./services/ai.service.ts').then(m =>
@@ -321,16 +322,14 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
           const target = reflog.success ? reflog.data?.[match.index] : undefined;
 
           if (!target) {
-            showToast('Could not resolve that reflog entry — try again', 'error');
+            showToast(msg('Could not resolve that reflog entry — try again'), 'error');
             return;
           }
 
           const confirmed = await showConfirm(
-            'Smart Undo',
-            `${match.description}\n\nReset to ${target.shortId} (HEAD@{${match.index}})?\n\n` +
-              `This branch will point at ${target.shortId}. Any commit no longer ` +
-              `reachable from it is recoverable only through the reflog. Your ` +
-              `changes remain staged.`,
+            msg('Smart Undo'),
+            `${match.description}\n\n` +
+              msg(str`Reset to ${target.shortId} (HEAD@{${match.index}})?\n\nThis branch will point at ${target.shortId}. Any commit no longer reachable from it is recoverable only through the reflog. Your changes remain staged.`),
             'warning'
           );
           if (confirmed) {
@@ -355,156 +354,156 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
                 target.oid
               );
               if (resetResult.success) {
-                showToast('Undo successful', 'success');
+                showToast(msg('Undo successful'), 'success');
                 shell.refreshConflictDialogRepo(repoPath);
               } else {
-                showToast(resetResult.error?.message ?? 'Undo failed', 'error');
+                showToast(resetResult.error?.message ?? msg('Undo failed'), 'error');
               }
             } finally {
               shell.releaseRefOperation(repoPath);
             }
           }
         } else {
-          showToast(result.error?.message ?? 'Could not find matching reflog entry', 'error');
+          showToast(result.error?.message ?? msg('Could not find matching reflog entry'), 'error');
         }
       }),
     },
     {
       id: 'clean',
-      label: 'Clean working directory',
+      label: msg('Clean working directory'),
       category: 'action',
       icon: 'trash',
       action: shell.requiresRepository(() => { dialogs.open('clean'); }),
     },
     {
       id: 'branch-cleanup',
-      label: 'Clean up branches',
+      label: msg('Clean up branches'),
       category: 'action',
       icon: 'git-branch',
       action: shell.requiresRepository(() => { void shell.openBranchCleanup(); }),
     },
     {
       id: 'stack-up',
-      label: 'Stack: check out the branch above',
+      label: msg('Stack: check out the branch above'),
       category: 'action',
       icon: 'git-branch',
       action: shell.requiresRepository(() => { void shell.navigateStack('up'); }),
     },
     {
       id: 'stack-down',
-      label: 'Stack: check out the branch below',
+      label: msg('Stack: check out the branch below'),
       category: 'action',
       icon: 'git-branch',
       action: shell.requiresRepository(() => { void shell.navigateStack('down'); }),
     },
     {
       id: 'bisect',
-      label: 'Start bisect (find bug)',
+      label: msg('Start bisect (find bug)'),
       category: 'action',
       icon: 'search',
       action: shell.requiresRepository(() => { dialogs.open('bisect'); }),
     },
     {
       id: 'submodules',
-      label: 'Manage submodules',
+      label: msg('Manage submodules'),
       category: 'action',
       icon: 'folder',
       action: shell.requiresRepository(() => { dialogs.open('submodules'); }),
     },
     {
       id: 'worktrees',
-      label: 'Manage worktrees',
+      label: msg('Manage worktrees'),
       category: 'action',
       icon: 'folder',
       action: shell.requiresRepository(() => { dialogs.open('worktrees'); }),
     },
     {
       id: 'lfs',
-      label: 'Manage Git LFS',
+      label: msg('Manage Git LFS'),
       category: 'action',
       icon: 'folder',
       action: shell.requiresRepository(() => { dialogs.open('lfs'); }),
     },
     {
       id: 'gpg',
-      label: 'GPG Signing Settings',
+      label: msg('GPG Signing Settings'),
       category: 'action',
       icon: 'key',
       action: shell.requiresRepository(() => { dialogs.open('gpg'); }),
     },
     {
       id: 'ssh',
-      label: 'SSH Key Management',
+      label: msg('SSH Key Management'),
       category: 'action',
       icon: 'key',
       action: () => { dialogs.open('ssh'); },
     },
     {
       id: 'config',
-      label: 'Git Configuration',
+      label: msg('Git Configuration'),
       category: 'action',
       icon: 'settings',
       action: shell.requiresRepository(() => { dialogs.open('config'); }),
     },
     {
       id: 'credentials',
-      label: 'Credential Management',
+      label: msg('Credential Management'),
       category: 'action',
       icon: 'key',
       action: shell.requiresRepository(() => { dialogs.open('credentials'); }),
     },
     {
       id: 'gc',
-      label: 'Run Garbage Collection',
+      label: msg('Run Garbage Collection'),
       category: 'action',
       icon: 'trash',
       action: shell.requiresRepository(() => shell.handleRunGc()),
     },
     {
       id: 'gc-aggressive',
-      label: 'Run Garbage Collection (Aggressive)',
+      label: msg('Run Garbage Collection (Aggressive)'),
       category: 'action',
       icon: 'trash',
       action: shell.requiresRepository(() => shell.handleRunGc(true)),
     },
     {
       id: 'fsck',
-      label: 'Check Repository Integrity',
+      label: msg('Check Repository Integrity'),
       category: 'action',
       icon: 'search',
       action: shell.requiresRepository(() => shell.handleRunFsck()),
     },
     {
       id: 'prune',
-      label: 'Prune Unreachable Objects',
+      label: msg('Prune Unreachable Objects'),
       category: 'action',
       icon: 'trash',
       action: shell.requiresRepository(() => shell.handleRunPrune()),
     },
     {
       id: 'repository-health',
-      label: 'Repository Health & Maintenance',
+      label: msg('Repository Health & Maintenance'),
       category: 'action',
       icon: 'activity',
       action: shell.requiresRepository(() => { dialogs.open('repositoryHealth'); }),
     },
     {
       id: 'show-analytics',
-      label: 'Show Repository Analytics',
+      label: msg('Show Repository Analytics'),
       category: 'action',
       icon: 'activity',
       action: shell.requiresRepository(() => { dialogs.open('analytics'); }),
     },
     {
       id: 'show-commit-panel',
-      label: 'Show Commit Details & Amend',
+      label: msg('Show Commit Details & Amend'),
       category: 'action',
       icon: 'git-commit',
       action: shell.requiresRepository(() => { dialogs.open('commitPanel'); }),
     },
     {
       id: 'github',
-      label: 'GitHub Integration',
+      label: msg('GitHub Integration'),
       category: 'action',
       icon: 'github',
       // Account connection is repo-independent; only PR/issue/pipeline tabs guard themselves.
@@ -512,42 +511,42 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
     },
     {
       id: 'gitlab',
-      label: 'GitLab Integration',
+      label: msg('GitLab Integration'),
       category: 'action',
       icon: 'gitlab',
       action: () => shell.openIntegrationStandalone('gitlab'),
     },
     {
       id: 'bitbucket',
-      label: 'Bitbucket Integration',
+      label: msg('Bitbucket Integration'),
       category: 'action',
       icon: 'bitbucket',
       action: () => shell.openIntegrationStandalone('bitbucket'),
     },
     {
       id: 'azure-devops',
-      label: 'Azure DevOps Integration',
+      label: msg('Azure DevOps Integration'),
       category: 'action',
       icon: 'azure',
       action: () => shell.openIntegrationStandalone('azure-devops'),
     },
     {
       id: 'oidc',
-      label: 'Enterprise SSO (OIDC) Integration',
+      label: msg('Enterprise SSO (OIDC) Integration'),
       category: 'action',
       icon: 'key',
       action: () => shell.openIntegrationStandalone('oidc'),
     },
     {
       id: 'profiles',
-      label: 'Profiles & Accounts',
+      label: msg('Profiles & Accounts'),
       category: 'action',
       icon: 'user',
       action: () => { dialogs.open('profileManager'); },
     },
     {
       id: 'search',
-      label: 'Search commits',
+      label: msg('Search commits'),
       category: 'action',
       icon: 'search',
       shortcut: keyboardService.getDisplayString('search'),
@@ -555,21 +554,21 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
     },
     {
       id: 'search-in-files',
-      label: 'Search in files',
+      label: msg('Search in files'),
       category: 'action',
       icon: 'search',
       action: shell.requiresRepository(() => shell.openSearchDialog('files')),
     },
     {
       id: 'search-in-diff',
-      label: 'Search in current diff',
+      label: msg('Search in current diff'),
       category: 'action',
       icon: 'search',
       action: shell.requiresRepository(() => shell.openSearchDialog('diff')),
     },
     {
       id: 'search-commit-content',
-      label: 'Find commits that changed text',
+      label: msg('Find commits that changed text'),
       category: 'action',
       icon: 'search',
       action: shell.requiresRepository(() => shell.openSearchDialog('commits')),
@@ -582,28 +581,28 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
     // narrowed scope in a toast when a filter was in force.
     {
       id: 'stage-all',
-      label: 'Stage all changes',
+      label: msg('Stage all changes'),
       category: 'action',
       icon: 'commit',
       action: shell.requiresRepository(() => shell.handleStageAll()),
     },
     {
       id: 'unstage-all',
-      label: 'Unstage all changes',
+      label: msg('Unstage all changes'),
       category: 'action',
       icon: 'commit',
       action: shell.requiresRepository(() => shell.handleUnstageAll()),
     },
     {
       id: 'toggle-left-panel',
-      label: 'Toggle left panel',
+      label: msg('Toggle left panel'),
       category: 'navigation',
       shortcut: keyboardService.getDisplayString('toggle-left'),
       action: () => shell.toggleLeftPanel(),
     },
     {
       id: 'undo',
-      label: 'Undo (open reflog)',
+      label: msg('Undo (open reflog)'),
       category: 'action',
       icon: 'refresh',
       shortcut: keyboardService.getDisplayString('reflog'),
@@ -611,7 +610,7 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
     },
     {
       id: 'undo-last-action',
-      label: 'Undo Last Git Action',
+      label: msg('Undo Last Git Action'),
       category: 'action',
       icon: 'undo',
       // P3-a K5 (S5A-R5): the body lives in the shell now — the Ctrl+Shift+Z
@@ -620,7 +619,7 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
     },
     {
       id: 'redo-last-action',
-      label: 'Redo Last Git Action',
+      label: msg('Redo Last Git Action'),
       category: 'action',
       icon: 'refresh',
       action: shell.requiresRepository(() => shell.handleRedoLastGitAction()),
@@ -630,35 +629,35 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
     // guards live in the shell host methods.
     {
       id: 'interactive-rebase',
-      label: 'Interactive Rebase…',
+      label: msg('Interactive Rebase…'),
       category: 'action',
       icon: 'branch',
       action: shell.requiresRepository(() => shell.handlePaletteInteractiveRebase()),
     },
     {
       id: 'toggle-blame',
-      label: 'Toggle Blame',
+      label: msg('Toggle Blame'),
       category: 'action',
       icon: 'commit',
       action: shell.requiresRepository(() => shell.handlePaletteToggleBlame()),
     },
     {
       id: 'open-pull-requests',
-      label: 'Open Pull Requests',
+      label: msg('Open Pull Requests'),
       category: 'navigation',
       icon: 'pull',
       action: () => shell.handlePaletteOpenPullRequests(),
     },
     {
       id: 'resolve-conflicts',
-      label: 'Resolve Conflicts…',
+      label: msg('Resolve Conflicts…'),
       category: 'action',
       icon: 'commit',
       action: shell.requiresRepository(() => shell.handlePaletteResolveConflicts()),
     },
     {
       id: 'bookmark-repository',
-      label: 'Toggle Bookmark for Current Repository',
+      label: msg('Toggle Bookmark for Current Repository'),
       category: 'action',
       icon: 'tag',
       action: shell.requiresRepository(async () => {
@@ -670,62 +669,62 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
         if (isBookmarked) {
           const removeRes = await git.removeBookmark(repo.path);
           if (removeRes.success) {
-            showToast(`Removed bookmark for ${repo.name}`, 'info');
+            showToast(msg(str`Removed bookmark for ${repo.name}`), 'info');
           } else {
-            showToast(removeRes.error?.message ?? 'Failed to remove bookmark', 'error');
+            showToast(removeRes.error?.message ?? msg('Failed to remove bookmark'), 'error');
           }
         } else {
           const result = await git.addBookmark(repo.path, repo.name);
           if (result.success) {
-            showToast(`Bookmarked ${repo.name}`, 'success');
+            showToast(msg(str`Bookmarked ${repo.name}`), 'success');
           } else {
-            showToast(result.error?.message ?? 'Failed to bookmark repository', 'error');
+            showToast(result.error?.message ?? msg('Failed to bookmark repository'), 'error');
           }
         }
       }),
     },
     {
       id: 'open-bookmarked-repository',
-      label: 'Open Bookmarked Repository…',
+      label: msg('Open Bookmarked Repository…'),
       category: 'navigation',
       icon: 'folder',
       action: async () => {
         const git = await import('./services/git.service.ts');
         const res = await git.getBookmarks();
         if (!res.success || !res.data || res.data.length === 0) {
-          showToast('No bookmarked repositories yet', 'info');
+          showToast(msg('No bookmarked repositories yet'), 'info');
           return;
         }
         const names = res.data.map(b => `${b.name} (${b.path})`).join(', ');
-        const chosen = await showPrompt('Open Bookmarked Repository', `Choose bookmark by name or path (${names}):`);
+        const chosen = await showPrompt(msg('Open Bookmarked Repository'), msg(str`Choose bookmark by name or path (${names}):`));
         if (!chosen) return;
         const needle = chosen.trim().toLowerCase();
         const match = res.data.find(
           b => b.name.toLowerCase() === needle || b.path.toLowerCase() === needle
         );
         if (!match) {
-          showToast(`Bookmark "${chosen}" not found`, 'error');
+          showToast(msg(str`Bookmark "${chosen}" not found`), 'error');
           return;
         }
         const openRes = await git.openRepository({ path: match.path });
         if (openRes.success && openRes.data) {
           repositoryStore.getState().addRepository(openRes.data);
-          showToast(`Opened ${match.name}`, 'success');
+          showToast(msg(str`Opened ${match.name}`), 'success');
         } else {
-          showToast(openRes.error?.message ?? `Failed to open ${match.name}`, 'error');
+          showToast(openRes.error?.message ?? msg(str`Failed to open ${match.name}`), 'error');
         }
       },
     },
     {
       id: 'create-custom-action',
-      label: 'Create Custom Action…',
+      label: msg('Create Custom Action…'),
       category: 'action',
       icon: 'terminal',
       action: shell.requiresRepository(async () => {
         const repoPath = shell.activeRepository!.repository.path;
-        const name = await showPrompt('Create Custom Action', 'Action name:');
+        const name = await showPrompt(msg('Create Custom Action'), msg('Action name:'));
         if (!name || !name.trim()) return;
-        const command = await showPrompt('Create Custom Action', `Shell command for "${name.trim()}":`);
+        const command = await showPrompt(msg('Create Custom Action'), msg(str`Shell command for "${name.trim()}":`));
         if (!command || !command.trim()) return;
         const git = await import('./services/git.service.ts');
         const id = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `action-${Date.now()}`;
@@ -741,15 +740,15 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
           confirmBeforeRun: false,
         });
         if (saveRes.success) {
-          showToast(`Saved custom action "${name.trim()}"`, 'success');
+          showToast(msg(str`Saved custom action "${name.trim()}"`), 'success');
         } else {
-          showToast(saveRes.error?.message ?? 'Failed to save custom action', 'error');
+          showToast(saveRes.error?.message ?? msg('Failed to save custom action'), 'error');
         }
       }),
     },
     {
       id: 'delete-custom-action',
-      label: 'Delete Custom Action…',
+      label: msg('Delete Custom Action…'),
       category: 'action',
       icon: 'trash',
       action: shell.requiresRepository(async () => {
@@ -757,30 +756,30 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
         const git = await import('./services/git.service.ts');
         const actionsRes = await git.getCustomActions(repoPath);
         if (!actionsRes.success || !actionsRes.data || actionsRes.data.length === 0) {
-          showToast('No custom actions configured for this repository', 'info');
+          showToast(msg('No custom actions configured for this repository'), 'info');
           return;
         }
         const names = actionsRes.data.map(a => a.name).join(', ');
-        const chosen = await showPrompt('Delete Custom Action', `Action to delete (${names}):`);
+        const chosen = await showPrompt(msg('Delete Custom Action'), msg(str`Action to delete (${names}):`));
         if (!chosen) return;
         const match = actionsRes.data.find(
           a => a.name.toLowerCase() === chosen.trim().toLowerCase() || a.id === chosen.trim()
         );
         if (!match) {
-          showToast(`Custom action "${chosen}" not found`, 'error');
+          showToast(msg(str`Custom action "${chosen}" not found`), 'error');
           return;
         }
         const delRes = await git.deleteCustomAction(repoPath, match.id);
         if (delRes.success) {
-          showToast(`Deleted custom action "${match.name}"`, 'info');
+          showToast(msg(str`Deleted custom action "${match.name}"`), 'info');
         } else {
-          showToast(delRes.error?.message ?? 'Failed to delete custom action', 'error');
+          showToast(delRes.error?.message ?? msg('Failed to delete custom action'), 'error');
         }
       }),
     },
     {
       id: 'run-custom-action',
-      label: 'Run Custom Action…',
+      label: msg('Run Custom Action…'),
       category: 'action',
       icon: 'terminal',
       action: shell.requiresRepository(async () => {
@@ -788,59 +787,59 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
         const git = await import('./services/git.service.ts');
         const actionsRes = await git.getCustomActions(repoPath);
         if (!actionsRes.success || !actionsRes.data || actionsRes.data.length === 0) {
-          showToast('No custom actions configured for this repository', 'info');
+          showToast(msg('No custom actions configured for this repository'), 'info');
           return;
         }
         const names = actionsRes.data.map(a => a.name).join(', ');
-        const chosen = await showPrompt('Run Custom Action', `Available actions (${names}):`);
+        const chosen = await showPrompt(msg('Run Custom Action'), msg(str`Available actions (${names}):`));
         if (!chosen) return;
         const match = actionsRes.data.find(
           a => a.name.toLowerCase() === chosen.trim().toLowerCase() || a.id === chosen.trim()
         );
         if (!match) {
-          showToast(`Custom action "${chosen}" not found`, 'error');
+          showToast(msg(str`Custom action "${chosen}" not found`), 'error');
           return;
         }
         if (match.confirmBeforeRun) {
-          const ok = await showConfirm('Run Custom Action', `Run "${match.name}" (${match.command})?`, 'warning');
+          const ok = await showConfirm(msg('Run Custom Action'), msg(str`Run "${match.name}" (${match.command})?`), 'warning');
           if (!ok) return;
         }
         const runRes = await git.runCustomAction(repoPath, match.id);
         if (runRes.success && runRes.data?.success) {
-          showToast(`Completed "${match.name}"`, 'success');
+          showToast(msg(str`Completed "${match.name}"`), 'success');
           await shell.handleRefresh();
         } else {
-          showToast(runRes.error?.message ?? runRes.data?.stderr ?? `Custom action "${match.name}" failed`, 'error');
+          showToast(runRes.error?.message ?? runRes.data?.stderr ?? msg(str`Custom action "${match.name}" failed`), 'error');
         }
       }),
     },
     {
       id: 'agent-sessions',
-      label: 'Agent Sessions (running coding agents)',
+      label: msg('Agent Sessions (running coding agents)'),
       category: 'action',
       icon: 'terminal',
       action: shell.requiresRepository(() => { dialogs.open('agentSessions'); }),
     },
     {
       id: 'checkpoints',
-      label: 'Checkpoints (working tree snapshots)',
+      label: msg('Checkpoints (working tree snapshots)'),
       category: 'action',
       icon: 'refresh',
       action: shell.requiresRepository(() => { dialogs.open('checkpoints'); }),
     },
     {
       id: 'create-checkpoint',
-      label: 'Create checkpoint',
+      label: msg('Create checkpoint'),
       category: 'action',
       icon: 'refresh',
       action: shell.requiresRepository(() => {
         const repoPath = shell.activeRepository!.repository.path;
         void createCheckpoint(repoPath).then((result) => {
           if (result.success && result.data) {
-            showToast(`Checkpoint "${result.data.label}" created`, 'success');
+            showToast(msg(str`Checkpoint "${result.data.label}" created`), 'success');
           } else {
             showToast(
-              `Failed to create checkpoint: ${result.error?.message ?? 'Unknown error'}`,
+              msg(str`Failed to create checkpoint: ${result.error?.message ?? msg('Unknown error')}`),
               'error',
             );
           }
@@ -849,35 +848,35 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
     },
     {
       id: 'describe',
-      label: 'Describe commit (git describe)',
+      label: msg('Describe commit (git describe)'),
       category: 'action',
       icon: 'tag',
       action: shell.requiresRepository(() => { shell.describeDialog?.open(); }),
     },
     {
       id: 'compare-branches',
-      label: 'Compare branches',
+      label: msg('Compare branches'),
       category: 'action',
       icon: 'branch',
       action: shell.requiresRepository(() => { shell.compareBranchesDialog?.open(); }),
     },
     {
       id: 'workspaces',
-      label: 'Manage workspaces',
+      label: msg('Manage workspaces'),
       category: 'action',
       icon: 'folder',
       action: () => { dialogs.open('workspaceManager'); },
     },
     {
       id: 'hooks',
-      label: 'Manage git hooks',
+      label: msg('Manage git hooks'),
       category: 'action',
       icon: 'terminal',
       action: shell.requiresRepository(() => { dialogs.open('hooks'); }),
     },
     {
       id: 'gitignore',
-      label: 'Edit .gitignore & .gitattributes',
+      label: msg('Edit .gitignore & .gitattributes'),
       category: 'action',
       icon: 'file',
       action: shell.requiresRepository(() => { dialogs.open('gitignore'); }),
@@ -888,7 +887,7 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
     // spawned) are toasted by the shared service with the backend message.
     {
       id: 'open-in-terminal',
-      label: 'Open in Terminal',
+      label: msg('Open in Terminal'),
       category: 'action',
       icon: 'terminal',
       action: shell.requiresRepository(() => {
@@ -897,7 +896,7 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
     },
     {
       id: 'reveal-in-file-manager',
-      label: 'Reveal in File Manager',
+      label: msg('Reveal in File Manager'),
       category: 'action',
       icon: 'folder',
       action: shell.requiresRepository(() => {
@@ -906,7 +905,7 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
     },
     {
       id: 'open-in-editor',
-      label: 'Open in Editor',
+      label: msg('Open in Editor'),
       category: 'action',
       icon: 'file',
       action: shell.requiresRepository(() => {

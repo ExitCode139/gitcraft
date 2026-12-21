@@ -2,11 +2,13 @@
  * Formatting utilities
  */
 
+import { msg, str } from '@lit/localize';
+
 /**
  * Format a date relative to now
  */
 export function formatRelativeTime(timestamp: number): string {
-  if (typeof timestamp !== 'number' || !isFinite(timestamp)) return 'unknown';
+  if (typeof timestamp !== 'number' || !isFinite(timestamp)) return msg('unknown');
   const now = Date.now();
   const diff = now - timestamp * 1000;
   const seconds = Math.floor(diff / 1000);
@@ -17,13 +19,13 @@ export function formatRelativeTime(timestamp: number): string {
   const months = Math.floor(days / 30);
   const years = Math.floor(days / 365);
 
-  if (seconds < 60) return 'just now';
-  if (minutes < 60) return `${minutes}m ago`;
-  if (hours < 24) return `${hours}h ago`;
-  if (days < 7) return `${days}d ago`;
-  if (weeks < 4) return `${weeks}w ago`;
-  if (months < 12) return `${months}mo ago`;
-  return `${years}y ago`;
+  if (seconds < 60) return msg('just now');
+  if (minutes < 60) return msg(str`${minutes}m ago`);
+  if (hours < 24) return msg(str`${hours}h ago`);
+  if (days < 7) return msg(str`${days}d ago`);
+  if (weeks < 4) return msg(str`${weeks}w ago`);
+  if (months < 12) return msg(str`${months}mo ago`);
+  return msg(str`${years}y ago`);
 }
 
 /**

@@ -2,6 +2,7 @@ import { repositoryStore } from '../stores/repository.store.ts';
 import * as gitService from '../services/git.service.ts';
 import { showToast } from '../services/notification.service.ts';
 import { samePath } from './path-compare.ts';
+import { msg, str } from '@lit/localize';
 
 /**
  * Worktree tab helpers (Tower UI rewrite, Task 8).
@@ -50,7 +51,7 @@ export async function openOrSwitchWorktreeTab(worktreePath: string): Promise<boo
   const result = await gitService.openRepository({ path: worktreePath });
   if (!result.success || !result.data) {
     showToast(
-      result.error?.message ?? `Failed to open worktree at "${worktreePath}"`,
+      result.error?.message ?? msg(str`Failed to open worktree at "${worktreePath}"`),
       'error',
     );
     return false;

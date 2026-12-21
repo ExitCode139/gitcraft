@@ -7,6 +7,8 @@
  * and reused by the commit panel for both fresh commits and amends.
  */
 
+import { msg, str } from '@lit/localize';
+
 export interface Trailer {
   token: string;
   value: string;
@@ -85,11 +87,11 @@ export function parseIdentityValue(value: string): CoAuthor | null {
 export function parseCoAuthorInput(input: string): { coAuthor?: CoAuthor; error?: string } {
   const trimmed = input.trim();
   if (!trimmed) {
-    return { error: 'Enter a co-author as: Name <email@example.com>' };
+    return { error: msg('Enter a co-author as: Name <email@example.com>') };
   }
   const coAuthor = parseIdentityValue(trimmed);
   if (!coAuthor) {
-    return { error: `"${trimmed}" is not a valid co-author. Use: Name <email@example.com>` };
+    return { error: msg(str`"${trimmed}" is not a valid co-author. Use: Name <email@example.com>`) };
   }
   return { coAuthor };
 }

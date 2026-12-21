@@ -1,3 +1,4 @@
+import { msg, str } from '@lit/localize';
 import type { Stack, StackBranch } from '../types/git.types.ts';
 
 export type StackDirection = 'up' | 'down';
@@ -26,20 +27,20 @@ export function stackChildren(stacks: Stack[], branch: string): string[] {
  * `current`) or down (towards the base: `current`'s parent).
  */
 export function stackStep(stacks: Stack[], current: string | null, direction: StackDirection): StackStep {
-  if (!current) return { reason: 'HEAD is detached, so it is not on a stack' };
+  if (!current) return { reason: msg('HEAD is detached, so it is not on a stack') };
   const entry = findStackBranch(stacks, current);
   const children = stackChildren(stacks, current);
   if (!entry && children.length === 0) {
-    return { reason: `${current} is not part of a stack` };
+    return { reason: msg(str`${current} is not part of a stack`) };
   }
   if (direction === 'down') {
-    if (!entry) return { reason: `${current} is the base of its stack` };
-    if (entry.parentMissing) return { reason: `${current}'s parent ${entry.parent} no longer exists` };
+    if (!entry) return { reason: msg(str`${current} is the base of its stack`) };
+    if (entry.parentMissing) return { reason: msg(str`${current}'s parent ${entry.parent} no longer exists`) };
     return { target: entry.parent };
   }
-  if (children.length === 0) return { reason: `${current} is the top of its stack` };
+  if (children.length === 0) return { reason: msg(str`${current} is the top of its stack`) };
   const [first, ...others] = children;
   return others.length > 0
-    ? { target: first, note: `${current} has ${children.length} branches stacked on it; switched to ${first}` }
+    ? { target: first, note: msg(str`${current} has ${children.length} branches stacked on it; switched to ${first}`) }
     : { target: first };
 }
