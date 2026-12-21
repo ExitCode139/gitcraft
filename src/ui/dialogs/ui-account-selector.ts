@@ -34,8 +34,6 @@ export class UiAccountSelector extends LitElement {
       .selector-label {
         font-size: var(--font-size-xs);
         color: var(--text-3);
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
       }
 
       .selector-btn {
@@ -136,8 +134,6 @@ export class UiAccountSelector extends LitElement {
         font-size: var(--font-size-xs);
         font-weight: var(--font-weight-medium);
         color: var(--text-3);
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
         border-bottom: 1px solid var(--border);
       }
 

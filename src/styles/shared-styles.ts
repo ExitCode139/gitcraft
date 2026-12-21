@@ -109,6 +109,10 @@ export const focusRingStyles = css`
 export const sharedStyles = css`
   :host {
     box-sizing: border-box;
+    /* Tabular figures for numeric UI (dates, counts, diff +/- columns, stat
+       values) so columns stay aligned as values change. font-variant-numeric
+       inherits to the whole subtree; text-only surfaces are unaffected. */
+    font-variant-numeric: tabular-nums;
   }
 
   :host *,

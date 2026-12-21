@@ -60,8 +60,6 @@ export class UiCommitDetails extends LitElement {
         font-size: var(--font-size-sm);
         font-weight: var(--font-weight-semibold);
         color: var(--text-2);
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
       }
 
       .content {
@@ -92,8 +90,6 @@ export class UiCommitDetails extends LitElement {
         font-size: var(--font-size-xs);
         font-weight: var(--font-weight-medium);
         color: var(--text-3);
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
         margin-bottom: 4px;
       }
 

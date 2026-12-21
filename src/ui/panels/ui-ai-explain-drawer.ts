@@ -198,8 +198,6 @@ export class UiAiExplainDrawer extends LitElement {
       .block-label {
         font-size: 10px;
         font-weight: var(--font-weight-semibold);
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
         color: var(--text-3);
         margin-top: 2px;
       }

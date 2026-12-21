@@ -102,8 +102,6 @@ export class UiCommandPalette extends LitElement {
         font-size: var(--font-size-xs);
         font-weight: var(--font-weight-medium);
         color: var(--text-3);
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
       }
 
       .command {

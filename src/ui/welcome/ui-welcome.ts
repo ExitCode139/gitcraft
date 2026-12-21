@@ -138,8 +138,6 @@ export class UiWelcome extends LitElement {
         font-size: var(--font-size-sm);
         font-weight: var(--font-weight-medium);
         color: var(--text-2);
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
       }
 
       .clear-btn {
@@ -256,8 +254,6 @@ export class UiWelcome extends LitElement {
         font-size: var(--font-size-sm);
         font-weight: var(--font-weight-medium);
         color: var(--text-2);
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
       }
 
       .manage-btn {

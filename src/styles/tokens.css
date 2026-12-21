@@ -127,10 +127,20 @@
   --ref-head-bg: #ffccbc;
   --ref-head-text: #bf360c;
 
-  /* Typography */
-  --font-family-base: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-  --font-family-mono: 'SF Mono', 'Fira Code', 'Consolas', 'Monaco', monospace;
+  /* Typography
+     Self-hosted variable faces (SIL OFL, see FONTS-LICENSE.txt):
+     - Geist Variable for UI text (neutral developer-tool tone)
+     - JetBrains Mono Variable for code-like surfaces (OIDs, diffs, paths)
+     The system stack stays as fallback so text still paints before the
+     webfonts resolve (font-display: swap). */
+  --font-family-base: 'Geist Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  --font-family-mono: 'JetBrains Mono Variable', 'SF Mono', 'Fira Code', 'Consolas', 'Monaco', monospace;
+  /* Alias: many components referenced --font-mono, which was never defined
+     here and silently fell back to generic monospace. Point it at the real
+     mono stack so every code-like surface renders JetBrains Mono. */
+  --font-mono: var(--font-family-mono);
 
+  --font-size-base: 13px; /* body default per the UI type scale */
   --font-size-xs: 11px;
   --font-size-sm: 12px;
   --font-size-md: 14px;
@@ -398,7 +408,8 @@ body {
   margin: 0;
   padding: 0;
   font-family: var(--font-family-base);
-  font-size: var(--font-size-md);
+  font-size: var(--font-size-base);
+  font-variant-numeric: tabular-nums;
   line-height: var(--line-height-normal);
   background: var(--color-bg-primary);
   color: var(--color-text-primary);

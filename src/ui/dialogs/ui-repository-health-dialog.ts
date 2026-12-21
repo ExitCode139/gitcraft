@@ -73,8 +73,6 @@ export class UiRepositoryHealthDialog extends LitElement {
       .stat-label {
         font-size: var(--font-size-xs);
         color: var(--text-3);
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
       }
 
       .stat-value {

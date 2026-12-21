@@ -178,8 +178,6 @@ export class UiBisectDialog extends UiRepoScopedDialogBase {
       .current-commit-label {
         font-size: var(--font-size-xs);
         color: var(--text-3);
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
         margin-bottom: var(--spacing-xs);
       }
 

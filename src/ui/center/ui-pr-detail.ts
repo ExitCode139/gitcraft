@@ -105,8 +105,6 @@ export class UiPrDetail extends LitElement {
       .section-title {
         font-size: 12px;
         font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
         color: var(--text-muted, #777);
         margin-bottom: 8px;
       }

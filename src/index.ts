@@ -3,6 +3,11 @@
  * Application entry point
  */
 
+// Self-hosted typefaces (SIL OFL, src/styles/FONTS-LICENSE.txt): registered
+// before the token sheet so the first paint can resolve the font families.
+import '@fontsource-variable/geist';
+import '@fontsource-variable/jetbrains-mono';
+
 // Import styles
 import './styles/tokens.css';
 

@@ -100,8 +100,6 @@ export class UiAnalyticsPanel extends LitElement {
         font-size: var(--font-size-xs);
         font-weight: var(--font-weight-semibold);
         color: var(--text-2);
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
         background: var(--bg);
         border-bottom: 1px solid var(--border);
       }

@@ -105,9 +105,7 @@ export class UiCommitDetail extends LitElement {
     .files-label {
       padding: 6px 12px 4px;
       font-size: 11px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
+      font-weight: var(--font-weight-medium);
       color: var(--text-3);
     }
 

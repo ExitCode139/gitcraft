@@ -156,9 +156,7 @@ export class UiSidebar extends LitElement {
     .sec-label {
       padding: 9px 12px 3px;
       font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.05em;
-      text-transform: uppercase;
+      font-weight: var(--font-weight-medium);
       color: var(--text-3);
       display: flex;
       align-items: center;
@@ -181,11 +179,9 @@ export class UiSidebar extends LitElement {
       color: var(--text);
     }
 
-    /* Tower's "Hide" link: pushed to the label's right edge, sentence case
-       (the label itself is uppercase). */
+    /* Tower's "Hide" link: pushed to the label's right edge. */
     .sec-label .sec-hide {
       margin-left: auto;
-      text-transform: none;
       font-weight: 500;
       font-size: 11px;
     }

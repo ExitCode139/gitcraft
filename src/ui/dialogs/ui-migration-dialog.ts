@@ -243,8 +243,6 @@ export class UiMigrationDialog extends LitElement {
         font-size: var(--font-size-xs);
         color: var(--text-3);
         margin-bottom: var(--spacing-xs);
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
       }
 
       .account-tag {

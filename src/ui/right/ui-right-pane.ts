@@ -213,9 +213,7 @@ export class UiRightPane extends LitElement {
       gap: 8px;
       padding: 5px 12px;
       font-size: 11px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
+      font-weight: var(--font-weight-medium);
       color: var(--text-3);
       background: var(--bg);
       border-bottom: 1px solid var(--border);
