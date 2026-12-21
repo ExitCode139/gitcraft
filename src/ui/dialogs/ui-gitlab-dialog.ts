@@ -220,8 +220,8 @@ export class UiGitLabDialog extends UiProviderDialogBase<
       }
 
       .mr-state.merged {
-        background: #8250df20;
-        color: #8250df;
+        background: var(--pr-merged-bg);
+        color: var(--pr-merged-text);
       }
 
       .mr-state.closed, .issue-state.closed {

@@ -10,47 +10,47 @@
 :root {
   /* Colors - Light Theme (default) */
   --color-bg-primary: #ffffff;
-  --color-bg-secondary: #f8f9fa;
-  --color-bg-tertiary: #e9ecef;
-  --color-bg-hover: #f1f3f4;
-  --color-bg-selected: #e3f2fd;
+  --color-bg-secondary: #f6f8fa;
+  --color-bg-tertiary: #eef1f4;
+  --color-bg-hover: #f3f4f6;
+  --color-bg-selected: rgba(9, 105, 218, 0.12);
 
-  --color-text-primary: #1a1a1a;
-  --color-text-secondary: #5f6368;
-  --color-text-tertiary: #80868b;
-  --color-text-muted: #9aa0a6;
+  --color-text-primary: #1f2328;
+  --color-text-secondary: #59636e;
+  --color-text-tertiary: #818b98;
+  --color-text-muted: #98a1ac;
   --color-text-inverse: #ffffff;
 
-  --color-border: #dadce0;
-  --color-border-strong: #bdc1c6;
-  --color-border-subtle: #e3e5e8;
+  --color-border: #d1d9e0;
+  --color-border-strong: #b6c0ca;
+  --color-border-subtle: #e8ecf0;
 
-  --color-primary: #1a73e8;
-  --color-primary-hover: #1557b0;
-  --color-primary-light: #e8f0fe;
+  --color-primary: #0969da;
+  --color-primary-hover: #0550ae;
+  --color-primary-light: #ddf4ff;
 
   /* S4a: single accent for selection/HEAD/primary actions (both themes) */
-  --color-accent: #2e86eb;
+  --color-accent: #0969da;
 
-  --color-success: #34a853;
-  --color-success-bg: rgba(52, 168, 83, 0.15);
-  --color-warning: #fbbc04;
-  --color-warning-bg: rgba(251, 188, 4, 0.15);
-  --color-error: #ea4335;
-  --color-error-bg: rgba(234, 67, 53, 0.15);
-  --color-info: #4285f4;
-  --color-info-bg: rgba(66, 133, 244, 0.15);
+  --color-success: #1a7f37;
+  --color-success-bg: rgba(26, 127, 55, 0.12);
+  --color-warning: #9a6700;
+  --color-warning-bg: rgba(154, 103, 0, 0.12);
+  --color-error: #cf222e;
+  --color-error-bg: rgba(207, 34, 46, 0.10);
+  --color-info: #0969da;
+  --color-info-bg: rgba(9, 105, 218, 0.10);
 
   /* Diff Colors */
-  --color-diff-add-bg: rgba(52, 168, 83, 0.15);
-  --color-diff-add-line-bg: rgba(52, 168, 83, 0.25);
-  --color-diff-del-bg: rgba(234, 67, 53, 0.15);
-  --color-diff-del-line-bg: rgba(234, 67, 53, 0.25);
-  --color-diff-ws-bg: rgba(234, 179, 8, 0.1);
-  --color-diff-ws-highlight: rgba(234, 179, 8, 0.35);
+  --color-diff-add-bg: rgba(26, 127, 55, 0.12);
+  --color-diff-add-line-bg: rgba(26, 127, 55, 0.22);
+  --color-diff-del-bg: rgba(207, 34, 46, 0.10);
+  --color-diff-del-line-bg: rgba(207, 34, 46, 0.20);
+  --color-diff-ws-bg: rgba(154, 103, 0, 0.10);
+  --color-diff-ws-highlight: rgba(154, 103, 0, 0.30);
 
   /* Primary background for selected items */
-  --color-primary-bg: rgba(26, 115, 232, 0.1);
+  --color-primary-bg: rgba(9, 105, 218, 0.10);
 
   /* Input/Button colors */
   --input-background: var(--color-bg-primary);
@@ -74,22 +74,22 @@
   --toggle-track-active: var(--color-primary);
 
   /* Graph Colors - optimized for light backgrounds */
-  --color-branch-1: #1a73e8;
-  --color-branch-2: #188038;
-  --color-branch-3: #c5221f;
-  --color-branch-4: #e37400;
-  --color-branch-5: #7b1fa2;
-  --color-branch-6: #00838f;
-  --color-branch-7: #d84315;
-  --color-branch-8: #558b2f;
-  --color-branch-9: #d01884;
-  --color-branch-10: #00796b;
-  --color-branch-11: #3f51b5;
-  --color-branch-12: #6d4c41;
-  --color-branch-13: #9e9d24;
-  --color-branch-14: #455a64;
-  --color-branch-15: #f9a825;
-  --color-branch-16: #5e35b1;
+  --color-branch-1: #2f6fb8;
+  --color-branch-2: #2e7d43;
+  --color-branch-3: #b3403c;
+  --color-branch-4: #b26a1f;
+  --color-branch-5: #7d4b9e;
+  --color-branch-6: #2a7f8c;
+  --color-branch-7: #b05a35;
+  --color-branch-8: #5c8a3e;
+  --color-branch-9: #b04a86;
+  --color-branch-10: #2e7f74;
+  --color-branch-11: #5560b0;
+  --color-branch-12: #7a5c4d;
+  --color-branch-13: #8a8a3a;
+  --color-branch-14: #566a75;
+  --color-branch-15: #c29a2e;
+  --color-branch-16: #6f52b8;
 
   /* Graph node/text colors */
   --graph-background: var(--color-bg-primary);
@@ -105,8 +105,8 @@
   --graph-row-hovered-bg: rgba(0, 0, 0, 0.04);
 
   /* Graph stats column (+/-) colors */
-  --graph-stat-additions: #188038;
-  --graph-stat-deletions: #c5221f;
+  --graph-stat-additions: #1a7f37;
+  --graph-stat-deletions: #cf222e;
 
   /* Signature badge colors */
   --badge-verified-bg: #1a7f37;
@@ -178,7 +178,7 @@
   --shadow-lg: 0 10px 15px rgba(0, 0, 0, 0.1);
 
   /* Transitions */
-  --transition-fast: 100ms ease;
+  --transition-fast: 120ms ease-out;
   --transition-normal: 200ms ease;
   --transition-slow: 300ms ease;
 
@@ -211,39 +211,46 @@
 /* Dark Theme - System preference */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --color-bg-primary: #161719;
-    --color-bg-secondary: #1f2124;
-    --color-bg-tertiary: #2a2d31;
-    --color-bg-hover: #3c3c3c;
-    --color-bg-selected: #094771;
+    --color-bg-primary: #101214;
+    --color-bg-secondary: #16181c;
+    --color-bg-tertiary: #1d2025;
+    --color-bg-hover: #22262c;
+    --color-bg-selected: rgba(68, 147, 248, 0.16);
 
-    --color-text-primary: #e8eaed;
-    --color-text-secondary: #9aa0a6;
-    --color-text-tertiary: #808080;
-    --color-text-muted: #6b7075;
+    --color-text-primary: #e6e9ee;
+    --color-text-secondary: #b4bac4;
+    --color-text-tertiary: #7d8590;
+    --color-text-muted: #6e7681;
     --color-text-inverse: #1e1e1e;
 
-    --color-border: #3c3c3c;
-    --color-border-strong: #505050;
-    --color-border-subtle: #33363b;
+    --color-border: #2a2e35;
+    --color-border-strong: #3a4048;
+    --color-border-subtle: #22262c;
 
-    --color-primary: #4fc3f7;
-    --color-primary-hover: #81d4fa;
-    --color-primary-light: #0d3a58;
+    --color-primary: #4493f8;
+    --color-primary-hover: #67a8f7;
+    --color-primary-light: #10365c;
 
-    --color-success-bg: rgba(52, 168, 83, 0.2);
-    --color-warning-bg: rgba(251, 188, 4, 0.2);
-    --color-error-bg: rgba(234, 67, 53, 0.2);
-    --color-info-bg: rgba(66, 133, 244, 0.2);
+    --color-success-bg: rgba(63, 185, 80, 0.16);
+    --color-warning-bg: rgba(210, 153, 34, 0.16);
+    --color-error-bg: rgba(248, 81, 73, 0.14);
+    --color-info-bg: rgba(68, 147, 248, 0.16);
 
-    --color-diff-add-bg: rgba(52, 168, 83, 0.2);
-    --color-diff-add-line-bg: rgba(52, 168, 83, 0.3);
-    --color-diff-del-bg: rgba(234, 67, 53, 0.2);
-    --color-diff-del-line-bg: rgba(234, 67, 53, 0.3);
-    --color-diff-ws-bg: rgba(234, 179, 8, 0.15);
-    --color-diff-ws-highlight: rgba(234, 179, 8, 0.4);
+    --color-diff-add-bg: rgba(63, 185, 80, 0.16);
+    --color-diff-add-line-bg: rgba(63, 185, 80, 0.28);
+    --color-diff-del-bg: rgba(248, 81, 73, 0.14);
+    --color-diff-del-line-bg: rgba(248, 81, 73, 0.24);
+    --color-diff-ws-bg: rgba(210, 153, 34, 0.14);
+    --color-diff-ws-highlight: rgba(210, 153, 34, 0.35);
 
-    --color-primary-bg: rgba(79, 195, 247, 0.15);
+    --color-primary-bg: rgba(68, 147, 248, 0.15);
+
+    /* Status colors retuned for graphite backgrounds (they used to
+       inherit the light set; brighter values read better on dark). */
+    --color-success: #3fb950;
+    --color-warning: #d29922;
+    --color-error: #f85149;
+    --color-info: #4493f8;
 
     /* Toggle switch - dark mode uses dark knob on light track */
     --toggle-knob-color: #e4e4e4;
@@ -305,39 +312,46 @@
 
 /* Dark Theme - Manual override via data-theme attribute */
 :root[data-theme="dark"] {
-  --color-bg-primary: #161719;
-  --color-bg-secondary: #1f2124;
-  --color-bg-tertiary: #2a2d31;
-  --color-bg-hover: #3c3c3c;
-  --color-bg-selected: #094771;
+  --color-bg-primary: #101214;
+  --color-bg-secondary: #16181c;
+  --color-bg-tertiary: #1d2025;
+  --color-bg-hover: #22262c;
+  --color-bg-selected: rgba(68, 147, 248, 0.16);
 
-  --color-text-primary: #e8eaed;
-  --color-text-secondary: #9aa0a6;
-  --color-text-tertiary: #808080;
-  --color-text-muted: #6b7075;
+  --color-text-primary: #e6e9ee;
+  --color-text-secondary: #b4bac4;
+  --color-text-tertiary: #7d8590;
+  --color-text-muted: #6e7681;
   --color-text-inverse: #1e1e1e;
 
-  --color-border: #3c3c3c;
-  --color-border-strong: #505050;
-  --color-border-subtle: #33363b;
+  --color-border: #2a2e35;
+  --color-border-strong: #3a4048;
+  --color-border-subtle: #22262c;
 
-  --color-primary: #4fc3f7;
-  --color-primary-hover: #81d4fa;
-  --color-primary-light: #0d3a58;
+  --color-primary: #4493f8;
+  --color-primary-hover: #67a8f7;
+  --color-primary-light: #10365c;
 
-  --color-success-bg: rgba(52, 168, 83, 0.2);
-  --color-warning-bg: rgba(251, 188, 4, 0.2);
-  --color-error-bg: rgba(234, 67, 53, 0.2);
-  --color-info-bg: rgba(66, 133, 244, 0.2);
+  --color-success-bg: rgba(63, 185, 80, 0.16);
+  --color-warning-bg: rgba(210, 153, 34, 0.16);
+  --color-error-bg: rgba(248, 81, 73, 0.14);
+  --color-info-bg: rgba(68, 147, 248, 0.16);
 
-  --color-diff-add-bg: rgba(52, 168, 83, 0.2);
-  --color-diff-add-line-bg: rgba(52, 168, 83, 0.3);
-  --color-diff-del-bg: rgba(234, 67, 53, 0.2);
-  --color-diff-del-line-bg: rgba(234, 67, 53, 0.3);
-  --color-diff-ws-bg: rgba(234, 179, 8, 0.15);
-  --color-diff-ws-highlight: rgba(234, 179, 8, 0.4);
+  --color-diff-add-bg: rgba(63, 185, 80, 0.16);
+  --color-diff-add-line-bg: rgba(63, 185, 80, 0.28);
+  --color-diff-del-bg: rgba(248, 81, 73, 0.14);
+  --color-diff-del-line-bg: rgba(248, 81, 73, 0.24);
+  --color-diff-ws-bg: rgba(210, 153, 34, 0.14);
+  --color-diff-ws-highlight: rgba(210, 153, 34, 0.35);
 
-  --color-primary-bg: rgba(79, 195, 247, 0.15);
+  --color-primary-bg: rgba(68, 147, 248, 0.15);
+
+  /* Status colors retuned for graphite backgrounds (they used to
+     inherit the light set; brighter values read better on dark). */
+  --color-success: #3fb950;
+  --color-warning: #d29922;
+  --color-error: #f85149;
+  --color-info: #4493f8;
 
   /* Toggle switch */
   --toggle-knob-color: #e4e4e4;
@@ -417,10 +431,15 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Per-theme selection wash (accent tint, not the system blue). */
+::selection {
+  background: var(--selection);
+}
+
 /* Scrollbar Styling - WebKit (Chrome, Edge, Safari) */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
 }
 
 ::-webkit-scrollbar-track {
@@ -428,12 +447,12 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(128, 128, 128, 0.3);
-  border-radius: 4px;
+  background: rgba(128, 128, 128, 0.24);
+  border-radius: 5px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(128, 128, 128, 0.5);
+  background: rgba(128, 128, 128, 0.4);
 }
 
 ::-webkit-scrollbar-corner {
@@ -443,7 +462,7 @@ body {
 /* Firefox scrollbar */
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(128, 128, 128, 0.3) transparent;
+  scrollbar-color: rgba(128, 128, 128, 0.24) transparent;
 }
 
 /* Keyboard focus ring for light-DOM chrome (anything rendered outside a Lit

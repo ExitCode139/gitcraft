@@ -163,9 +163,9 @@ export class UiMergeEditor extends CodeRenderMixin(LitElement) {
       }
 
       .btn-both {
-        background: rgba(168, 85, 247, 0.15);
-        border-color: #a855f7;
-        color: #a855f7;
+        background: var(--pr-merged-bg);
+        border-color: var(--pr-merged-text);
+        color: var(--pr-merged-text);
       }
 
       .btn-both:hover:not(:disabled) {
@@ -338,7 +338,7 @@ export class UiMergeEditor extends CodeRenderMixin(LitElement) {
 
       .output-segment.resolved-both .line-number,
       .output-segment.resolved-ai .line-number {
-        border-left: 3px solid #a855f7;
+        border-left: 3px solid var(--pr-merged-text);
       }
 
       .output-segment.resolved-both .line-content,
@@ -514,9 +514,9 @@ export class UiMergeEditor extends CodeRenderMixin(LitElement) {
       }
 
       .btn-ai {
-        background: rgba(168, 85, 247, 0.15);
-        border-color: #a855f7;
-        color: #a855f7;
+        background: var(--pr-merged-bg);
+        border-color: var(--pr-merged-text);
+        color: var(--pr-merged-text);
       }
 
       .btn-ai:hover:not(:disabled) {
@@ -526,7 +526,7 @@ export class UiMergeEditor extends CodeRenderMixin(LitElement) {
       .ai-explanation {
         padding: var(--spacing-xs) var(--spacing-sm);
         background: rgba(168, 85, 247, 0.08);
-        border-left: 3px solid #a855f7;
+        border-left: 3px solid var(--pr-merged-text);
         font-size: var(--font-size-xs);
         color: var(--text-2);
         margin: var(--spacing-xs) 0;

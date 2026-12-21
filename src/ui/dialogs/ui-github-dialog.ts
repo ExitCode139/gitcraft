@@ -268,8 +268,8 @@ export class UiGitHubDialog extends UiProviderDialogBase<
       }
 
       .pr-state.merged {
-        background: #8250df20;
-        color: #8250df;
+        background: var(--pr-merged-bg);
+        color: var(--pr-merged-text);
       }
 
       .pr-state.draft {
@@ -331,8 +331,8 @@ export class UiGitHubDialog extends UiProviderDialogBase<
       }
 
       .issue-state.closed {
-        background: #8250df20;
-        color: #8250df;
+        background: var(--pr-merged-bg);
+        color: var(--pr-merged-text);
       }
 
       .issue-labels {

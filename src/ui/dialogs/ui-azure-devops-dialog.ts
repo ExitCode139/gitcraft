@@ -213,8 +213,8 @@ export class UiAzureDevOpsDialog extends UiProviderDialogBase<
       }
 
       .pr-state.completed {
-        background: #8250df20;
-        color: #8250df;
+        background: var(--pr-merged-bg);
+        color: var(--pr-merged-text);
       }
 
       .pr-state.abandoned {
@@ -291,8 +291,8 @@ export class UiAzureDevOpsDialog extends UiProviderDialogBase<
       }
 
       .work-item-type.feature {
-        background: #8250df20;
-        color: #8250df;
+        background: var(--pr-merged-bg);
+        color: var(--pr-merged-text);
       }
 
       .work-item-state {

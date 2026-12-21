@@ -115,6 +115,13 @@ export const sharedStyles = css`
     font-variant-numeric: tabular-nums;
   }
 
+  /* Per-theme selection wash (accent tint, not the system blue). The token
+     comes from ui-theme.ts, which injects into the document head and so
+     inherits through every shadow boundary. */
+  ::selection {
+    background: var(--selection);
+  }
+
   :host *,
   :host *::before,
   :host *::after {

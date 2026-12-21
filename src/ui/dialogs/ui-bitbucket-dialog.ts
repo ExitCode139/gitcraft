@@ -159,8 +159,8 @@ export class UiBitbucketDialog extends UiProviderDialogBase<
       }
 
       .pr-state.MERGED {
-        background: #8250df20;
-        color: #8250df;
+        background: var(--pr-merged-bg);
+        color: var(--pr-merged-text);
       }
 
       .pr-state.DECLINED, .issue-state.closed, .issue-state.resolved {
