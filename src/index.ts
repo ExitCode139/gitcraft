@@ -33,8 +33,22 @@ import { loggers } from './utils/logger.ts';
 // the persisted choice with light on EVERY startup, which is why the Settings
 // theme select looked broken (the choice reset on restart).
 import { applyUiTokens } from './ui/styles/ui-theme.ts';
+import { composeTitle, getBuildInfo } from './ui/build-info.ts';
 
 applyUiTokens();
+
+// Build marker in the window title (spec 2026-12-21-build-marker): the
+// document title covers the browser/e2e context; the native window title
+// (installed app) needs the Tauri window API, pushed best-effort when a
+// Tauri runtime is present. The e2e mock warns on unmocked commands but
+// does not fail, so the reject path is safe to swallow.
+const buildTitle = composeTitle(getBuildInfo());
+document.title = buildTitle;
+if ((globalThis as Record<string, unknown>).__TAURI_INTERNALS__) {
+  void import('@tauri-apps/api/window')
+    .then(({ getCurrentWindow }) => getCurrentWindow().setTitle(buildTitle))
+    .catch(() => {});
+}
 
 // Through the store action, not setAppLocale(): a persisted language whose
 // templates cannot be loaded must be written back as the locale that really
