@@ -14,7 +14,7 @@
 
 import { LitElement, html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { keyboardService, type Shortcut, type ShortcutBinding } from '../../services/keyboard.service.ts';
 import { showConfirm } from '../../services/dialog.service.ts';
@@ -22,6 +22,7 @@ import '../common/ui-toggle.ts';
 import '../common/ui-modal.ts';
 
 @customElement('ui-keyboard-shortcuts-dialog')
+@localized()
 export class UiKeyboardShortcutsDialog extends LitElement {
   static styles = [
     sharedStyles,

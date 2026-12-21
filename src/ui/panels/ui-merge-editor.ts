@@ -21,7 +21,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { codeStyles } from '../../styles/code-styles.ts';
 import * as gitService from '../../services/git.service.ts';
@@ -62,6 +62,7 @@ interface OutputSegment {
 // would be evaluated once at import time and freeze into the startup locale.
 
 @customElement('ui-merge-editor')
+@localized()
 export class UiMergeEditor extends CodeRenderMixin(LitElement) {
   static styles = [
     sharedStyles,

@@ -1,6 +1,6 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import { showConfirm } from '../../services/dialog.service.ts';
@@ -15,6 +15,7 @@ type TabId = 'keys' | 'generate' | 'test';
  * View, generate, and test SSH keys
  */
 @customElement('ui-ssh-dialog')
+@localized()
 export class UiSshDialog extends LitElement {
   static styles = [
     sharedStyles,

@@ -5,7 +5,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import { showToast } from '../../services/notification.service.ts';
@@ -50,6 +50,7 @@ export interface GitflowFinishContext {
 }
 
 @customElement('ui-conflict-resolution-dialog')
+@localized()
 export class UiConflictResolutionDialog extends LitElement {
   static styles = [
     sharedStyles,

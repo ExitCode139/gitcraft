@@ -10,7 +10,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles, buttonStyles } from '../../styles/shared-styles.ts';
 import * as mcpService from '../../services/mcp.service.ts';
 import type { ExternalMcpServer, ExternalMcpTool } from '../../services/mcp.service.ts';
@@ -84,6 +84,7 @@ function describe(s: ExternalMcpServer): string {
 }
 
 @customElement('ui-mcp-external-servers')
+@localized()
 export class UiMcpExternalServers extends LitElement {
   static styles = [
     sharedStyles,

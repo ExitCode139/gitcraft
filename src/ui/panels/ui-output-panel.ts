@@ -5,7 +5,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles, buttonStyles } from '../../styles/shared-styles.ts';
 import {
   type OutputLogEntry,
@@ -51,6 +51,7 @@ export function formatDuration(ms: number): string {
 const SYNTHESIZED_MARK = '≈';
 
 @customElement('ui-output-panel')
+@localized()
 export class UiOutputPanel extends LitElement {
   static styles = [
     sharedStyles,

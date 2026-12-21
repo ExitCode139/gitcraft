@@ -32,7 +32,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { msg } from '@lit/localize';
+import { localized, msg } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import {
   getStatus,
@@ -56,6 +56,7 @@ function initialsOf(name: string): string {
 }
 
 @customElement('ui-right-pane')
+@localized()
 export class UiRightPane extends LitElement {
   static styles = [sharedStyles, css`
     :host {

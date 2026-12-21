@@ -1,6 +1,6 @@
 import { LitElement, html, css, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state, query } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import * as aiService from '../../services/ai.service.ts';
@@ -34,6 +34,7 @@ const DEFAULT_CONVENTIONAL_TYPES = [
  * Allows users to write commit messages and create commits
  */
 @customElement('ui-commit-panel')
+@localized()
 export class UiCommitPanel extends LitElement {
   static styles = [
     sharedStyles,

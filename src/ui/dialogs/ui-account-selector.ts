@@ -6,13 +6,14 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { unifiedProfileStore, getAccountsByType } from '../../stores/unified-profile.store.ts';
 import type { IntegrationAccount, IntegrationType } from '../../types/unified-profile.types.ts';
 import { ACCOUNT_COLORS, INTEGRATION_TYPE_NAMES } from '../../types/unified-profile.types.ts';
 
 @customElement('ui-account-selector')
+@localized()
 export class UiAccountSelector extends LitElement {
   static styles = [
     sharedStyles,

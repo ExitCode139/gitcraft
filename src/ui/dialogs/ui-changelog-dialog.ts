@@ -5,7 +5,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state, query } from 'lit/decorators.js';
-import { msg } from '@lit/localize';
+import { localized, msg } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as aiService from '../../services/ai.service.ts';
 import * as gitService from '../../services/git.service.ts';
@@ -14,6 +14,7 @@ import { showToast } from '../../services/notification.service.ts';
 import '../common/ui-modal.ts';
 
 @customElement('ui-changelog-dialog')
+@localized()
 export class UiChangelogDialog extends LitElement {
   static styles = [
     sharedStyles,

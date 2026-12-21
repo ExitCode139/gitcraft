@@ -5,7 +5,7 @@
 
 import { LitElement, html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import { showToast } from '../../services/notification.service.ts';
@@ -41,6 +41,7 @@ interface HealthStats {
 }
 
 @customElement('ui-repository-health-dialog')
+@localized()
 export class UiRepositoryHealthDialog extends LitElement {
   static styles = [
     sharedStyles,

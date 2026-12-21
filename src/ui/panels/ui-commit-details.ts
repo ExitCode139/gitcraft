@@ -5,7 +5,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import { parseIssueReferences, isClosingKeyword } from '../../services/git.service.ts';
@@ -39,6 +39,7 @@ interface FileContextMenuState {
 }
 
 @customElement('ui-commit-details')
+@localized()
 export class UiCommitDetails extends LitElement {
   static styles = [
     sharedStyles,

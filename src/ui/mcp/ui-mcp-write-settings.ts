@@ -8,7 +8,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles, buttonStyles } from '../../styles/shared-styles.ts';
 import * as mcpService from '../../services/mcp.service.ts';
 import type { McpWritePolicy, McpWriteSettings } from '../../services/mcp.service.ts';
@@ -20,6 +20,7 @@ function repoName(path: string): string {
 }
 
 @customElement('ui-mcp-write-settings')
+@localized()
 export class UiMcpWriteSettings extends LitElement {
   static styles = [
     sharedStyles,

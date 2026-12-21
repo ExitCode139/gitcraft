@@ -5,7 +5,7 @@
 
 import { LitElement, html, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import type { ProgressOperation } from '../../services/progress.service.ts';
 
@@ -13,6 +13,7 @@ import type { ProgressOperation } from '../../services/progress.service.ts';
 export type { ProgressOperation } from '../../services/progress.service.ts';
 
 @customElement('ui-progress-indicator')
+@localized()
 export class UiProgressIndicator extends LitElement {
   static styles = [
     sharedStyles,

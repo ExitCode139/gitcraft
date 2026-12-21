@@ -1,6 +1,6 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import { showConfirm } from '../../services/dialog.service.ts';
@@ -20,6 +20,7 @@ type TabId = 'helpers' | 'test';
  * Manage git credential helpers and test credentials
  */
 @customElement('ui-credentials-dialog')
+@localized()
 export class UiCredentialsDialog extends LitElement {
   static styles = [
     sharedStyles,

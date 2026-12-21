@@ -13,7 +13,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state, query } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import type { BranchComparison, CompareCommit, ChangedFile } from '../../services/git.service.ts';
@@ -44,6 +44,7 @@ export interface CompareOpenOptions {
 }
 
 @customElement('ui-compare-branches-dialog')
+@localized()
 export class UiCompareBranchesDialog extends LitElement {
   static styles = [
     sharedStyles,

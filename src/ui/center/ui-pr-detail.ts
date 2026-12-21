@@ -17,7 +17,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles, buttonStyles } from '../../styles/shared-styles.ts';
 import { openExternalUrl } from '../../utils/external-link.ts';
 import { showToast } from '../../services/notification.service.ts';
@@ -32,6 +32,7 @@ import {
 import type { PrReviewComment } from '../../services/git.service.ts';
 
 @customElement('ui-pr-detail')
+@localized()
 export class UiPrDetail extends LitElement {
   static styles = [
     sharedStyles,

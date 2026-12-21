@@ -14,7 +14,7 @@
 
 import { LitElement, html, css, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state, query } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles, buttonStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import type { BundleRef, BundleVerifyResult } from '../../services/git.service.ts';
@@ -66,6 +66,7 @@ function sanitizeForFilename(ref: string): string {
 }
 
 @customElement('ui-export-import-dialog')
+@localized()
 export class UiExportImportDialog extends LitElement {
   static styles = [
     sharedStyles,

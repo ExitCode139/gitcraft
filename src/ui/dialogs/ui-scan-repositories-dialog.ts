@@ -13,7 +13,7 @@
 
 import { LitElement, html, css, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import {
   scanForRepositories,
@@ -38,6 +38,7 @@ function folderName(path: string): string {
 }
 
 @customElement('ui-scan-repositories-dialog')
+@localized()
 export class UiScanRepositoriesDialog extends LitElement {
   static styles = [
     sharedStyles,

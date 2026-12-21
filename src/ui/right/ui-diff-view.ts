@@ -1,6 +1,6 @@
 import { LitElement, html, css, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state, query } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { codeStyles } from '../../styles/code-styles.ts';
 import * as gitService from '../../services/git.service.ts';
@@ -172,6 +172,7 @@ type LineKey = `${number}-${number}`;
  * Supports unified and split view modes
  */
 @customElement('ui-diff-view')
+@localized()
 export class UiDiffView extends CodeRenderMixin(LitElement) {
   static styles = [
     sharedStyles,

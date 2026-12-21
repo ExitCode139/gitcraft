@@ -5,7 +5,7 @@
 
 import { html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import { invokeCommand } from '../../services/tauri-api.ts';
@@ -63,6 +63,7 @@ interface EntraTokens {
 }
 
 @customElement('ui-azure-devops-dialog')
+@localized()
 export class UiAzureDevOpsDialog extends UiProviderDialogBase<
   DetectedAdoRepo,
   AdoConnectionStatus,

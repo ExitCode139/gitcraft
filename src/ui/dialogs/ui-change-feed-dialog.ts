@@ -8,7 +8,7 @@
  */
 import { html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles, buttonStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import { showConfirm } from '../../services/dialog.service.ts';
@@ -34,6 +34,7 @@ export const FEED_POLL_MS = 2000;
 export const FEED_FULL_RELOAD_TICKS = 3;
 
 @customElement('ui-change-feed-dialog')
+@localized()
 export class UiChangeFeedDialog extends UiRepoScopedDialogBase {
   static styles = [
     sharedStyles,

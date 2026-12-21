@@ -5,7 +5,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state, query } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import { showConfirm } from '../../services/dialog.service.ts';
@@ -37,6 +37,7 @@ interface ContextMenuState {
 }
 
 @customElement('ui-tag-list')
+@localized()
 export class UiTagList extends LitElement {
   static styles = [
     sharedStyles,

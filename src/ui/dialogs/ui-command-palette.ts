@@ -5,7 +5,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state, query } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { fuzzyScore, highlightMatch } from '../../utils/fuzzy-search.ts';
 import type { Branch, Commit } from '../../types/git.types.ts';
@@ -21,6 +21,7 @@ export interface PaletteCommand {
 }
 
 @customElement('ui-command-palette')
+@localized()
 export class UiCommandPalette extends LitElement {
   static styles = [
     sharedStyles,

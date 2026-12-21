@@ -1,6 +1,6 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state, query } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import {
@@ -60,6 +60,7 @@ interface ContextMenuState {
  * Displays local and remote branches with checkout and management functionality
  */
 @customElement('ui-branch-list')
+@localized()
 export class UiBranchList extends LitElement {
   static styles = [
     sharedStyles,

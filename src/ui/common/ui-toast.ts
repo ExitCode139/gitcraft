@@ -21,11 +21,12 @@
 
 import { LitElement, html, css } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
-import { msg } from '@lit/localize';
+import { localized, msg } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { uiStore, type Toast } from '../../stores/ui.store.ts';
 
 @customElement('ui-toast')
+@localized()
 export class UiToast extends LitElement {
   static styles = [
     sharedStyles,

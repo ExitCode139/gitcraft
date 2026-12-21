@@ -9,10 +9,11 @@
  */
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 
 @customElement('ui-statusbar')
+@localized()
 export class UiStatusbar extends LitElement {
   static styles = [sharedStyles, css`
     :host {

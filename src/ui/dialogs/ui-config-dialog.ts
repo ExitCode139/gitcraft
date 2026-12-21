@@ -1,7 +1,7 @@
 import { LitElement, html, css } from 'lit';
 import { live } from 'lit/directives/live.js';
 import { customElement, property, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import { showConfirm } from '../../services/dialog.service.ts';
@@ -35,6 +35,7 @@ const SETTING_CHOICES: Record<string, readonly string[]> = {
  * Manage git configuration settings, identity, and aliases
  */
 @customElement('ui-config-dialog')
+@localized()
 export class UiConfigDialog extends LitElement {
   static styles = [
     sharedStyles,

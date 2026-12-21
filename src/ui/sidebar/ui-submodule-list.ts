@@ -27,11 +27,12 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { getSubmodules, type Submodule, type SubmoduleStatus } from '../../services/git.service.ts';
 
 @customElement('ui-submodule-list')
+@localized()
 export class UiSubmoduleList extends LitElement {
   /** The active repository whose submodules are listed. */
   @property({ attribute: false }) repositoryPath: string | null = null;

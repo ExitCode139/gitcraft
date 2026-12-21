@@ -16,7 +16,7 @@
  */
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
-import { msg } from '@lit/localize';
+import { localized, msg } from '@lit/localize';
 import {
   MENU_ACTION_EVENT,
   acceleratorForMenuItem,
@@ -224,6 +224,7 @@ const menubarStyles = css`
 `;
 
 @customElement('ui-menubar')
+@localized()
 export class UiMenubar extends LitElement {
   static styles = [sharedStyles, menubarStyles];
 

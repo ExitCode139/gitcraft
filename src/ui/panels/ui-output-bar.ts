@@ -19,7 +19,7 @@
 
 import { LitElement, html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { msg } from '@lit/localize';
+import { localized, msg } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import {
   type OutputLogEntry,
@@ -31,6 +31,7 @@ import {
 const SYNTHESIZED_MARK = '≈';
 
 @customElement('ui-output-bar')
+@localized()
 export class UiOutputBar extends LitElement {
   static styles = [
     sharedStyles,

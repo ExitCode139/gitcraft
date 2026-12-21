@@ -5,7 +5,7 @@
 
 import { html, css } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import { showConfirm } from '../../services/dialog.service.ts';
@@ -23,6 +23,7 @@ import { UiRepoScopedDialogBase } from './ui-repo-scoped-dialog-base.ts';
 type DialogMode = 'list' | 'add';
 
 @customElement('ui-submodule-dialog')
+@localized()
 export class UiSubmoduleDialog extends UiRepoScopedDialogBase {
   static styles = [
     sharedStyles,

@@ -35,7 +35,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { msg } from '@lit/localize';
+import { localized, msg } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { icon } from '../icons.ts';
 import { repositoryStore } from '../../stores/index.ts';
@@ -58,6 +58,7 @@ type SidebarMode = 'graph' | 'working-copy' | 'stashes' | 'pull-requests' | 'bra
 const DEFAULT_SECTIONS = ['local', 'tags', 'worktrees', 'submodules'];
 
 @customElement('ui-sidebar')
+@localized()
 export class UiSidebar extends LitElement {
   static styles = [sharedStyles, css`
     :host {

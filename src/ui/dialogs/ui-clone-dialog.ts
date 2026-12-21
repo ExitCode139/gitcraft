@@ -5,7 +5,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, state, query } from 'lit/decorators.js';
-import { msg } from '@lit/localize';
+import { localized, msg } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import {
   isNetworkGateRefusal,
@@ -39,6 +39,7 @@ interface CloneProgress {
 }
 
 @customElement('ui-clone-dialog')
+@localized()
 export class UiCloneDialog extends LitElement {
   static styles = [
     sharedStyles,

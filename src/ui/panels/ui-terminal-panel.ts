@@ -9,7 +9,7 @@
 
 import { LitElement, html, css, nothing, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles, buttonStyles } from '../../styles/shared-styles.ts';
 import { xtermStyles } from '../../styles/xterm-styles.ts';
 import * as gitService from '../../services/git.service.ts';
@@ -30,6 +30,7 @@ interface WorktreeOption {
 }
 
 @customElement('ui-terminal-panel')
+@localized()
 export class UiTerminalPanel extends LitElement {
   static styles = [
     sharedStyles,

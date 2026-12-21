@@ -5,7 +5,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import { showConfirm } from '../../services/dialog.service.ts';
@@ -35,6 +35,7 @@ interface ReflogContextMenuState {
 const REFLOG_PAGE_SIZE = 50;
 
 @customElement('ui-reflog-dialog')
+@localized()
 export class UiReflogDialog extends LitElement {
   static styles = [
     sharedStyles,

@@ -7,7 +7,7 @@
 
 import { LitElement, html, css, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import type {
   AiBranchReviewResult,
@@ -17,6 +17,7 @@ import type {
 } from '../../services/ai-review.service.ts';
 
 @customElement('ui-ai-review-panel')
+@localized()
 export class UiAiReviewPanel extends LitElement {
   @property({ attribute: false }) reviewResult: AiBranchReviewResult | null = null;
   @property({ type: Boolean }) reviewLoading = false;

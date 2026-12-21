@@ -9,7 +9,7 @@
 
 import { html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import type {
@@ -32,6 +32,7 @@ function timeAgo(seconds: number): string {
 }
 
 @customElement('ui-checkpoints-dialog')
+@localized()
 export class UiCheckpointsDialog extends UiRepoScopedDialogBase {
   static styles = [
     sharedStyles,

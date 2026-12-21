@@ -6,7 +6,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, state, property, query } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import { showToast } from '../../services/notification.service.ts';
@@ -36,6 +36,7 @@ interface PreviewCommit {
 }
 
 @customElement('ui-interactive-rebase-dialog')
+@localized()
 export class UiInteractiveRebaseDialog extends LitElement {
   static styles = [
     sharedStyles,

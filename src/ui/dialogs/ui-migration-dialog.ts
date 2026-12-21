@@ -5,7 +5,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as unifiedProfileService from '../../services/unified-profile.service.ts';
 import { unifiedProfileStore } from '../../stores/unified-profile.store.ts';
@@ -22,6 +22,7 @@ import { pushOverlay, removeOverlay, isTopOverlay } from '../../utils/overlay-st
 type ViewMode = 'intro' | 'preview' | 'migrating' | 'complete';
 
 @customElement('ui-migration-dialog')
+@localized()
 export class UiMigrationDialog extends LitElement {
   static styles = [
     sharedStyles,

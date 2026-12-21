@@ -26,12 +26,13 @@
 
 import { LitElement, html, css, type PropertyValues } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import { msg } from '@lit/localize';
+import { localized, msg } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { pushOverlay, removeOverlay, isTopOverlay } from '../../utils/overlay-stack.ts';
 import { containsDeepActiveElement, deepActiveElement } from '../../utils/focus.ts';
 
 @customElement('ui-modal')
+@localized()
 export class UiModal extends LitElement {
   static styles = [
     sharedStyles,

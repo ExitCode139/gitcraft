@@ -33,7 +33,7 @@
  */
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import {
   createCommit,
   discardChanges,
@@ -153,6 +153,7 @@ function optimisticUnstageEntries(entries: StatusEntry[]): StatusEntry[] {
 }
 
 @customElement('ui-working-copy')
+@localized()
 export class UiWorkingCopy extends LitElement {
   static override styles = css`
     :host {

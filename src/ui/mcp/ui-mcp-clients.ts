@@ -8,7 +8,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles, buttonStyles } from '../../styles/shared-styles.ts';
 import * as mcpService from '../../services/mcp.service.ts';
 import type { McpClientInfo, McpStdioCommand } from '../../services/mcp.service.ts';
@@ -26,6 +26,7 @@ function ago(seconds: number | null): string {
 }
 
 @customElement('ui-mcp-clients')
+@localized()
 export class UiMcpClients extends LitElement {
   static styles = [
     sharedStyles,

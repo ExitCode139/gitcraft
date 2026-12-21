@@ -9,7 +9,7 @@
 
 import { html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles, buttonStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import { showToast } from '../../services/notification.service.ts';
@@ -32,6 +32,7 @@ import { UiRepoScopedDialogBase } from './ui-repo-scoped-dialog-base.ts';
 import '../common/ui-modal.ts';
 
 @customElement('ui-start-agent-dialog')
+@localized()
 export class UiStartAgentDialog extends UiRepoScopedDialogBase {
   static styles = [
     sharedStyles,

@@ -1,6 +1,6 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import { showConfirm } from '../../services/dialog.service.ts';
@@ -39,6 +39,7 @@ export function formatAttributeToken(attr: AttributeEntry): string {
  * for the repository the dialog was opened on.
  */
 @customElement('ui-gitignore-dialog')
+@localized()
 export class UiGitignoreDialog extends LitElement {
   static styles = [
     sharedStyles,

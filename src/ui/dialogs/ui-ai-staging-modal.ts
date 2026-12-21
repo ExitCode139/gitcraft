@@ -1,6 +1,6 @@
 import { LitElement, html, css, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import '../common/ui-modal.ts';
 import * as gitService from '../../services/git.service.ts';
@@ -19,6 +19,7 @@ export type AiStagingMode = 'hunk-split' | 'fixup';
  * Modal component for Hunk-Level AI Staging (#619) and AI Fixup Target Suggestions (#620).
  */
 @customElement('ui-ai-staging-modal')
+@localized()
 export class UiAiStagingModal extends LitElement {
   static styles = [
     sharedStyles,

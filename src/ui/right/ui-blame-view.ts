@@ -1,6 +1,6 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state, query } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { codeStyles } from '../../styles/code-styles.ts';
 import { getFileBlame } from '../../services/git.service.ts';
@@ -40,6 +40,7 @@ function getAuthorColor(name: string): string {
 }
 
 @customElement('ui-blame-view')
+@localized()
 export class UiBlameView extends CodeRenderMixin(LitElement) {
   static styles = [
     sharedStyles,

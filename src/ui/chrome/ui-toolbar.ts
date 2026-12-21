@@ -21,7 +21,7 @@
  */
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { icon } from '../icons.ts';
 import { repositoryStore, type OpenRepository } from '../../stores/index.ts';
@@ -53,6 +53,7 @@ const REMOTE_SHORTCUT_KEYS: Record<RemoteOp, string> = {
 const SEARCH_DEBOUNCE_MS = 200;
 
 @customElement('ui-toolbar')
+@localized()
 export class UiToolbar extends LitElement {
   static styles = [sharedStyles, css`
     :host {

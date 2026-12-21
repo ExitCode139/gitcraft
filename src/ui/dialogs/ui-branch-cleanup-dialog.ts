@@ -6,7 +6,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, state, property, query } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles, buttonStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import type { ProviderUserExistenceState } from '../../services/git.service.ts';
@@ -71,6 +71,7 @@ export function mergedReason(kind: CleanupMergeKind | null | undefined): string 
 }
 
 @customElement('ui-branch-cleanup-dialog')
+@localized()
 export class UiBranchCleanupDialog extends LitElement {
   static styles = [
     sharedStyles,

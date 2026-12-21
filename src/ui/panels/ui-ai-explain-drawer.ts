@@ -8,7 +8,7 @@
 
 import { LitElement, html, css, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { msg } from '@lit/localize';
+import { localized, msg } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import {
   explainGitTarget,
@@ -22,6 +22,7 @@ import { showToast } from '../../services/notification.service.ts';
 import type { UnlistenFn } from '@tauri-apps/api/event';
 
 @customElement('ui-ai-explain-drawer')
+@localized()
 export class UiAiExplainDrawer extends LitElement {
   static styles = [
     sharedStyles,

@@ -5,7 +5,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import {
   getHooks,
@@ -94,6 +94,7 @@ exit 0
 };
 
 @customElement('ui-hooks-dialog')
+@localized()
 export class UiHooksDialog extends LitElement {
   static styles = [
     sharedStyles,

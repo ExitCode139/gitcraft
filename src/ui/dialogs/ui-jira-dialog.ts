@@ -5,7 +5,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import {
@@ -29,6 +29,7 @@ import { pushOverlay, removeOverlay, isTopOverlay } from '../../utils/overlay-st
 type JiraTab = 'issues' | 'settings';
 
 @customElement('ui-jira-dialog')
+@localized()
 export class UiJiraDialog extends LitElement {
   static styles = [
     sharedStyles,

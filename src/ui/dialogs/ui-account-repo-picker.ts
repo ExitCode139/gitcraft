@@ -15,7 +15,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import {
   isNetworkGateRefusal,
@@ -68,6 +68,7 @@ type PickerErrorKind =
   | 'api';
 
 @customElement('ui-account-repo-picker')
+@localized()
 export class UiAccountRepoPicker extends LitElement {
   static styles = [
     sharedStyles,

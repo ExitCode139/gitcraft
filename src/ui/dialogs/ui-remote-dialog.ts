@@ -5,7 +5,7 @@
 
 import { html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import { showConfirm } from '../../services/dialog.service.ts';
@@ -17,6 +17,7 @@ import { UiRepoScopedDialogBase } from './ui-repo-scoped-dialog-base.ts';
 type DialogMode = 'list' | 'add' | 'edit' | 'rename';
 
 @customElement('ui-remote-dialog')
+@localized()
 export class UiRemoteDialog extends UiRepoScopedDialogBase {
   static styles = [
     sharedStyles,

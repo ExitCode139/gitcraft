@@ -5,7 +5,7 @@
 
 import { html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import type { CleanEntry } from '../../services/git.service.ts';
@@ -22,6 +22,7 @@ import {
 import { UiRepoScopedDialogBase } from './ui-repo-scoped-dialog-base.ts';
 
 @customElement('ui-clean-dialog')
+@localized()
 export class UiCleanDialog extends UiRepoScopedDialogBase {
   static styles = [
     sharedStyles,

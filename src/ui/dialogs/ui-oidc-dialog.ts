@@ -11,7 +11,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { showToast } from '../../services/notification.service.ts';
 import { showConfirm } from '../../services/dialog.service.ts';
@@ -32,6 +32,7 @@ import '../common/ui-modal.ts';
 import './ui-account-selector.ts';
 
 @customElement('ui-oidc-dialog')
+@localized()
 export class UiOidcDialog extends LitElement {
   static styles = [
     sharedStyles,

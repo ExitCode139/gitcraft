@@ -5,7 +5,7 @@
 
 import { html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import { invokeCommand } from '../../services/tauri-api.ts';
@@ -50,6 +50,7 @@ const WORKFLOW_PAGE_SIZE = 20;
 type TabType = 'connection' | 'pull-requests' | 'issues' | 'releases' | 'actions' | 'create-pr' | 'create-issue' | 'create-release';
 
 @customElement('ui-github-dialog')
+@localized()
 export class UiGitHubDialog extends UiProviderDialogBase<
   DetectedGitHubRepo,
   GitHubConnectionStatus,

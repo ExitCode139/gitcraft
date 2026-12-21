@@ -5,7 +5,7 @@
 
 import { html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import type { GpgConfig, GpgKey, SshKey } from '../../services/git.service.ts';
@@ -18,6 +18,7 @@ import { UiRepoScopedDialogBase } from './ui-repo-scoped-dialog-base.ts';
 type SetupStep = 'install-guide' | 'generate-guide' | 'configure' | 'complete';
 
 @customElement('ui-gpg-dialog')
+@localized()
 export class UiGpgDialog extends UiRepoScopedDialogBase {
   static styles = [
     sharedStyles,

@@ -21,7 +21,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state, query } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { getWorktrees, type Worktree } from '../../services/git.service.ts';
 import { runRemoveWorktreeFlow } from '../../utils/worktree-removal.ts';
@@ -32,6 +32,7 @@ import '../common/ui-context-menu.ts';
 import type { UiContextMenu, UiContextMenuItemSpec } from '../common/ui-context-menu.ts';
 
 @customElement('ui-worktree-list')
+@localized()
 export class UiWorktreeList extends LitElement {
   /** The active repository whose worktrees are listed. */
   @property({ attribute: false }) repositoryPath: string | null = null;

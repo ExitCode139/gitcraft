@@ -5,7 +5,7 @@
 
 import { html, css } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import type { BisectStatus, CulpritCommit } from '../../services/git.service.ts';
@@ -22,6 +22,7 @@ import { UiRepoScopedDialogBase } from './ui-repo-scoped-dialog-base.ts';
 type BisectStep = 'setup' | 'in-progress' | 'complete';
 
 @customElement('ui-bisect-dialog')
+@localized()
 export class UiBisectDialog extends UiRepoScopedDialogBase {
   static styles = [
     sharedStyles,

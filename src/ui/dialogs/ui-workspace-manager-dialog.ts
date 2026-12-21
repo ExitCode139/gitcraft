@@ -5,7 +5,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as workspaceService from '../../services/workspace.service.ts';
 import * as gitService from '../../services/git.service.ts';
@@ -25,6 +25,7 @@ const WORKSPACE_COLORS = [
 ];
 
 @customElement('ui-workspace-manager-dialog')
+@localized()
 export class UiWorkspaceManagerDialog extends LitElement {
   static styles = [
     sharedStyles,

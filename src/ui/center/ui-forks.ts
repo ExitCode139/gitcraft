@@ -22,13 +22,14 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { openExternalUrl } from '../../utils/external-link.ts';
 import * as forkService from '../../services/fork.service.ts';
 import type { ForkRow, SyncAllProgress, SyncAllSummary } from '../../services/fork.service.ts';
 
 @customElement('ui-forks')
+@localized()
 export class UiForks extends LitElement {
   static styles = [
     sharedStyles,

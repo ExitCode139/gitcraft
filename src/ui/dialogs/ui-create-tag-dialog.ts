@@ -5,7 +5,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, state, property, query } from 'lit/decorators.js';
-import { msg } from '@lit/localize';
+import { localized, msg } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { createTag } from '../../services/git.service.ts';
 import { containsDeepActiveElement } from '../../utils/focus.ts';
@@ -14,6 +14,7 @@ import '../common/ui-modal.ts';
 import type { UiModal } from '../common/ui-modal.ts';
 
 @customElement('ui-create-tag-dialog')
+@localized()
 export class UiCreateTagDialog extends LitElement {
   static styles = [
     sharedStyles,

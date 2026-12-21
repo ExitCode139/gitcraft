@@ -15,7 +15,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { repeat } from 'lit/directives/repeat.js';
 import { sharedStyles, buttonStyles } from '../../styles/shared-styles.ts';
 import { settingsStore } from '../../stores/settings.store.ts';
@@ -53,6 +53,7 @@ interface CacheEntry {
 }
 
 @customElement('ui-pr-list')
+@localized()
 export class UiPullRequestList extends LitElement {
   static styles = [
     sharedStyles,

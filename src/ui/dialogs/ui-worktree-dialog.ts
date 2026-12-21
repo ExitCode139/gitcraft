@@ -5,7 +5,7 @@
 
 import { html, css } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { msg } from '@lit/localize';
+import { localized, msg } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import { showToast } from '../../services/notification.service.ts';
@@ -27,6 +27,7 @@ import { UiRepoScopedDialogBase } from './ui-repo-scoped-dialog-base.ts';
 type DialogMode = 'list' | 'add';
 
 @customElement('ui-worktree-dialog')
+@localized()
 export class UiWorktreeDialog extends UiRepoScopedDialogBase {
   static styles = [
     sharedStyles,

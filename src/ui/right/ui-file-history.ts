@@ -5,7 +5,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state, query } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import { showToast } from '../../services/notification.service.ts';
@@ -21,6 +21,7 @@ interface HistoryContextMenuState {
 }
 
 @customElement('ui-file-history')
+@localized()
 export class UiFileHistory extends LitElement {
   static styles = [
     sharedStyles,

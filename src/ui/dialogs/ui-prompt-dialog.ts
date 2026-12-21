@@ -5,7 +5,7 @@
 
 import { LitElement, html, css } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
-import { msg } from '@lit/localize';
+import { localized, msg } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import '../common/ui-modal.ts';
 import type { UiModal } from '../common/ui-modal.ts';
@@ -20,6 +20,7 @@ export interface PromptDialogOptions {
 }
 
 @customElement('ui-prompt-dialog')
+@localized()
 export class UiPromptDialog extends LitElement {
   static styles = [
     sharedStyles,

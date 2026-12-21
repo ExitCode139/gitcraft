@@ -5,7 +5,7 @@
 
 import { html, css } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import { showConfirm } from '../../services/dialog.service.ts';
@@ -21,6 +21,7 @@ import { warnRepositoryBusy, subscribeRefOps } from '../../utils/ref-lock.ts';
 import { UiRepoScopedDialogBase } from './ui-repo-scoped-dialog-base.ts';
 
 @customElement('ui-lfs-dialog')
+@localized()
 export class UiLfsDialog extends UiRepoScopedDialogBase {
   static styles = [
     sharedStyles,

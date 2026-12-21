@@ -6,7 +6,7 @@
 
 import { LitElement, html, css, svg, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { formatFileSize } from '../../utils/format.ts';
 import * as gitService from '../../services/git.service.ts';
@@ -34,6 +34,7 @@ const CHART_COLORS = [
 ];
 
 @customElement('ui-analytics-panel')
+@localized()
 export class UiAnalyticsPanel extends LitElement {
   static styles = [
     sharedStyles,

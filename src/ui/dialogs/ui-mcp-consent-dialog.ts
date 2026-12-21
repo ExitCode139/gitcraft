@@ -11,7 +11,7 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import type { UnlistenFn } from '@tauri-apps/api/event';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as mcpService from '../../services/mcp.service.ts';
 import type {
@@ -48,6 +48,7 @@ function toolLabel(tool: string): string {
 }
 
 @customElement('ui-mcp-consent-dialog')
+@localized()
 export class UiMcpConsentDialog extends LitElement {
   static styles = [
     sharedStyles,

@@ -5,7 +5,7 @@
 
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, state, property, query } from 'lit/decorators.js';
-import { msg } from '@lit/localize';
+import { localized, msg } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { createBranch } from '../../services/git.service.ts';
 import { suggestBranchName } from '../../services/ai-explain.service.ts';
@@ -20,6 +20,7 @@ import {
 } from '../../utils/ref-lock.ts';
 
 @customElement('ui-create-branch-dialog')
+@localized()
 export class UiCreateBranchDialog extends LitElement {
   static styles = [
     sharedStyles,

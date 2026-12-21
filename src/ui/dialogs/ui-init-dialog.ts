@@ -5,7 +5,7 @@
 
 import { LitElement, html, css } from 'lit';
 import { customElement, state, query } from 'lit/decorators.js';
-import { msg } from '@lit/localize';
+import { localized, msg } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { initRepository } from '../../services/git.service.ts';
 import { openDialog } from '../../services/dialog.service.ts';
@@ -15,6 +15,7 @@ import '../common/ui-modal.ts';
 import type { UiModal } from '../common/ui-modal.ts';
 
 @customElement('ui-init-dialog')
+@localized()
 export class UiInitDialog extends LitElement {
   static styles = [
     sharedStyles,

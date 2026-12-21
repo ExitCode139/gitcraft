@@ -1,6 +1,6 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import type { ImageVersions } from '../../types/git.types.ts';
@@ -36,6 +36,7 @@ const HIGHLIGHT_ALPHA = 180;
 const UNCHANGED_OPACITY_FACTOR = 0.3;
 
 @customElement('ui-image-diff')
+@localized()
 export class UiImageDiff extends LitElement {
   static styles = [
     sharedStyles,

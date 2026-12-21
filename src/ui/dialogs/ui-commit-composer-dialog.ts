@@ -9,7 +9,7 @@
  */
 import { html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles, buttonStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import * as aiService from '../../services/ai.service.ts';
@@ -44,6 +44,7 @@ export function defaultRecomposeBase(repoPath: string): string {
 }
 
 @customElement('ui-commit-composer-dialog')
+@localized()
 export class UiCommitComposerDialog extends UiRepoScopedDialogBase {
   static styles = [
     sharedStyles,

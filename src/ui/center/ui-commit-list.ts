@@ -23,7 +23,7 @@
  */
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { getCommitHistory, getCommitTotal } from '../../services/git/repository.ts';
 import { getRefsByCommit } from '../../services/git/diff-blame.ts';
@@ -68,6 +68,7 @@ const OVERSCAN_ROWS = 15;
 const LOAD_MORE_PX = 500;
 
 @customElement('ui-commit-list')
+@localized()
 export class UiCommitList extends LitElement {
   static styles = [sharedStyles, css`
     :host {

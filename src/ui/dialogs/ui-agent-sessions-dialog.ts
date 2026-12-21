@@ -11,7 +11,7 @@
 
 import { html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
-import { msg, str } from '@lit/localize';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles, buttonStyles } from '../../styles/shared-styles.ts';
 import {
   formatElapsed,
@@ -58,6 +58,7 @@ function stateHint(state: AgentSession['state']): string {
 }
 
 @customElement('ui-agent-sessions-dialog')
+@localized()
 export class UiAgentSessionsDialog extends UiRepoScopedDialogBase {
   static styles = [
     sharedStyles,
