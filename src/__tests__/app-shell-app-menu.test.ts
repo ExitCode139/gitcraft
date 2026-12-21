@@ -185,6 +185,27 @@ describe('app-shell application menu routing', () => {
     expect(dialogs.isOpen('shortcuts')).to.be.true;
   });
 
+  it('shows the build marker in the About dialog, not the bare IPC version', async () => {
+    // Help > About GitCraft used to render the Rust-side package version
+    // (the get_app_version IPC), so it never carried the build marker the
+    // window title and Settings > About show — the menu's "which build is
+    // this?" answer stayed the static base version (build marker project,
+    // found in the field on the installed app, 2026-12-21).
+    const el = shell(null);
+
+    runMenuAction(el, 'about');
+
+    await waitUntil(
+      () => invokeCalls.some((c) => c.command === 'plugin:dialog|message'),
+      'the About dialog to open',
+    );
+    const call = invokeCalls.find((c) => c.command === 'plugin:dialog|message')!;
+    const message = String(call.args.message ?? '');
+    // Under web-test-runner there is no vite define, so the fallback marker
+    // (0.0.0+0.g0000000) is what renders — deterministic.
+    expect(message).to.include('GitCraft 0.0.0+0.g0000000');
+  });
+
   it('closes the active repository tab from File', () => {
     const el = shell('/repo/active');
     repositoryStore.getState().addRepository(mockRepo('/repo/active', 'active'));

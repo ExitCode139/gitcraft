@@ -27,6 +27,7 @@ import {
 import { sweepRepoScopedDialogs } from '../../utils/repo-scoped-dialogs.ts';
 import { startDividerDrag, endDividerDrag } from '../../utils/divider-drag.ts';
 import * as watcherService from '../../services/watcher.service.ts';
+import { composeMarker, getBuildInfo } from '../build-info.ts';
 
 const log = loggers.app;
 
@@ -5152,10 +5153,14 @@ export class AppShell extends LitElement {
 
   private async showAboutDialog(): Promise<void> {
     try {
-      const version = await updateService.getAppVersion();
+      // The build marker, not the bare get_app_version IPC: this is the menu's
+      // "which build is this?" answer and it has to agree with the window
+      // title and Settings > About (build marker project, 2026-12-21 — the
+      // IPC version stayed the static base release forever).
+      const info = getBuildInfo();
       await showMessage(
         'About GitCraft',
-        `GitCraft ${version}\n\nA fully-featured, open-source, cross-platform Git GUI client.`
+        `GitCraft ${composeMarker(info)}\n\nA fully-featured, open-source, cross-platform Git GUI client.`
       );
     } catch (error) {
       log.warn('Failed to show the About dialog:', error);
