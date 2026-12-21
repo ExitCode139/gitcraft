@@ -1,3 +1,4 @@
+import { msg } from "@lit/localize";
 import { invokeCommand } from "../tauri-api.ts";
 import type {
   CommandResult,
@@ -2155,9 +2156,9 @@ export async function detectRepositoryIntegration(
       providerName: "GitHub",
       isConfigured: hasAccountOfType("github"),
       features: [
-        "Pull request overlays",
-        "Create PRs from branches",
-        "Link issues",
+        msg("Pull request overlays"),
+        msg("Create PRs from branches"),
+        msg("Link issues"),
       ],
     };
   }
@@ -2168,7 +2169,7 @@ export async function detectRepositoryIntegration(
       provider: "ado",
       providerName: "Azure DevOps",
       isConfigured: hasAccountOfType("azure-devops"),
-      features: ["Pull request overlays", "Work item linking"],
+      features: [msg("Pull request overlays"), msg("Work item linking")],
     };
   }
 
@@ -2178,7 +2179,7 @@ export async function detectRepositoryIntegration(
       provider: "gitlab",
       providerName: "GitLab",
       isConfigured: hasAccountOfType("gitlab"),
-      features: ["Merge request overlays", "Issue linking"],
+      features: [msg("Merge request overlays"), msg("Issue linking")],
     };
   }
 
@@ -2188,7 +2189,7 @@ export async function detectRepositoryIntegration(
       provider: "bitbucket",
       providerName: "Bitbucket",
       isConfigured: hasAccountOfType("bitbucket"),
-      features: ["Pull request overlays"],
+      features: [msg("Pull request overlays")],
     };
   }
 

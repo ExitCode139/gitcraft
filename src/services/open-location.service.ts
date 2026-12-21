@@ -14,6 +14,7 @@
  * the backend message as an error toast.
  */
 
+import { msg } from '@lit/localize';
 import * as gitService from './git.service.ts';
 import { showToast } from './notification.service.ts';
 import { loggers } from '../utils/logger.ts';
@@ -33,10 +34,10 @@ function reportFailure(fallback: string, message?: string): false {
  * @returns true when the backend reported success.
  */
 export async function openRepositoryInTerminal(repoPath: string): Promise<boolean> {
-  if (!repoPath) return reportFailure('Failed to open terminal', 'No repository path');
+  if (!repoPath) return reportFailure(msg('Failed to open terminal'), msg('No repository path'));
   const result = await gitService.openTerminal(repoPath);
   if (!result.success) {
-    return reportFailure('Failed to open terminal', result.error?.message);
+    return reportFailure(msg('Failed to open terminal'), result.error?.message);
   }
   return true;
 }
@@ -46,10 +47,10 @@ export async function openRepositoryInTerminal(repoPath: string): Promise<boolea
  * @returns true when the backend reported success.
  */
 export async function openRepositoryInFileManager(repoPath: string): Promise<boolean> {
-  if (!repoPath) return reportFailure('Failed to open file manager', 'No repository path');
+  if (!repoPath) return reportFailure(msg('Failed to open file manager'), msg('No repository path'));
   const result = await gitService.openFileManager(repoPath);
   if (!result.success) {
-    return reportFailure('Failed to open file manager', result.error?.message);
+    return reportFailure(msg('Failed to open file manager'), result.error?.message);
   }
   return true;
 }
@@ -65,13 +66,13 @@ export async function openRepositoryInFileManager(repoPath: string): Promise<boo
  * @returns true when the backend reported success.
  */
 export async function openRepositoryInEditor(repoPath: string): Promise<boolean> {
-  if (!repoPath) return reportFailure('Failed to open editor', 'No repository path');
+  if (!repoPath) return reportFailure(msg('Failed to open editor'), msg('No repository path'));
   const result = await gitService.openInConfiguredEditor(repoPath, repoPath);
   // The command resolves with an OpenResult that carries its own success flag,
   // so a resolved call is not proof the editor opened.
   if (!result.success || !result.data?.success) {
     return reportFailure(
-      'Failed to open editor',
+      msg('Failed to open editor'),
       result.data?.message ?? result.error?.message,
     );
   }

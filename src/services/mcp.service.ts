@@ -3,6 +3,7 @@
  * Manages the MCP server that exposes Git context to external tools
  */
 
+import { msg, str } from '@lit/localize';
 import { invokeCommand } from './tauri-api.ts';
 import { checkOutboundHostAllowed, isNetworkPolicyActive } from './git.service.ts';
 import { settingsStore } from '../stores/settings.store.ts';
@@ -245,7 +246,7 @@ async function gateExternalServer<T>(
       success: false,
       error: {
         code: 'BLOCKED',
-        message: 'Offline mode is on: external MCP servers are not contacted.',
+        message: msg('Offline mode is on: external MCP servers are not contacted.'),
       },
     };
   }
@@ -263,8 +264,8 @@ async function gateExternalServer<T>(
       code: 'BLOCKED',
       message:
         reason === 'offline'
-          ? 'Offline mode is on: external MCP servers are not contacted.'
-          : `${host ?? 'This server'} is not in your remote allowlist. Add it in Settings > Security.`,
+          ? msg('Offline mode is on: external MCP servers are not contacted.')
+          : msg(str`${host ?? msg('This server')} is not in your remote allowlist. Add it in Settings > Security.`),
     },
   };
 }

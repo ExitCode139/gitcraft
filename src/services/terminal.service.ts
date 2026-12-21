@@ -11,6 +11,7 @@
  * shell outlives the repository it was opened for.
  */
 
+import { msg, str } from '@lit/localize';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
@@ -132,7 +133,7 @@ function markExited(session: TerminalSession, exitCode: number | null): void {
   if (session.status === 'exited') return;
   session.status = 'exited';
   session.exitCode = exitCode;
-  const detail = exitCode === null ? 'terminated' : `exited with code ${exitCode}`;
+  const detail = exitCode === null ? msg('terminated') : msg(str`exited with code ${exitCode}`);
   session.term.write(`\r\n\x1b[2m[Process ${detail}]\x1b[0m\r\n`);
   notify();
 }
@@ -253,7 +254,7 @@ export async function createTerminalSession(
 
   if (!result.success || !result.data) {
     session.status = 'failed';
-    session.error = result.error?.message ?? 'Failed to start terminal';
+    session.error = result.error?.message ?? msg('Failed to start terminal');
     term.write(`\x1b[31m${session.error}\x1b[0m\r\n`);
     notify();
     return session;

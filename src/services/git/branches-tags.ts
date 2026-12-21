@@ -1,3 +1,4 @@
+import { msg } from "@lit/localize";
 import { invokeCommand } from "../tauri-api.ts";
 import { settingsStore } from "../../stores/settings.store.ts";
 import type {
@@ -101,7 +102,7 @@ export async function deleteRemoteBranch(
   args: DeleteRemoteBranchCommand,
 ): Promise<CommandResult<void>> {
   const pushUrl = args.remote ? await resolveRemotePushUrl(args.path, args.remote) : null;
-  if (!await checkNetworkPermission('delete remote branch', args.path, args.remote, pushUrl)) {
+  if (!await checkNetworkPermission(msg('delete remote branch'), args.path, args.remote, pushUrl)) {
     return blockedResult();
   }
 
@@ -500,7 +501,7 @@ export async function pushTag(
   args: PushTagCommand,
 ): Promise<CommandResult<void>> {
   const pushUrl = args.remote ? await resolveRemotePushUrl(args.path, args.remote) : null;
-  if (!await checkNetworkPermission('push tag', args.path, args.remote, pushUrl)) {
+  if (!await checkNetworkPermission(msg('push tag'), args.path, args.remote, pushUrl)) {
     return blockedResult();
   }
 
@@ -548,7 +549,7 @@ export async function deleteRemoteTag(
   args: DeleteRemoteTagCommand,
 ): Promise<CommandResult<void>> {
   const pushUrl = args.remote ? await resolveRemotePushUrl(args.path, args.remote) : null;
-  if (!await checkNetworkPermission('delete remote tag', args.path, args.remote, pushUrl)) {
+  if (!await checkNetworkPermission(msg('delete remote tag'), args.path, args.remote, pushUrl)) {
     return blockedResult();
   }
 

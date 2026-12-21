@@ -17,6 +17,7 @@
  * arrives here as the same `BLOCKED` code these guards return.
  */
 
+import { msg, str } from '@lit/localize';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { invokeCommand } from './tauri-api.ts';
 import { checkOutboundHostAllowed } from './git.service.ts';
@@ -76,8 +77,8 @@ async function guardUpdateNetwork(operation: string): Promise<CommandResult<neve
       code: 'BLOCKED',
       message:
         reason === 'allowlist'
-          ? `${operation} needs github.com, which is not in your remote allowlist. Add it in Settings > Security.`
-          : `${operation} needs github.com, and offline mode is enabled. Turn it off in Settings > Security.`,
+          ? msg(str`${operation} needs github.com, which is not in your remote allowlist. Add it in Settings > Security.`)
+          : msg(str`${operation} needs github.com, and offline mode is enabled. Turn it off in Settings > Security.`),
     },
   };
 }
@@ -90,7 +91,7 @@ async function guardUpdateNetwork(operation: string): Promise<CommandResult<neve
  * Settings dialog rendered as nothing at all.
  */
 export async function checkForUpdate(): Promise<CommandResult<UpdateCheckEvent>> {
-  const blocked = await guardUpdateNetwork('Checking for updates');
+  const blocked = await guardUpdateNetwork(msg('Checking for updates'));
   if (blocked) return blocked;
   return invokeCommand<UpdateCheckEvent>('check_for_update');
 }
@@ -99,7 +100,7 @@ export async function checkForUpdate(): Promise<CommandResult<UpdateCheckEvent>>
  * Download and install the available update
  */
 export async function downloadAndInstallUpdate(): Promise<CommandResult<void>> {
-  const blocked = await guardUpdateNetwork('Downloading an update');
+  const blocked = await guardUpdateNetwork(msg('Downloading an update'));
   if (blocked) return blocked;
   return invokeCommand<void>('download_and_install_update');
 }

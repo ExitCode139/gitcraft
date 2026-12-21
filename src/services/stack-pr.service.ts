@@ -8,6 +8,7 @@
  * matches the stack (e.g. after the bottom one merged and a restack moved the
  * next branch onto `main`), and rewrites the stack table in every one.
  */
+import { msg, str } from '@lit/localize';
 import * as gitService from './git.service.ts';
 import {
   createPullRequestFor,
@@ -60,9 +61,9 @@ export async function planStackPullRequests(
       skipped.add(entry.name);
       return { branch: entry.name, base: entry.parent, action: 'skip', reason };
     };
-    if (entry.parentMissing) return skip(`its parent ${entry.parent} no longer exists`);
-    if (skipped.has(entry.parent)) return skip(`${entry.parent} below it has no ${target.itemNoun}`);
-    if (!branches.get(entry.name)?.upstream) return skip('it has not been pushed yet');
+    if (entry.parentMissing) return skip(msg(str`its parent ${entry.parent} no longer exists`));
+    if (skipped.has(entry.parent)) return skip(msg(str`${entry.parent} below it has no ${target.itemNoun}`));
+    if (!branches.get(entry.name)?.upstream) return skip(msg('it has not been pushed yet'));
     const existing = requests.find((r) => r.sourceBranch === entry.name);
     if (!existing) return { branch: entry.name, base: entry.parent, action: 'create' };
     return {
@@ -115,7 +116,7 @@ export async function syncStackPullRequests(
       known.set(s.branch, { ...created.data, title });
       outcomes.set(s.branch, { branch: s.branch, action: 'create', ok: true, ...created.data });
     } else {
-      outcomes.set(s.branch, { branch: s.branch, action: 'create', ok: false, error: created.error?.message ?? 'Unknown error' });
+      outcomes.set(s.branch, { branch: s.branch, action: 'create', ok: false, error: created.error?.message ?? msg('Unknown error') });
     }
   }
 
@@ -130,7 +131,7 @@ export async function syncStackPullRequests(
     const fail = (message: string) =>
       outcomes.set(s.branch, { branch: s.branch, action: s.action, ok: false, number: pr.number, url: pr.url, error: message });
     if (!current.success) {
-      fail(current.error?.message ?? 'Could not read the description');
+      fail(current.error?.message ?? msg('Could not read the description'));
       continue;
     }
     const body = spliceStackSection(current.data, renderStackSection(stack, known, s.branch, refPrefix));
@@ -139,7 +140,7 @@ export async function syncStackPullRequests(
       base: s.action === 'retarget' ? s.base : undefined,
     });
     if (!updated.success) {
-      fail(updated.error?.message ?? 'Unknown error');
+      fail(updated.error?.message ?? msg('Unknown error'));
       continue;
     }
     if (!prior) outcomes.set(s.branch, { branch: s.branch, action: s.action, ok: true, number: pr.number, url: pr.url });
@@ -158,11 +159,11 @@ export function summarizeStackSync(outcomes: StackPrOutcome[], noun: string): { 
   const retargeted = count('retarget');
   const refreshed = count('refresh');
   const plural = (n: number) => `${n} ${noun}${n === 1 ? '' : 's'}`;
-  if (created) parts.push(`created ${plural(created)}`);
-  if (retargeted) parts.push(`retargeted ${plural(retargeted)}`);
-  if (refreshed) parts.push(`updated ${plural(refreshed)}`);
-  if (skipped.length) parts.push(`skipped ${skipped.map((o) => `${o.branch} (${o.error})`).join(', ')}`);
-  if (failed.length) parts.push(`failed: ${failed.map((o) => `${o.branch}: ${o.error}`).join('; ')}`);
-  const text = parts.length ? parts.join(', ') : 'nothing to do';
-  return { message: `Stack ${noun}s: ${text}`, ok: failed.length === 0 };
+  if (created) parts.push(msg(str`created ${plural(created)}`));
+  if (retargeted) parts.push(msg(str`retargeted ${plural(retargeted)}`));
+  if (refreshed) parts.push(msg(str`updated ${plural(refreshed)}`));
+  if (skipped.length) parts.push(msg(str`skipped ${skipped.map((o) => `${o.branch} (${o.error})`).join(', ')}`));
+  if (failed.length) parts.push(msg(str`failed: ${failed.map((o) => `${o.branch}: ${o.error}`).join('; ')}`));
+  const text = parts.length ? parts.join(', ') : msg('nothing to do');
+  return { message: msg(str`Stack ${noun}s: ${text}`), ok: failed.length === 0 };
 }

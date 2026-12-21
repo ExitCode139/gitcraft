@@ -1,3 +1,4 @@
+import { msg } from "@lit/localize";
 import { invokeCommand } from "../tauri-api.ts";
 import type {
   AvatarInfo,
@@ -429,7 +430,7 @@ export async function copyToClipboard(
       message:
         asyncError instanceof Error
           ? asyncError.message
-          : "Failed to copy to clipboard",
+          : msg("Failed to copy to clipboard"),
     },
   };
 }

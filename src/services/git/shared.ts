@@ -1,3 +1,4 @@
+import { msg, str } from "@lit/localize";
 import { invokeCommand } from "../tauri-api.ts";
 import { showToast } from "../notification.service.ts";
 import { showConfirm } from "../dialog.service.ts";
@@ -350,7 +351,7 @@ export async function checkNetworkAllowed(
 
   if (settings.offlineMode) {
     if (!silent) {
-      showToast('Offline mode is enabled. Disable in Settings > Security.', 'warning');
+      showToast(msg('Offline mode is enabled. Disable in Settings > Security.'), 'warning');
     }
     return 'offline';
   }
@@ -384,8 +385,8 @@ export async function checkNetworkAllowed(
     if (!silent) {
       showToast(
         url
-          ? `Remote "${url}" is not in your allowlist`
-          : 'Could not determine the remote URL, and an allowlist is configured',
+          ? msg(str`Remote "${url}" is not in your allowlist`)
+          : msg('Could not determine the remote URL, and an allowlist is configured'),
         'error',
       );
     }
@@ -433,10 +434,8 @@ export async function checkNetworkPermission(
     // A declined confirm is the user's own decision, not a failure — callers
     // distinguish it from a block so they don't report it back as a red error.
     const label = remotes ? remotes.map((t) => t.name).join(', ') : remote;
-    const ok = await showConfirm(
-      'Network Operation',
-      `Allow ${operation}${label ? ` to ${label}` : ''}?`,
-    );
+    const toLabel = label ? msg(str` to ${label}`) : '';
+    const ok = await showConfirm(msg('Network Operation'), msg(str`Allow ${operation}${toLabel}?`));
     if (!ok) {
       lastNetworkBlockReason = 'declined';
       return false;

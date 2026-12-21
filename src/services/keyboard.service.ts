@@ -3,6 +3,7 @@
  * Global keyboard shortcut handling for the application
  */
 
+import { msg, str } from '@lit/localize';
 import { isOverlayOpen } from '../utils/overlay-stack.ts';
 
 export interface Shortcut {
@@ -12,7 +13,8 @@ export interface Shortcut {
   alt?: boolean;
   meta?: boolean;
   action: () => void;
-  description: string;
+  /** Thunk: resolved at render time so a locale switch re-renders translated text. */
+  description: () => string;
   category: string;
 }
 
@@ -68,7 +70,7 @@ class KeyboardService {
   /** Map of shortcut ID to custom binding (if different from default) */
   private customBindings: Map<string, ShortcutBinding> = new Map();
   /** Map of shortcut ID to its metadata (description, category, action) */
-  private shortcutMetadata: Map<string, { description: string; category: string; action: () => void }> = new Map();
+  private shortcutMetadata: Map<string, { description: () => string; category: string; action: () => void }> = new Map();
   /** Reverse mapping from key combo to shortcut ID for O(1) lookups */
   private keyToId: Map<string, string> = new Map();
   private enabled = true;
@@ -347,7 +349,7 @@ class KeyboardService {
     id: string;
     binding: ShortcutBinding;
     defaultBinding: ShortcutBinding;
-    description: string;
+    description: () => string;
     category: string;
     isCustomized: boolean;
   }> {
@@ -355,7 +357,7 @@ class KeyboardService {
       id: string;
       binding: ShortcutBinding;
       defaultBinding: ShortcutBinding;
-      description: string;
+      description: () => string;
       category: string;
       isCustomized: boolean;
     }> = [];
@@ -772,14 +774,14 @@ export function registerDefaultShortcuts(actions: {
   keyboardService.register('nav-up', {
     key: 'ArrowUp',
     action: actions.navigateUp,
-    description: 'Previous commit',
+    description: () => msg('Previous commit'),
     category: 'Navigation',
   });
 
   keyboardService.register('nav-down', {
     key: 'ArrowDown',
     action: actions.navigateDown,
-    description: 'Next commit',
+    description: () => msg('Next commit'),
     category: 'Navigation',
   });
 
@@ -795,7 +797,7 @@ export function registerDefaultShortcuts(actions: {
     keyboardService.register('nav-first', {
       key: 'Home',
       action: actions.navigateFirst,
-      description: 'First commit',
+      description: () => msg('First commit'),
       category: 'Navigation',
     });
   }
@@ -804,7 +806,7 @@ export function registerDefaultShortcuts(actions: {
     keyboardService.register('nav-last', {
       key: 'End',
       action: actions.navigateLast,
-      description: 'Last commit',
+      description: () => msg('Last commit'),
       category: 'Navigation',
     });
   }
@@ -821,7 +823,7 @@ export function registerDefaultShortcuts(actions: {
       key: 'ArrowLeft',
       alt: true,
       action: actions.navBack,
-      description: 'Go back',
+      description: () => msg('Go back'),
       category: 'Navigation',
     });
   }
@@ -831,7 +833,7 @@ export function registerDefaultShortcuts(actions: {
       key: 'ArrowRight',
       alt: true,
       action: actions.navForward,
-      description: 'Go forward',
+      description: () => msg('Go forward'),
       category: 'Navigation',
     });
   }
@@ -844,14 +846,14 @@ export function registerDefaultShortcuts(actions: {
   keyboardService.register('stage-all', {
     key: 's',
     action: actions.stageAll,
-    description: 'Stage all changes',
+    description: () => msg('Stage all changes'),
     category: 'Staging',
   });
 
   keyboardService.register('unstage-all', {
     key: 'u',
     action: actions.unstageAll,
-    description: 'Unstage all changes',
+    description: () => msg('Unstage all changes'),
     category: 'Staging',
   });
 
@@ -860,7 +862,7 @@ export function registerDefaultShortcuts(actions: {
     key: 'r',
     ctrl: true,
     action: actions.refresh,
-    description: 'Refresh repository',
+    description: () => msg('Refresh repository'),
     category: 'General',
   });
 
@@ -868,7 +870,7 @@ export function registerDefaultShortcuts(actions: {
     key: 'f',
     ctrl: true,
     action: actions.search,
-    description: 'Search commits',
+    description: () => msg('Search commits'),
     category: 'General',
   });
 
@@ -876,7 +878,7 @@ export function registerDefaultShortcuts(actions: {
     key: ',',
     ctrl: true,
     action: actions.openSettings,
-    description: 'Open settings',
+    description: () => msg('Open settings'),
     category: 'General',
   });
 
@@ -885,7 +887,7 @@ export function registerDefaultShortcuts(actions: {
       key: '?',
       shift: true,
       action: actions.openShortcuts,
-      description: 'Show keyboard shortcuts',
+      description: () => msg('Show keyboard shortcuts'),
       category: 'General',
     });
   }
@@ -895,7 +897,7 @@ export function registerDefaultShortcuts(actions: {
       key: 'p',
       ctrl: true,
       action: actions.openCommandPalette,
-      description: 'Open command palette',
+      description: () => msg('Open command palette'),
       category: 'General',
     });
   }
@@ -905,7 +907,7 @@ export function registerDefaultShortcuts(actions: {
       key: 'z',
       ctrl: true,
       action: actions.openReflog,
-      description: 'Open undo history',
+      description: () => msg('Open undo history'),
       category: 'General',
     });
   }
@@ -917,7 +919,7 @@ export function registerDefaultShortcuts(actions: {
       ctrl: true,
       shift: true,
       action: actions.fetch,
-      description: 'Fetch from remote',
+      description: () => msg('Fetch from remote'),
       category: 'Git',
     });
   }
@@ -928,7 +930,7 @@ export function registerDefaultShortcuts(actions: {
       ctrl: true,
       shift: true,
       action: actions.pull,
-      description: 'Pull from remote',
+      description: () => msg('Pull from remote'),
       category: 'Git',
     });
   }
@@ -939,7 +941,7 @@ export function registerDefaultShortcuts(actions: {
       ctrl: true,
       shift: true,
       action: actions.push,
-      description: 'Push to remote',
+      description: () => msg('Push to remote'),
       category: 'Git',
     });
   }
@@ -950,7 +952,7 @@ export function registerDefaultShortcuts(actions: {
       ctrl: true,
       shift: true,
       action: actions.createBranch,
-      description: 'Create new branch',
+      description: () => msg('Create new branch'),
       category: 'Git',
     });
   }
@@ -961,7 +963,7 @@ export function registerDefaultShortcuts(actions: {
       ctrl: true,
       shift: true,
       action: actions.createStash,
-      description: 'Create stash',
+      description: () => msg('Create stash'),
       category: 'Git',
     });
   }
@@ -973,7 +975,7 @@ export function registerDefaultShortcuts(actions: {
       ctrl: true,
       shift: true,
       action: actions.createTag,
-      description: 'Create tag',
+      description: () => msg('Create tag'),
       category: 'Git',
     });
   }
@@ -984,7 +986,7 @@ export function registerDefaultShortcuts(actions: {
       ctrl: true,
       shift: true,
       action: actions.switchBranch,
-      description: 'Switch branch',
+      description: () => msg('Switch branch'),
       category: 'Git',
     });
   }
@@ -995,7 +997,7 @@ export function registerDefaultShortcuts(actions: {
       ctrl: true,
       shift: true,
       action: actions.redoLastAction,
-      description: 'Redo last git action',
+      description: () => msg('Redo last git action'),
       category: 'General',
     });
   }
@@ -1007,14 +1009,14 @@ export function registerDefaultShortcuts(actions: {
     keyboardService.register('focus-cycle', {
       key: 'F6',
       action: actions.cycleFocus,
-      description: 'Focus the center pane or the detail dock',
+      description: () => msg('Focus the center pane or the detail dock'),
       category: 'View',
     });
     keyboardService.register('focus-cycle-back', {
       key: 'F6',
       shift: true,
       action: actions.cycleFocus,
-      description: 'Focus the center pane or the detail dock (reverse)',
+      description: () => msg('Focus the center pane or the detail dock (reverse)'),
       category: 'View',
     });
   }
@@ -1024,7 +1026,7 @@ export function registerDefaultShortcuts(actions: {
     key: 'b',
     ctrl: true,
     action: actions.toggleLeftPanel,
-    description: 'Toggle left panel',
+    description: () => msg('Toggle left panel'),
     category: 'View',
   });
 
@@ -1033,7 +1035,7 @@ export function registerDefaultShortcuts(actions: {
       key: '`',
       ctrl: true,
       action: actions.toggleTerminal,
-      description: 'Toggle terminal',
+      description: () => msg('Toggle terminal'),
       category: 'View',
     });
   }
@@ -1042,7 +1044,7 @@ export function registerDefaultShortcuts(actions: {
     keyboardService.register('close-diff', {
       key: 'Escape',
       action: actions.closeDiff,
-      description: 'Close diff/panel',
+      description: () => msg('Close diff/panel'),
       category: 'View',
     });
   }
@@ -1053,7 +1055,7 @@ export function registerDefaultShortcuts(actions: {
       key: 'Tab',
       ctrl: true,
       action: actions.nextTab,
-      description: 'Next repository tab',
+      description: () => msg('Next repository tab'),
       category: 'View',
     });
   }
@@ -1064,7 +1066,7 @@ export function registerDefaultShortcuts(actions: {
       ctrl: true,
       shift: true,
       action: actions.previousTab,
-      description: 'Previous repository tab',
+      description: () => msg('Previous repository tab'),
       category: 'View',
     });
   }
@@ -1076,7 +1078,7 @@ export function registerDefaultShortcuts(actions: {
         key: String(n),
         ctrl: true,
         action: () => selectTab(n - 1),
-        description: `Go to repository tab ${n}`,
+        description: () => msg(str`Go to repository tab ${n}`),
         category: 'View',
       });
     }

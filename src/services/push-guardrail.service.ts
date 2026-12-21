@@ -6,6 +6,7 @@
  * Guardrails it warns (asks to push anyway) or blocks, for agent branches only
  * (matched by `agentBranchPattern`) or for every branch.
  */
+import { msg, str } from '@lit/localize';
 import * as gitService from './git.service.ts';
 import { showConfirm } from './dialog.service.ts';
 import { showToast } from './notification.service.ts';
@@ -53,37 +54,37 @@ export async function checkPushGuardrail(repoPath: string, branchOverride?: stri
   const blocking = pushGuardrail === 'block';
   const result = await gitService.scanOutgoingChanges(repoPath, branch);
   if (!result.success || !result.data) {
-    const reason = result.error?.message ?? 'Unknown error';
+    const reason = result.error?.message ?? msg('Unknown error');
     if (blocking) {
-      showToast(`Push blocked: the guardrail could not scan ${branch} (${reason})`, 'error');
+      showToast(msg(str`Push blocked: the guardrail could not scan ${branch} (${reason})`), 'error');
       return false;
     }
     return showConfirm(
-      'Push guardrail',
-      `The commits on ${branch} could not be scanned for secrets (${reason}).\n\nPush anyway?`,
+      msg('Push guardrail'),
+      msg(str`The commits on ${branch} could not be scanned for secrets (${reason}).\n\nPush anyway?`),
       'warning',
     );
   }
 
   const scan = result.data;
   if (scan.findings.length === 0) {
-    if (scan.truncated) showToast(`${branch}: the push was too large to scan completely`, 'warning');
+    if (scan.truncated) showToast(msg(str`${branch}: the push was too large to scan completely`), 'warning');
     return true;
   }
 
   const count = scan.findings.length;
-  const what = `${count} possible secret${count === 1 ? '' : 's'}`;
+  const what = msg(str`${count} possible secret${count === 1 ? '' : 's'}`);
   const lines = describeFindings(scan).join('\n');
   if (blocking) {
     showToast(
-      `Push blocked: ${what} in ${branch}. ${describeFindings(scan).join(' ')} Remove them (or change Settings → Agent Guardrails) and push again.`,
+      msg(str`Push blocked: ${what} in ${branch}. ${describeFindings(scan).join(' ')} Remove them (or change Settings → Agent Guardrails) and push again.`),
       'error',
     );
     return false;
   }
   return showConfirm(
-    'Possible secrets in this push',
-    `${branch} would publish ${what}:\n\n${lines}\n\nPush anyway?`,
+    msg('Possible secrets in this push'),
+    msg(str`${branch} would publish ${what}:\n\n${lines}\n\nPush anyway?`),
     'warning',
   );
 }

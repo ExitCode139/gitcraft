@@ -38,6 +38,7 @@
  * called, so every caller gets them whether or not it remembers to.
  */
 
+import { msg, str } from '@lit/localize';
 import { checkPushGuardrail } from './push-guardrail.service.ts';
 import {
   fetch as gitFetch,
@@ -77,16 +78,19 @@ export interface RemoteOperationOptions {
   warnWhenBusy?: boolean;
 }
 
-const PROGRESS_MESSAGE: Record<RemoteOperationKind, string> = {
-  fetch: 'Fetching from remote...',
-  pull: 'Pulling from remote...',
-  push: 'Pushing to remote...',
+// Thunks, not bare strings: these are module-level consts, and a msg() evaluated
+// at module load would freeze at the startup locale. Each call site invokes the
+// thunk at the point of use instead.
+const PROGRESS_MESSAGE: Record<RemoteOperationKind, () => string> = {
+  fetch: () => msg('Fetching from remote...'),
+  pull: () => msg('Pulling from remote...'),
+  push: () => msg('Pushing to remote...'),
 };
 
-const FAILURE_FALLBACK: Record<RemoteOperationKind, string> = {
-  fetch: 'Fetch failed',
-  pull: 'Pull failed',
-  push: 'Push failed',
+const FAILURE_FALLBACK: Record<RemoteOperationKind, () => string> = {
+  fetch: () => msg('Fetch failed'),
+  pull: () => msg('Pull failed'),
+  push: () => msg('Push failed'),
 };
 
 /**
@@ -97,10 +101,10 @@ const FAILURE_FALLBACK: Record<RemoteOperationKind, string> = {
  * was merged and the repository is exactly where a plain Fetch would have left
  * it. See commands/remote.rs::pull_branch.
  */
-const CANCELLED_MESSAGE: Record<RemoteOperationKind, string> = {
-  fetch: 'Fetch cancelled',
-  pull: 'Pull cancelled',
-  push: 'Push cancelled',
+const CANCELLED_MESSAGE: Record<RemoteOperationKind, () => string> = {
+  fetch: () => msg('Fetch cancelled'),
+  pull: () => msg('Pull cancelled'),
+  push: () => msg('Push cancelled'),
 };
 
 /**
@@ -287,7 +291,7 @@ function notifyRepositoryRefreshed(repoPath: string): void {
  */
 function openConflictResolution(repoPath: string, operationType: 'merge' | 'rebase'): void {
   showToast(
-    `Pull produced conflicts — resolve them to finish the ${operationType}`,
+    msg(str`Pull produced conflicts — resolve them to finish the ${operationType}`),
     'warning',
   );
   const shell = document.querySelector('ui-shell');
@@ -372,7 +376,7 @@ async function runRemoteOperation(
   // the button is unreachable dead code and the operation cannot be stopped.
   // Every surface gets it, so a fetch a keyboard shortcut started is as
   // cancellable as one a dashboard button started.
-  const opId = progressService.startOperation(kind, PROGRESS_MESSAGE[kind], {
+  const opId = progressService.startOperation(kind, PROGRESS_MESSAGE[kind](), {
     cancellable: true,
   });
   try {
@@ -397,7 +401,7 @@ async function runRemoteOperation(
     // already announced itself: this one has to be acknowledged, or the row
     // simply vanishes with no explanation.
     if (isOperationCancelled(result.error)) {
-      showToast(CANCELLED_MESSAGE[kind], 'info');
+      showToast(CANCELLED_MESSAGE[kind](), 'info');
       return;
     }
 
@@ -410,7 +414,7 @@ async function runRemoteOperation(
     // Pull Now action the app already implements and an auth failure offers
     // Open Settings. It falls back to the plain error toast when no suggestion
     // matches, so nothing is ever silent.
-    showErrorWithSuggestion(result.error?.message ?? '', FAILURE_FALLBACK[kind], {
+    showErrorWithSuggestion(result.error?.message ?? '', FAILURE_FALLBACK[kind](), {
       operation: kind,
       repoPath,
     });

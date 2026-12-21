@@ -47,7 +47,7 @@ describe('keyboard.service native editing keys', () => {
     keyboardService.register(id, {
       key: 'z',
       ctrl: true,
-      description: 'Test',
+      description: () => 'Test',
       category: 'Test',
       action: () => fired.push(id),
       ...shortcut,

@@ -1,3 +1,4 @@
+import { msg } from "@lit/localize";
 import { invokeCommand } from "../tauri-api.ts";
 import { commitSignatureCache, createCacheKey } from "../cache.service.ts";
 import * as unifiedProfileService from "../unified-profile.service.ts";
@@ -521,7 +522,7 @@ export async function testCredentials(
   // "not a URL" path, where it matched no remote name and fell back to the
   // first remote in the list — refusing the test with a toast naming a host
   // the operation would never have contacted.
-  if (!await checkNetworkPermission('test credentials', path, remoteUrl, remoteUrl)) {
+  if (!await checkNetworkPermission(msg('test credentials'), path, remoteUrl, remoteUrl)) {
     return blockedResult();
   }
   // The backend guards this one too, and the two allowlists can disagree —

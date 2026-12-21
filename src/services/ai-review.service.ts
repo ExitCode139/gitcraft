@@ -10,6 +10,7 @@
  * as `ai.service.ts`.
  */
 
+import { msg, str } from '@lit/localize';
 import { invokeCommand } from './tauri-api.ts';
 import { checkOutboundHostAllowed, isNetworkPolicyActive } from './git.service.ts';
 import {
@@ -113,24 +114,25 @@ function aiBlockedResult<T>(
   const name = getProviderDisplayName(provider);
   const host = endpoint ?? PROVIDER_DEFAULT_ENDPOINTS[provider] ?? null;
   const local = isLocalAiProvider(provider);
-  const repoint =
-    `point ${name} back at this machine by removing its "endpoint" from ` +
-    'ai_config.json in the app config folder — the app has no setting for it.';
+  const repoint = msg(
+    str`point ${name} back at this machine by removing its "endpoint" from ai_config.json in the app config folder — the app has no setting for it.`,
+  );
   const message =
     reason === 'offline'
       ? local
-        ? `Offline mode is enabled and ${name} is configured to use ` +
-          `${host}, which is not on this machine. Turn offline mode off in ` +
-          `Settings > Security, or ${repoint}`
-        : `Offline mode is enabled and ${name} is a cloud AI provider. ` +
-          'Turn offline mode off in Settings > Security, or select a local ' +
-          'provider (Ollama, LM Studio or Local AI).'
+        ? msg(
+            str`Offline mode is enabled and ${name} is configured to use ${host}, which is not on this machine. Turn offline mode off in Settings > Security, or ${repoint}`,
+          )
+        : msg(
+            str`Offline mode is enabled and ${name} is a cloud AI provider. Turn offline mode off in Settings > Security, or select a local provider (Ollama, LM Studio or Local AI).`,
+          )
       : local
-        ? `${name} is configured to use ${host}, which is not in your remote ` +
-          `allowlist. Add it in Settings > Security, or ${repoint}`
-        : `${name} (${host}) is not in your remote allowlist. Add it in ` +
-          'Settings > Security, or select a local provider (Ollama, LM Studio ' +
-          'or Local AI).';
+        ? msg(
+            str`${name} is configured to use ${host}, which is not in your remote allowlist. Add it in Settings > Security, or ${repoint}`,
+          )
+        : msg(
+            str`${name} (${host}) is not in your remote allowlist. Add it in Settings > Security, or select a local provider (Ollama, LM Studio or Local AI).`,
+          );
 
   return { success: false, error: { code: 'BLOCKED', message } };
 }

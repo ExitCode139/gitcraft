@@ -59,7 +59,7 @@ describe('ui-keyboard-shortcuts-dialog recording mode', () => {
     keyboardService.register('test-destructive', {
       key: 'y',
       action: () => { fired++; },
-      description: 'destructive probe',
+      description: () => 'destructive probe',
       category: 'Test',
     });
 
@@ -83,7 +83,7 @@ describe('ui-keyboard-shortcuts-dialog recording mode', () => {
     keyboardService.register('test-restore', {
       key: 'y',
       action: () => { fired++; },
-      description: 'restore probe',
+      description: () => 'restore probe',
       category: 'Test',
     });
 
@@ -116,7 +116,7 @@ describe('ui-keyboard-shortcuts-dialog recording mode', () => {
     keyboardService.register('test-teardown', {
       key: 'y',
       action: () => { fired++; },
-      description: 'teardown probe',
+      description: () => 'teardown probe',
       category: 'Test',
     });
 
@@ -144,7 +144,7 @@ describe('ui-keyboard-shortcuts-dialog recording mode', () => {
     keyboardService.register('test-merely-open', {
       key: 'y',
       action: () => { fired++; },
-      description: 'destructive probe',
+      description: () => 'destructive probe',
       category: 'Test',
     });
 
@@ -193,7 +193,7 @@ describe('ui-keyboard-shortcuts-dialog a11y & local-key help (P3-d)', () => {
     keyboardService.register('test-rebind-target', {
       key: 'y',
       action: () => undefined,
-      description: 'rebind target probe',
+      description: () => 'rebind target probe',
       category: 'Test',
     });
     const el = await openDialog();
@@ -229,7 +229,7 @@ describe('ui-keyboard-shortcuts-dialog a11y & local-key help (P3-d)', () => {
     keyboardService.register('test-esc-recording', {
       key: 'y',
       action: () => undefined,
-      description: 'recording-escape probe',
+      description: () => 'recording-escape probe',
       category: 'Test',
     });
     const el = await openDialog();

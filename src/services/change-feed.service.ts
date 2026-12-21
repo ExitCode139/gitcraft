@@ -7,6 +7,7 @@
  * "Feedback" types a note into the agent's terminal session running in that
  * worktree (or copies it when none is running).
  */
+import { msg, str } from '@lit/localize';
 import * as gitService from './git.service.ts';
 import { getTerminalSessions, writeToTerminal, type TerminalSession } from './terminal.service.ts';
 import type { IndexedDiffHunk, StatusEntry } from '../types/git.types.ts';
@@ -48,20 +49,20 @@ export async function loadFeed(worktreePath: string, entries: StatusEntry[]): Pr
         isDeleted: entry.status === 'deleted',
       };
       if (base.isNew) return { ...base, hunks: [], hunksError: null };
-      if (i >= MAX_FEED_FILES) return { ...base, hunks: [], hunksError: `Only the first ${MAX_FEED_FILES} files are shown in detail` };
+      if (i >= MAX_FEED_FILES) return { ...base, hunks: [], hunksError: msg(str`Only the first ${MAX_FEED_FILES} files are shown in detail`) };
       const result = await gitService.getFileHunks(worktreePath, entry.path, false);
       return result.success && result.data
         ? { ...base, hunks: result.data.hunks, hunksError: null }
-        : { ...base, hunks: [], hunksError: result.error?.message ?? 'Could not read the changes' };
+        : { ...base, hunks: [], hunksError: result.error?.message ?? msg('Could not read the changes') };
     }),
   );
 }
 
 /** "lines 12–18" for a hunk (the working-tree side). */
 export function hunkRange(hunk: IndexedDiffHunk): string {
-  if (hunk.newLines === 0) return `after line ${hunk.newStart}`;
+  if (hunk.newLines === 0) return msg(str`after line ${hunk.newStart}`);
   const end = hunk.newStart + hunk.newLines - 1;
-  return end === hunk.newStart ? `line ${hunk.newStart}` : `lines ${hunk.newStart}-${end}`;
+  return end === hunk.newStart ? msg(str`line ${hunk.newStart}`) : msg(str`lines ${hunk.newStart}-${end}`);
 }
 
 /** The note typed into the agent's terminal. One line per paragraph keeps it a single prompt. */

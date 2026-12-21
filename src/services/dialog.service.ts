@@ -3,6 +3,7 @@
  * Wrapper around Tauri dialog plugin for file/folder selection
  */
 
+import { msg } from '@lit/localize';
 import { open, save, message, ask, confirm } from '@tauri-apps/plugin-dialog';
 import { loggers } from '../utils/logger.ts';
 
@@ -35,7 +36,7 @@ export interface SaveDialogOptions {
 export async function openDialog(options: OpenDialogOptions = {}): Promise<string | string[] | null> {
   if (!isTauri()) {
     console.warn('Dialog API is only available in Tauri. Run with: npm run tauri dev');
-    alert('Dialog API is only available when running in Tauri.\n\nRun with: npm run tauri dev');
+    alert(msg('Dialog API is only available when running in Tauri.\n\nRun with: npm run tauri dev'));
     return null;
   }
 
@@ -61,7 +62,7 @@ export async function openDialog(options: OpenDialogOptions = {}): Promise<strin
  */
 export async function openRepositoryDialog(): Promise<string | null> {
   const result = await openDialog({
-    title: 'Open Repository',
+    title: msg('Open Repository'),
     directory: true,
     multiple: false,
   });
@@ -77,7 +78,7 @@ export async function openRepositoryDialog(): Promise<string | null> {
  */
 export async function openCloneDestinationDialog(defaultPath?: string): Promise<string | null> {
   const result = await openDialog({
-    title: 'Select Clone Destination',
+    title: msg('Select Clone Destination'),
     directory: true,
     multiple: false,
     defaultPath,

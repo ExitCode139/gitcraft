@@ -4,6 +4,7 @@
  * events tagged with the repository they came from.
  */
 
+import { msg, str } from '@lit/localize';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { invokeCommand } from './tauri-api.ts';
 import { showToast } from './notification.service.ts';
@@ -51,12 +52,13 @@ function reportWatchFailure(path: string, error: unknown): void {
   const raw = error instanceof Error ? error.message : String(error);
   const detail = raw.trim().replace(/\.$/, '');
   showToast(
-    `Auto-refresh is unavailable for "${repositoryLabel(path)}" — ${detail}. ` +
-      'Changes made outside GitCraft will not appear until you refresh manually.',
+    msg(
+      str`Auto-refresh is unavailable for "${repositoryLabel(path)}" — ${detail}. Changes made outside GitCraft will not appear until you refresh manually.`,
+    ),
     'warning',
     15000,
     {
-      label: 'Retry',
+      label: msg('Retry'),
       callback: () => {
         // Allow a fresh warning if the retry fails too
         warnedPaths.delete(path);
@@ -104,7 +106,7 @@ export async function startWatching(path: string): Promise<void> {
     // Start watching on the backend
     const result = await invokeCommand<void>('start_watching', { path });
     if (!result.success) {
-      throw new Error(result.error?.message ?? 'Failed to start watching');
+      throw new Error(result.error?.message ?? msg('Failed to start watching'));
     }
   } catch (err) {
     reportWatchFailure(path, err);
@@ -128,7 +130,7 @@ export async function stopWatching(path?: string): Promise<void> {
   }
   const result = await invokeCommand<void>('stop_watching', { path: path ?? null });
   if (!result.success) {
-    throw new Error(result.error?.message ?? 'Failed to stop watching');
+    throw new Error(result.error?.message ?? msg('Failed to stop watching'));
   }
 }
 

@@ -29,7 +29,7 @@ describe('keyboard.service inside the embedded terminal', () => {
     keyboardService.register(id, {
       key,
       ctrl: true,
-      description: 'Test',
+      description: () => 'Test',
       category: 'Test',
       action: () => fired.push(id),
     });

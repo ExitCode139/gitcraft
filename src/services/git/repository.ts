@@ -1,3 +1,4 @@
+import { msg } from "@lit/localize";
 import { invokeCommand } from "../tauri-api.ts";
 import { trackedFilesCache, createCacheKey } from "../cache.service.ts";
 import { showConfirm } from "../dialog.service.ts";
@@ -91,7 +92,7 @@ export async function cloneRepository(
 ): Promise<CommandResult<Repository>> {
   // A clone URL is a git remote: `git clone sub/mybackup.git` is a copy from a
   // repository on this disk, and the backend's `guard_remote_url` says so too.
-  if (!await checkNetworkPermission('clone', null, args.url, undefined, undefined, 'remote')) {
+  if (!await checkNetworkPermission(msg('clone'), null, args.url, undefined, undefined, 'remote')) {
     return blockedResult();
   }
 
@@ -155,7 +156,7 @@ export async function deepenRepository(
   path: string,
   depth: number,
 ): Promise<CommandResult<void>> {
-  if (!await checkNetworkPermission('deepen', path)) {
+  if (!await checkNetworkPermission(msg('deepen'), path)) {
     return blockedResult();
   }
   return surfaceBackendRefusal(
@@ -168,7 +169,7 @@ export async function deepenRepository(
 export async function unshallowRepository(
   path: string,
 ): Promise<CommandResult<void>> {
-  if (!await checkNetworkPermission('unshallow', path)) {
+  if (!await checkNetworkPermission(msg('unshallow'), path)) {
     return blockedResult();
   }
   return surfaceBackendRefusal(
@@ -282,11 +283,13 @@ export async function createCommit(
   // the one call all three share, so none of them can be forgotten.
   if (args.amend && (await amendWouldRewritePublishedHistory(path))) {
     const proceed = await showConfirm(
-      "Amend a pushed commit?",
-      "This commit is already on the remote. Amending replaces it, so your " +
-        "branch and its upstream will diverge and the next push will be " +
-        "rejected until you force push — which discards any work others based " +
-        "on it.\n\nAmend anyway?",
+      msg("Amend a pushed commit?"),
+      msg(
+        "This commit is already on the remote. Amending replaces it, so your " +
+          "branch and its upstream will diverge and the next push will be " +
+          "rejected until you force push — which discards any work others based " +
+          "on it.\n\nAmend anyway?",
+      ),
       "warning",
     );
     if (!proceed) {

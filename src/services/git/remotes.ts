@@ -1,3 +1,4 @@
+import { msg, str } from "@lit/localize";
 import { invokeCommand, listenToEvent } from "../tauri-api.ts";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { showToast } from "../notification.service.ts";
@@ -143,7 +144,7 @@ export async function fetch(
       args.remote = resolved.data;
     }
   }
-  if (!await checkNetworkPermission('fetch', args?.path ?? null, args?.remote)) {
+  if (!await checkNetworkPermission(msg('fetch'), args?.path ?? null, args?.remote)) {
     return blockedResult();
   }
 
@@ -166,10 +167,10 @@ export async function fetch(
   const result = await invokeCommand<void>("fetch", args);
   if (!args?.silent) {
     if (result.success) {
-      showToast("Fetch completed successfully", "success");
+      showToast(msg("Fetch completed successfully"), "success");
     } else {
       showToast(
-        `Fetch failed: ${result.error?.message ?? "Unknown error"}`,
+        msg(str`Fetch failed: ${result.error?.message ?? msg("Unknown error")}`),
         "error",
       );
     }
@@ -193,7 +194,7 @@ export async function pull(
       args.remote = resolved.data;
     }
   }
-  if (!await checkNetworkPermission('pull', args?.path ?? null, args?.remote)) {
+  if (!await checkNetworkPermission(msg('pull'), args?.path ?? null, args?.remote)) {
     return blockedResult();
   }
 
@@ -216,10 +217,10 @@ export async function pull(
   const result = await invokeCommand<void>("pull", args);
   if (!args?.silent) {
     if (result.success) {
-      showToast("Pull completed successfully", "success");
+      showToast(msg("Pull completed successfully"), "success");
     } else {
       showToast(
-        `Pull failed: ${result.error?.message ?? "Unknown error"}`,
+        msg(str`Pull failed: ${result.error?.message ?? msg("Unknown error")}`),
         "error",
       );
     }
@@ -252,7 +253,7 @@ export async function push(
     args?.path && args.remote && isNetworkPolicyActive()
       ? await resolveRemotePushUrl(args.path, args.remote)
       : null;
-  if (!await checkNetworkPermission('push', args?.path ?? null, args?.remote, pushUrl)) {
+  if (!await checkNetworkPermission(msg('push'), args?.path ?? null, args?.remote, pushUrl)) {
     return blockedResult();
   }
 
@@ -275,10 +276,10 @@ export async function push(
   const result = await invokeCommand<void>("push", args);
   if (!args?.silent) {
     if (result.success) {
-      showToast("Push completed successfully", "success");
+      showToast(msg("Push completed successfully"), "success");
     } else {
       showToast(
-        `Push failed: ${result.error?.message ?? "Unknown error"}`,
+        msg(str`Push failed: ${result.error?.message ?? msg("Unknown error")}`),
         "error",
       );
     }
@@ -323,7 +324,7 @@ export async function pushToMultipleRemotes(
   const targets: NetworkRemoteTarget[] = remotes.map((name, i) => ({ name, url: pushUrls[i] }));
   if (
     !await checkNetworkPermission(
-      'push',
+      msg('push'),
       args?.path ?? null,
       undefined,
       undefined,
@@ -349,18 +350,18 @@ export async function pushToMultipleRemotes(
       const { totalSuccess, totalFailed } = result.data;
       if (totalFailed === 0) {
         showToast(
-          `Pushed to ${totalSuccess} remote(s) successfully`,
+          msg(str`Pushed to ${totalSuccess} remote(s) successfully`),
           "success",
         );
       } else {
         showToast(
-          `Pushed to ${totalSuccess} remote(s), ${totalFailed} failed`,
+          msg(str`Pushed to ${totalSuccess} remote(s), ${totalFailed} failed`),
           "warning",
         );
       }
     } else {
       showToast(
-        `Multi-push failed: ${result.error?.message ?? "Unknown error"}`,
+        msg(str`Multi-push failed: ${result.error?.message ?? msg("Unknown error")}`),
         "error",
       );
     }
@@ -396,7 +397,7 @@ export async function fetchAllRemotes(
     if (!Array.isArray(remotes.data)) {
       return {
         success: false,
-        error: { code: 'REMOTE_LIST_FAILED', message: 'Failed to list repository remotes' },
+        error: { code: 'REMOTE_LIST_FAILED', message: msg('Failed to list repository remotes') },
       };
     }
     targets = remotes.data.map((item) => ({ name: item.name, url: item.url }));
@@ -408,7 +409,7 @@ export async function fetchAllRemotes(
     // and wave an ungated `fetch_all_remotes` straight through.
     if (targets.length === 0) targets = undefined;
   }
-  if (!await checkNetworkPermission('fetch', args?.path ?? null, undefined, undefined, targets)) {
+  if (!await checkNetworkPermission(msg('fetch'), args?.path ?? null, undefined, undefined, targets)) {
     return blockedResult();
   }
   // If no token is provided, try to find one for the repository
@@ -424,16 +425,16 @@ export async function fetchAllRemotes(
     if (result.success && result.data) {
       const { totalFetched, totalFailed } = result.data;
       if (totalFailed === 0) {
-        showToast(`Fetched from ${totalFetched} remote(s) successfully`, "success");
+        showToast(msg(str`Fetched from ${totalFetched} remote(s) successfully`), "success");
       } else {
         showToast(
-          `Fetched from ${totalFetched} remote(s), ${totalFailed} failed`,
+          msg(str`Fetched from ${totalFetched} remote(s), ${totalFailed} failed`),
           "warning",
         );
       }
     } else {
       showToast(
-        `Fetch all failed: ${result.error?.message ?? "Unknown error"}`,
+        msg(str`Fetch all failed: ${result.error?.message ?? msg("Unknown error")}`),
         "error",
       );
     }
@@ -621,7 +622,7 @@ export async function addSubmodule(
   const relative = isRelativeSubmoduleUrl(url);
   if (
     !await checkNetworkPermission(
-      'add submodule',
+      msg('add submodule'),
       relative ? repoPath : null,
       relative ? undefined : url,
       undefined,
@@ -676,7 +677,7 @@ export async function updateSubmodules(
   // The confirm, when the user asked for one. The hard blocks were settled
   // above against the submodule hosts, so none is named here for the
   // allowlist to resolve — an empty target list runs only the confirm.
-  if (!await checkNetworkPermission('update submodules', repoPath, undefined, undefined, [])) {
+  if (!await checkNetworkPermission(msg('update submodules'), repoPath, undefined, undefined, [])) {
     return blockedResult();
   }
 
@@ -955,7 +956,7 @@ export async function lfsPull(
   // `sub/mybackup.git`, a repository on this disk.
   if (
     !await checkNetworkPermission(
-      'LFS pull',
+      msg('LFS pull'),
       repoPath,
       undefined,
       endpoint?.url ?? null,
@@ -978,7 +979,7 @@ export async function lfsFetch(
   // fallback endpoint IS the git remote.
   if (
     !await checkNetworkPermission(
-      'LFS fetch',
+      msg('LFS fetch'),
       repoPath,
       undefined,
       endpoint?.url ?? null,
@@ -1031,7 +1032,7 @@ export async function startAutoFetch(
       success: false,
       error: {
         code: "REMOTE_NOT_FOUND",
-        message: `Could not resolve URL for remote "${remote}"`,
+        message: msg(str`Could not resolve URL for remote "${remote}"`),
       },
     };
   }
@@ -1187,20 +1188,20 @@ export async function setupRemoteOperationListeners(): Promise<void> {
         // Success notifications
         switch (result.operation) {
           case "fetch":
-            showToast(`Fetched from ${result.remote}`, "success", 3000);
+            showToast(msg(str`Fetched from ${result.remote}`), "success", 3000);
             break;
           case "pull":
-            showToast(result.message || `Pulled from ${result.remote}`, "success", 3000);
+            showToast(result.message || msg(str`Pulled from ${result.remote}`), "success", 3000);
             break;
           case "push":
-            showToast(result.message || `Pushed to ${result.remote}`, "success", 3000);
+            showToast(result.message || msg(str`Pushed to ${result.remote}`), "success", 3000);
             break;
           default:
             showToast(result.message, "success", 3000);
         }
       } else {
         // Error notifications
-        showErrorWithSuggestion(result.message, `${result.operation} failed`, { operation: result.operation });
+        showErrorWithSuggestion(result.message, msg(str`${result.operation} failed`), { operation: result.operation });
       }
     },
   );
@@ -1361,7 +1362,7 @@ export async function pruneRemoteTrackingBranches(
     if (!Array.isArray(remotes.data)) {
       return {
         success: false,
-        error: { code: 'REMOTE_LIST_FAILED', message: 'Failed to list repository remotes' },
+        error: { code: 'REMOTE_LIST_FAILED', message: msg('Failed to list repository remotes') },
       };
     }
     targets = remotes.data.map((item) => item.name);
@@ -1375,7 +1376,7 @@ export async function pruneRemoteTrackingBranches(
     return { success: true, data: { success: true, branchesPruned: [] } };
   }
   if (!await checkNetworkPermission(
-    'prune remote-tracking branches',
+    msg('prune remote-tracking branches'),
     repoPath,
     undefined,
     undefined,
@@ -1509,7 +1510,7 @@ export async function runGc(
     if (result.success && result.data) {
       showToast(result.data.message, "success");
     } else {
-      showToast(`Garbage collection failed: ${result.error?.message}`, "error");
+      showToast(msg(str`Garbage collection failed: ${result.error?.message}`), "error");
     }
   }
   return result;
@@ -1527,7 +1528,7 @@ export async function runFsck(
     if (result.success && result.data) {
       showToast(result.data.message, "success");
     } else {
-      showToast(`Repository check failed: ${result.error?.message}`, "error");
+      showToast(msg(str`Repository check failed: ${result.error?.message}`), "error");
     }
   }
   return result;
@@ -1545,7 +1546,7 @@ export async function runPrune(
     if (result.success && result.data) {
       showToast(result.data.message, "success");
     } else {
-      showToast(`Prune failed: ${result.error?.message}`, "error");
+      showToast(msg(str`Prune failed: ${result.error?.message}`), "error");
     }
   }
   return result;

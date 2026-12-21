@@ -3,6 +3,7 @@
  * Provides AI-powered commit message generation via configurable providers
  */
 
+import { msg, str } from '@lit/localize';
 import { invokeCommand, listenToEvent, safeUnlisten } from './tauri-api.ts';
 import { checkOutboundHostAllowed, isNetworkPolicyActive } from './git.service.ts';
 import { allowlistPermits } from '../utils/avatar-policy.ts';
@@ -208,29 +209,30 @@ function aiBlockedResult<T>(
   const host = endpoint ?? PROVIDER_DEFAULT_ENDPOINTS[provider] ?? null;
   const local = isLocalAiProvider(provider);
   /** The one remedy a user of a misconfigured local provider actually has. */
-  const repoint =
-    `point ${name} back at this machine by removing its "endpoint" from ` +
-    'ai_config.json in the app config folder — the app has no setting for it.';
+  const repoint = msg(
+    str`point ${name} back at this machine by removing its "endpoint" from ai_config.json in the app config folder — the app has no setting for it.`,
+  );
   const message =
     reason === 'offline'
       ? local
         ? // A local provider pointed somewhere else. "Select a local
           // provider" would name the one already selected, so this says what
           // is actually wrong: its endpoint is not on this machine.
-          `Offline mode is enabled and ${name} is configured to use ` +
-          `${host}, which is not on this machine. Turn offline mode off in ` +
-          `Settings > Security, or ${repoint}`
-        : `Offline mode is enabled and ${name} is a cloud AI provider. ` +
-          'Turn offline mode off in Settings > Security, or select a local ' +
-          'provider (Ollama, LM Studio or Local AI).'
+          msg(
+            str`Offline mode is enabled and ${name} is configured to use ${host}, which is not on this machine. Turn offline mode off in Settings > Security, or ${repoint}`,
+          )
+        : msg(
+            str`Offline mode is enabled and ${name} is a cloud AI provider. Turn offline mode off in Settings > Security, or select a local provider (Ollama, LM Studio or Local AI).`,
+          )
       : local
         ? // Same split on the allowlist side. This branch used to end in
           // "select a local provider" while a local provider was selected.
-          `${name} is configured to use ${host}, which is not in your remote ` +
-          `allowlist. Add it in Settings > Security, or ${repoint}`
-        : `${name} (${host}) is not in your remote allowlist. Add it in ` +
-          'Settings > Security, or select a local provider (Ollama, LM Studio ' +
-          'or Local AI).';
+          msg(
+            str`${name} is configured to use ${host}, which is not in your remote allowlist. Add it in Settings > Security, or ${repoint}`,
+          )
+        : msg(
+            str`${name} (${host}) is not in your remote allowlist. Add it in Settings > Security, or select a local provider (Ollama, LM Studio or Local AI).`,
+          );
 
   // `BLOCKED` is the code the git gate uses, so `isNetworkGateRefusal` and the
   // suggestion service treat an AI refusal exactly like any other.
@@ -812,7 +814,7 @@ export async function getAiUnavailableReason(): Promise<AiUnavailable | null> {
     // `providerSelected: true` keeps the AI affordances visible-but-disabled
     // rather than hidden: they worked a moment ago and the user needs to see
     // which setting stopped them.
-    return { reason: blocked.error?.message ?? 'Blocked by security settings', providerSelected: true };
+    return { reason: blocked.error?.message ?? msg('Blocked by security settings'), providerSelected: true };
   }
   const result = await invokeCommand<AiUnavailable | null>('ai_unavailable_reason');
   return result.success ? (result.data ?? null) : null;

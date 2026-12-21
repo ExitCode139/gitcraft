@@ -8,6 +8,7 @@
  * `127.0.0.1` and, best-effort, `[::1]`, so a `localhost` callback lands either way.
  */
 
+import { msg, str } from '@lit/localize';
 import { onOpenUrl, getCurrent } from '@tauri-apps/plugin-deep-link';
 import { open } from '@tauri-apps/plugin-shell';
 import { listen } from '@tauri-apps/api/event';
@@ -115,12 +116,10 @@ async function oauthBlockedReason(
   const host = oauthHost(provider, instanceUrl);
   const reason = await checkOutboundHostAllowed(host);
   if (!reason) return null;
-  const where = host ?? 'the sign-in provider';
+  const where = host ?? msg('the sign-in provider');
   return reason === 'allowlist'
-    ? `Signing in needs ${where}, which is not in your remote allowlist. ` +
-        'Add it in Settings > Security.'
-    : `Signing in needs ${where}, and offline mode is enabled. ` +
-        'Turn it off in Settings > Security.';
+    ? msg(str`Signing in needs ${where}, which is not in your remote allowlist. Add it in Settings > Security.`)
+    : msg(str`Signing in needs ${where}, and offline mode is enabled. Turn it off in Settings > Security.`);
 }
 
 /** Currently pending OAuth authentications, keyed by provider to prevent race conditions */
@@ -238,7 +237,7 @@ async function handleDeepLink(url: string): Promise<void> {
     if (!code) {
       notifyStateChange({
         status: 'error',
-        error: 'No authorization code received',
+        error: msg('No authorization code received'),
         provider: pending.provider,
       });
       pendingAuthByProvider.delete(pending.provider);
@@ -249,7 +248,7 @@ async function handleDeepLink(url: string): Promise<void> {
     if (state !== pending.state) {
       notifyStateChange({
         status: 'error',
-        error: 'State mismatch - possible CSRF attack',
+        error: msg('State mismatch - possible CSRF attack'),
         provider: pending.provider,
       });
       pendingAuthByProvider.delete(pending.provider);
@@ -286,7 +285,7 @@ async function handleDeepLink(url: string): Promise<void> {
     log.error('OAuth callback error:', e);
     notifyStateChange({
       status: 'error',
-      error: e instanceof Error ? e.message : 'Unknown error',
+      error: e instanceof Error ? e.message : msg('Unknown error'),
       provider: pending.provider,
     });
     pendingAuthByProvider.delete(pending.provider);
@@ -320,7 +319,7 @@ export async function startOAuth(
       instanceUrl,
     });
     if (!cmdResult.success || !cmdResult.data) {
-      throw new Error(cmdResult.error?.message ?? 'Failed to get authorize URL');
+      throw new Error(cmdResult.error?.message ?? msg('Failed to get authorize URL'));
     }
     const response = cmdResult.data;
 
@@ -346,7 +345,7 @@ export async function startOAuth(
         pendingAuthByProvider.delete(provider);
         notifyStateChange({
           status: 'error',
-          error: e instanceof Error ? e.message : 'OAuth polling failed',
+          error: e instanceof Error ? e.message : msg('OAuth polling failed'),
           provider,
         });
       });
@@ -355,7 +354,7 @@ export async function startOAuth(
     log.error('Failed to start OAuth:', e);
     notifyStateChange({
       status: 'error',
-      error: e instanceof Error ? e.message : 'Failed to start OAuth',
+      error: e instanceof Error ? e.message : msg('Failed to start OAuth'),
       provider,
     });
   }
@@ -376,7 +375,7 @@ async function pollLoopbackCallback(
       port,
     });
     if (!callbackResult.success || !callbackResult.data) {
-      throw new Error(callbackResult.error?.message ?? 'Failed to receive OAuth callback');
+      throw new Error(callbackResult.error?.message ?? msg('Failed to receive OAuth callback'));
     }
     const { code, state } = callbackResult.data;
 
@@ -403,7 +402,7 @@ async function pollLoopbackCallback(
       pendingAuthByProvider.delete(provider);
       notifyStateChange({
         status: 'error',
-        error: 'OAuth state mismatch — ignoring a stale or unexpected callback',
+        error: msg('OAuth state mismatch — ignoring a stale or unexpected callback'),
         provider,
       });
       return;
@@ -459,7 +458,7 @@ async function pollLoopbackCallback(
     }
     notifyStateChange({
       status: 'error',
-      error: e instanceof Error ? e.message : `${provider} OAuth failed`,
+      error: e instanceof Error ? e.message : msg(str`${provider} OAuth failed`),
       provider,
     });
     pendingAuthByProvider.delete(provider);
@@ -498,7 +497,7 @@ export async function exchangeCode(
     clientSecret,
   });
   if (!cmdResult.success || !cmdResult.data) {
-    throw new Error(cmdResult.error?.message ?? 'Failed to exchange OAuth code');
+    throw new Error(cmdResult.error?.message ?? msg('Failed to exchange OAuth code'));
   }
 
   const result = cmdResult.data;
@@ -550,7 +549,7 @@ export async function refreshToken(
     instanceUrl,
   });
   if (!result.success || !result.data) {
-    throw new Error(result.error?.message ?? 'Failed to refresh OAuth token');
+    throw new Error(result.error?.message ?? msg('Failed to refresh OAuth token'));
   }
 
   // Normalize snake_case/camelCase like exchangeCode (serde edge case),
@@ -685,7 +684,7 @@ export async function discoverOidcProvider(issuerUrl: string): Promise<OidcDisco
 
   const result = await invokeCommand<OidcDiscovery>('discover_oidc_provider', { issuerUrl });
   if (!result.success || !result.data) {
-    throw new Error(result.error?.message ?? 'Failed to discover OIDC provider');
+    throw new Error(result.error?.message ?? msg('Failed to discover OIDC provider'));
   }
   return result.data;
 }
@@ -696,7 +695,7 @@ export async function discoverOidcProvider(issuerUrl: string): Promise<OidcDisco
 export async function decodeOidcIdToken(idToken: string): Promise<OidcUserInfo> {
   const result = await invokeCommand<OidcUserInfo>('decode_oidc_id_token', { idToken });
   if (!result.success || !result.data) {
-    throw new Error(result.error?.message ?? 'Failed to decode OIDC ID token');
+    throw new Error(result.error?.message ?? msg('Failed to decode OIDC ID token'));
   }
   return result.data;
 }

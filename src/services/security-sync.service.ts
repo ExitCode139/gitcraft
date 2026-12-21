@@ -16,6 +16,7 @@
  * with a camelCase payload, emitted once at startup and again on every change.
  */
 
+import { msg } from '@lit/localize';
 import { emit } from '@tauri-apps/api/event';
 import { showToast } from './notification.service.ts';
 
@@ -62,7 +63,7 @@ export async function emitSecuritySettings(
     if (!failureReported) {
       failureReported = true;
       showToast(
-        'Could not apply your security settings to the backend. Restart GitCraft to be sure they take effect.',
+        msg('Could not apply your security settings to the backend. Restart GitCraft to be sure they take effect.'),
         'error',
       );
     }

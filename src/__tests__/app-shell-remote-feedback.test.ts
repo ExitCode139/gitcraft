@@ -722,7 +722,7 @@ describe('app-shell remote-operation feedback', () => {
         for (const description of ['Open reflog', 'Create new branch']) {
           const sc = keyboardService
             .getAllShortcuts()
-            .find((s) => s.description === description);
+            .find((s) => s.description() === description);
           if (!sc) continue;
           uiStore.setState({ toasts: [] });
           sc.action();
@@ -952,7 +952,7 @@ describe('app-shell remote-operation feedback', () => {
         // description registerDefaultShortcuts gives this one.
         const newBranch = keyboardService
           .getAllShortcuts()
-          .find((sc) => sc.description === 'Create new branch');
+          .find((sc) => sc.description() === 'Create new branch');
         expect(newBranch, 'Ctrl+Shift+N registered').to.not.be.undefined;
         expect(newBranch!.ctrl).to.equal(true);
         expect(newBranch!.shift).to.equal(true);

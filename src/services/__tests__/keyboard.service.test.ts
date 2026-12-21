@@ -17,7 +17,7 @@ describe('keyboard.service', () => {
     return {
       key: 'a',
       action: () => {},
-      description: 'Test shortcut',
+      description: () => 'Test shortcut',
       category: 'Test',
       ...overrides,
     };
@@ -77,7 +77,7 @@ describe('keyboard.service', () => {
       const { keyboardService } = await import('../keyboard.service.ts');
       const initialCount = keyboardService.getAllShortcuts().length;
 
-      keyboardService.register('test-shortcut', createShortcut({ key: 'x', description: 'Test X' }));
+      keyboardService.register('test-shortcut', createShortcut({ key: 'x', description: () => 'Test X' }));
 
       const shortcuts = keyboardService.getAllShortcuts();
       expect(shortcuts.length).to.be.greaterThan(initialCount);
@@ -85,7 +85,7 @@ describe('keyboard.service', () => {
 
     it('can unregister a shortcut', async () => {
       const { keyboardService } = await import('../keyboard.service.ts');
-      keyboardService.register('unregister-test', createShortcut({ key: 'y', description: 'unregister-test' }));
+      keyboardService.register('unregister-test', createShortcut({ key: 'y', description: () => 'unregister-test' }));
       const countBefore = keyboardService.getAllShortcuts().length;
 
       keyboardService.unregister('unregister-test');
@@ -168,7 +168,7 @@ describe('keyboard.service', () => {
 
       let fired = 0;
       keyboardService.register('test-disabled', {
-        key: 'y', action: () => { fired++; }, description: 'disabled probe', category: 'Test',
+        key: 'y', action: () => { fired++; }, description: () => 'disabled probe', category: 'Test',
       });
 
       try {
@@ -490,7 +490,7 @@ describe('registerDefaultShortcuts', () => {
     registerDefaultShortcuts(mockActions);
 
     const shortcuts = keyboardService.getAllShortcuts();
-    const descriptions = shortcuts.map(s => s.description);
+    const descriptions = shortcuts.map(s => s.description());
 
     expect(descriptions).to.include('Fetch from remote');
     expect(descriptions).to.include('Pull from remote');
@@ -514,7 +514,7 @@ describe('registerDefaultShortcuts', () => {
         key: '?',
         shift: true,
         action: () => { fired++; },
-        description: 'Test question mark',
+        description: () => 'Test question mark',
         category: 'Test',
       });
 
@@ -535,10 +535,10 @@ describe('registerDefaultShortcuts', () => {
       let plain = 0;
       let shifted = 0;
       keyboardService.register('test-space', {
-        key: ' ', action: () => { plain++; }, description: 'space', category: 'Test',
+        key: ' ', action: () => { plain++; }, description: () => 'space', category: 'Test',
       });
       keyboardService.register('test-shift-space', {
-        key: ' ', shift: true, action: () => { shifted++; }, description: 'shift space', category: 'Test',
+        key: ' ', shift: true, action: () => { shifted++; }, description: () => 'shift space', category: 'Test',
       });
 
       try {
@@ -559,7 +559,7 @@ describe('registerDefaultShortcuts', () => {
     it('keeps shift significant for non-ASCII letters', () => {
       let plain = 0;
       keyboardService.register('test-umlaut', {
-        key: 'ü', action: () => { plain++; }, description: 'umlaut', category: 'Test',
+        key: 'ü', action: () => { plain++; }, description: () => 'umlaut', category: 'Test',
       });
 
       try {
@@ -578,10 +578,10 @@ describe('registerDefaultShortcuts', () => {
       let plain = 0;
       let shifted = 0;
       keyboardService.register('test-plain', {
-        key: 'q', action: () => { plain++; }, description: 'plain', category: 'Test',
+        key: 'q', action: () => { plain++; }, description: () => 'plain', category: 'Test',
       });
       keyboardService.register('test-shifted', {
-        key: 'q', shift: true, action: () => { shifted++; }, description: 'shifted', category: 'Test',
+        key: 'q', shift: true, action: () => { shifted++; }, description: () => 'shifted', category: 'Test',
       });
 
       try {
@@ -619,7 +619,7 @@ describe('keyboard shortcuts must not hijack a <select>', () => {
     let fired = 0;
     keyboardService.register('test-select-guard', {
       key: 's',
-      description: 'test',
+      description: () => 'test',
       category: 'General',
       action: () => {
         fired++;
@@ -677,7 +677,7 @@ describe('shortcut customization has a single source of truth', () => {
     keyboardService.register('test-persist', {
       key: 'a',
       action: () => {},
-      description: 'Persist test',
+      description: () => 'Persist test',
       category: 'Test',
     });
 
@@ -700,13 +700,13 @@ describe('shortcut customization has a single source of truth', () => {
       key: 'q',
       ctrl: true,
       action: () => {},
-      description: 'Conflict owner',
+      description: () => 'Conflict owner',
       category: 'Test',
     });
     keyboardService.register('test-conflict-b', {
       key: 'a',
       action: () => {},
-      description: 'Conflict challenger',
+      description: () => 'Conflict challenger',
       category: 'Test',
     });
 
@@ -727,7 +727,7 @@ describe('shortcut customization has a single source of truth', () => {
     keyboardService.register('test-reset', {
       key: 'a',
       action: () => {},
-      description: 'Reset test',
+      description: () => 'Reset test',
       category: 'Test',
     });
 
@@ -748,13 +748,13 @@ describe('shortcut customization has a single source of truth', () => {
     keyboardService.register('test-reset-all-a', {
       key: 'a',
       action: () => {},
-      description: 'Reset all A',
+      description: () => 'Reset all A',
       category: 'Test',
     });
     keyboardService.register('test-reset-all-b', {
       key: 'b',
       action: () => {},
-      description: 'Reset all B',
+      description: () => 'Reset all B',
       category: 'Test',
     });
     const previousVimMode = keyboardService.isVimMode();
@@ -791,7 +791,7 @@ describe('modal overlays own the keyboard', () => {
     let fired = 0;
     keyboardService.register('test-overlay-plain', {
       key: 'y',
-      description: 'destructive probe',
+      description: () => 'destructive probe',
       category: 'Test',
       action: () => {
         fired++;
@@ -816,7 +816,7 @@ describe('modal overlays own the keyboard', () => {
     let fired = 0;
     keyboardService.register('test-overlay-nested', {
       key: 'y',
-      description: 'destructive probe',
+      description: () => 'destructive probe',
       category: 'Test',
       action: () => {
         fired++;
@@ -869,7 +869,7 @@ describe('modal overlays own the keyboard', () => {
     keyboardService.register('test-overlay-mod', {
       key: 'r',
       ctrl: true,
-      description: 'mod probe',
+      description: () => 'mod probe',
       category: 'Test',
       action: () => {
         fired++;

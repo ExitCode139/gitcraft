@@ -7,6 +7,7 @@
  * - Accounts are GLOBAL - available to all profiles, not owned by profiles
  */
 
+import { msg } from '@lit/localize';
 import { invokeCommand } from './tauri-api.ts';
 import { unifiedProfileStore } from '../stores/unified-profile.store.ts';
 import { AccountCredentials } from './credential.service.ts';
@@ -42,7 +43,7 @@ import type {
 export async function getUnifiedProfilesConfig(): Promise<UnifiedProfilesConfig> {
   const result = await invokeCommand<UnifiedProfilesConfig>('get_unified_profiles_config', {});
   if (!result.success) {
-    throw new Error(result.error?.message || 'Failed to get unified profiles config');
+    throw new Error(result.error?.message || msg('Failed to get unified profiles config'));
   }
   return result.data!;
 }
@@ -53,7 +54,7 @@ export async function getUnifiedProfilesConfig(): Promise<UnifiedProfilesConfig>
 export async function getUnifiedProfiles(): Promise<UnifiedProfile[]> {
   const result = await invokeCommand<UnifiedProfile[]>('get_unified_profiles', {});
   if (!result.success) {
-    throw new Error(result.error?.message || 'Failed to get unified profiles');
+    throw new Error(result.error?.message || msg('Failed to get unified profiles'));
   }
   return result.data!;
 }
@@ -66,7 +67,7 @@ export async function getUnifiedProfile(profileId: string): Promise<UnifiedProfi
     profileId,
   });
   if (!result.success) {
-    throw new Error(result.error?.message || 'Failed to get unified profile');
+    throw new Error(result.error?.message || msg('Failed to get unified profile'));
   }
   return result.data!;
 }
@@ -80,7 +81,7 @@ export async function getUnifiedProfile(profileId: string): Promise<UnifiedProfi
 export async function saveUnifiedProfile(profile: UnifiedProfile): Promise<SaveProfileResult> {
   const result = await invokeCommand<SaveProfileResult>('save_unified_profile', { profile });
   if (!result.success) {
-    throw new Error(result.error?.message || 'Failed to save unified profile');
+    throw new Error(result.error?.message || msg('Failed to save unified profile'));
   }
 
   // Update store
@@ -114,7 +115,7 @@ export async function saveUnifiedProfile(profile: UnifiedProfile): Promise<SaveP
 export async function deleteUnifiedProfile(profileId: string): Promise<void> {
   const result = await invokeCommand<void>('delete_unified_profile', { profileId });
   if (!result.success) {
-    throw new Error(result.error?.message || 'Failed to delete unified profile');
+    throw new Error(result.error?.message || msg('Failed to delete unified profile'));
   }
 
   // Update store
@@ -127,7 +128,7 @@ export async function deleteUnifiedProfile(profileId: string): Promise<void> {
 export async function setDefaultUnifiedProfile(profileId: string): Promise<void> {
   const result = await invokeCommand<void>('set_default_unified_profile', { profileId });
   if (!result.success) {
-    throw new Error(result.error?.message || 'Failed to set default profile');
+    throw new Error(result.error?.message || msg('Failed to set default profile'));
   }
 
   // Update store - mark the profile as default and unmark others
@@ -149,7 +150,7 @@ export async function setDefaultUnifiedProfile(profileId: string): Promise<void>
 export async function getGlobalAccounts(): Promise<IntegrationAccount[]> {
   const result = await invokeCommand<IntegrationAccount[]>('get_global_accounts', {});
   if (!result.success) {
-    throw new Error(result.error?.message || 'Failed to get global accounts');
+    throw new Error(result.error?.message || msg('Failed to get global accounts'));
   }
   return result.data!;
 }
@@ -164,7 +165,7 @@ export async function getGlobalAccountsByType(
     integrationType,
   });
   if (!result.success) {
-    throw new Error(result.error?.message || 'Failed to get accounts by type');
+    throw new Error(result.error?.message || msg('Failed to get accounts by type'));
   }
   return result.data!;
 }
@@ -177,7 +178,7 @@ export async function getGlobalAccount(accountId: string): Promise<IntegrationAc
     accountId,
   });
   if (!result.success) {
-    throw new Error(result.error?.message || 'Failed to get account');
+    throw new Error(result.error?.message || msg('Failed to get account'));
   }
   return result.data!;
 }
@@ -188,7 +189,7 @@ export async function getGlobalAccount(accountId: string): Promise<IntegrationAc
 export async function saveGlobalAccount(account: IntegrationAccount): Promise<IntegrationAccount> {
   const result = await invokeCommand<IntegrationAccount>('save_global_account', { account });
   if (!result.success) {
-    throw new Error(result.error?.message || 'Failed to save account');
+    throw new Error(result.error?.message || msg('Failed to save account'));
   }
 
   // Update store
@@ -222,7 +223,7 @@ export async function saveGlobalAccount(account: IntegrationAccount): Promise<In
 export async function deleteGlobalAccount(accountId: string): Promise<void> {
   const result = await invokeCommand<void>('delete_global_account', { accountId });
   if (!result.success) {
-    throw new Error(result.error?.message || 'Failed to delete account');
+    throw new Error(result.error?.message || msg('Failed to delete account'));
   }
 
   // Update store
@@ -241,7 +242,7 @@ export async function setDefaultGlobalAccount(
     accountId,
   });
   if (!result.success) {
-    throw new Error(result.error?.message || 'Failed to set default account');
+    throw new Error(result.error?.message || msg('Failed to set default account'));
   }
 
   // Reload accounts to get updated defaults
@@ -262,7 +263,7 @@ export async function setProfileDefaultAccount(
     accountId,
   });
   if (!result.success) {
-    throw new Error(result.error?.message || 'Failed to set profile default account');
+    throw new Error(result.error?.message || msg('Failed to set profile default account'));
   }
 
   // Update profile in store
@@ -288,7 +289,7 @@ export async function removeProfileDefaultAccount(
     integrationType,
   });
   if (!result.success) {
-    throw new Error(result.error?.message || 'Failed to remove profile default account');
+    throw new Error(result.error?.message || msg('Failed to remove profile default account'));
   }
 
   // Update profile in store
@@ -313,7 +314,7 @@ export async function updateGlobalAccountCachedUser(
     user,
   });
   if (!result.success) {
-    throw new Error(result.error?.message || 'Failed to update cached user');
+    throw new Error(result.error?.message || msg('Failed to update cached user'));
   }
 
   // V7: Update only the single account in the store instead of reloading the
@@ -342,7 +343,7 @@ export async function fetchProfilePreferredAccount(
     integrationType,
   });
   if (!result.success) {
-    throw new Error(result.error?.message || 'Failed to get preferred account');
+    throw new Error(result.error?.message || msg('Failed to get preferred account'));
   }
   return result.data!;
 }
@@ -371,7 +372,7 @@ export async function fetchRepositoryPreferredAccount(
     }
   );
   if (!result.success) {
-    throw new Error(result.error?.message || 'Failed to get repository preferred account');
+    throw new Error(result.error?.message || msg('Failed to get repository preferred account'));
   }
   return result.data!;
 }
@@ -391,7 +392,7 @@ export async function detectUnifiedProfileForRepository(
     { path }
   );
   if (!result.success) {
-    throw new Error(result.error?.message || 'Failed to detect profile');
+    throw new Error(result.error?.message || msg('Failed to detect profile'));
   }
   return result.data!;
 }
@@ -404,7 +405,7 @@ export async function getAssignedUnifiedProfile(path: string): Promise<UnifiedPr
     path,
   });
   if (!result.success) {
-    throw new Error(result.error?.message || 'Failed to get assigned profile');
+    throw new Error(result.error?.message || msg('Failed to get assigned profile'));
   }
   return result.data!;
 }
@@ -421,7 +422,7 @@ export async function assignUnifiedProfileToRepository(
     profileId,
   });
   if (!result.success) {
-    throw new Error(result.error?.message || 'Failed to assign profile');
+    throw new Error(result.error?.message || msg('Failed to assign profile'));
   }
 }
 
@@ -431,7 +432,7 @@ export async function assignUnifiedProfileToRepository(
 export async function unassignUnifiedProfileFromRepository(path: string): Promise<void> {
   const result = await invokeCommand<void>('unassign_unified_profile_from_repository', { path });
   if (!result.success) {
-    throw new Error(result.error?.message || 'Failed to unassign profile');
+    throw new Error(result.error?.message || msg('Failed to unassign profile'));
   }
 }
 
@@ -441,7 +442,7 @@ export async function unassignUnifiedProfileFromRepository(path: string): Promis
 export async function applyUnifiedProfile(path: string, profileId: string): Promise<void> {
   const result = await invokeCommand<void>('apply_unified_profile', { path, profileId });
   if (!result.success) {
-    throw new Error(result.error?.message || 'Failed to apply profile');
+    throw new Error(result.error?.message || msg('Failed to apply profile'));
   }
 
   // The Rust command also persists the repo→profile assignment
@@ -465,7 +466,7 @@ export async function applyUnifiedProfile(path: string, profileId: string): Prom
 export async function getCurrentGitIdentity(path: string): Promise<CurrentGitIdentity> {
   const result = await invokeCommand<CurrentGitIdentity>('get_current_git_identity', { path });
   if (!result.success) {
-    throw new Error(result.error?.message || 'Failed to get current identity');
+    throw new Error(result.error?.message || msg('Failed to get current identity'));
   }
   return result.data!;
 }
@@ -486,7 +487,7 @@ export async function getRepositoryAccount(
     integrationType,
   });
   if (!result.success) {
-    throw new Error(result.error?.message || 'Failed to get repository account');
+    throw new Error(result.error?.message || msg('Failed to get repository account'));
   }
   return result.data!;
 }
@@ -501,7 +502,7 @@ export async function getRepositoryAccount(
 export async function needsUnifiedProfilesMigration(): Promise<boolean> {
   const result = await invokeCommand<boolean>('needs_unified_profiles_migration', {});
   if (!result.success) {
-    throw new Error(result.error?.message || 'Failed to check migration status');
+    throw new Error(result.error?.message || msg('Failed to check migration status'));
   }
   return result.data!;
 }
@@ -512,7 +513,7 @@ export async function needsUnifiedProfilesMigration(): Promise<boolean> {
 export async function previewUnifiedProfilesMigration(): Promise<MigrationPreview> {
   const result = await invokeCommand<MigrationPreview>('preview_unified_profiles_migration', {});
   if (!result.success) {
-    throw new Error(result.error?.message || 'Failed to preview migration');
+    throw new Error(result.error?.message || msg('Failed to preview migration'));
   }
   return result.data!;
 }
@@ -528,7 +529,7 @@ export async function executeUnifiedProfilesMigration(
     { accountAssignments }
   );
   if (!result.success) {
-    throw new Error(result.error?.message || 'Failed to execute migration');
+    throw new Error(result.error?.message || msg('Failed to execute migration'));
   }
 
   // Reload profiles after migration
@@ -543,7 +544,7 @@ export async function executeUnifiedProfilesMigration(
 export async function getMigrationBackupInfo(): Promise<MigrationBackupInfo> {
   const result = await invokeCommand<MigrationBackupInfo>('get_migration_backup_info', {});
   if (!result.success) {
-    throw new Error(result.error?.message || 'Failed to get backup info');
+    throw new Error(result.error?.message || msg('Failed to get backup info'));
   }
   return result.data!;
 }
@@ -555,7 +556,7 @@ export async function getMigrationBackupInfo(): Promise<MigrationBackupInfo> {
 export async function restoreMigrationBackup(): Promise<MigrationBackupInfo> {
   const result = await invokeCommand<MigrationBackupInfo>('restore_migration_backup', {});
   if (!result.success) {
-    throw new Error(result.error?.message || 'Failed to restore backup');
+    throw new Error(result.error?.message || msg('Failed to restore backup'));
   }
 
   // Reset the store since we've rolled back
@@ -573,7 +574,7 @@ export async function restoreMigrationBackup(): Promise<MigrationBackupInfo> {
 export async function deleteMigrationBackup(): Promise<void> {
   const result = await invokeCommand('delete_migration_backup', {});
   if (!result.success) {
-    throw new Error(result.error?.message || 'Failed to delete backup');
+    throw new Error(result.error?.message || msg('Failed to delete backup'));
   }
 }
 
@@ -595,7 +596,7 @@ export async function loadUnifiedProfiles(): Promise<void> {
     const config = await getUnifiedProfilesConfig();
     store.setConfig(config);
   } catch (error) {
-    store.setError(error instanceof Error ? error.message : 'Failed to load profiles');
+    store.setError(error instanceof Error ? error.message : msg('Failed to load profiles'));
   } finally {
     store.setLoading(false);
   }
@@ -662,7 +663,7 @@ export async function initializeUnifiedProfiles(): Promise<void> {
 
     store.setLoading(false);
   } catch (error) {
-    store.setError(error instanceof Error ? error.message : 'Failed to initialize profiles');
+    store.setError(error instanceof Error ? error.message : msg('Failed to initialize profiles'));
   }
 }
 

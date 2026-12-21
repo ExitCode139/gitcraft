@@ -8,6 +8,7 @@
  * instead of being opened twice.
  */
 
+import { msg } from '@lit/localize';
 import { openRepository } from './git.service.ts';
 import { searchIndexService } from './search-index.service.ts';
 import { repositoryStore } from '../stores/index.ts';
@@ -53,11 +54,11 @@ export async function openRepositoryPath(path: string): Promise<OpenRepositoryOu
       searchIndexService.buildIndex(path);
       return { path, status: 'opened', name: result.data.name };
     }
-    const message = result.error?.message ?? 'Failed to open repository';
+    const message = result.error?.message ?? msg('Failed to open repository');
     store.setError(message);
     return { path, status: 'error', message };
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Unknown error';
+    const message = err instanceof Error ? err.message : msg('Unknown error');
     store.setError(message);
     return { path, status: 'error', message };
   } finally {

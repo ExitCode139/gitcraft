@@ -3,6 +3,7 @@
  *
  * Pure functions so the exact text each client needs is unit-tested.
  */
+import { msg } from '@lit/localize';
 
 export type McpClientKind = 'claude-code' | 'cursor' | 'vscode' | 'stdio';
 
@@ -69,15 +70,15 @@ export function allSnippets(
   stdio: { program: string; args: string[] } | null,
 ): McpSnippet[] {
   const snippets: McpSnippet[] = [
-    { kind: 'claude-code', label: 'Claude Code', where: 'Run in a terminal', text: claudeCodeSnippet(port, token) },
+    { kind: 'claude-code', label: 'Claude Code', where: msg('Run in a terminal'), text: claudeCodeSnippet(port, token) },
     { kind: 'cursor', label: 'Cursor', where: '.cursor/mcp.json', text: cursorSnippet(port, token) },
     { kind: 'vscode', label: 'VS Code', where: '.vscode/mcp.json', text: vscodeSnippet(port, token) },
   ];
   if (stdio) {
     snippets.push({
       kind: 'stdio',
-      label: 'Other (stdio)',
-      where: "The client's MCP server config",
+      label: msg('Other (stdio)'),
+      where: msg("The client's MCP server config"),
       text: stdioSnippet(port, token, stdio.program, stdio.args),
     });
   }

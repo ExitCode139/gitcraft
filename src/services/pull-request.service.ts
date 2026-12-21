@@ -15,6 +15,7 @@
  * network call.
  */
 
+import { msg } from '@lit/localize';
 import * as gitService from './git.service.ts';
 import type {
   DetectedAdoRepo,
@@ -146,9 +147,9 @@ export async function detectPullRequestProvider(
       target = {
         provider: 'github',
         providerName: 'GitHub',
-        itemNoun: 'pull request',
-        itemNounPlural: 'pull requests',
-        itemNounTitle: 'Pull Requests',
+        itemNoun: msg('pull request'),
+        itemNounPlural: msg('pull requests'),
+        itemNounTitle: msg('Pull Requests'),
         repoLabel: `${github.data.owner}/${github.data.repo}`,
         github: github.data,
       };
@@ -156,9 +157,9 @@ export async function detectPullRequestProvider(
       target = {
         provider: 'azure-devops',
         providerName: 'Azure DevOps',
-        itemNoun: 'pull request',
-        itemNounPlural: 'pull requests',
-        itemNounTitle: 'Pull Requests',
+        itemNoun: msg('pull request'),
+        itemNounPlural: msg('pull requests'),
+        itemNounTitle: msg('Pull Requests'),
         repoLabel: `${ado.data.project}/${ado.data.repository}`,
         ado: ado.data,
       };
@@ -166,9 +167,9 @@ export async function detectPullRequestProvider(
       target = {
         provider: 'gitlab',
         providerName: 'GitLab',
-        itemNoun: 'merge request',
-        itemNounPlural: 'merge requests',
-        itemNounTitle: 'Merge Requests',
+        itemNoun: msg('merge request'),
+        itemNounPlural: msg('merge requests'),
+        itemNounTitle: msg('Merge Requests'),
         repoLabel: gitlab.data.projectPath,
         gitlab: gitlab.data,
       };
@@ -176,9 +177,9 @@ export async function detectPullRequestProvider(
       target = {
         provider: 'bitbucket',
         providerName: 'Bitbucket',
-        itemNoun: 'pull request',
-        itemNounPlural: 'pull requests',
-        itemNounTitle: 'Pull Requests',
+        itemNoun: msg('pull request'),
+        itemNounPlural: msg('pull requests'),
+        itemNounTitle: msg('Pull Requests'),
         repoLabel: `${bitbucket.data.workspace}/${bitbucket.data.repoSlug}`,
         bitbucket: bitbucket.data,
       };
@@ -290,7 +291,7 @@ export async function listOpenPullRequests(
           draft: pr.draft,
           // `mergeable` is null until GitHub finishes computing it; only an
           // explicit false is a real conflict signal.
-          status: pr.mergeable === false ? 'Conflicts' : null,
+          status: pr.mergeable === false ? msg('Conflicts') : null,
         })),
       };
     }
@@ -341,7 +342,7 @@ export async function listOpenPullRequests(
           sourceBranch: mr.sourceBranch,
           targetBranch: mr.targetBranch,
           draft: mr.draft,
-          status: mr.mergeStatus === 'cannot_be_merged' ? 'Conflicts' : null,
+          status: mr.mergeStatus === 'cannot_be_merged' ? msg('Conflicts') : null,
         })),
       };
     }

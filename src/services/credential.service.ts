@@ -6,6 +6,7 @@
  * Accessed via Tauri backend commands that use the `keyring` crate.
  */
 
+import { msg, str } from '@lit/localize';
 import { invokeCommand } from './tauri-api.ts';
 import { checkOutboundHostAllowed } from './git.service.ts';
 import { loggers } from '../utils/logger.ts';
@@ -53,7 +54,7 @@ export function formatBitbucketAppPasswordCredential(
 async function keyringStore(key: string, value: string): Promise<void> {
   const result = await invokeCommand<void>('store_keyring_token', { key, value });
   if (!result.success) {
-    throw new Error(result.error?.message ?? 'Failed to store credential');
+    throw new Error(result.error?.message ?? msg('Failed to store credential'));
   }
   log.debug(`Stored credential: ${key}`);
 }
@@ -73,7 +74,7 @@ async function keyringStore(key: string, value: string): Promise<void> {
 async function keyringGet(key: string): Promise<string | null> {
   const result = await invokeCommand<string | null>('get_keyring_token', { key });
   if (!result.success) {
-    throw new Error(result.error?.message ?? `Failed to read credential: ${key}`);
+    throw new Error(result.error?.message ?? msg(str`Failed to read credential: ${key}`));
   }
   if (result.data) {
     log.debug(`Retrieved credential: ${key}`);
@@ -599,8 +600,8 @@ async function guardGitHubAppNetwork(operation: string): Promise<void> {
   if (!reason) return;
   throw new Error(
     reason === 'allowlist'
-      ? `${operation} needs api.github.com, which is not in your remote allowlist. Add it in Settings > Security.`
-      : `${operation} needs api.github.com, and offline mode is enabled. Turn it off in Settings > Security.`,
+      ? msg(str`${operation} needs api.github.com, which is not in your remote allowlist. Add it in Settings > Security.`)
+      : msg(str`${operation} needs api.github.com, and offline mode is enabled. Turn it off in Settings > Security.`),
   );
 }
 
@@ -612,14 +613,14 @@ export async function configureGitHubApp(
   // The command mints an installation token from GitHub before it stores
   // anything, so it is an outbound request even though it reads as "save
   // these settings".
-  await guardGitHubAppNetwork('Configuring a GitHub App');
+  await guardGitHubAppNetwork(msg('Configuring a GitHub App'));
   const result = await invokeCommand<GitHubConnectionStatus>('configure_github_app', {
     appId,
     privateKeyPem,
     installationId,
   });
   if (!result.success || !result.data) {
-    throw new Error(result.error?.message ?? 'Failed to configure GitHub App');
+    throw new Error(result.error?.message ?? msg('Failed to configure GitHub App'));
   }
   return result.data;
 }
@@ -627,7 +628,7 @@ export async function configureGitHubApp(
 export async function getGitHubAppConfig(): Promise<GitHubAppConfig | null> {
   const result = await invokeCommand<GitHubAppConfig | null>('get_github_app_config');
   if (!result.success) {
-    throw new Error(result.error?.message ?? 'Failed to get GitHub App config');
+    throw new Error(result.error?.message ?? msg('Failed to get GitHub App config'));
   }
   return result.data ?? null;
 }
@@ -635,7 +636,7 @@ export async function getGitHubAppConfig(): Promise<GitHubAppConfig | null> {
 export async function removeGitHubAppConfig(): Promise<void> {
   const result = await invokeCommand<void>('remove_github_app_config');
   if (!result.success) {
-    throw new Error(result.error?.message ?? 'Failed to remove GitHub App config');
+    throw new Error(result.error?.message ?? msg('Failed to remove GitHub App config'));
   }
 }
 
@@ -643,10 +644,10 @@ export async function listGitHubAppInstallations(
   appId: number,
   privateKeyPem: string,
 ): Promise<AppInstallation[]> {
-  await guardGitHubAppNetwork('Listing GitHub App installations');
+  await guardGitHubAppNetwork(msg('Listing GitHub App installations'));
   const result = await invokeCommand<AppInstallation[]>('list_github_app_installations', { appId, privateKeyPem });
   if (!result.success) {
-    throw new Error(result.error?.message ?? 'Failed to list GitHub App installations');
+    throw new Error(result.error?.message ?? msg('Failed to list GitHub App installations'));
   }
   return result.data ?? [];
 }
@@ -667,7 +668,7 @@ export async function detectCredentialManager(
 ): Promise<CredentialManagerStatus> {
   const result = await invokeCommand<CredentialManagerStatus>('detect_credential_manager', { path: repoPath });
   if (!result.success) {
-    throw new Error(result.error?.message ?? 'Failed to detect credential manager');
+    throw new Error(result.error?.message ?? msg('Failed to detect credential manager'));
   }
   return result.data!;
 }

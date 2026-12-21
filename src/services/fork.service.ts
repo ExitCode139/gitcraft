@@ -20,6 +20,7 @@
  *   of force-overwriting. The row offers "Resolve on GitHub" instead.
  */
 
+import { msg } from '@lit/localize';
 import * as gitService from './git.service.ts';
 import type { CommandResult } from '../types/api.types.ts';
 import type { ForkPage, ForkSummary, ForkSyncStatus, ForkSyncResult } from './git.service.ts';
@@ -95,7 +96,7 @@ export async function fetchForkStatus(
   }
   return {
     status: null,
-    error: result.error?.message ?? 'Failed to load sync status',
+    error: result.error?.message ?? msg('Failed to load sync status'),
   };
 }
 
@@ -148,7 +149,7 @@ export async function syncFork(
     if (result.data.mergeType === 'none') {
       return {
         state: 'up-to-date',
-        message: result.data.message || 'Already up to date',
+        message: result.data.message || msg('Already up to date'),
       };
     }
     return { state: 'synced', message: result.data.message };
@@ -156,11 +157,12 @@ export async function syncFork(
   if (result.error?.code === MERGE_CONFLICT_CODE) {
     return {
       state: 'conflict',
-      message:
+      message: msg(
         'The fork branch has diverged and conflicts with the parent. Resolve it on GitHub.',
+      ),
     };
   }
-  return { state: 'error', message: result.error?.message ?? 'Sync failed' };
+  return { state: 'error', message: result.error?.message ?? msg('Sync failed') };
 }
 
 /**
@@ -201,7 +203,7 @@ export async function syncAll(
     if (!branch) {
       applySyncOutcome(row, {
         state: 'error',
-        message: 'The fork has no default branch to sync.',
+        message: msg('The fork has no default branch to sync.'),
       });
       summary.errors++;
       onRowSynced(row);
