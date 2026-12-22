@@ -1350,9 +1350,12 @@ test.describe('Language setting', () => {
   test('offers every locale the app ships', async ({ page }) => {
     await openSettings(page);
     const options = languageSelect(page).locator('option');
-    await expect(options).toHaveCount(2);
+    // Must match `supportedLocales` (src/i18n/index.ts), sorted lexicographically.
+    await expect(options).toHaveCount(4);
     await expect(options.nth(0)).toHaveText('English');
-    await expect(options.nth(1)).toHaveText('Français');
+    await expect(options.nth(1)).toHaveText('Español');
+    await expect(options.nth(2)).toHaveText('Français');
+    await expect(options.nth(3)).toHaveText('中文');
     await expect(languageSelect(page)).toHaveValue('en');
   });
 
