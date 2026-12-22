@@ -70,6 +70,7 @@ a file gains or loses a `msg()` call and this list does not follow.
 - `src/ui/dialogs/ui-ai-staging-modal.ts`
 - `src/ui/dialogs/ui-azure-devops-dialog.ts`
 - `src/ui/dialogs/ui-bisect-dialog.ts`
+- `src/ui/dialogs/ui-bitbucket-dialog.ts`
 - `src/ui/dialogs/ui-branch-cleanup-dialog.ts`
 - `src/ui/dialogs/ui-change-feed-dialog.ts`
 - `src/ui/dialogs/ui-changelog-dialog.ts`

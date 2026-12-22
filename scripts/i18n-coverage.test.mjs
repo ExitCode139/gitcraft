@@ -34,6 +34,10 @@ import {
   documentedLocalisedFiles,
   extractMessages,
   findBareStr,
+  findHtmlTextSample,
+  findUnmigratedUiFiles,
+  importsLocalisation,
+  isUnmigratedUiSource,
   listSourceFiles,
   templatesFile,
   xliffFile,
@@ -156,6 +160,64 @@ test('docs/localisation.md names exactly the files that are localised', () => {
     'the "What is localised today" list in docs/localisation.md no longer matches the ' +
       'files that contain msg() calls — add (or remove) a bullet whose first backticked ' +
       'value is the repo-relative path'
+  );
+});
+
+// ---------------------------------------------------------------------------
+// The blind spot: a whole file that never opted into localisation
+// ---------------------------------------------------------------------------
+
+test('flags a fixture that renders template text but never imports msg', () => {
+  // The exact shape of the gap that let ui-bitbucket-dialog.ts through: an html
+  // template full of user-facing words and no localisation import anywhere, so
+  // the parity checks above never saw a single one of its ids.
+  const unmigrated = `
+    import { html, LitElement } from 'lit';
+    export class Unmigrated extends LitElement {
+      render() {
+        return html\`<button>Disconnect</button><p>No repositories detected</p>\`;
+      }
+    }
+  `;
+  assert.equal(importsLocalisation(unmigrated, 'src/ui/x.ts'), false);
+  assert.notEqual(findHtmlTextSample(unmigrated, 'src/ui/x.ts'), null);
+  assert.equal(isUnmigratedUiSource(unmigrated, 'src/ui/x.ts'), true);
+});
+
+test('passes a fixture that imports msg, and one whose html is pure markup', () => {
+  // Imports localisation -> never flagged, template text or not.
+  const localised = `
+    import { html, LitElement } from 'lit';
+    import { msg } from '@lit/localize';
+    export class Localised extends LitElement {
+      render() { return html\`<button>\${msg('Disconnect')}</button>\`; }
+    }
+  `;
+  assert.equal(importsLocalisation(localised, 'src/ui/x.ts'), true);
+  assert.equal(isUnmigratedUiSource(localised, 'src/ui/x.ts'), false);
+
+  // No localisation import, but the html is pure markup (an SVG icon): the
+  // tag-strip leaves no text node, so the conservative heuristic leaves it
+  // alone — a structural file must not be a false positive.
+  const markupOnly = `
+    import { html } from 'lit';
+    export function icon() { return html\`<svg viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/></svg>\`; }
+  `;
+  assert.equal(importsLocalisation(markupOnly, 'src/ui/x.ts'), false);
+  assert.equal(findHtmlTextSample(markupOnly, 'src/ui/x.ts'), null);
+  assert.equal(isUnmigratedUiSource(markupOnly, 'src/ui/x.ts'), false);
+});
+
+test('no src/ui file renders template text without localising', () => {
+  // The real-tree guard — this is what fails when a new dialog forgets msg().
+  const flagged = findUnmigratedUiFiles();
+  assert.deepEqual(
+    flagged.map((f) => f.file),
+    [],
+    'these src/ui files render html-template text but never import msg — migrate ' +
+      'them to msg()/@localized(), or list them in UNMIGRATED_UI_EXCEPTIONS with a ' +
+      'reason if they are legitimately non-localised:\n' +
+      flagged.map((f) => `  ${f.file}  (text sample: ${JSON.stringify(f.sample)})`).join('\n')
   );
 });
 

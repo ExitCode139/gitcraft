@@ -239,3 +239,100 @@ export function findBareStr(source, filePath) {
   visit(sourceFile);
   return bare;
 }
+
+// ---------------------------------------------------------------------------
+// The blind spot: a whole un-localised file
+// ---------------------------------------------------------------------------
+//
+// Every check above only sees strings that ALREADY go through msg(). A message
+// id is a hash of the source text, so the parity checks compare the ids the app
+// asks for against the ids the bundles answer — and a file that renders hardcoded
+// English (no `msg` import at all) produces no ids, so every parity check passes
+// while its UI stays English forever. That is exactly how ui-bitbucket-dialog.ts
+// (2,187 lines, zero msg() calls) slipped through the v0.4.0 i18n waves.
+//
+// This guard closes that hole: a `src/ui/**` file that renders template text but
+// never opts into localisation is flagged, and the contract test fails on it.
+
+/** The directory the blind-spot scan covers. */
+export const UI_DIR = join(SRC_DIR, 'ui');
+
+/**
+ * Files that render user-facing UI but are legitimately NOT localised, so the
+ * blind-spot scan skips them. Empty today; add a repo-relative path here (with a
+ * comment saying why) only if a future file renders template text on purpose
+ * without msg() — e.g. a purely structural or debug-only surface.
+ */
+export const UNMIGRATED_UI_EXCEPTIONS = [];
+
+/**
+ * True when the file imports from `@lit/localize` (which provides msg/str/
+ * localized) or from the app's i18n module — i.e. it has opted into
+ * localisation and can call msg().
+ */
+export function importsLocalisation(source, filePath) {
+  const sourceFile = ts.createSourceFile(filePath, source, ts.ScriptTarget.Latest, true);
+  let imports = false;
+  const visit = (node) => {
+    if (
+      ts.isImportDeclaration(node) &&
+      node.moduleSpecifier &&
+      ts.isStringLiteral(node.moduleSpecifier)
+    ) {
+      const mod = node.moduleSpecifier.text.replaceAll('\\', '/');
+      if (mod === '@lit/localize' || mod.includes('/i18n')) imports = true;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return imports;
+}
+
+/**
+ * The first html-template text node in the file, as a short sample of the words
+ * found, or `null` when every html template is pure markup (SVG icons, empty
+ * wrappers, expression-only).
+ *
+ * Conservative on purpose: the cooked strings of an `html` tagged template are
+ * joined, HTML tags stripped, and what remains is scanned for runs of letters.
+ * Attribute values and `${…}` expressions never survive the tag strip, so only
+ * real text nodes can match — a `<svg><path/></svg>` template scores null.
+ */
+export function findHtmlTextSample(source, filePath) {
+  const sourceFile = ts.createSourceFile(filePath, source, ts.ScriptTarget.Latest, true);
+  let sample = null;
+  const visit = (node) => {
+    if (sample === null && ts.isTaggedTemplateExpression(node) && isCallee(node.tag, 'html')) {
+      const joined = cookedStrings(node.template).join('\u0000');
+      const text = joined.replace(/<[^>]*>/g, ' ').replace(/\u0000/g, ' ');
+      const words = text.match(/[A-Za-z]{2,}/g);
+      if (words && words.length > 0) sample = words.slice(0, 8).join(' ');
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return sample;
+}
+
+/**
+ * The per-file decision, isolated so a test can feed it fixtures instead of the
+ * real tree: a file is an offender when it is not excepted, does not import
+ * localisation, and still renders template text.
+ */
+export function isUnmigratedUiSource(source, relPath) {
+  if (UNMIGRATED_UI_EXCEPTIONS.includes(relPath)) return false;
+  if (importsLocalisation(source, relPath)) return false;
+  return findHtmlTextSample(source, relPath) !== null;
+}
+
+/** Every `src/ui/**` file that renders template text without localising. */
+export function findUnmigratedUiFiles(dir = UI_DIR) {
+  const flagged = [];
+  for (const file of listSourceFiles(dir)) {
+    const rel = toPosix(relative(REPO_ROOT, file));
+    const source = readFileSync(file, 'utf8');
+    if (!isUnmigratedUiSource(source, rel)) continue;
+    flagged.push({ file: rel, sample: findHtmlTextSample(source, rel) });
+  }
+  return flagged.sort((a, b) => a.file.localeCompare(b.file));
+}

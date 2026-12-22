@@ -5,6 +5,7 @@
 
 import { html, css, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
+import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import { invokeCommand } from '../../services/tauri-api.ts';
@@ -45,6 +46,7 @@ const BITBUCKET_LIST_PAGE_SIZE = 30;
 const BITBUCKET_PIPELINE_PAGE_SIZE = 20;
 
 @customElement('ui-bitbucket-dialog')
+@localized()
 export class UiBitbucketDialog extends UiProviderDialogBase<
   DetectedBitbucketRepo,
   BitbucketConnectionStatus,
@@ -511,7 +513,7 @@ color: var(--text);
         // A failed/denied sign-in clears the pending spinner — surface the error
         // so the user isn't left with no feedback (matches the other providers).
         if (state.status === 'error') {
-          this.error = state.error ?? 'Bitbucket sign-in failed';
+          this.error = state.error ?? msg('Bitbucket sign-in failed');
           showToast(this.error, 'error');
           // The flow is over and can no longer emit `oauth-complete`, so release
           // the pinned target — otherwise a later completion would be attributed
@@ -633,7 +635,7 @@ color: var(--text);
       }
     } catch (err) {
       if (generation !== this.loadGeneration) return;
-      this.error = err instanceof Error ? err.message : 'Failed to load data';
+      this.error = err instanceof Error ? err.message : msg('Failed to load data');
     } finally {
       if (generation === this.loadGeneration) {
         this.initInFlight = false;
@@ -912,7 +914,7 @@ color: var(--text);
         if (!result.success) {
           // A genuine backend failure (not merely "this isn't a Bitbucket repo",
           // which surfaces as success with null data) must not fail silently.
-          this.error = result.error?.message ?? 'Failed to detect Bitbucket repository';
+          this.error = result.error?.message ?? msg('Failed to detect Bitbucket repository');
         }
       }
     } finally {
@@ -959,7 +961,7 @@ color: var(--text);
       if (result.success && result.data) {
         this.pullRequests = result.data;
       } else {
-        this.error = result.error?.message ?? 'Failed to load pull requests';
+        this.error = result.error?.message ?? msg('Failed to load pull requests');
       }
     } catch (err) {
       if (
@@ -969,7 +971,7 @@ color: var(--text);
       ) {
         return;
       }
-      this.error = err instanceof Error ? err.message : 'Failed to load pull requests';
+      this.error = err instanceof Error ? err.message : msg('Failed to load pull requests');
     } finally {
       if (
         this.repositoryPath === targetRepoPath &&
@@ -1053,7 +1055,7 @@ color: var(--text);
       } else if (!result.success) {
         // The backend returns an empty list when issues are disabled (404); a
         // non-404 error (bad token/server) is surfaced rather than swallowed.
-        this.error = result.error?.message ?? 'Failed to load issues';
+        this.error = result.error?.message ?? msg('Failed to load issues');
       }
     } catch (err) {
       if (
@@ -1063,7 +1065,7 @@ color: var(--text);
       ) {
         return;
       }
-      this.error = err instanceof Error ? err.message : 'Failed to load issues';
+      this.error = err instanceof Error ? err.message : msg('Failed to load issues');
     }
   }
 
@@ -1093,7 +1095,7 @@ color: var(--text);
       if (result.success && result.data) {
         this.pipelines = result.data;
       } else if (!result.success) {
-        this.error = result.error?.message ?? 'Failed to load pipelines';
+        this.error = result.error?.message ?? msg('Failed to load pipelines');
       }
     } catch (err) {
       if (
@@ -1103,7 +1105,7 @@ color: var(--text);
       ) {
         return;
       }
-      this.error = err instanceof Error ? err.message : 'Failed to load pipelines';
+      this.error = err instanceof Error ? err.message : msg('Failed to load pipelines');
     }
   }
 
@@ -1124,7 +1126,7 @@ color: var(--text);
       );
       if (!storeResult.success) {
         if (generation === this.loadGeneration) {
-          this.error = storeResult.error?.message ?? 'Failed to save credentials';
+          this.error = storeResult.error?.message ?? msg('Failed to save credentials');
         }
         return;
       }
@@ -1238,11 +1240,11 @@ color: var(--text);
             .getState()
             .setAccountConnectionStatus(targetAccountId, 'disconnected');
         }
-        this.error = 'Failed to connect. Please check your credentials.';
+        this.error = msg('Failed to connect. Please check your credentials.');
       }
     } catch (err) {
       if (generation !== this.loadGeneration) return;
-      this.error = err instanceof Error ? err.message : 'Failed to connect';
+      this.error = err instanceof Error ? err.message : msg('Failed to connect');
     } finally {
       this.finishAccountOp(generation);
     }
@@ -1303,7 +1305,7 @@ color: var(--text);
   private async handleStartOAuth(): Promise<void> {
     const clientId = getClientId('bitbucket');
     if (!clientId) {
-      this.error = 'Bitbucket OAuth is not configured. Please use an App Password.';
+      this.error = msg('Bitbucket OAuth is not configured. Please use an App Password.');
       this.authMethod = 'app-password';
       return;
     }
@@ -1365,13 +1367,13 @@ color: var(--text);
       const verifyResult = await gitService.checkBitbucketConnectionWithToken(tokens.accessToken);
 
       if (!verifyResult.success || !verifyResult.data?.connected) {
-        this.error = verifyResult.error?.message ?? 'OAuth token verification failed';
+        this.error = verifyResult.error?.message ?? msg('OAuth token verification failed');
         return;
       }
 
       const user = verifyResult.data.user;
       if (!targetAccountExists()) {
-        this.error = 'The Bitbucket account was removed before sign-in completed. Please sign in again.';
+        this.error = msg('The Bitbucket account was removed before sign-in completed. Please sign in again.');
         showToast(this.error, 'error');
         return;
       }
@@ -1405,7 +1407,7 @@ color: var(--text);
           // Deleted between the existence check and the write — don't leave an
           // orphaned credential behind for an account that no longer exists.
           await credentialService.deleteAccountToken('bitbucket', existingAccount.id);
-          this.error = 'The Bitbucket account was removed before sign-in completed. Please sign in again.';
+          this.error = msg('The Bitbucket account was removed before sign-in completed. Please sign in again.');
           showToast(this.error, 'error');
           return;
         }
@@ -1482,7 +1484,7 @@ color: var(--text);
         // they are looking at now.
         this.oauthState = { status: 'idle' };
         showToast(
-          user?.username ? `Connected Bitbucket account @${user.username}` : 'Connected Bitbucket account',
+          user?.username ? msg(str`Connected Bitbucket account @${user.username}`) : msg('Connected Bitbucket account'),
           'success'
         );
         return;
@@ -1500,7 +1502,7 @@ color: var(--text);
       // connection isn't a silent no-op.
       if (!wasOpen) {
         showToast(
-          user?.username ? `Connected Bitbucket account @${user.username}` : 'Connected Bitbucket account',
+          user?.username ? msg(str`Connected Bitbucket account @${user.username}`) : msg('Connected Bitbucket account'),
           'success'
         );
       }
@@ -1519,7 +1521,7 @@ color: var(--text);
         await credentialService.deleteAccountToken('bitbucket', targetAccountId);
       }
       if (invalidatedLoad && generation === this.loadGeneration) {
-        this.error = err instanceof Error ? err.message : 'Failed to complete OAuth';
+        this.error = err instanceof Error ? err.message : msg('Failed to complete OAuth');
       }
     } finally {
       this.finishAccountOp(invalidatedLoad ? generation : undefined);
@@ -1549,7 +1551,7 @@ color: var(--text);
       if (result.success && result.data) {
         this.createPrDescription = result.data.body;
       } else {
-        showToast(result.error?.message ?? 'Failed to generate description', 'error');
+        showToast(result.error?.message ?? msg('Failed to generate description'), 'error');
       }
     } finally {
       if (this.repositoryPath === repoPath && this.repoGeneration === repoGen) {
@@ -1570,8 +1572,8 @@ color: var(--text);
     };
 
     await this.runCreateOperation({
-      successMessage: 'Pull request created successfully',
-      failureMessage: 'Failed to create pull request',
+      successMessage: msg('Pull request created successfully'),
+      failureMessage: msg('Failed to create pull request'),
       getToken: (targetAccountId) => this.getActiveToken(targetAccountId),
       execute: (repo, token) =>
         gitService.createBitbucketPullRequest(
@@ -1601,8 +1603,8 @@ color: var(--text);
     };
 
     await this.runCreateOperation({
-      successMessage: 'Issue created successfully',
-      failureMessage: 'Failed to create issue',
+      successMessage: msg('Issue created successfully'),
+      failureMessage: msg('Failed to create issue'),
       getToken: (targetAccountId) => this.getActiveToken(targetAccountId),
       execute: (repo, token) =>
         gitService.createBitbucketIssue(
@@ -1634,8 +1636,8 @@ color: var(--text);
             <div class="user-login">@${user.username}</div>
           </div>
           <div class="connection-actions">
-            <button class="btn btn-danger" @click=${this.handleDisconnect} ?disabled=${this.isLoading}>Disconnect</button>
-            <button class="btn btn-danger-outline" @click=${this.handleDeleteIntegration} ?disabled=${this.isLoading}>Delete</button>
+            <button class="btn btn-danger" @click=${this.handleDisconnect} ?disabled=${this.isLoading}>${msg('Disconnect')}</button>
+            <button class="btn btn-danger-outline" @click=${this.handleDeleteIntegration} ?disabled=${this.isLoading}>${msg('Delete')}</button>
           </div>
         </div>
       `;
@@ -1653,14 +1655,14 @@ color: var(--text);
               @click=${() => this.authMethod = 'oauth'}
               ?disabled=${isOAuthPending}
             >
-              Sign in with Bitbucket
+              ${msg('Sign in with Bitbucket')}
             </button>
             <button
               class="btn ${this.authMethod === 'app-password' ? 'active' : ''}"
               @click=${() => this.authMethod = 'app-password'}
               ?disabled=${isOAuthPending}
             >
-              App Password
+              ${msg('App Password')}
             </button>
           </div>
         ` : ''}
@@ -1673,28 +1675,28 @@ color: var(--text);
           >
             ${isOAuthPending ? html`
               <div class="oauth-spinner"></div>
-              <span>${this.oauthState.status === 'exchanging' ? 'Completing sign in...' : 'Waiting for browser...'}</span>
+              <span>${this.oauthState.status === 'exchanging' ? msg('Completing sign in...') : msg('Waiting for browser...')}</span>
             ` : html`
               <svg viewBox="0 0 24 24" fill="currentColor">
                 <path d="M.778 1.213a.768.768 0 00-.768.892l3.263 19.81c.084.5.515.868 1.022.873H19.95a.772.772 0 00.77-.646l3.27-20.03a.768.768 0 00-.768-.891zM14.52 15.53H9.522L8.17 8.466h7.561z"/>
               </svg>
-              <span>Sign in with Bitbucket</span>
+              <span>${msg('Sign in with Bitbucket')}</span>
             `}
           </button>
 
           ${isOAuthPending ? html`
-            <button class="btn oauth-cancel" @click=${this.handleCancelOAuth}>Cancel</button>
+            <button class="btn oauth-cancel" @click=${this.handleCancelOAuth}>${msg('Cancel')}</button>
           ` : ''}
 
           ${this.oauthState.status === 'error' ? html`
             <div class="oauth-status error">${this.oauthState.error}</div>
           ` : ''}
 
-          <div class="oauth-divider">or</div>
+          <div class="oauth-divider">${msg('or')}</div>
         ` : ''}
 
         <div class="form-group">
-          <label>Bitbucket Username</label>
+          <label>${msg('Bitbucket Username')}</label>
           <input
             type="text"
             placeholder="your-username"
@@ -1704,7 +1706,7 @@ color: var(--text);
           />
         </div>
         <div class="form-group">
-          <label>App Password</label>
+          <label>${msg('App Password')}</label>
           <input
             type="password"
             placeholder="xxxx-xxxx-xxxx-xxxx"
@@ -1713,13 +1715,13 @@ color: var(--text);
             ?disabled=${isOAuthPending}
           />
           <span class="help-text">
-            Create an app password at
+            ${msg('Create an app password at')}
             <a
               class="help-link"
               href="https://bitbucket.org/account/settings/app-passwords/"
               @click=${handleExternalLink}
-            >Bitbucket Settings</a>
-            with <code>Repositories: Read/Write</code> and <code>Pull requests: Read/Write</code> permissions.
+            >${msg('Bitbucket Settings')}</a>
+            ${msg('with')} <code>Repositories: Read/Write</code> ${msg('and')} <code>Pull requests: Read/Write</code> ${msg('permissions.')}
           </span>
         </div>
         <div class="btn-row">
@@ -1729,7 +1731,7 @@ color: var(--text);
               @click=${this.handleDeleteIntegration}
               ?disabled=${this.isLoading}
             >
-              Delete Integration
+              ${msg('Delete Integration')}
             </button>
           ` : nothing}
           <button
@@ -1737,7 +1739,7 @@ color: var(--text);
             @click=${this.handleSaveCredentials}
             ?disabled=${this.isLoading || isOAuthPending || !this.usernameInput.trim() || !this.appPasswordInput.trim()}
           >
-            Connect with App Password
+            ${msg('Connect with App Password')}
           </button>
         </div>
       </div>
@@ -1746,7 +1748,7 @@ color: var(--text);
 
   private renderPullRequestsTab() {
     if (!this.connectionStatus?.connected) {
-      return this.renderNotConnected('pull requests');
+      return this.renderNotConnected(msg('pull requests'));
     }
 
     if (!this.detectedRepo) {
@@ -1756,16 +1758,16 @@ color: var(--text);
     return html`
       <div class="filter-row">
         <select class="filter-select" @change=${this.handlePrFilterChange}>
-          <option value="OPEN" ?selected=${this.prFilter === 'OPEN'}>Open</option>
-          <option value="MERGED" ?selected=${this.prFilter === 'MERGED'}>Merged</option>
-          <option value="DECLINED" ?selected=${this.prFilter === 'DECLINED'}>Declined</option>
+          <option value="OPEN" ?selected=${this.prFilter === 'OPEN'}>${msg('Open')}</option>
+          <option value="MERGED" ?selected=${this.prFilter === 'MERGED'}>${msg('Merged')}</option>
+          <option value="DECLINED" ?selected=${this.prFilter === 'DECLINED'}>${msg('Declined')}</option>
         </select>
         <button class="btn" @click=${() => this.activeTab = 'create-pr'}>
-          + New PR
+          ${msg('+ New PR')}
         </button>
       </div>
 
-      ${this.isLoading ? html`<div class="loading">Loading pull requests...</div>` : ''}
+      ${this.isLoading ? html`<div class="loading">${msg('Loading pull requests...')}</div>` : ''}
 
       ${!this.isLoading && this.pullRequests.length === 0 ? html`
         <div class="empty-state">
@@ -1774,7 +1776,7 @@ color: var(--text);
             <circle cx="6" cy="6" r="3"></circle>
             <path d="M6 21V9a9 9 0 0 0 9 9"></path>
           </svg>
-          <p>No ${this.prFilter.toLowerCase()} pull requests</p>
+          <p>${msg(str`No ${this.prFilter.toLowerCase()} pull requests`)}</p>
         </div>
       ` : ''}
 
@@ -1788,7 +1790,7 @@ color: var(--text);
                 <div class="pr-meta">
                   <span class="pr-state ${pr.state}">${pr.state}</span>
                   <span class="pr-branch">${pr.sourceBranch} → ${pr.destinationBranch}</span>
-                  <span>by ${pr.author.displayName}</span>
+                  <span>${msg(str`by ${pr.author.displayName}`)}</span>
                   <span>${this.formatDate(pr.createdOn)}</span>
                 </div>
               </div>
@@ -1796,10 +1798,10 @@ color: var(--text);
                 <button
                   class="btn pr-comments-toggle"
                   data-testid="pr-comments-toggle-${pr.id}"
-                  title="Review comments"
+                  title=${msg('Review comments')}
                   @click=${() => this.togglePrComments(pr.id)}
                 >
-                  Comments${this.prComments[pr.id] ? ` (${this.prComments[pr.id].length})` : ''}
+                  ${msg('Comments')}${this.prComments[pr.id] ? ` (${this.prComments[pr.id].length})` : ''}
                 </button>
               </div>
             </div>
@@ -1824,7 +1826,7 @@ color: var(--text);
 
   private renderIssuesTab() {
     if (!this.connectionStatus?.connected) {
-      return this.renderNotConnected('issues');
+      return this.renderNotConnected(msg('issues'));
     }
 
     if (!this.detectedRepo) {
@@ -1835,7 +1837,7 @@ color: var(--text);
       return html`
         <div class="filter-row">
           <button class="btn" @click=${() => this.activeTab = 'create-issue'}>
-            + New Issue
+            ${msg('+ New Issue')}
           </button>
         </div>
         <div class="empty-state">
@@ -1844,7 +1846,7 @@ color: var(--text);
             <line x1="12" y1="8" x2="12" y2="12"></line>
             <line x1="12" y1="16" x2="12.01" y2="16"></line>
           </svg>
-          <p>No issues found (or issue tracker not enabled)</p>
+          <p>${msg('No issues found (or issue tracker not enabled)')}</p>
         </div>
       `;
     }
@@ -1852,7 +1854,7 @@ color: var(--text);
     return html`
       <div class="filter-row">
         <button class="btn" @click=${() => this.activeTab = 'create-issue'}>
-          + New Issue
+          ${msg('+ New Issue')}
         </button>
       </div>
       <div class="issue-list">
@@ -1865,7 +1867,7 @@ color: var(--text);
                 <span class="issue-state ${issue.state}">${issue.state}</span>
                 <span class="issue-kind">${issue.kind}</span>
                 <span>${issue.priority}</span>
-                ${issue.reporter ? html`<span>by ${issue.reporter.displayName}</span>` : ''}
+                ${issue.reporter ? html`<span>${msg(str`by ${issue.reporter.displayName}`)}</span>` : ''}
                 <span>${this.formatDate(issue.createdOn)}</span>
               </div>
             </div>
@@ -1883,7 +1885,7 @@ color: var(--text);
 
   private renderPipelinesTab() {
     if (!this.connectionStatus?.connected) {
-      return this.renderNotConnected('pipelines');
+      return this.renderNotConnected(msg('pipelines'));
     }
 
     if (!this.detectedRepo) {
@@ -1896,7 +1898,7 @@ color: var(--text);
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M22 12h-4l-3 9L9 3l-3 9H2"></path>
           </svg>
-          <p>No pipelines found (or Pipelines not enabled)</p>
+          <p>${msg('No pipelines found (or Pipelines not enabled)')}</p>
         </div>
       `;
     }
@@ -1948,12 +1950,12 @@ color: var(--text);
     const query = state ? `?state=${encodeURIComponent(state)}` : '';
     return html`
       <p class="help-text capped-list-hint" style="text-align:center;padding-top:8px">
-        Showing the first ${limit} ${label}; more may exist.
+        ${msg(str`Showing the first ${limit} ${label}; more may exist.`)}
         <a
           class="help-link"
           href="https://bitbucket.org/${this.detectedRepo.workspace}/${this.detectedRepo.repoSlug}/${route}${query}"
           @click=${handleExternalLink}
-        >Open in Bitbucket</a> for the full list.
+        >${msg('Open in Bitbucket')}</a> ${msg('for the full list.')}
       </p>
     `;
   }
@@ -1962,35 +1964,35 @@ color: var(--text);
     return html`
       <div class="token-form">
         <div class="form-group">
-          <label>Title</label>
+          <label>${msg('Title')}</label>
           <input
             type="text"
-            placeholder="Pull request title"
+            placeholder=${msg('Pull request title')}
             .value=${this.createPrTitle}
             @input=${(e: Event) => this.createPrTitle = (e.target as HTMLInputElement).value}
           />
         </div>
         <div class="form-group">
           <div style="display:flex;align-items:center;justify-content:space-between">
-            <label>Description</label>
+            <label>${msg('Description')}</label>
             <button
               class="btn btn-sm"
               style="font-size:12px;padding:2px 8px;display:flex;align-items:center;gap:4px"
               @click=${this.handleGeneratePrDescription}
               ?disabled=${this.generatingPrDescription || !this.createPrSource || !this.createPrDestination}
-              title="Generate description using AI"
+              title=${msg('Generate description using AI')}
             >
-              ${this.generatingPrDescription ? 'Generating...' : html`<svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a3.5 3.5 0 0 0-3.5 3.5c0 1.193.603 2.26 1.5 2.898V9.5a1 1 0 0 0 .293.707l1 1a1 1 0 0 0 1.414 0l1-1A1 1 0 0 0 10 9.5V7.398A3.496 3.496 0 0 0 11.5 4.5 3.5 3.5 0 0 0 8 1z"/></svg> AI Generate`}
+              ${this.generatingPrDescription ? msg('Generating...') : html`<svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a3.5 3.5 0 0 0-3.5 3.5c0 1.193.603 2.26 1.5 2.898V9.5a1 1 0 0 0 .293.707l1 1a1 1 0 0 0 1.414 0l1-1A1 1 0 0 0 10 9.5V7.398A3.496 3.496 0 0 0 11.5 4.5 3.5 3.5 0 0 0 8 1z"/></svg> ${msg('AI Generate')}`}
             </button>
           </div>
           <textarea
-            placeholder="Describe your changes..."
+            placeholder=${msg('Describe your changes...')}
             .value=${this.createPrDescription}
             @input=${(e: Event) => this.createPrDescription = (e.target as HTMLTextAreaElement).value}
           ></textarea>
         </div>
         <div class="form-group">
-          <label>Source Branch</label>
+          <label>${msg('Source Branch')}</label>
           <input
             type="text"
             placeholder="feature/my-branch"
@@ -1999,7 +2001,7 @@ color: var(--text);
           />
         </div>
         <div class="form-group">
-          <label>Destination Branch</label>
+          <label>${msg('Destination Branch')}</label>
           <input
             type="text"
             placeholder="main"
@@ -2015,19 +2017,19 @@ color: var(--text);
               .checked=${this.createPrCloseSource}
               @change=${(e: Event) => this.createPrCloseSource = (e.target as HTMLInputElement).checked}
             />
-            <label for="pr-close-source">Close source branch after merge</label>
+            <label for="pr-close-source">${msg('Close source branch after merge')}</label>
           </div>
         </div>
         <div class="btn-row">
           <button class="btn" @click=${() => this.activeTab = 'pull-requests'}>
-            Cancel
+            ${msg('Cancel')}
           </button>
           <button
             class="btn btn-primary"
             @click=${this.handleCreatePr}
             ?disabled=${this.isLoading || !this.detectedRepo || !this.createPrTitle.trim() || !this.createPrSource.trim() || !this.createPrDestination.trim()}
           >
-            Create Pull Request
+            ${msg('Create Pull Request')}
           </button>
         </div>
       </div>
@@ -2038,32 +2040,32 @@ color: var(--text);
     return html`
       <div class="token-form">
         <div class="form-group">
-          <label>Title</label>
+          <label>${msg('Title')}</label>
           <input
             type="text"
-            placeholder="Issue title"
+            placeholder=${msg('Issue title')}
             .value=${this.createIssueTitle}
             @input=${(e: Event) => this.createIssueTitle = (e.target as HTMLInputElement).value}
           />
         </div>
         <div class="form-group">
-          <label>Description</label>
+          <label>${msg('Description')}</label>
           <textarea
-            placeholder="Describe the issue..."
+            placeholder=${msg('Describe the issue...')}
             .value=${this.createIssueContent}
             @input=${(e: Event) => this.createIssueContent = (e.target as HTMLTextAreaElement).value}
           ></textarea>
         </div>
         <div class="btn-row">
           <button class="btn" @click=${() => this.activeTab = 'issues'}>
-            Cancel
+            ${msg('Cancel')}
           </button>
           <button
             class="btn btn-primary"
             @click=${this.handleCreateIssue}
             ?disabled=${this.isLoading || !this.detectedRepo || !this.createIssueTitle.trim()}
           >
-            Create Issue
+            ${msg('Create Issue')}
           </button>
         </div>
       </div>
@@ -2076,7 +2078,7 @@ color: var(--text);
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"></path>
         </svg>
-        <p>Connect to Bitbucket to view ${feature}</p>
+        <p>${msg(str`Connect to Bitbucket to view ${feature}`)}</p>
       </div>
     `;
   }
@@ -2091,7 +2093,7 @@ color: var(--text);
         </svg>
         <div>
           <div class="repo-name">${this.detectedRepo.workspace}/${this.detectedRepo.repoSlug}</div>
-          <div class="repo-remote">via ${this.detectedRepo.remoteName}</div>
+          <div class="repo-remote">${msg('via')} ${this.detectedRepo.remoteName}</div>
         </div>
       </div>
     `;
@@ -2142,25 +2144,25 @@ color: var(--text);
               class="tab ${this.activeTab === 'connection' ? 'active' : ''}"
               @click=${() => this.activeTab = 'connection'}
             >
-              Connection
+              ${msg('Connection')}
             </button>
             <button
               class="tab ${this.activeTab === 'pull-requests' ? 'active' : ''}"
               @click=${() => { this.activeTab = 'pull-requests'; this.loadPullRequests(); }}
             >
-              Pull Requests
+              ${msg('Pull Requests')}
             </button>
             <button
               class="tab ${this.activeTab === 'issues' ? 'active' : ''}"
               @click=${() => { this.activeTab = 'issues'; this.loadIssues(); }}
             >
-              Issues
+              ${msg('Issues')}
             </button>
             <button
               class="tab ${this.activeTab === 'pipelines' ? 'active' : ''}"
               @click=${() => { this.activeTab = 'pipelines'; this.loadPipelines(); }}
             >
-              Pipelines
+              ${msg('Pipelines')}
             </button>
           </div>
 

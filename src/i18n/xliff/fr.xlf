@@ -14188,6 +14188,94 @@ Cette action est irréversible.</target>
   <source>• <x id="0" equiv-text="${s.branch}"/> → onto <x id="1" equiv-text="${s.onto}"/> (<x id="2" equiv-text="${s.commits}"/> commits)</source>
   <target>• <x id="0" equiv-text="${s.branch}"/> → vers <x id="1" equiv-text="${s.onto}"/> (<x id="2" equiv-text="${s.commits}"/> commits)</target>
 </trans-unit>
+<trans-unit id="sacd7f50b0e28ef5e">
+  <source>Bitbucket sign-in failed</source>
+  <target>Échec de la connexion à Bitbucket</target>
+</trans-unit>
+<trans-unit id="s41713f7ac9da07cf">
+  <source>Failed to detect Bitbucket repository</source>
+  <target>Échec de la détection du dépôt Bitbucket</target>
+</trans-unit>
+<trans-unit id="s0dc79594157ed128">
+  <source>Failed to save credentials</source>
+  <target>Échec de l’enregistrement des identifiants</target>
+</trans-unit>
+<trans-unit id="sdb41894a6bee16fe">
+  <source>Failed to connect. Please check your credentials.</source>
+  <target>Échec de la connexion. Veuillez vérifier vos identifiants.</target>
+</trans-unit>
+<trans-unit id="se1dec34e81a50912">
+  <source>Bitbucket OAuth is not configured. Please use an App Password.</source>
+  <target>L’OAuth Bitbucket n’est pas configuré. Veuillez utiliser un mot de passe d’application.</target>
+</trans-unit>
+<trans-unit id="sfbf7da522c72b436">
+  <source>The Bitbucket account was removed before sign-in completed. Please sign in again.</source>
+  <target>Le compte Bitbucket a été supprimé avant la fin de la connexion. Veuillez vous reconnecter.</target>
+</trans-unit>
+<trans-unit id="sbb8b69664021e918">
+  <source>Connected Bitbucket account @<x id="0" equiv-text="${user.username}"/></source>
+  <target>Compte Bitbucket connecté @<x id="0" equiv-text="${user.username}"/></target>
+</trans-unit>
+<trans-unit id="s56b67b588525f946">
+  <source>Connected Bitbucket account</source>
+  <target>Compte Bitbucket connecté</target>
+</trans-unit>
+<trans-unit id="sa9bbbab68c6edca4">
+  <source>Sign in with Bitbucket</source>
+  <target>Se connecter avec Bitbucket</target>
+</trans-unit>
+<trans-unit id="sb4f03b0da845a465">
+  <source>App Password</source>
+  <target>Mot de passe d’application</target>
+</trans-unit>
+<trans-unit id="s9669aef7e6d6594e">
+  <source>Bitbucket Username</source>
+  <target>Nom d’utilisateur Bitbucket</target>
+</trans-unit>
+<trans-unit id="sf9356a5c70843575">
+  <source>Create an app password at</source>
+  <target>Créez un mot de passe d’application sur</target>
+</trans-unit>
+<trans-unit id="sbfaaa928748dadcf">
+  <source>Bitbucket Settings</source>
+  <target>Paramètres Bitbucket</target>
+</trans-unit>
+<trans-unit id="s3d75e03631a3a497">
+  <source>permissions.</source>
+  <target>comme autorisations.</target>
+</trans-unit>
+<trans-unit id="scbbcdf5742d31911">
+  <source>Connect with App Password</source>
+  <target>Se connecter avec un mot de passe d’application</target>
+</trans-unit>
+<trans-unit id="s9b6901ac422f46a7">
+  <source>Declined</source>
+  <target>Refusé</target>
+</trans-unit>
+<trans-unit id="s723133dfd7b8da97">
+  <source>No issues found (or issue tracker not enabled)</source>
+  <target>Aucun problème trouvé (ou le suivi de problèmes n’est pas activé)</target>
+</trans-unit>
+<trans-unit id="se897b8f1aaae4432">
+  <source>No pipelines found (or Pipelines not enabled)</source>
+  <target>Aucun pipeline trouvé (ou Pipelines n’est pas activé)</target>
+</trans-unit>
+<trans-unit id="s961d1486340e4c59">
+  <source>Open in Bitbucket</source>
+  <target>Ouvrir dans Bitbucket</target>
+</trans-unit>
+<trans-unit id="se3d9f839aa0e7fed">
+  <source>Destination Branch</source>
+  <target>Branche cible</target>
+</trans-unit>
+<trans-unit id="s39f74ed22bc973ea">
+  <source>Close source branch after merge</source>
+  <target>Fermer la branche source après la fusion</target>
+</trans-unit>
+<trans-unit id="s958cad69395d23fb">
+  <source>Connect to Bitbucket to view <x id="0" equiv-text="${feature}"/></source>
+  <target>Connectez-vous à Bitbucket pour afficher <x id="0" equiv-text="${feature}"/></target>
+</trans-unit>
 </body>
 </file>
 </xliff>
