@@ -421,7 +421,9 @@ export class UiDescribeDialog extends LitElement {
         <span class="field-value">
           ${distance === 0
             ? msg('On the tag exactly')
-            : msg(str`${distance} commit${distance === 1 ? '' : 's'}`)}
+            : distance === 1
+              ? msg(str`${distance} commit`)
+              : msg(str`${distance} commits`)}
         </span>
 
         <span class="field-label">${msg('Commit')}</span>

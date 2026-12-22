@@ -614,7 +614,9 @@ export class UiExportImportDialog extends LitElement {
       if (result.success) {
         const files = result.data ?? [];
         showToast(
-          msg(str`Wrote ${files.length} patch file${files.length === 1 ? '' : 's'} to ${dir}`),
+          files.length === 1
+            ? msg(str`Wrote ${files.length} patch file to ${dir}`)
+            : msg(str`Wrote ${files.length} patch files to ${dir}`),
           'success',
         );
         this.close();
@@ -820,7 +822,7 @@ export class UiExportImportDialog extends LitElement {
       if (result.success) {
         const refs = result.data ?? [];
         showToast(
-          msg(str`Imported ${refs.length} ref${refs.length === 1 ? '' : 's'}`),
+          refs.length === 1 ? msg(str`Imported ${refs.length} ref`) : msg(str`Imported ${refs.length} refs`),
           'success',
         );
         this.dispatchEvent(
@@ -900,7 +902,9 @@ export class UiExportImportDialog extends LitElement {
           ? html`<div class="empty">${msg('Reading the tree…')}</div>`
           : html`
               <div class="hint" data-testid="archive-file-count">
-                ${msg(str`${this.previewFiles.length} file${this.previewFiles.length === 1 ? '' : 's'}`)}
+                ${this.previewFiles.length === 1
+                  ? msg(str`${this.previewFiles.length} file`)
+                  : msg(str`${this.previewFiles.length} files`)}
               </div>
               <div class="list">
                 ${shown.length === 0

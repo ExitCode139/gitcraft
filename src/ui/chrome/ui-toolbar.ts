@@ -626,7 +626,9 @@ export class UiToolbar extends LitElement {
         count: behind,
         label:
           behind > 0
-            ? msg(str`Pull ${behind} incoming commit${behind === 1 ? '' : 's'} into ${branch} (${shortcut})`)
+            ? behind === 1
+              ? msg(str`Pull ${behind} incoming commit into ${branch} (${shortcut})`)
+              : msg(str`Pull ${behind} incoming commits into ${branch} (${shortcut})`)
             : msg(str`Pull from remote — nothing to pull right now (${shortcut})`),
       };
     }
@@ -647,7 +649,9 @@ export class UiToolbar extends LitElement {
       count: ahead,
       label:
         ahead > 0
-          ? msg(str`Push ${ahead} local commit${ahead === 1 ? '' : 's'} from ${branch} (${shortcut})`)
+          ? ahead === 1
+            ? msg(str`Push ${ahead} local commit from ${branch} (${shortcut})`)
+            : msg(str`Push ${ahead} local commits from ${branch} (${shortcut})`)
           : msg(str`Push to remote — nothing to push (${shortcut})`),
     };
   }

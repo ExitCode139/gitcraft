@@ -1348,11 +1348,11 @@ export class UiCommitDetails extends LitElement {
     if (days > 30) {
       return this.formatDate(timestamp);
     } else if (days > 0) {
-      return msg(str`${days} day${days > 1 ? 's' : ''} ago`);
+      return days > 1 ? msg(str`${days} days ago`) : msg(str`${days} day ago`);
     } else if (hours > 0) {
-      return msg(str`${hours} hour${hours > 1 ? 's' : ''} ago`);
+      return hours > 1 ? msg(str`${hours} hours ago`) : msg(str`${hours} hour ago`);
     } else if (minutes > 0) {
-      return msg(str`${minutes} minute${minutes > 1 ? 's' : ''} ago`);
+      return minutes > 1 ? msg(str`${minutes} minutes ago`) : msg(str`${minutes} minute ago`);
     } else {
       return msg('just now');
     }
@@ -1713,7 +1713,7 @@ export class UiCommitDetails extends LitElement {
         aria-expanded=${this.showNotesOverview ? 'true' : 'false'}
         @click=${this.toggleNotesOverview}
       >
-        ${this.showNotesOverview ? msg('Hide') : msg('Show')} ${msg(str`all ${count} note${count === 1 ? '' : 's'} in this ref`)}
+        ${this.showNotesOverview ? msg('Hide') : msg('Show')} ${count === 1 ? msg(str`all ${count} note in this ref`) : msg(str`all ${count} notes in this ref`)}
       </button>
       ${this.showNotesOverview
         ? html`
@@ -2000,7 +2000,7 @@ export class UiCommitDetails extends LitElement {
           ? html`
               <div class="section">
                 <div class="section-title">
-                  ${msg(str`Parent${this.commit.parentIds.length > 1 ? 's' : ''}`)}
+                  ${this.commit.parentIds.length > 1 ? msg(str`Parents`) : msg(str`Parent`)}
                 </div>
                 <div class="parents">
                   ${this.commit.parentIds.map(

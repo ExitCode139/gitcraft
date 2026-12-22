@@ -2584,7 +2584,7 @@ export class UiGitHubDialog extends UiProviderDialogBase<
                 <span>${msg(str`by ${release.author.login}`)}</span>
                 <span>${this.formatDate(release.createdAt)}</span>
                 ${release.assetsCount > 0 ? html`
-                  <span>${msg(str`${release.assetsCount} asset${release.assetsCount !== 1 ? 's' : ''}`)}</span>
+                  <span>${release.assetsCount !== 1 ? msg(str`${release.assetsCount} assets`) : msg(str`${release.assetsCount} asset`)}</span>
                 ` : ''}
               </div>
             </div>

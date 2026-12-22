@@ -1314,7 +1314,9 @@ export class UiInteractiveRebaseDialog extends LitElement {
               ${msg('Rebasing current branch onto')} <strong>${this.onto}</strong>
               ${this.commits.length > 0 ? html`
                 <span class="commit-count">
-                  ${msg(str`(${this.commits.length} commit${this.commits.length !== 1 ? 's' : ''})`)}
+                  ${this.commits.length !== 1
+                    ? msg(str`(${this.commits.length} commits)`)
+                    : msg(str`(${this.commits.length} commit)`)}
                 </span>
               ` : nothing}
             </div>

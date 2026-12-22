@@ -502,7 +502,9 @@ export class UiBranchesReview extends LitElement {
       ${commitsAhead.length > 0
         ? html`
             <div class="section-title">
-              ${msg(str`${commitsAhead.length} commit${commitsAhead.length === 1 ? '' : 's'} only on ${c.compareRef}`)}
+              ${commitsAhead.length === 1
+                ? msg(str`${commitsAhead.length} commit only on ${c.compareRef}`)
+                : msg(str`${commitsAhead.length} commits only on ${c.compareRef}`)}
             </div>
             <div class="list" data-testid="commits-ahead">
               ${commitsAhead.map((commit) => this.renderCommitRow(commit))}
@@ -513,7 +515,9 @@ export class UiBranchesReview extends LitElement {
       ${commitsBehind.length > 0
         ? html`
             <div class="section-title">
-              ${msg(str`${commitsBehind.length} commit${commitsBehind.length === 1 ? '' : 's'} only on ${c.baseRef}`)}
+              ${commitsBehind.length === 1
+                ? msg(str`${commitsBehind.length} commit only on ${c.baseRef}`)
+                : msg(str`${commitsBehind.length} commits only on ${c.baseRef}`)}
             </div>
             <div class="list" data-testid="commits-behind">
               ${commitsBehind.map((commit) => this.renderCommitRow(commit))}

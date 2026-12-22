@@ -73,7 +73,7 @@ export async function checkPushGuardrail(repoPath: string, branchOverride?: stri
   }
 
   const count = scan.findings.length;
-  const what = msg(str`${count} possible secret${count === 1 ? '' : 's'}`);
+  const what = count === 1 ? msg(str`${count} possible secret`) : msg(str`${count} possible secrets`);
   const lines = describeFindings(scan).join('\n');
   if (blocking) {
     showToast(

@@ -29,7 +29,6 @@ export function discardConfirmCopy(
   const untracked = files.filter((f) => f.status === 'untracked').length;
   const tracked = files.length - untracked;
   const where = scope ? msg(str` in "${scope}"`) : '';
-  const plural = (n: number) => (n === 1 ? '' : 's');
 
   if (files.length === 1) {
     return untracked === 1
@@ -46,20 +45,33 @@ export function discardConfirmCopy(
   if (untracked === 0) {
     return {
       title: msg('Discard Changes'),
-      message: msg(str`Discard changes to ${tracked} file${plural(tracked)}${where}? This cannot be undone.`),
+      message:
+        tracked === 1
+          ? msg(str`Discard changes to ${tracked} file${where}? This cannot be undone.`)
+          : msg(str`Discard changes to ${tracked} files${where}? This cannot be undone.`),
     };
   }
 
   if (tracked === 0) {
     return {
       title: msg('Delete Untracked Files'),
-      message: msg(str`Permanently delete ${untracked} untracked file${plural(untracked)}${where}? They are not in Git and cannot be recovered.`),
+      message:
+        untracked === 1
+          ? msg(str`Permanently delete ${untracked} untracked file${where}? They are not in Git and cannot be recovered.`)
+          : msg(str`Permanently delete ${untracked} untracked files${where}? They are not in Git and cannot be recovered.`),
     };
   }
 
   return {
     title: msg('Discard Changes'),
-    message: msg(str`Discard changes to ${tracked} file${plural(tracked)} and permanently delete ${untracked} untracked file${plural(untracked)}${where}? This cannot be undone.`),
+    message:
+      tracked === 1
+        ? untracked === 1
+          ? msg(str`Discard changes to ${tracked} file and permanently delete ${untracked} untracked file${where}? This cannot be undone.`)
+          : msg(str`Discard changes to ${tracked} file and permanently delete ${untracked} untracked files${where}? This cannot be undone.`)
+        : untracked === 1
+          ? msg(str`Discard changes to ${tracked} files and permanently delete ${untracked} untracked file${where}? This cannot be undone.`)
+          : msg(str`Discard changes to ${tracked} files and permanently delete ${untracked} untracked files${where}? This cannot be undone.`),
   };
 }
 

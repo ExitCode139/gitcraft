@@ -1584,10 +1584,10 @@ export class UiProfileManagerDialog extends LitElement {
                 <div class="profile-email">${profile.gitName} &lt;${profile.gitEmail}&gt;</div>
                 <div class="profile-meta">
                   ${Object.keys(profile.defaultAccounts).length > 0
-                    ? html`<span>${msg(str`${Object.keys(profile.defaultAccounts).length} default account${Object.keys(profile.defaultAccounts).length > 1 ? 's' : ''}`)}</span>`
+                    ? html`<span>${Object.keys(profile.defaultAccounts).length > 1 ? msg(str`${Object.keys(profile.defaultAccounts).length} default accounts`) : msg(str`${Object.keys(profile.defaultAccounts).length} default account`)}</span>`
                     : nothing}
                   ${profile.urlPatterns.length > 0
-                    ? html`<span>· ${msg(str`${profile.urlPatterns.length} pattern${profile.urlPatterns.length > 1 ? 's' : ''}`)}</span>`
+                    ? html`<span>· ${profile.urlPatterns.length > 1 ? msg(str`${profile.urlPatterns.length} patterns`) : msg(str`${profile.urlPatterns.length} pattern`)}</span>`
                     : nothing}
                 </div>
               </div>

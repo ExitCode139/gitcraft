@@ -1045,7 +1045,10 @@ export class UiCommitList extends LitElement {
           });
         } else if (data?.success) {
           this.notify({
-            message: msg(str`Reordered ${data.reorderedCount} commit${data.reorderedCount === 1 ? '' : 's'}`),
+            message:
+              data.reorderedCount === 1
+                ? msg(str`Reordered ${data.reorderedCount} commit`)
+                : msg(str`Reordered ${data.reorderedCount} commits`),
             type: 'success',
           });
         } else {
@@ -1163,7 +1166,9 @@ export class UiCommitList extends LitElement {
         <span class="vh-title">${msg('History')}</span>
         <span class="vh-sub">
           ${this.hasCompletedLoad && !this.error
-            ? msg(str`${visible.length} commit${visible.length === 1 ? '' : 's'}`)
+            ? visible.length === 1
+              ? msg(str`${visible.length} commit`)
+              : msg(str`${visible.length} commits`)
             : ''}
         </span>
       </div>

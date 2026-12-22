@@ -386,7 +386,13 @@ export class UiChangeFeedDialog extends UiRepoScopedDialogBase {
   }
 
   private renderFile(file: FeedFile) {
-    const tag = file.isNew ? msg('new file') : file.isDeleted ? msg('deleted') : msg(str`${file.hunks.length} change${file.hunks.length === 1 ? '' : 's'}`);
+    const tag = file.isNew
+      ? msg('new file')
+      : file.isDeleted
+        ? msg('deleted')
+        : file.hunks.length === 1
+          ? msg(str`${file.hunks.length} change`)
+          : msg(str`${file.hunks.length} changes`);
     const wholeFile = file.isNew || file.isDeleted || file.hunks.length === 0;
     return html`
       <section class="file" data-file=${file.path}>

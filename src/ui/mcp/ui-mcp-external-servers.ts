@@ -263,7 +263,12 @@ export class UiMcpExternalServers extends LitElement {
     const next = new Map(this.tools);
     next.set(server.id, result.data);
     this.tools = next;
-    showToast(msg(str`${server.name} is reachable: ${result.data.length} tool${result.data.length === 1 ? '' : 's'}`), 'success');
+    showToast(
+      result.data.length === 1
+        ? msg(str`${server.name} is reachable: ${result.data.length} tool`)
+        : msg(str`${server.name} is reachable: ${result.data.length} tools`),
+      'success',
+    );
   }
 
   private async showPreview(server: ExternalMcpServer): Promise<void> {

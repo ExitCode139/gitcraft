@@ -2413,8 +2413,8 @@ export class UiBranchList extends LitElement {
 
     return html`
       <span class="ahead-behind">
-        ${ahead > 0 ? html`<span class="ahead" title=${msg(str`${ahead} commit${ahead > 1 ? 's' : ''} ahead of remote`)}>↑${ahead}</span>` : nothing}
-        ${behind > 0 ? html`<span class="behind" title=${msg(str`${behind} commit${behind > 1 ? 's' : ''} behind remote`)}>↓${behind}</span>` : nothing}
+        ${ahead > 0 ? html`<span class="ahead" title=${ahead > 1 ? msg(str`${ahead} commits ahead of remote`) : msg(str`${ahead} commit ahead of remote`)}>↑${ahead}</span>` : nothing}
+        ${behind > 0 ? html`<span class="behind" title=${behind > 1 ? msg(str`${behind} commits behind remote`) : msg(str`${behind} commit behind remote`)}>↓${behind}</span>` : nothing}
       </span>
     `;
   }
@@ -2450,7 +2450,7 @@ export class UiBranchList extends LitElement {
       const daysAgo = Math.floor((Date.now() / 1000 - lastCommit) / (24 * 60 * 60));
       const months = Math.floor(daysAgo / 30);
       if (months >= 1) {
-        title = msg(str`Last commit ${months} month${months > 1 ? 's' : ''} ago`);
+        title = months > 1 ? msg(str`Last commit ${months} months ago`) : msg(str`Last commit ${months} month ago`);
       } else {
         title = msg(str`Last commit ${daysAgo} days ago`);
       }
@@ -3223,11 +3223,11 @@ export class UiBranchList extends LitElement {
                 >
                   ${this.renderBranchIcon(entry.isHead)}
                   <span class="branch-name">${entry.name}</span>
-                  <span class="stack-ahead" title=${msg(str`${entry.ahead} commit${entry.ahead === 1 ? '' : 's'} on top of ${entry.parent}`)}>+${entry.ahead}</span>
+                  <span class="stack-ahead" title=${entry.ahead === 1 ? msg(str`${entry.ahead} commit on top of ${entry.parent}`) : msg(str`${entry.ahead} commits on top of ${entry.parent}`)}>+${entry.ahead}</span>
                   ${entry.parentMissing ? html`
                     <span class="stack-badge warning">${msg('parent missing')}</span>
                   ` : entry.behind > 0 ? html`
-                    <span class="stack-badge" title=${msg(str`${entry.parent} has ${entry.behind} commit${entry.behind === 1 ? '' : 's'} this branch does not`)}>${msg('needs restack')}</span>
+                    <span class="stack-badge" title=${entry.behind === 1 ? msg(str`${entry.parent} has ${entry.behind} commit this branch does not`) : msg(str`${entry.parent} has ${entry.behind} commits this branch does not`)}>${msg('needs restack')}</span>
                   ` : nothing}
                 </li>
               `;

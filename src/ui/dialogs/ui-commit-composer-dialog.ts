@@ -261,7 +261,9 @@ export class UiCommitComposerDialog extends UiRepoScopedDialogBase {
       this.applied = { branch: result.data.branch, commits: this.groups.length };
       this.dispatchRepoEvent('recompose-applied', repoPath);
       showToast(
-        msg(str`Recomposed ${result.data.branch} into ${this.groups.length} commit${this.groups.length === 1 ? '' : 's'}`),
+        this.groups.length === 1
+          ? msg(str`Recomposed ${result.data.branch} into ${this.groups.length} commit`)
+          : msg(str`Recomposed ${result.data.branch} into ${this.groups.length} commits`),
         'success',
         8000,
         { label: msg('Undo'), callback: () => void this.undo() },
@@ -329,11 +331,11 @@ export class UiCommitComposerDialog extends UiRepoScopedDialogBase {
     if (!s) return nothing;
     return s.mode === 'range'
       ? html`
-          <h4>${msg(str`Now: ${s.commits.length} commit${s.commits.length === 1 ? '' : 's'} on ${s.branch}`)}</h4>
+          <h4>${s.commits.length === 1 ? msg(str`Now: ${s.commits.length} commit on ${s.branch}`) : msg(str`Now: ${s.commits.length} commits on ${s.branch}`)}</h4>
           <ol class="before">${s.commits.map((c) => html`<li title=${c.files.join('\n')}>${c.summary || c.oid.slice(0, 7)}</li>`)}</ol>
         `
       : html`
-          <h4>${msg(str`Now: ${s.files.length} uncommitted file${s.files.length === 1 ? '' : 's'}`)}</h4>
+          <h4>${s.files.length === 1 ? msg(str`Now: ${s.files.length} uncommitted file`) : msg(str`Now: ${s.files.length} uncommitted files`)}</h4>
           <ul class="files">${s.files.map((f) => html`<li><span>${f.path}</span>${f.status}</li>`)}</ul>
         `;
   }
@@ -343,7 +345,7 @@ export class UiCommitComposerDialog extends UiRepoScopedDialogBase {
     if (!s) return nothing;
     const left = unassignedFiles(s, this.groups);
     return html`
-      <h4>${msg(str`After: ${this.groups.length} commit${this.groups.length === 1 ? '' : 's'}`)}</h4>
+      <h4>${this.groups.length === 1 ? msg(str`After: ${this.groups.length} commit`) : msg(str`After: ${this.groups.length} commits`)}</h4>
       ${this.groups.map((g, i) => html`
         <div class="group" data-group=${i}>
           <div class="group-head">
@@ -405,7 +407,9 @@ export class UiCommitComposerDialog extends UiRepoScopedDialogBase {
 
           ${this.applied ? html`
             <div class="notice" role="status">
-              ${msg(str`Recomposed ${this.applied.branch} into ${this.applied.commits} commit${this.applied.commits === 1 ? '' : 's'}.`)}
+              ${this.applied.commits === 1
+                ? msg(str`Recomposed ${this.applied.branch} into ${this.applied.commits} commit.`)
+                : msg(str`Recomposed ${this.applied.branch} into ${this.applied.commits} commits.`)}
               <button class="btn btn-sm btn-secondary" data-action="undo" @click=${() => void this.undo()}>${msg('Undo')}</button>
             </div>
           ` : nothing}

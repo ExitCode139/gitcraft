@@ -1652,7 +1652,9 @@ export class UiConflictResolutionDialog extends LitElement {
               ${msg(str`Resolve ${this.getOperationTitle()} Conflicts`)}
             </div>
             <div class="header-subtitle">
-              ${msg(str`${this.resolvedCount} of ${this.totalCount} file${this.totalCount === 1 ? '' : 's'} resolved${this.repositoryName ? ` · ${this.repositoryName}` : ''}`)}
+              ${this.totalCount === 1
+                ? msg(str`${this.resolvedCount} of ${this.totalCount} file resolved${this.repositoryName ? ` · ${this.repositoryName}` : ''}`)
+                : msg(str`${this.resolvedCount} of ${this.totalCount} files resolved${this.repositoryName ? ` · ${this.repositoryName}` : ''}`)}
             </div>
           </div>
           <div class="header-actions">

@@ -158,10 +158,24 @@ export function summarizeStackSync(outcomes: StackPrOutcome[], noun: string): { 
   const created = count('create');
   const retargeted = count('retarget');
   const refreshed = count('refresh');
-  const plural = (n: number) => `${n} ${noun}${n === 1 ? '' : 's'}`;
-  if (created) parts.push(msg(str`created ${plural(created)}`));
-  if (retargeted) parts.push(msg(str`retargeted ${plural(retargeted)}`));
-  if (refreshed) parts.push(msg(str`updated ${plural(refreshed)}`));
+  if (created)
+    parts.push(
+      created === 1
+        ? msg(str`created ${created} ${noun}`)
+        : msg(str`created ${created} ${noun}s`),
+    );
+  if (retargeted)
+    parts.push(
+      retargeted === 1
+        ? msg(str`retargeted ${retargeted} ${noun}`)
+        : msg(str`retargeted ${retargeted} ${noun}s`),
+    );
+  if (refreshed)
+    parts.push(
+      refreshed === 1
+        ? msg(str`updated ${refreshed} ${noun}`)
+        : msg(str`updated ${refreshed} ${noun}s`),
+    );
   if (skipped.length) parts.push(msg(str`skipped ${skipped.map((o) => `${o.branch} (${o.error})`).join(', ')}`));
   if (failed.length) parts.push(msg(str`failed: ${failed.map((o) => `${o.branch}: ${o.error}`).join('; ')}`));
   const text = parts.length ? parts.join(', ') : msg('nothing to do');

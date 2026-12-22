@@ -574,7 +574,9 @@ export class UiCleanDialog extends UiRepoScopedDialogBase {
     // not a confirmation.
     const confirmedDelete = await showConfirm(
       msg('Delete Untracked Files'),
-      msg(str`Permanently delete ${paths.length} item${paths.length === 1 ? '' : 's'}? They are not in Git and cannot be recovered.`),
+      paths.length === 1
+        ? msg(str`Permanently delete ${paths.length} item? They are not in Git and cannot be recovered.`)
+        : msg(str`Permanently delete ${paths.length} items? They are not in Git and cannot be recovered.`),
       'warning'
     );
     if (!confirmedDelete) {
@@ -617,7 +619,9 @@ export class UiCleanDialog extends UiRepoScopedDialogBase {
         showToast(
           shortfall > 0
             ? msg(str`Deleted ${removed} of ${paths.length} items — ${shortfall} could not be removed`)
-            : msg(str`Deleted ${removed} item${removed === 1 ? '' : 's'}`),
+            : removed === 1
+              ? msg(str`Deleted ${removed} item`)
+              : msg(str`Deleted ${removed} items`),
           shortfall > 0 ? 'warning' : 'success'
         );
 

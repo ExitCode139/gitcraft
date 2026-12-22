@@ -3160,7 +3160,7 @@ export class UiDiffView extends CodeRenderMixin(LitElement) {
 
     return html`
       <div class="selection-actions">
-        <span class="selection-info">${msg(str`${this.selectedLines.size} line${this.selectedLines.size !== 1 ? 's' : ''} selected`)}</span>
+        <span class="selection-info">${this.selectedLines.size !== 1 ? msg(str`${this.selectedLines.size} lines selected`) : msg(str`${this.selectedLines.size} line selected`)}</span>
         <button class="selection-btn" @click=${this.clearLineSelection}>
           ${msg('Clear')}
         </button>

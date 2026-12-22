@@ -303,7 +303,9 @@ export class UiAgentSessionsDialog extends UiRepoScopedDialogBase {
   private renderChanged(s: AgentSession): string {
     if (s.changedFiles === null) return msg('changes unknown');
     if (s.changedFiles === 0) return msg('no uncommitted changes');
-    return msg(str`${s.changedFiles} changed file${s.changedFiles === 1 ? '' : 's'}`);
+    return s.changedFiles === 1
+      ? msg(str`${s.changedFiles} changed file`)
+      : msg(str`${s.changedFiles} changed files`);
   }
 
   private renderSession(s: AgentSession) {

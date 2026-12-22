@@ -1,8 +1,6 @@
 import { msg, str } from '@lit/localize';
 import type { RestackPlan } from '../types/git.types.ts';
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-
 /** The first conflict in a plan, as a sentence, or null when it applies cleanly. */
 export function restackConflictMessage(plan: RestackPlan): string | null {
   const step = plan.steps.find((s) => s.status === 'conflict');
@@ -18,7 +16,11 @@ export function restackSummaryLines(plan: RestackPlan): string[] {
   return plan.steps.flatMap((s) => {
     switch (s.status) {
       case 'restacked':
-        return [msg(str`• ${s.branch} → onto ${s.onto} (${plural(s.commits, 'commit')})`)];
+        return [
+          s.commits === 1
+            ? msg(str`• ${s.branch} → onto ${s.onto} (${s.commits} commit)`)
+            : msg(str`• ${s.branch} → onto ${s.onto} (${s.commits} commits)`),
+        ];
       case 'merged':
         return [msg(str`• ${s.branch} is already merged into ${s.onto} — skipped; branches above it move onto ${s.onto}`)];
       default:

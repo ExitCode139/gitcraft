@@ -796,9 +796,13 @@ export class UiBisectDialog extends UiRepoScopedDialogBase {
       const confirmed = await showConfirm(
         msg('Abort Bisect'),
         stepsTaken > 0
-          ? msg(
-              str`End this bisect and discard the ${stepsTaken} step${stepsTaken === 1 ? '' : 's'} already narrowed down? The original HEAD is checked back out; the search itself is not recorded anywhere and would have to be repeated.`,
-            )
+          ? stepsTaken === 1
+            ? msg(
+                str`End this bisect and discard the ${stepsTaken} step already narrowed down? The original HEAD is checked back out; the search itself is not recorded anywhere and would have to be repeated.`,
+              )
+            : msg(
+                str`End this bisect and discard the ${stepsTaken} steps already narrowed down? The original HEAD is checked back out; the search itself is not recorded anywhere and would have to be repeated.`,
+              )
           : msg('End this bisect? The original HEAD is checked back out.'),
         'warning'
       );

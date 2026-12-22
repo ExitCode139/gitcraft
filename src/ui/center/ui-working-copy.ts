@@ -575,7 +575,9 @@ export class UiWorkingCopy extends LitElement {
     const conflicted = this.entries.filter((e) => !e.isStaged && e.isConflicted);
     if (conflicted.length > 0) {
       showToast(
-        msg(str`${conflicted.length} conflicted file${conflicted.length === 1 ? '' : 's'} skipped — resolve ${conflicted.length === 1 ? msg('it') : msg('them')} in the merge editor first`),
+        conflicted.length === 1
+          ? msg(str`${conflicted.length} conflicted file skipped — resolve ${conflicted.length === 1 ? msg('it') : msg('them')} in the merge editor first`)
+          : msg(str`${conflicted.length} conflicted files skipped — resolve ${conflicted.length === 1 ? msg('it') : msg('them')} in the merge editor first`),
         'warning'
       );
     }

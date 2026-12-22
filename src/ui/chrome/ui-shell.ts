@@ -5497,7 +5497,9 @@ export class AppShell extends LitElement {
   }): void => {
     const repoName = event.repoPath.split(/[\\/]/).filter(Boolean).pop() || event.repoPath;
     showToast(
-      msg(str`${repoName}: remote has ${event.behind} new commit${event.behind !== 1 ? 's' : ''} available`),
+      event.behind !== 1
+        ? msg(str`${repoName}: remote has ${event.behind} new commits available`)
+        : msg(str`${repoName}: remote has ${event.behind} new commit available`),
       'info',
       5000,
     );

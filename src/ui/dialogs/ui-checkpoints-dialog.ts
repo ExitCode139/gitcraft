@@ -543,7 +543,7 @@ export class UiCheckpointsDialog extends UiRepoScopedDialogBase {
                   <span class="label">${cp.label}</span>
                   <span class="meta">
                     ${timeAgo(cp.createdAt)}
-                    · ${cp.filesChanged} ${msg(str`file${cp.filesChanged === 1 ? '' : 's'}`)}
+                    · ${cp.filesChanged} ${cp.filesChanged === 1 ? msg('file') : msg('files')}
                     ${cp.branch ? html` · ${msg('on')} ${cp.branch}` : nothing}
                     ${cp.sessionId ? html` · ${msg('agent')} <span class="session">${cp.sessionId}</span>` : nothing}
                   </span>

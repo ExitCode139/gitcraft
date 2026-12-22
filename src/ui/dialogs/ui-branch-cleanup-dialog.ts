@@ -1063,20 +1063,29 @@ export class UiBranchCleanupDialog extends LitElement {
     if (isGone) {
       return {
         risk: 'danger',
-        riskReason: msg(str`Remote deleted with ${ahead} unpushed commit${ahead !== 1 ? 's' : ''}`),
+        riskReason:
+          ahead !== 1
+            ? msg(str`Remote deleted with ${ahead} unpushed commits`)
+            : msg(str`Remote deleted with ${ahead} unpushed commit`),
       };
     }
 
     if (isRemote) {
       return {
         risk: 'warning',
-        riskReason: msg(str`Has ${ahead} unmerged commit${ahead !== 1 ? 's' : ''} on remote`),
+        riskReason:
+          ahead !== 1
+            ? msg(str`Has ${ahead} unmerged commits on remote`)
+            : msg(str`Has ${ahead} unmerged commit on remote`),
       };
     }
 
     return {
       risk: 'warning',
-      riskReason: msg(str`Has ${ahead} unpushed commit${ahead !== 1 ? 's' : ''}`),
+      riskReason:
+        ahead !== 1
+          ? msg(str`Has ${ahead} unpushed commits`)
+          : msg(str`Has ${ahead} unpushed commit`),
     };
   }
 
@@ -1423,7 +1432,9 @@ export class UiBranchCleanupDialog extends LitElement {
           // to catch.
           if (aheadBehind && aheadBehind.ahead > 0) {
             const n = aheadBehind.ahead;
-            return msg(str`${cb.branch.name} (${n} commit${n === 1 ? '' : 's'} not on ${upstream})`);
+            return n === 1
+              ? msg(str`${cb.branch.name} (${n} commit not on ${upstream})`)
+              : msg(str`${cb.branch.name} (${n} commits not on ${upstream})`);
           }
           return msg(str`${cb.branch.name} (unpushed work unknown)`);
         })

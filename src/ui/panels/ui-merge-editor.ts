@@ -2346,7 +2346,7 @@ export class UiMergeEditor extends CodeRenderMixin(LitElement) {
   }
 
   private formatChangeCount(count: number): string {
-    return msg(str`${count} change${count === 1 ? '' : 's'} from base`);
+    return count === 1 ? msg(str`${count} change from base`) : msg(str`${count} changes from base`);
   }
 
   /** Per-operation pane labels: during a rebase the sides are semantically
@@ -2947,7 +2947,9 @@ export class UiMergeEditor extends CodeRenderMixin(LitElement) {
               this.editingSegmentId !== null ||
               this.actionsBlocked}
             title=${conflictCount > 0
-              ? msg(str`Resolve the remaining ${conflictCount} conflict${conflictCount === 1 ? '' : 's'} first`)
+              ? conflictCount === 1
+                ? msg(str`Resolve the remaining ${conflictCount} conflict first`)
+                : msg(str`Resolve the remaining ${conflictCount} conflicts first`)
               : this.editingSegmentId !== null
                 ? msg('Apply or cancel the open edit first')
                 : msg('Stage this file as resolved')}
@@ -3026,7 +3028,7 @@ export class UiMergeEditor extends CodeRenderMixin(LitElement) {
             ${this.loadFailed
               ? html`<span class="conflict-count">${msg('load failed')}</span>`
               : conflictCount > 0
-                ? html`<span class="conflict-count">${msg(str`${conflictCount} conflict${conflictCount === 1 ? '' : 's'} remaining`)}</span>`
+                ? html`<span class="conflict-count">${conflictCount === 1 ? msg(str`${conflictCount} conflict remaining`) : msg(str`${conflictCount} conflicts remaining`)}</span>`
                 : html`<span class="conflict-count">${msg('No conflicts')}</span>`}
           </div>
           <div class="panel-content" id="panel-output" @scroll=${this.handleOutputScroll}>

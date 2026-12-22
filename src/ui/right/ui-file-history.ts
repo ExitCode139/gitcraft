@@ -365,10 +365,10 @@ export class UiFileHistory extends LitElement {
       return msg(str`${diffDays} days ago`);
     } else if (diffDays < 30) {
       const weeks = Math.floor(diffDays / 7);
-      return msg(str`${weeks} week${weeks > 1 ? 's' : ''} ago`);
+      return weeks > 1 ? msg(str`${weeks} weeks ago`) : msg(str`${weeks} week ago`);
     } else if (diffDays < 365) {
       const months = Math.floor(diffDays / 30);
-      return msg(str`${months} month${months > 1 ? 's' : ''} ago`);
+      return months > 1 ? msg(str`${months} months ago`) : msg(str`${months} month ago`);
     } else {
       return date.toLocaleDateString();
     }
