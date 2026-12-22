@@ -9,7 +9,7 @@ Tower-inspired interaction experience. Upstream attribution: see [NOTICE](NOTICE
 
 ## Status
 
-Active development — current release tag: [v0.3.0](https://github.com/ExitCode139/gitcraft/tags).
+Active development — current release tag: [v0.4.0](https://github.com/ExitCode139/gitcraft/tags).
 The architecture, interaction targets, and AI strategy are documented in
 [docs/DESIGN.md](docs/DESIGN.md); per-wave design docs live in
 `docs/superpowers/specs/`.
@@ -62,7 +62,9 @@ npm run test:e2e     # Playwright e2e (see e2e/README.md)
 npm run build        # production frontend build
 ```
 
-At v0.3.0 the suite stands at 6,875 unit tests and 1,533 e2e tests.
+The `version` in the three manifests (`package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`) intentionally stays at `0.1.0`; the shipped build embeds a git-derived marker (e.g. `0.1.0+349.gf252f2f`) instead. Releases are cut as minor-bumped tags (v0.1.0 → v0.4.0). At the v0.4.0 tag the suite stands at 6,883 unit tests and 1,534 e2e tests.
+
+Rust advisory check: `cargo install cargo-audit` once, then run `node scripts/cargo-audit-check.mjs` (it honours `src-tauri/.cargo/audit.toml`).
 
 > Note for Windows: run a fresh `npm.cmd run dev` and let it warm up before a
 > full e2e sweep — a stale dev server's HMR-stamped module graph breaks

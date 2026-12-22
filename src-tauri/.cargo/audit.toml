@@ -1,17 +1,15 @@
 [advisories]
 ignore = [
-    # Transitive via candle-core 0.11.0 (zip 8.6.0) and tauri-plugin-updater 2.14.0
-    # on Windows (zip 4.6.1); neither upstream has released a zip 9.x bump yet.
-    # All four advisories affect ZipArchive::extract / ZipStreamReader::extract
-    # symlink and Unix permission handling. GitCraft does not depend on zip directly,
-    # candle-core never calls extract(), and updater bundles are signature-verified.
+    # zip resolves to 9.0.0, pulled in transitively by tauri-plugin-updater 2.14.1
+    # (GitCraft does not depend on zip directly). All eight advisories affect
+    # ZipArchive::extract / ZipStreamReader::extract symlink and Unix-permission
+    # handling; GitCraft never calls extract() — the updater only reads
+    # signature-verified bundle entries — so the vulnerable paths are unreachable.
+    # (candle-core, the previous zip source, is no longer a dependency.) Remove all
+    # once tauri-plugin-updater moves to zip >= 9.0.5.
     "RUSTSEC-2026-0367",
     "RUSTSEC-2026-0368",
     "RUSTSEC-2026-0369",
-    # Same two zip versions and paths: ZipArchive::extract aborts on a symlink
-    # entry with a large declared size. Same reasoning as above — extract() is
-    # never reached. Remove all once candle-core and tauri-plugin-updater
-    # move to zip >= 9.0.5.
     "RUSTSEC-2026-0429",
     "RUSTSEC-2026-0545",
     "RUSTSEC-2026-0546",
