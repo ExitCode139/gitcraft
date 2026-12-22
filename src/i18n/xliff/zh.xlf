@@ -116,11 +116,11 @@ This branch will point at <x id="2" equiv-text="${target.shortId}"/>. Any commit
 </trans-unit>
 <trans-unit id="s11fffc842899ea4d">
   <source>Stack: check out the branch above</source>
-  <target>堆叠：检出上方的分支</target>
+  <target>stack：检出上方的分支</target>
 </trans-unit>
 <trans-unit id="s6f953cbcba2f1081">
   <source>Stack: check out the branch below</source>
-  <target>堆叠：检出下方的分支</target>
+  <target>stack：检出下方的分支</target>
 </trans-unit>
 <trans-unit id="sb1bb7f4351efef75">
   <source>Start bisect (find bug)</source>
@@ -536,7 +536,7 @@ Run with: npm run tauri dev</source>
 </trans-unit>
 <trans-unit id="s4b54c69f720dd1c4">
   <source>Your local changes would be overwritten by this checkout. Stash or commit them first, or turn on Auto-Stash on Checkout in Settings &gt; Behavior.</source>
-  <target>你的本地更改将被此次检出覆盖。请先储藏或提交它们，或在 设置 &gt; 行为 中开启“检出时自动储藏”。</target>
+  <target>你的本地更改将被此次检出覆盖。请先 stash 或提交它们，或在 设置 &gt; 行为 中开启“检出时自动 stash”。</target>
 </trans-unit>
 <trans-unit id="s13d4f92ebf4a9554">
   <source>Repository is locked by another process. Wait or remove the lock file.</source>
@@ -844,7 +844,7 @@ Amend anyway?</source>
 </trans-unit>
 <trans-unit id="sd89b32d06093c570">
   <source>Create stash</source>
-  <target>创建储藏</target>
+  <target>创建 stash</target>
 </trans-unit>
 <trans-unit id="sdafa98db1e919fad">
   <source>Create tag</source>
@@ -1132,7 +1132,7 @@ Push anyway?</source>
 </trans-unit>
 <trans-unit id="sc21884e84117fdbe">
   <source>Stack <x id="0" equiv-text="${noun}"/>s: <x id="1" equiv-text="${text}"/></source>
-  <target>堆叠 <x id="0" equiv-text="${noun}"/> 个：<x id="1" equiv-text="${text}"/></target>
+  <target>stack <x id="0" equiv-text="${noun}"/> 个：<x id="1" equiv-text="${text}"/></target>
 </trans-unit>
 <trans-unit id="s30704d382433cd00">
   <source>terminated</source>
@@ -1996,11 +1996,11 @@ Push anyway?</source>
 </trans-unit>
 <trans-unit id="sca91c041324f60f1">
   <source>cherry-pick cancelled</source>
-  <target>拣选已取消</target>
+  <target>cherry-pick 已取消</target>
 </trans-unit>
 <trans-unit id="se993c716c2ac7082">
   <source>cherry-pick</source>
-  <target>拣选</target>
+  <target>cherry-pick</target>
 </trans-unit>
 <trans-unit id="s701d1f7d1a15cfda">
   <source>interactive rebase cancelled</source>
@@ -2248,15 +2248,15 @@ Push anyway?</source>
 </trans-unit>
 <trans-unit id="s7ba5eaab188b7555">
   <source>Cherry-picked <x id="0" equiv-text="${sourceCommit.oid.substring(0, 7)}"/></source>
-  <target>已拣选 <x id="0" equiv-text="${sourceCommit.oid.substring(0, 7)}"/></target>
+  <target>已 cherry-pick <x id="0" equiv-text="${sourceCommit.oid.substring(0, 7)}"/></target>
 </trans-unit>
 <trans-unit id="sd46efea3202efa2c">
   <source>Cherry-pick Conflict</source>
-  <target>拣选冲突</target>
+  <target>cherry-pick 冲突</target>
 </trans-unit>
 <trans-unit id="s9a0b03b8bee800f7">
   <source>Conflicts detected during cherry-pick. Please resolve conflicts to continue.</source>
-  <target>拣选过程中检测到冲突。请解决冲突以继续。</target>
+  <target>cherry-pick 过程中检测到冲突。请解决冲突以继续。</target>
 </trans-unit>
 <trans-unit id="sa3f205d63e7e6343">
   <source>Conflicts from an external <x id="0" equiv-text="${this.activeRepository.repository.state}"/> operation — resolve them with git in a terminal</source>
@@ -2516,7 +2516,7 @@ A fully-featured, open-source, cross-platform Git GUI client.</source>
 </trans-unit>
 <trans-unit id="sc5baf0d60f92af54">
   <source>Cherry-pick in progress</source>
-  <target>拣选进行中</target>
+  <target>cherry-pick 进行中</target>
 </trans-unit>
 <trans-unit id="sfd06fcd8af1e1a25">
   <source>Merge in progress</source>
@@ -4392,19 +4392,19 @@ Files created since then are removed and changed files are reverted. HEAD and yo
 </trans-unit>
 <trans-unit id="sc0e4d5393a222eb1">
   <source>Failed to cherry-pick commit</source>
-  <target>拣选提交失败</target>
+  <target>cherry-pick 提交失败</target>
 </trans-unit>
 <trans-unit id="s161a114bd6b2e602">
   <source>Cherry-Pick</source>
-  <target>拣选</target>
+  <target>cherry-pick</target>
 </trans-unit>
 <trans-unit id="s149956b62a30fcf3">
   <source>Cherry-Pick Commit</source>
-  <target>拣选提交</target>
+  <target>cherry-pick 提交</target>
 </trans-unit>
 <trans-unit id="s8fe17860b338aba0">
   <source>Cherry-pick onto:</source>
-  <target>拣选到：</target>
+  <target>cherry-pick 到：</target>
 </trans-unit>
 <trans-unit id="saecb325ce63ec45e">
   <source>current branch</source>
@@ -4440,7 +4440,7 @@ Files created since then are removed and changed files are reverted. HEAD and yo
 </trans-unit>
 <trans-unit id="s7a434e18fa77ab7c">
   <source>Cherry-picking...</source>
-  <target>正在拣选…</target>
+  <target>正在 cherry-pick…</target>
 </trans-unit>
 <trans-unit id="s91970f4eeb90aed9">
   <source>Failed to load cleanable files</source>
@@ -5196,7 +5196,7 @@ Files created since then are removed and changed files are reverted. HEAD and yo
 </trans-unit>
 <trans-unit id="s7d89005e422d936c">
   <source>Conflicted files restored — your changes remain in the stash</source>
-  <target>冲突文件已恢复 — 你的更改仍在储藏中</target>
+  <target>冲突文件已恢复 — 你的更改仍在 stash 中</target>
 </trans-unit>
 <trans-unit id="s3506b861944d5b14">
   <source>Conflicted files restored to their committed (HEAD) state</source>
@@ -5236,7 +5236,7 @@ Files created since then are removed and changed files are reverted. HEAD and yo
 </trans-unit>
 <trans-unit id="s17eda15efc5e4f43">
   <source>The stash was not applied — your changes are still in the stash</source>
-  <target>储藏未应用 — 你的更改仍在储藏中</target>
+  <target>stash 未应用 — 你的更改仍在 stash 中</target>
 </trans-unit>
 <trans-unit id="s55a35ef2ad3cc208">
   <source>No conflicted files remain — nothing to resolve</source>
@@ -5248,7 +5248,7 @@ Files created since then are removed and changed files are reverted. HEAD and yo
 </trans-unit>
 <trans-unit id="s15ecd909fcf6cb61">
   <source>This file has picks or edits that were not saved with Mark Resolved — completing uses the last saved content and discards them.</source>
-  <target>此文件有未通过“标记为已解决”保存的拣选或编辑 — 完成时将使用最后保存的内容，并丢弃它们。</target>
+  <target>此文件有未通过“标记为已解决”保存的 cherry-pick 或编辑 — 完成时将使用最后保存的内容，并丢弃它们。</target>
 </trans-unit>
 <trans-unit id="sb54dbcab776eb93a">
   <source>Could not load conflicts. Please retry.</source>
@@ -5264,7 +5264,7 @@ Files created since then are removed and changed files are reverted. HEAD and yo
 </trans-unit>
 <trans-unit id="s592102b0b257d8db">
   <source>Failed to continue cherry-pick</source>
-  <target>继续拣选失败</target>
+  <target>继续 cherry-pick 失败</target>
 </trans-unit>
 <trans-unit id="sc50fd78a67399a14">
   <source>Failed to continue revert</source>
@@ -5276,15 +5276,15 @@ Files created since then are removed and changed files are reverted. HEAD and yo
 </trans-unit>
 <trans-unit id="s03ed7be96a8ded04">
   <source>Could not verify the stash entry — it was left in the stash list</source>
-  <target>无法验证储藏条目 — 它仍留在储藏列表中</target>
+  <target>无法验证 stash 条目 — 它仍留在 stash 列表中</target>
 </trans-unit>
 <trans-unit id="sd08bc312633c1f67">
   <source><x id="0" equiv-text="${result.error?.message ?? msg('Failed to drop stash')}"/> — it was left in the stash list</source>
-  <target><x id="0" equiv-text="${result.error?.message ?? msg('Failed to drop stash')}"/> — 它仍留在储藏列表中</target>
+  <target><x id="0" equiv-text="${result.error?.message ?? msg('Failed to drop stash')}"/> — 它仍留在 stash 列表中</target>
 </trans-unit>
 <trans-unit id="scd3e66b8d10d576f">
   <source>Failed to drop stash</source>
-  <target>丢弃储藏失败</target>
+  <target>丢弃 stash 失败</target>
 </trans-unit>
 <trans-unit id="s33d9f879d71996c6">
   <source><x id="0" equiv-text="${this.getOperationTitle()}"/> completed<x id="1" equiv-text="${completionSuffix}"/></source>
@@ -5324,7 +5324,7 @@ Files created since then are removed and changed files are reverted. HEAD and yo
 </trans-unit>
 <trans-unit id="s3d411257d53e7de2">
   <source>Cherry-pick</source>
-  <target>拣选</target>
+  <target>cherry-pick</target>
 </trans-unit>
 <trans-unit id="sd89a2e529b31ef43">
   <source>Revert</source>
@@ -5332,7 +5332,7 @@ Files created since then are removed and changed files are reverted. HEAD and yo
 </trans-unit>
 <trans-unit id="sae199d13b7bec1a2">
   <source>Stash</source>
-  <target>储藏</target>
+  <target>stash</target>
 </trans-unit>
 <trans-unit id="see5bfb5fe4b09b8a">
   <source>Resolve <x id="0" equiv-text="${this.getOperationTitle()}"/> Conflicts</source>
@@ -5392,7 +5392,7 @@ Files created since then are removed and changed files are reverted. HEAD and yo
 </trans-unit>
 <trans-unit id="s4815dba2dd6a0cab">
   <source>Do not apply this commit; keep the picks already applied and continue with the rest</source>
-  <target>不应用此提交；保留已应用的拣选并继续处理其余提交</target>
+  <target>不应用此提交；保留已应用的 cherry-pick 并继续处理其余提交</target>
 </trans-unit>
 <trans-unit id="s6aa469c2f92ac3a8">
   <source>Skip <x id="0" equiv-text="${this.getOperationTitle()}"/></source>
@@ -5416,11 +5416,11 @@ Files created since then are removed and changed files are reverted. HEAD and yo
 </trans-unit>
 <trans-unit id="sea6f1c7176edfd2e">
   <source>The conflicted files will be reverted to their committed (HEAD) state, discarding the applied stash changes in those files. Any unrelated uncommitted changes are kept, and the stash entry itself remains in the stash list.</source>
-  <target>发生冲突的文件将恢复到已提交（HEAD）状态，并丢弃这些文件中已应用的储藏更改。其他无关的未提交更改会保留，储藏条目本身仍保留在储藏列表中。</target>
+  <target>发生冲突的文件将恢复到已提交（HEAD）状态，并丢弃这些文件中已应用的 stash 更改。其他无关的未提交更改会保留，stash 条目本身仍保留在 stash 列表中。</target>
 </trans-unit>
 <trans-unit id="s132cf945ff1b38e9">
   <source>The conflicted files will be reverted to their committed (HEAD) state, discarding those changes. If they did not come from a stash apply, they are not saved anywhere else — this cannot be undone.</source>
-  <target>发生冲突的文件将恢复到已提交（HEAD）状态，并丢弃这些更改。如果它们不是来自储藏应用，则不会在其他地方保存——此操作无法撤销。</target>
+  <target>发生冲突的文件将恢复到已提交（HEAD）状态，并丢弃这些更改。如果它们不是来自 stash 应用，则不会在其他地方保存——此操作无法撤销。</target>
 </trans-unit>
 <trans-unit id="s53806349a6a79c9b">
   <source>All resolved changes will be lost. This cannot be undone.</source>
@@ -7800,7 +7800,7 @@ You will need to re-authenticate on your next push/pull.</source>
 </trans-unit>
 <trans-unit id="s3278da57dfcb17b3">
   <source>Stash changes</source>
-  <target>储藏更改</target>
+  <target>stash 更改</target>
 </trans-unit>
 <trans-unit id="sefa9bcd668032d0d">
   <source>Check out branch</source>
@@ -8976,7 +8976,7 @@ This will not delete the remote repository, only the local reference.</source>
 </trans-unit>
 <trans-unit id="s34a2e8a58ee8ffd0">
   <source>Many stashes detected. Consider cleaning up old stashes.</source>
-  <target>检测到大量储藏。建议清理旧的储藏。</target>
+  <target>检测到大量 stash。建议清理旧的 stash。</target>
 </trans-unit>
 <trans-unit id="s903ae263b21364cb">
   <source>Aggressive garbage collection completed</source>
@@ -9780,11 +9780,11 @@ This will not delete the remote repository, only the local reference.</source>
 </trans-unit>
 <trans-unit id="s1c46fed5fd15322d">
   <source>Auto-Stash on Checkout</source>
-  <target>切换分支时自动储藏</target>
+  <target>切换分支时自动 stash</target>
 </trans-unit>
 <trans-unit id="s2c78585997918fcb">
   <source>Automatically stash and re-apply changes when switching branches</source>
-  <target>切换分支时自动储藏并重新应用更改</target>
+  <target>切换分支时自动 stash 并重新应用更改</target>
 </trans-unit>
 <trans-unit id="s4e1daa44a0a614fe">
   <source>Always Sign Off Commits</source>
@@ -10940,7 +10940,7 @@ This deletes that directory, including any uncommitted changes inside it. This c
 </trans-unit>
 <trans-unit id="s9591e7fe2cfbd093">
   <source>Adds stage, commit, create branch, create worktree, stash and checkout tools. Every change is shown to you for approval first, unless you chose "always allow" for it.</source>
-  <target>添加暂存、提交、创建分支、创建工作树、储藏和检出工具。除非你已对某项更改选择“始终允许”，否则每项更改都会先展示给你以供批准。</target>
+  <target>添加暂存、提交、创建分支、创建工作树、stash 和检出工具。除非你已对某项更改选择“始终允许”，否则每项更改都会先展示给你以供批准。</target>
 </trans-unit>
 <trans-unit id="sd98532ce4534ff90">
   <source>Always-allowed changes</source>
@@ -11520,7 +11520,7 @@ This deletes that directory, including any uncommitted changes inside it. This c
 </trans-unit>
 <trans-unit id="s69e13afc23833820">
   <source>Theirs (Picked Commit)</source>
-  <target>对方（拣选的提交）</target>
+  <target>对方（cherry-pick 的提交）</target>
 </trans-unit>
 <trans-unit id="se038c9b907012b5e">
   <source>Theirs (Revert Changes)</source>
@@ -11532,7 +11532,7 @@ This deletes that directory, including any uncommitted changes inside it. This c
 </trans-unit>
 <trans-unit id="sd58570caea1599c4">
   <source>Theirs (Stashed Changes)</source>
-  <target>对方（储藏的更改）</target>
+  <target>对方（stash 的更改）</target>
 </trans-unit>
 <trans-unit id="s061310c0538bf27e">
   <source>Ours</source>
@@ -12528,7 +12528,7 @@ This deletes that directory, including any uncommitted changes inside it. This c
 </trans-unit>
 <trans-unit id="s62316fd6e4b1f584">
   <source>Failed to load stacks</source>
-  <target>加载堆叠失败</target>
+  <target>加载 stack 失败</target>
 </trans-unit>
 <trans-unit id="s66d0f6392b50d515">
   <source>Switched to worktree "<x id="0" equiv-text="${folderName}"/>" (<x id="1" equiv-text="${branch.shorthand}"/>)</source>
@@ -12536,7 +12536,7 @@ This deletes that directory, including any uncommitted changes inside it. This c
 </trans-unit>
 <trans-unit id="s8481deacd429d567">
   <source>Switched to <x id="0" equiv-text="${branch.shorthand}"/> — stash conflicts need resolution</source>
-  <target>已切换到 <x id="0" equiv-text="${branch.shorthand}"/> — 储藏冲突需要解决</target>
+  <target>已切换到 <x id="0" equiv-text="${branch.shorthand}"/> — stash 冲突需要解决</target>
 </trans-unit>
 <trans-unit id="se0e923bbb6787d76">
   <source>Checkout failed</source>
@@ -12592,15 +12592,15 @@ This deletes that directory, including any uncommitted changes inside it. This c
 </trans-unit>
 <trans-unit id="s104a4a6a73f8a51f">
   <source>Change Stack Parent...</source>
-  <target>更改堆叠父级…</target>
+  <target>更改 stack 父级…</target>
 </trans-unit>
 <trans-unit id="saf44beaaf779ac5e">
   <source>Stack on...</source>
-  <target>堆叠到…</target>
+  <target>stack 到…</target>
 </trans-unit>
 <trans-unit id="sefbb78957c1a065b">
   <source>Remove from Stack</source>
-  <target>从堆叠中移除</target>
+  <target>从 stack 中移除</target>
 </trans-unit>
 <trans-unit id="s36e8c9e95b7a25f8">
   <source>Change Upstream...</source>
@@ -12764,31 +12764,31 @@ This will rewrite commit history.</source>
 </trans-unit>
 <trans-unit id="s9c8aeb5e1736978d">
   <source>Stack Branch</source>
-  <target>堆叠分支</target>
+  <target>stack 分支</target>
 </trans-unit>
 <trans-unit id="sc9a4a1762ecb30f6">
   <source>Stack "<x id="0" equiv-text="${branch.shorthand}"/>" on which branch?</source>
-  <target>将“<x id="0" equiv-text="${branch.shorthand}"/>”堆叠到哪个分支上？</target>
+  <target>将“<x id="0" equiv-text="${branch.shorthand}"/>”stack 到哪个分支上？</target>
 </trans-unit>
 <trans-unit id="s368cf87b07970aa5">
   <source><x id="0" equiv-text="${branch.shorthand}"/> is now stacked on <x id="1" equiv-text="${parent}"/></source>
-  <target><x id="0" equiv-text="${branch.shorthand}"/> 现已堆叠在 <x id="1" equiv-text="${parent}"/> 上</target>
+  <target><x id="0" equiv-text="${branch.shorthand}"/> 现已 stack 在 <x id="1" equiv-text="${parent}"/> 上</target>
 </trans-unit>
 <trans-unit id="saed0c10d3084f445">
   <source>Failed to stack branch: <x id="0" equiv-text="${result.error?.message ?? msg('Unknown error')}"/></source>
-  <target>堆叠分支失败：<x id="0" equiv-text="${result.error?.message ?? msg('Unknown error')}"/></target>
+  <target>stack 分支失败：<x id="0" equiv-text="${result.error?.message ?? msg('Unknown error')}"/></target>
 </trans-unit>
 <trans-unit id="s9fd5d4f936316258">
   <source>Could not check the stack: <x id="0" equiv-text="${preview.error?.message ?? msg('Unknown error')}"/></source>
-  <target>无法检查堆叠：<x id="0" equiv-text="${preview.error?.message ?? msg('Unknown error')}"/></target>
+  <target>无法检查 stack：<x id="0" equiv-text="${preview.error?.message ?? msg('Unknown error')}"/></target>
 </trans-unit>
 <trans-unit id="s4399a9d7c9db9c4d">
   <source>The stack on <x id="0" equiv-text="${base}"/> is already up to date</source>
-  <target><x id="0" equiv-text="${base}"/> 上的堆叠已是最新</target>
+  <target><x id="0" equiv-text="${base}"/> 上的 stack 已是最新</target>
 </trans-unit>
 <trans-unit id="s148bdb678c232e48">
   <source>Restack</source>
-  <target>重新堆叠</target>
+  <target>restack</target>
 </trans-unit>
 <trans-unit id="s4cb7b70ae8a79a66">
   <source>Restack the branches on <x id="0" equiv-text="${base}"/>?
@@ -12796,7 +12796,7 @@ This will rewrite commit history.</source>
 <x id="1" equiv-text="${restackSummaryLines(plan).join('\n')}"/>
 
 This rewrites their commits.</source>
-  <target>重新堆叠 <x id="0" equiv-text="${base}"/> 上的分支？
+  <target>restack <x id="0" equiv-text="${base}"/> 上的分支？
 
 <x id="1" equiv-text="${restackSummaryLines(plan).join('\n')}"/>
 
@@ -12804,15 +12804,15 @@ This rewrites their commits.</source>
 </trans-unit>
 <trans-unit id="s41e0ec1a1d77e0d4">
   <source>Restacked <x id="0" equiv-text="${n}"/> branch<x id="1" equiv-text="${n === 1 ? '' : 'es'}"/> on <x id="2" equiv-text="${base}"/></source>
-  <target>已将 <x id="0" equiv-text="${n}"/> 个分支<x id="1" equiv-text="${n === 1 ? '' : 'es'}"/>重新堆叠到 <x id="2" equiv-text="${base}"/> 上</target>
+  <target>已将 <x id="0" equiv-text="${n}"/> 个分支 <x id="1" equiv-text="${n === 1 ? '' : 'es'}"/>restack 到 <x id="2" equiv-text="${base}"/> 上</target>
 </trans-unit>
 <trans-unit id="sb647a40f927ad2f1">
   <source>Stack on <x id="0" equiv-text="${base}"/> updated</source>
-  <target>堆叠到 <x id="0" equiv-text="${base}"/> 已更新</target>
+  <target>stack 到 <x id="0" equiv-text="${base}"/> 已更新</target>
 </trans-unit>
 <trans-unit id="sed18af5911c79b03">
   <source>Restack failed: <x id="0" equiv-text="${result.error?.message ?? msg('Unknown error')}"/></source>
-  <target>重新堆叠失败：<x id="0" equiv-text="${result.error?.message ?? msg('Unknown error')}"/></target>
+  <target>restack 失败：<x id="0" equiv-text="${result.error?.message ?? msg('Unknown error')}"/></target>
 </trans-unit>
 <trans-unit id="s7580a7a2e5d328ed">
   <source>Connect a <x id="0" equiv-text="${target.providerName}"/> account to sync <x id="1" equiv-text="${target.itemNounPlural}"/></source>
@@ -12832,7 +12832,7 @@ This rewrites their commits.</source>
 </trans-unit>
 <trans-unit id="sb752f71776cfceac">
   <source>• <x id="0" equiv-text="${st.branch}"/>: update the stack table on <x id="1" equiv-text="${noun} ${st.existing?.number ?? ''}"/></source>
-  <target>• <x id="0" equiv-text="${st.branch}"/>：更新 <x id="1" equiv-text="${noun} ${st.existing?.number ?? ''}"/> 上的堆叠表</target>
+  <target>• <x id="0" equiv-text="${st.branch}"/>：更新 <x id="1" equiv-text="${noun} ${st.existing?.number ?? ''}"/> 上的 stack 表</target>
 </trans-unit>
 <trans-unit id="sbe24512d5f2d9599">
   <source>• <x id="0" equiv-text="${st.branch}"/>: skipped — <x id="1" equiv-text="${st.reason}"/></source>
@@ -12844,7 +12844,7 @@ This rewrites their commits.</source>
 </trans-unit>
 <trans-unit id="sc2c453b7e1e5dcac">
   <source>Sync stack <x id="0" equiv-text="${target.itemNounPlural}"/></source>
-  <target>同步堆叠 <x id="0" equiv-text="${target.itemNounPlural}"/></target>
+  <target>同步 stack <x id="0" equiv-text="${target.itemNounPlural}"/></target>
 </trans-unit>
 <trans-unit id="sbb6aa7027c7070fb">
   <source>On <x id="0" equiv-text="${target.providerName}"/> (<x id="1" equiv-text="${target.repoLabel}"/>):
@@ -12860,11 +12860,11 @@ This rewrites their commits.</source>
 </trans-unit>
 <trans-unit id="s0e86d2d2c9c0e295">
   <source><x id="0" equiv-text="${branch.shorthand}"/> removed from its stack</source>
-  <target><x id="0" equiv-text="${branch.shorthand}"/> 已从堆叠中移除</target>
+  <target><x id="0" equiv-text="${branch.shorthand}"/> 已从 stack 中移除</target>
 </trans-unit>
 <trans-unit id="s7fa2a13f02af352b">
   <source>Failed to remove from stack: <x id="0" equiv-text="${result.error?.message ?? msg('Unknown error')}"/></source>
-  <target>从堆叠中移除失败：<x id="0" equiv-text="${result.error?.message ?? msg('Unknown error')}"/></target>
+  <target>从 stack 中移除失败：<x id="0" equiv-text="${result.error?.message ?? msg('Unknown error')}"/></target>
 </trans-unit>
 <trans-unit id="s31c37a7878f61f65">
   <source>Upstream removed for <x id="0" equiv-text="${branch.shorthand}"/></source>
@@ -12916,7 +12916,7 @@ This will rewrite commit history.</source>
 </trans-unit>
 <trans-unit id="s61776cd3bf737058">
   <source>Switched to <x id="0" equiv-text="${targetBranch.shorthand}"/>, but re-applying your stashed changes hit conflicts. The <x id="1" equiv-text="${actionName}"/> was NOT started — resolve the stash conflicts, then re-run the <x id="2" equiv-text="${actionName}"/>.</source>
-  <target>已切换到 <x id="0" equiv-text="${targetBranch.shorthand}"/>，但重新应用你的储藏更改时遇到冲突。<x id="1" equiv-text="${actionName}"/> 尚未开始 — 请先解决储藏冲突，然后重新运行 <x id="2" equiv-text="${actionName}"/>。</target>
+  <target>已切换到 <x id="0" equiv-text="${targetBranch.shorthand}"/>，但重新应用你的 stash 更改时遇到冲突。<x id="1" equiv-text="${actionName}"/> 尚未开始 — 请先解决 stash 冲突，然后重新运行 <x id="2" equiv-text="${actionName}"/>。</target>
 </trans-unit>
 <trans-unit id="s25fb3af72470b302">
   <source>Switched to <x id="0" equiv-text="${targetBranch.shorthand}"/>, but the merge failed: <x id="1" equiv-text="${result.error?.message ?? msg('Unknown error')}"/></source>
@@ -12976,27 +12976,27 @@ This will rewrite commit history.</source>
 </trans-unit>
 <trans-unit id="s702ed56029eb6a0a">
   <source>Could not load stacks: <x id="0" equiv-text="${this.stacksError}"/></source>
-  <target>无法加载堆叠：<x id="0" equiv-text="${this.stacksError}"/></target>
+  <target>无法加载 stack：<x id="0" equiv-text="${this.stacksError}"/></target>
 </trans-unit>
 <trans-unit id="sc47c54bc22b95982">
   <source>Stacks, <x id="0" equiv-text="${this.stacks.length}"/></source>
-  <target>堆叠，<x id="0" equiv-text="${this.stacks.length}"/></target>
+  <target>stack，<x id="0" equiv-text="${this.stacks.length}"/></target>
 </trans-unit>
 <trans-unit id="s1d286181862db5e4">
   <source>Stacks</source>
-  <target>堆叠</target>
+  <target>stack</target>
 </trans-unit>
 <trans-unit id="s13c8bde09d221dc2">
   <source>Stack on <x id="0" equiv-text="${stack.base}"/></source>
-  <target>堆叠到 <x id="0" equiv-text="${stack.base}"/></target>
+  <target>stack 到 <x id="0" equiv-text="${stack.base}"/></target>
 </trans-unit>
 <trans-unit id="s18abdfcb76dab754">
   <source>Replay every branch of this stack onto its parent's latest commit</source>
-  <target>将此堆叠的每个分支重新应用到其父级的最新提交上</target>
+  <target>将此 stack 的每个分支重新应用到其父级的最新提交上</target>
 </trans-unit>
 <trans-unit id="s3ae7e793cb419ba2">
   <source>Open or update one <x id="0" equiv-text="${this.prProvider.itemNoun}"/> per branch of this stack on <x id="1" equiv-text="${this.prProvider.providerName}"/>, each based on the branch below it</source>
-  <target>在 <x id="1" equiv-text="${this.prProvider.providerName}"/> 上为此堆叠的每个分支开启或更新一个 <x id="0" equiv-text="${this.prProvider.itemNoun}"/>，每个都以其下方的分支为基础</target>
+  <target>在 <x id="1" equiv-text="${this.prProvider.providerName}"/> 上为此 stack 的每个分支开启或更新一个 <x id="0" equiv-text="${this.prProvider.itemNoun}"/>，每个都以其下方的分支为基础</target>
 </trans-unit>
 <trans-unit id="s1a636c76cdc805a6">
   <source>Sync MRs</source>
@@ -13012,7 +13012,7 @@ This will rewrite commit history.</source>
 </trans-unit>
 <trans-unit id="s80954503ebd3b885">
   <source><x id="0" equiv-text="${entry.name}"/>, stacked on <x id="1" equiv-text="${entry.parent}"/></source>
-  <target><x id="0" equiv-text="${entry.name}"/>，堆叠在 <x id="1" equiv-text="${entry.parent}"/> 上</target>
+  <target><x id="0" equiv-text="${entry.name}"/>，stack 在 <x id="1" equiv-text="${entry.parent}"/> 上</target>
 </trans-unit>
 <trans-unit id="s2b0200cd273f4665">
   <source>parent missing</source>
@@ -13020,7 +13020,7 @@ This will rewrite commit history.</source>
 </trans-unit>
 <trans-unit id="s09bb448d250941b5">
   <source>needs restack</source>
-  <target>需要重新堆叠</target>
+  <target>需要 restack</target>
 </trans-unit>
 <trans-unit id="sf3598f5c10d01378">
   <source>No remote branches</source>
@@ -13120,11 +13120,11 @@ This will rewrite commit history.</source>
 </trans-unit>
 <trans-unit id="sde58481871e7c3ae">
   <source>Show stashes in the center pane</source>
-  <target>在中间面板显示储藏</target>
+  <target>在中间面板显示 stash</target>
 </trans-unit>
 <trans-unit id="s19148e9416eed122">
   <source>Stashes</source>
-  <target>储藏</target>
+  <target>stash</target>
 </trans-unit>
 <trans-unit id="sbcc7303de2b65c9c">
   <source>Show pull requests in the center pane</source>
@@ -13180,15 +13180,15 @@ This will rewrite commit history.</source>
 </trans-unit>
 <trans-unit id="s3ed6499ec6c4ad42">
   <source>Failed to load stashes</source>
-  <target>加载储藏失败</target>
+  <target>加载 stash 失败</target>
 </trans-unit>
 <trans-unit id="sae6e72402d92ac13">
   <source>Stash Changes</source>
-  <target>储藏更改</target>
+  <target>stash 更改</target>
 </trans-unit>
 <trans-unit id="s49e47995a0f17ae7">
   <source>Message for this stash (optional):</source>
-  <target>此储藏的说明（可选）：</target>
+  <target>此 stash 的说明（可选）：</target>
 </trans-unit>
 <trans-unit id="s753ef719e6a93e47">
   <source>WIP</source>
@@ -13200,11 +13200,11 @@ This will rewrite commit history.</source>
 </trans-unit>
 <trans-unit id="s978525f5431e4352">
   <source>Stash created</source>
-  <target>储藏已创建</target>
+  <target>stash 已创建</target>
 </trans-unit>
 <trans-unit id="sc9fa091a93a637f2">
   <source>Failed to create stash</source>
-  <target>创建储藏失败</target>
+  <target>创建 stash 失败</target>
 </trans-unit>
 <trans-unit id="s02f8f348661e66b6">
   <source>Show Contents</source>
@@ -13220,55 +13220,55 @@ This will rewrite commit history.</source>
 </trans-unit>
 <trans-unit id="s65bcf52176727637">
   <source>Could not read the stash list — nothing was <x id="0" equiv-text="${action}"/></source>
-  <target>无法读取储藏列表 — 未<x id="0" equiv-text="${action}"/></target>
+  <target>无法读取 stash 列表 — 未<x id="0" equiv-text="${action}"/></target>
 </trans-unit>
 <trans-unit id="s732db490ddb248e2">
   <source>"<x id="0" equiv-text="${stash.message}"/>" is no longer in the stash list — nothing was <x id="1" equiv-text="${action}"/></source>
-  <target>“<x id="0" equiv-text="${stash.message}"/>”已不在储藏列表中 — 未<x id="1" equiv-text="${action}"/></target>
+  <target>“<x id="0" equiv-text="${stash.message}"/>”已不在 stash 列表中 — 未<x id="1" equiv-text="${action}"/></target>
 </trans-unit>
 <trans-unit id="sf31e4c3d4deb3e58">
   <source>"<x id="0" equiv-text="${stash.message}"/>" moved in the stash list while it was being read — open it again</source>
-  <target>“<x id="0" equiv-text="${stash.message}"/>”在读取期间在储藏列表中移动了 — 请重新打开它</target>
+  <target>“<x id="0" equiv-text="${stash.message}"/>”在读取期间在 stash 列表中移动了 — 请重新打开它</target>
 </trans-unit>
 <trans-unit id="sf3f6de047e9f6828">
   <source>Failed to read stash contents</source>
-  <target>读取储藏内容失败</target>
+  <target>读取 stash 内容失败</target>
 </trans-unit>
 <trans-unit id="s41501814b52dea6f">
   <source>Stash applied</source>
-  <target>储藏已应用</target>
+  <target>stash 已应用</target>
 </trans-unit>
 <trans-unit id="s78fc9a918f8ffd86">
   <source>Stash applied — conflicts need resolution</source>
-  <target>储藏已应用 — 冲突需要解决</target>
+  <target>stash 已应用 — 冲突需要解决</target>
 </trans-unit>
 <trans-unit id="s1fce3abec8952afc">
   <source>Failed to apply stash</source>
-  <target>应用储藏失败</target>
+  <target>应用 stash 失败</target>
 </trans-unit>
 <trans-unit id="sf2fb7c55538fa291">
   <source>Pop Stash</source>
-  <target>弹出储藏</target>
+  <target>弹出 stash</target>
 </trans-unit>
 <trans-unit id="s0968c1a2bd80d409">
   <source>This will apply the stash "<x id="0" equiv-text="${stash.message}"/>" and remove it from the stash list. Any conflicts will need to be resolved manually. Continue?</source>
-  <target>这将应用储藏“<x id="0" equiv-text="${stash.message}"/>”并将其从储藏列表中移除。任何冲突都需要手动解决。继续吗？</target>
+  <target>这将应用 stash“<x id="0" equiv-text="${stash.message}"/>”并将其从 stash 列表中移除。任何冲突都需要手动解决。继续吗？</target>
 </trans-unit>
 <trans-unit id="s038613b76a052f8e">
   <source>Stash popped</source>
-  <target>储藏已弹出</target>
+  <target>stash 已弹出</target>
 </trans-unit>
 <trans-unit id="s93145ddc26164e2b">
   <source>Stash popped — conflicts need resolution</source>
-  <target>储藏已弹出 — 冲突需要解决</target>
+  <target>stash 已弹出 — 冲突需要解决</target>
 </trans-unit>
 <trans-unit id="scdb5c6a21ace6c53">
   <source>Failed to pop stash</source>
-  <target>弹出储藏失败</target>
+  <target>弹出 stash 失败</target>
 </trans-unit>
 <trans-unit id="s26e5d51126e5c315">
   <source>Drop Stash</source>
-  <target>丢弃储藏</target>
+  <target>丢弃 stash</target>
 </trans-unit>
 <trans-unit id="saf940b817660ad3c">
   <source>Are you sure you want to drop "<x id="0" equiv-text="${stash.message}"/>"?
@@ -13280,7 +13280,7 @@ This action cannot be undone.</source>
 </trans-unit>
 <trans-unit id="sa81f4393ae64f368">
   <source>Stash dropped</source>
-  <target>储藏已丢弃</target>
+  <target>stash 已丢弃</target>
 </trans-unit>
 <trans-unit id="s2ffbd6bd91dbe91f">
   <source>Loading contents...</source>
@@ -13292,27 +13292,27 @@ This action cannot be undone.</source>
 </trans-unit>
 <trans-unit id="sf0fa3c1fcbdcfeed">
   <source>Stash actions</source>
-  <target>储藏操作</target>
+  <target>stash 操作</target>
 </trans-unit>
 <trans-unit id="s1c02f9567ddf29c0">
   <source>Loading stashes...</source>
-  <target>正在加载储藏…</target>
+  <target>正在加载 stash…</target>
 </trans-unit>
 <trans-unit id="s7dcfe8e40b6f0a4b">
   <source>No stashes</source>
-  <target>没有储藏</target>
+  <target>没有 stash</target>
 </trans-unit>
 <trans-unit id="sf567faa211046712">
   <source>Stash: <x id="0" equiv-text="${stash.message}"/></source>
-  <target>储藏：<x id="0" equiv-text="${stash.message}"/></target>
+  <target>stash：<x id="0" equiv-text="${stash.message}"/></target>
 </trans-unit>
 <trans-unit id="sda60c87cdfcd087a">
   <source>Save your uncommitted changes to a new stash</source>
-  <target>将未提交的更改保存到新储藏</target>
+  <target>将未提交的更改保存到新 stash</target>
 </trans-unit>
 <trans-unit id="s9c734079913974bc">
   <source>Stashing...</source>
-  <target>正在储藏…</target>
+  <target>正在 stash…</target>
 </trans-unit>
 <trans-unit id="s1494b0d32f73ce9a">
   <source>Failed to load submodules</source>
@@ -13582,7 +13582,7 @@ This action cannot be undone.</source>
   <source>Cherry-pick <x id="0" equiv-text="${commits.length}"/> commits onto <x id="1" equiv-text="${branch}"/>, oldest first:
 
 </source>
-  <target>将 <x id="0" equiv-text="${commits.length}"/> 个提交拣选到 <x id="1" equiv-text="${branch}"/>，从最旧的开始：
+  <target>将 <x id="0" equiv-text="${commits.length}"/> 个提交 cherry-pick 到 <x id="1" equiv-text="${branch}"/>，从最旧的开始：
 
 </target>
 </trans-unit>
@@ -13592,11 +13592,11 @@ This action cannot be undone.</source>
 </trans-unit>
 <trans-unit id="s5233a5735b1ac1ee">
   <source>Cherry-pick stopped on the first of <x id="0" equiv-text="${total}"/> commits</source>
-  <target>拣选在第一个提交（共 <x id="0" equiv-text="${total}"/> 个）处停止</target>
+  <target>cherry-pick 在第一个提交（共 <x id="0" equiv-text="${total}"/> 个）处停止</target>
 </trans-unit>
 <trans-unit id="sf67b0f32b0e1f2b8">
   <source>Cherry-picked <x id="0" equiv-text="${applied.length}"/> of <x id="1" equiv-text="${total}"/> commits, then stopped</source>
-  <target>已拣选 <x id="1" equiv-text="${total}"/> 个提交中的 <x id="0" equiv-text="${applied.length}"/> 个，然后停止</target>
+  <target>已 cherry-pick <x id="1" equiv-text="${total}"/> 个提交中的 <x id="0" equiv-text="${applied.length}"/> 个，然后停止</target>
 </trans-unit>
 <trans-unit id="s09d1795ebf5eec00">
   <source> at <x id="0" equiv-text="${shortCommitLabel(failed)}"/></source>
@@ -13696,7 +13696,7 @@ This action cannot be undone.</source>
 </trans-unit>
 <trans-unit id="sf2cf5f692bebf71a">
   <source>This repacks the repository and removes unreachable objects that are past git's grace period (2 weeks by default), along with expired reflog entries. Recently dropped stashes and deleted branches are not affected. Continue?</source>
-  <target>这将重新打包仓库，并移除已过 git 宽限期的不可达对象（默认为 2 周），以及过期的 reflog 条目。最近丢弃的储藏和删除的分支不受影响。继续吗？</target>
+  <target>这将重新打包仓库，并移除已过 git 宽限期的不可达对象（默认为 2 周），以及过期的 reflog 条目。最近丢弃的 stash 和删除的分支不受影响。继续吗？</target>
 </trans-unit>
 <trans-unit id="see0552e67fc0c0a1">
   <source>Prune Unreachable Objects</source>
@@ -13704,7 +13704,7 @@ This action cannot be undone.</source>
 </trans-unit>
 <trans-unit id="sa83180753129df14">
   <source>This permanently deletes unreachable objects with no grace period. Work recoverable only through the reflog — dropped stashes, deleted branches, amended commits — will become unrecoverable. Continue?</source>
-  <target>这将永久删除不可达对象，没有宽限期。只能通过 reflog 恢复的工作 — 已丢弃的储藏、已删除的分支、已修正的提交 — 将无法恢复。继续吗？</target>
+  <target>这将永久删除不可达对象，没有宽限期。只能通过 reflog 恢复的工作 — 已丢弃的 stash、已删除的分支、已修正的提交 — 将无法恢复。继续吗？</target>
 </trans-unit>
 <trans-unit id="sfe9efbd8ede331c3">
   <source>Repository integrity check completed</source>
@@ -13844,7 +13844,7 @@ This action cannot be undone.</source>
 </trans-unit>
 <trans-unit id="s38ff931bc0bdbba8">
   <source>Restacking would conflict: <x id="0" equiv-text="${step.branch}${where}"/> in <x id="1" equiv-text="${step.conflictFiles.join(', ')}${tail}"/>. Nothing was changed — rebase <x id="2" equiv-text="${step.branch}"/> onto <x id="3" equiv-text="${step.onto}"/> to resolve it, then restack again.</source>
-  <target>重新堆叠将产生冲突：<x id="0" equiv-text="${step.branch}${where}"/> 在 <x id="1" equiv-text="${step.conflictFiles.join(', ')}${tail}"/> 中。未做任何更改 — 请将 <x id="2" equiv-text="${step.branch}"/> 变基到 <x id="3" equiv-text="${step.onto}"/> 来解决，然后重新堆叠。</target>
+  <target>restack 将产生冲突：<x id="0" equiv-text="${step.branch}${where}"/> 在 <x id="1" equiv-text="${step.conflictFiles.join(', ')}${tail}"/> 中。未做任何更改 — 请将 <x id="2" equiv-text="${step.branch}"/> 变基到 <x id="3" equiv-text="${step.onto}"/> 来解决，然后 restack。</target>
 </trans-unit>
 <trans-unit id="sb124b0cbcf173e05">
   <source>• <x id="0" equiv-text="${s.branch}"/> is already merged into <x id="1" equiv-text="${s.onto}"/> — skipped; branches above it move onto <x id="2" equiv-text="${s.onto}"/></source>
@@ -13868,15 +13868,15 @@ This action cannot be undone.</source>
 </trans-unit>
 <trans-unit id="sfa0a8e686c726611">
   <source>HEAD is detached, so it is not on a stack</source>
-  <target>HEAD 已游离，因此不在任何堆叠上</target>
+  <target>HEAD 已游离，因此不在任何 stack 上</target>
 </trans-unit>
 <trans-unit id="sf883c0eccdc5604b">
   <source><x id="0" equiv-text="${current}"/> is not part of a stack</source>
-  <target><x id="0" equiv-text="${current}"/> 不是堆叠的一部分</target>
+  <target><x id="0" equiv-text="${current}"/> 不是 stack 的一部分</target>
 </trans-unit>
 <trans-unit id="s5b456ecb044f4314">
   <source><x id="0" equiv-text="${current}"/> is the base of its stack</source>
-  <target><x id="0" equiv-text="${current}"/> 是其堆叠的基准</target>
+  <target><x id="0" equiv-text="${current}"/> 是其 stack 的基准</target>
 </trans-unit>
 <trans-unit id="sfff37b7a16cfae7d">
   <source><x id="0" equiv-text="${current}"/>'s parent <x id="1" equiv-text="${entry.parent}"/> no longer exists</source>
@@ -13884,11 +13884,11 @@ This action cannot be undone.</source>
 </trans-unit>
 <trans-unit id="s9f2d48991174f516">
   <source><x id="0" equiv-text="${current}"/> is the top of its stack</source>
-  <target><x id="0" equiv-text="${current}"/> 是其堆叠的顶端</target>
+  <target><x id="0" equiv-text="${current}"/> 是其 stack 的顶端</target>
 </trans-unit>
 <trans-unit id="sd657ff1cd0766b2b">
   <source><x id="0" equiv-text="${current}"/> has <x id="1" equiv-text="${children.length}"/> branches stacked on it; switched to <x id="2" equiv-text="${first}"/></source>
-  <target><x id="0" equiv-text="${current}"/> 上有 <x id="1" equiv-text="${children.length}"/> 个分支堆叠在它上面；已切换到 <x id="2" equiv-text="${first}"/></target>
+  <target><x id="0" equiv-text="${current}"/> 上有 <x id="1" equiv-text="${children.length}"/> 个分支 stack 在它上面；已切换到 <x id="2" equiv-text="${first}"/></target>
 </trans-unit>
 <trans-unit id="s54931915ba6840de">
   <source>Delete Tag</source>
