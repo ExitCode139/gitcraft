@@ -1,9 +1,14 @@
 import { expect } from '@open-wc/testing';
 
-// Mock Tauri API before importing modules that use @tauri-apps/plugin-shell
+// Record which Tauri commands the code under test invokes, so we can assert
+// the shell opener is (not) reached. Mocked before importing plugin-shell users.
+const invokedCommands: string[] = [];
 if (!(globalThis as Record<string, unknown>).__TAURI_INTERNALS__) {
   (globalThis as Record<string, unknown>).__TAURI_INTERNALS__ = {
-    invoke: (_command: string): Promise<unknown> => Promise.resolve(null),
+    invoke: (command: string): Promise<unknown> => {
+      invokedCommands.push(command);
+      return Promise.resolve(null);
+    },
   };
 }
 
@@ -60,6 +65,30 @@ describe('external-link', () => {
     it('should handle various URL protocols', async () => {
       await openExternalUrl('https://example.com');
       await openExternalUrl('http://example.com');
+    });
+
+    it('does not reach the shell opener for non-http(s) protocols', async () => {
+      // Audit Finding 2: arbitrary hrefs (ms-msdt:, file:, javascript:, …) must
+      // never be handed to the OS shell opener.
+      for (const bad of [
+        'ms-msdt:foo',
+        'file:///c:/windows/win.ini',
+        'javascript:alert(1)',
+        'mailto:someone@example.com',
+      ]) {
+        invokedCommands.length = 0;
+        await openExternalUrl(bad);
+        expect(
+          invokedCommands,
+          `expected ${bad} not to reach the shell opener`
+        ).to.not.include('plugin:shell|open');
+      }
+    });
+
+    it('reaches the shell opener for http(s) URLs', async () => {
+      invokedCommands.length = 0;
+      await openExternalUrl('https://example.com');
+      expect(invokedCommands).to.include('plugin:shell|open');
     });
   });
 });
