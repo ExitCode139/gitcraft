@@ -119,7 +119,9 @@ describe('ui-settings-dialog language setting', () => {
     }));
     expect(options).to.deep.equal([
       { value: 'en', label: 'English' },
+      { value: 'es', label: 'Español' },
       { value: 'fr', label: 'Français' },
+      { value: 'zh', label: '中文' },
     ]);
     expect(select(el).value).to.equal('en');
     expect(sectionTitles(el)[0]).to.equal('Appearance');

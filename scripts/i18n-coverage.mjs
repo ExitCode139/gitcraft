@@ -3,14 +3,15 @@
  *
  * The `@lit/localize` message id is a hash of the SOURCE TEXT, so a branch that
  * re-words a string that was already translated silently detaches its
- * translation: the merge is clean, the id changes, and the French UI falls back
- * to English for that one string. Nothing else in the repository notices.
+ * translation: the merge is clean, the id changes, and the localised UI falls
+ * back to English for that one string. Nothing else in the repository notices.
  *
  * This module derives the truth from both halves instead of a hand-kept list:
  *   - every `msg()` call site in `src/**` (the ids the app will look up), and
- *   - every entry in the generated French bundle (the ids it can answer).
- * A test asserts the two sets are equal, so both drift (a source string with no
- * translation) and orphans (a translation with no source string) fail.
+ *   - every entry in each generated target-locale bundle (the ids it can answer).
+ * A test asserts the two sets are equal per locale, so both drift (a source
+ * string with no translation) and orphans (a translation with no source string)
+ * fail.
  */
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -22,8 +23,10 @@ import { generateMsgId } from '@lit/localize/internal/id-generation.js';
 
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const SRC_DIR = join(REPO_ROOT, 'src');
-export const FR_TEMPLATES = join(REPO_ROOT, 'src/i18n/generated/locales/fr.ts');
-export const FR_XLIFF = join(REPO_ROOT, 'src/i18n/xliff/fr.xlf');
+/** Every non-source locale the app ships; each is checked for completeness. */
+export const TARGET_LOCALES = ['fr', 'es', 'zh'];
+export const templatesFile = (locale) => join(REPO_ROOT, 'src/i18n/generated/locales', `${locale}.ts`);
+export const xliffFile = (locale) => join(REPO_ROOT, 'src/i18n/xliff', `${locale}.xlf`);
 export const LOCALISATION_DOC = join(REPO_ROOT, 'docs/localisation.md');
 
 /**
@@ -134,7 +137,7 @@ export function collectSourceMessages(files = listSourceFiles()) {
  * is TypeScript, and a regex over the keys is enough because the file is
  * machine-written with one `'id': template` entry per line.
  */
-export function collectTemplateIds(file = FR_TEMPLATES) {
+export function collectTemplateIds(file) {
   const source = readFileSync(file, 'utf8');
   return new Set([...source.matchAll(/^\s*'([hs][0-9a-f]{16})':/gm)].map((m) => m[1]));
 }
@@ -144,7 +147,7 @@ export function collectTemplateIds(file = FR_TEMPLATES) {
  * orphaned translation quote the stale source text it was written against,
  * which is what tells a maintainer whether to re-point it or delete it.
  */
-export function collectXliffSources(file = FR_XLIFF) {
+export function collectXliffSources(file) {
   const xml = readFileSync(file, 'utf8');
   const units = xml.matchAll(
     /<trans-unit[^>]*\bid="([^"]+)"[^>]*>\s*<source>([\s\S]*?)<\/source>/g
@@ -165,7 +168,7 @@ export function collectXliffSources(file = FR_XLIFF) {
 }
 
 /** The ids the XLIFF carries, so the two translation files cannot drift apart. */
-export function collectXliffIds(file = FR_XLIFF) {
+export function collectXliffIds(file) {
   return new Set(collectXliffSources(file).keys());
 }
 
@@ -208,4 +211,31 @@ export function documentedLocalisedFiles(file = LOCALISATION_DOC) {
 /** `a \ b`, as a sorted array. */
 export function difference(a, b) {
   return [...a].filter((value) => !b.has(value)).sort();
+}
+
+/**
+ * `str` tagged-template sites that are NOT a direct argument of `msg()`.
+ *
+ * lit-localize only extracts `msg('literal')` and `msg(str`...`)`; a bare
+ * `str`...`` renders its English source at runtime and is invisible to the
+ * whole pipeline — no trans-unit, no translation, no coverage check. The
+ * mistake is easy to make (the tag looks like it does the localisation by
+ * itself) and silent, so the AST — not a regex — is the judge.
+ */
+export function findBareStr(source, filePath) {
+  const sourceFile = ts.createSourceFile(filePath, source, ts.ScriptTarget.Latest, true);
+  const bare = [];
+  const visit = (node) => {
+    if (
+      ts.isTaggedTemplateExpression(node) &&
+      isCallee(node.tag, 'str') &&
+      !(ts.isCallExpression(node.parent) && isCallee(node.parent.expression, 'msg'))
+    ) {
+      const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
+      bare.push({ file: filePath, line: line + 1 });
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return bare;
 }

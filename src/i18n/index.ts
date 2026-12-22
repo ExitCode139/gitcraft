@@ -7,8 +7,9 @@
  * to restart. (Transform mode would produce one bundle per locale and require a
  * reload — the wrong trade for a desktop app with a language picker.)
  *
- * Only components that have been migrated to `msg()` follow the active locale;
- * see docs/localisation.md for the migration workflow.
+ * Every component renders through `msg()`/`msg(str``)` and carries
+ * `@localized()`, so the whole UI follows the active locale live;
+ * see docs/localisation.md for the workflow.
  */
 
 import { configureLocalization } from '@lit/localize';
@@ -32,6 +33,8 @@ export interface LocaleOption {
 const localeNames: Record<Locale, string> = {
   en: 'English',
   fr: 'Français',
+  es: 'Español',
+  zh: '中文',
 };
 
 export const supportedLocales: readonly LocaleOption[] = allLocales.map((code) => ({
@@ -46,6 +49,8 @@ export const supportedLocales: readonly LocaleOption[] = allLocales.map((code) =
  */
 const localeLoaders: Record<string, () => Promise<LocaleModule>> = {
   fr: () => import('./generated/locales/fr.ts'),
+  es: () => import('./generated/locales/es.ts'),
+  zh: () => import('./generated/locales/zh.ts'),
 };
 
 export const { getLocale, setLocale } = configureLocalization({
@@ -65,13 +70,29 @@ export function isSupportedLocale(code: string): code is Locale {
 }
 
 /**
+ * Traditional-Chinese tags (zh-TW, zh-HK, zh-MO, zh-Hant, …) fall back to
+ * English rather than to the Simplified bundle the app ships: rendering
+ * Simplified characters to a Traditional reader is a wrong-script experience,
+ * and English is the safer fallback. Only the zh base is affected — es-TW
+ * and the like still resolve to their own language.
+ */
+function isTraditionalChinese(code: string): boolean {
+  const lower = code.toLowerCase();
+  const base = lower.split(/[-_]/)[0];
+  if (base !== 'zh' && base !== 'zho') return false;
+  return lower.includes('hant') || /[-_](tw|hk|mo)([-_]|$)/.test(lower);
+}
+
+/**
  * Map any language tag onto a locale we ship, falling back to the source
  * locale. Regional tags fall back to their base language, so `fr-CA` gets the
- * French templates rather than English.
+ * French templates rather than English — except Traditional Chinese, which
+ * falls back to English (see isTraditionalChinese).
  */
 export function resolveLocale(code: string | null | undefined): Locale {
   if (!code) return sourceLocale;
   if (isSupportedLocale(code)) return code;
+  if (isTraditionalChinese(code)) return sourceLocale;
   const base = code.split('-')[0].toLowerCase();
   return isSupportedLocale(base) ? base : sourceLocale;
 }
@@ -86,6 +107,9 @@ export function detectSystemLocale(): Locale {
   for (const tag of preferred) {
     if (!tag) continue;
     if (isSupportedLocale(tag)) return tag;
+    // A Traditional-Chinese system falls through to the next preferred tag
+    // (or English) rather than picking up the Simplified bundle.
+    if (isTraditionalChinese(tag)) continue;
     const base = tag.split('-')[0].toLowerCase();
     if (isSupportedLocale(base)) return base;
   }

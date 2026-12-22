@@ -15,22 +15,28 @@
  */
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { relative } from 'node:path';
 import { test } from 'node:test';
 
 import { generateMsgId } from '@lit/localize/internal/id-generation.js';
 
 import {
   EXPECTED_INPUT_FILES,
+  REPO_ROOT,
+  TARGET_LOCALES,
   collectLocalisedFiles,
   collectSourceMessages,
   collectTemplateIds,
   collectXliffIds,
-  collectXliffSources,
   configuredInputFiles,
   difference,
   documentedLocalisedFiles,
   extractMessages,
+  findBareStr,
   listSourceFiles,
+  templatesFile,
+  xliffFile,
 } from './i18n-coverage.mjs';
 
 // ---------------------------------------------------------------------------
@@ -107,14 +113,10 @@ test('scans exactly the files lit-localize is configured to extract from', () =>
 
 const { byId: sourceMessages, unanalysable } = collectSourceMessages();
 const sourceIds = new Set(sourceMessages.keys());
-const xliffSources = collectXliffSources();
 const describe = (id) => {
   const message = sourceMessages.get(id);
   if (message) return `  ${id}  ${JSON.stringify(message.source)}\n    ${message.file}:${message.line}`;
-  const stale = xliffSources.get(id);
-  return stale === undefined
-    ? `  ${id}  (no msg() call site, and no source recorded in the XLIFF)`
-    : `  ${id}  translated against ${JSON.stringify(stale)}\n    no msg() call site produces that text any more`;
+  return `  ${id}  (no msg() call site, and no source recorded in any XLIFF)`;
 };
 
 test('every msg() call site is statically extractable', () => {
@@ -125,28 +127,21 @@ test('every msg() call site is statically extractable', () => {
   );
 });
 
-test('every msg() source string has a French translation', () => {
-  const missing = difference(sourceIds, collectTemplateIds());
+test('no str`` template sits outside msg()', () => {
+  // `str`...`` on its own localises nothing: only msg(str`...`) is extracted.
+  // The tag reads like it does the work, so the mistake is easy and silent.
+  const bare = [];
+  for (const file of listSourceFiles()) {
+    const rel = relative(REPO_ROOT, file).replaceAll('\\', '/');
+    for (const site of findBareStr(readFileSync(file, 'utf8'), rel)) {
+      bare.push(`${site.file}:${site.line}`);
+    }
+  }
   assert.deepEqual(
-    missing,
+    bare,
     [],
-    `${missing.length} string(s) render English under "fr" because nothing in ` +
-      `src/i18n/generated/locales/fr.ts answers their id. Add a trans-unit to ` +
-      `src/i18n/xliff/fr.xlf and the matching entry to the bundle:\n` +
-      missing.map(describe).join('\n')
-  );
-});
-
-test('every French translation still has a msg() source string', () => {
-  const orphaned = difference(collectTemplateIds(), sourceIds);
-  assert.deepEqual(
-    orphaned,
-    [],
-    `${orphaned.length} translation(s) in src/i18n/generated/locales/fr.ts are ` +
-      `dead — no msg() call site hashes to their id, so the source text was ` +
-      `re-worded or removed. Re-point or delete them (and their trans-unit in ` +
-      `src/i18n/xliff/fr.xlf):\n` +
-      orphaned.map(describe).join('\n')
+    'a str`` template must be wrapped in msg() — lit-localize only extracts msg(str`...`), ' +
+      'so a bare str`` renders English forever and no contract can see it'
   );
 });
 
@@ -164,17 +159,44 @@ test('docs/localisation.md names exactly the files that are localised', () => {
   );
 });
 
-test('the XLIFF and the generated bundle carry the same ids', () => {
-  const templates = collectTemplateIds();
-  const xliff = collectXliffIds();
-  assert.deepEqual(
-    difference(xliff, templates),
-    [],
-    'translated in src/i18n/xliff/fr.xlf but missing from the generated bundle — re-run lit-localize build'
-  );
-  assert.deepEqual(
-    difference(templates, xliff),
-    [],
-    'in the generated bundle but not in src/i18n/xliff/fr.xlf — the bundle was hand-edited'
-  );
-});
+for (const locale of TARGET_LOCALES) {
+  test(`every msg() source string has a ${locale} translation`, () => {
+    const missing = difference(sourceIds, collectTemplateIds(templatesFile(locale)));
+    assert.deepEqual(
+      missing,
+      [],
+      `${missing.length} string(s) render English under "${locale}" because nothing in ` +
+        `${templatesFile(locale)} answers their id. Add the <target> to ` +
+        `${xliffFile(locale)} and re-run npm run localize:build:\n` +
+        missing.map(describe).join('\n')
+    );
+  });
+
+  test(`every ${locale} translation still has a msg() source string`, () => {
+    const orphaned = difference(collectTemplateIds(templatesFile(locale)), sourceIds);
+    assert.deepEqual(
+      orphaned,
+      [],
+      `${orphaned.length} translation(s) in ${templatesFile(locale)} are ` +
+        `dead — no msg() call site hashes to their id, so the source text was ` +
+        `re-worded or removed. Re-point or delete them (and their trans-unit in ` +
+        `${xliffFile(locale)}), then re-run npm run localize:build:\n` +
+        orphaned.map(describe).join('\n')
+    );
+  });
+
+  test(`the ${locale} XLIFF and the generated bundle carry the same ids`, () => {
+    const templates = collectTemplateIds(templatesFile(locale));
+    const xliff = collectXliffIds(xliffFile(locale));
+    assert.deepEqual(
+      difference(xliff, templates),
+      [],
+      `translated in ${xliffFile(locale)} but missing from the generated bundle — re-run npm run localize:build`
+    );
+    assert.deepEqual(
+      difference(templates, xliff),
+      [],
+      `in the generated bundle but not in ${xliffFile(locale)} — the bundle was hand-edited`
+    );
+  });
+}
