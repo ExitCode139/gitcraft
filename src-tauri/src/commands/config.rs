@@ -45,6 +45,49 @@ pub struct UserIdentity {
     pub email_is_global: bool,
 }
 
+/// git config keys that let `git config` execute arbitrary code.
+///
+/// The generic set commands are reachable from the webview, so an injected
+/// call could plant a stepping-stone RCE: the next git invocation runs the
+/// configured pager / editor / fsmonitor / ssh / proxy / askpass / gpg program
+/// / credential helper through a shell. Matched case-insensitively, since git
+/// treats section and variable names case-insensitively.
+const DANGEROUS_CONFIG_KEYS: &[&str] = &[
+    "core.pager",
+    "core.editor",
+    "core.fsmonitor",
+    "core.sshcommand",
+    "core.gitproxy",
+    "core.askpass",
+    "gpg.program",
+    "credential.helper",
+];
+
+/// Refuse a git config key that can execute code. `credential.<url>.helper`
+/// (any subsection) is caught by the prefix/suffix check, not just the exact
+/// `credential.helper` entry.
+fn reject_dangerous_config_key(key: &str) -> Result<()> {
+    let k = key.trim().to_ascii_lowercase();
+    if DANGEROUS_CONFIG_KEYS.contains(&k.as_str())
+        || (k.starts_with("credential.") && k.ends_with(".helper"))
+    {
+        return Err(GitCraftError::Custom(format!(
+            "Refusing to set dangerous git config key `{key}`"
+        )));
+    }
+    Ok(())
+}
+
+/// Refuse an alias whose value runs through the shell (a leading `!`).
+fn reject_dangerous_alias_value(command: &str) -> Result<()> {
+    if command.trim_start().starts_with('!') {
+        return Err(GitCraftError::Custom(
+            "Refusing to set an alias whose command runs through the shell (`!`)".to_string(),
+        ));
+    }
+    Ok(())
+}
+
 /// Run git config command
 fn run_git_config(repo_path: Option<&Path>, args: &[&str]) -> Result<String> {
     let mut cmd = create_command("git");
@@ -397,6 +440,8 @@ pub async fn set_alias(
     command: String,
     global: Option<bool>,
 ) -> Result<()> {
+    reject_dangerous_alias_value(&command)?;
+
     let repo_path = path.as_ref().map(|p| Path::new(p.as_str()));
 
     let scope = if global.unwrap_or(false) {
@@ -564,6 +609,12 @@ pub async fn set_git_config(
     value: String,
     global: Option<bool>,
 ) -> Result<()> {
+    reject_dangerous_config_key(&key)?;
+    // set_git_config can also write alias.* keys; refuse shell-exec values too.
+    if key.trim().to_ascii_lowercase().starts_with("alias.") {
+        reject_dangerous_alias_value(&value)?;
+    }
+
     let repo_path = Path::new(&path);
 
     if global.unwrap_or(false) {
@@ -709,6 +760,92 @@ mod tests {
         let get_result = get_git_config(repo.path_str(), "test.key".to_string()).await;
         assert!(get_result.is_ok());
         assert_eq!(get_result.unwrap(), Some("test-value".to_string()));
+    }
+
+    // --- Audit Finding 1: dangerous git-config keys must be rejected ---
+    //
+    // `git config` can execute arbitrary code through several keys (a pager,
+    // an editor, a credential helper, a `!`-alias). The generic set commands
+    // are reachable from the webview, so an injected call could plant a
+    // stepping-stone RCE. These guards refuse the dangerous keys outright.
+
+    #[test]
+    fn dangerous_config_keys_are_rejected() {
+        for key in [
+            "core.pager",
+            "core.editor",
+            "core.fsmonitor",
+            "core.sshCommand",
+            "core.gitProxy",
+            "core.askPass",
+            "gpg.program",
+            "credential.helper",
+            "credential.https://example.com.helper",
+        ] {
+            assert!(
+                reject_dangerous_config_key(key).is_err(),
+                "expected `{key}` to be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn safe_config_keys_are_allowed() {
+        for key in [
+            "user.name",
+            "user.email",
+            "core.autocrlf",
+            "pull.rebase",
+            "init.defaultBranch",
+        ] {
+            assert!(
+                reject_dangerous_config_key(key).is_ok(),
+                "expected `{key}` to be allowed"
+            );
+        }
+    }
+
+    #[test]
+    fn alias_values_starting_with_bang_are_rejected() {
+        assert!(reject_dangerous_alias_value("!echo pwned").is_err());
+        assert!(reject_dangerous_alias_value("   !echo pwned").is_err());
+        assert!(reject_dangerous_alias_value("status").is_ok());
+        assert!(reject_dangerous_alias_value("log --oneline").is_ok());
+    }
+
+    #[tokio::test]
+    async fn set_git_config_rejects_dangerous_key() {
+        let repo = TestRepo::with_initial_commit();
+        let result = set_git_config(
+            repo.path_str(),
+            "core.pager".to_string(),
+            "echo pwned".to_string(),
+            Some(false),
+        )
+        .await;
+        assert!(result.is_err());
+    }
+
+    #[tokio::test]
+    async fn set_git_config_rejects_shell_alias_value() {
+        let repo = TestRepo::with_initial_commit();
+        let result = set_git_config(
+            repo.path_str(),
+            "alias.evil".to_string(),
+            "!echo pwned".to_string(),
+            None,
+        )
+        .await;
+        assert!(result.is_err());
+    }
+
+    #[tokio::test]
+    async fn set_alias_rejects_shell_command() {
+        let repo = TestRepo::with_initial_commit();
+        let result =
+            set_alias(Some(repo.path_str()), "evil".to_string(), "!echo pwned".to_string(), None)
+                .await;
+        assert!(result.is_err());
     }
 
     #[tokio::test]
