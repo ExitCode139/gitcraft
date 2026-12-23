@@ -17,12 +17,22 @@ import { getRepoVisibility, type GitHubRepoVisibilityVerdict } from './git/provi
 const visibilityCache = new Map<string, GitHubRepoVisibilityVerdict>();
 
 /**
+ * Probes in flight, keyed `owner/repo`. The verdict is only cached AFTER the
+ * await, so without this two overlapping probes for the same repo (sidebar
+ * load + dialog opening on it) would both send the request — one wasted call
+ * against the 60/h anonymous budget. Same pattern as
+ * `detectPullRequestProvider`'s pending map.
+ */
+const pendingProbes = new Map<string, Promise<GitHubRepoVisibilityVerdict | null>>();
+
+/**
  * Drop every cached verdict. Only tests need this: the cache is deliberately
  * session-scoped, and a test that pins a verdict would otherwise leak into the
  * next one.
  */
 export function clearRepoVisibilityCache(): void {
   visibilityCache.clear();
+  pendingProbes.clear();
 }
 
 /**
@@ -39,15 +49,24 @@ export async function probeGitHubRepoVisibility(
   const cached = visibilityCache.get(key);
   if (cached !== undefined) return cached;
 
-  try {
-    const result = await getRepoVisibility(owner, repo);
-    if (!result.success || !result.data) return null;
-    if (result.data === 'unreachable') return null;
-    visibilityCache.set(key, result.data);
-    return result.data;
-  } catch {
-    return null;
-  }
+  const pending = pendingProbes.get(key);
+  if (pending) return pending;
+
+  const probe = (async (): Promise<GitHubRepoVisibilityVerdict | null> => {
+    try {
+      const result = await getRepoVisibility(owner, repo);
+      if (!result.success || !result.data) return null;
+      if (result.data === 'unreachable') return null;
+      visibilityCache.set(key, result.data);
+      return result.data;
+    } catch {
+      return null;
+    } finally {
+      pendingProbes.delete(key);
+    }
+  })();
+  pendingProbes.set(key, probe);
+  return probe;
 }
 
 /**

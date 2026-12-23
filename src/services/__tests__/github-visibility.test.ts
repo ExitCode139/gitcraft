@@ -23,8 +23,11 @@ let invokedCommands: string[] = [];
 };
 
 // ── Imports (after Tauri mock) ─────────────────────────────────────────────
-import { expect } from '@open-wc/testing';
-import { probeRepoVisibility } from '../github-visibility.service.ts';
+import { expect, waitUntil } from '@open-wc/testing';
+import {
+  probeRepoVisibility,
+  probeGitHubRepoVisibility,
+} from '../github-visibility.service.ts';
 import type { PullRequestProviderTarget } from '../pull-request.service.ts';
 
 function githubTarget(owner: string, repo: string): PullRequestProviderTarget {
@@ -116,5 +119,29 @@ describe('probeRepoVisibility', () => {
     expect(second).to.equal('private_or_missing');
     const probes = invokedCommands.filter((c) => c === 'detect_github_repo_visibility');
     expect(probes.length).to.equal(1, 'the gate verdict is a session fact, cached like public');
+  });
+
+  it('dedupes concurrent probes for the same repo into one request', async () => {
+    let releaseProbe: (verdict: unknown) => void = () => {};
+    mockInvoke = (command) =>
+      command === 'detect_github_repo_visibility'
+        ? new Promise((resolve) => {
+            releaseProbe = resolve;
+          })
+        : Promise.resolve(null);
+
+    // Both calls start while the first request is still in flight: the verdict
+    // is not cached yet, so without the pending-probe map both would send.
+    const first = probeGitHubRepoVisibility('octo', 'dedupe-x');
+    const second = probeGitHubRepoVisibility('octo', 'dedupe-x');
+    // The request only reaches the mock after the gate check's microtasks;
+    // release must wait until the mock actually ran, or it resolves nothing.
+    await waitUntil(() => invokedCommands.includes('detect_github_repo_visibility'));
+    releaseProbe('public');
+
+    expect(await first).to.equal('public');
+    expect(await second).to.equal('public');
+    const probes = invokedCommands.filter((c) => c === 'detect_github_repo_visibility');
+    expect(probes.length, 'one request for two overlapping probes').to.equal(1);
   });
 });
