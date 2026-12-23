@@ -240,6 +240,33 @@ async fn resolve_github_token(token: Option<String>) -> Result<String> {
     Ok(resolve_github_token_with_source(token).await?.0)
 }
 
+/// Choose between a caller token and an App installation token; `None` when
+/// neither exists. Pure so the precedence is unit-testable.
+fn pick_token(caller: Option<&str>, app: Option<String>) -> Option<String> {
+    if let Some(t) = caller {
+        if !t.is_empty() {
+            return Some(t.to_string());
+        }
+    }
+    app
+}
+
+/// Like `resolve_github_token`, but `Ok(None)` instead of an error when no
+/// credential exists anywhere.
+///
+/// Used by read-only list commands that may legitimately run anonymously for
+/// public repositories. An App installation token is still preferred when one
+/// is configured, so "UI thinks disconnected but an App exists" keeps
+/// authenticating instead of silently going anonymous.
+async fn resolve_github_token_optional(token: Option<String>) -> Result<Option<String>> {
+    if let Some(t) = token.as_deref() {
+        if !t.is_empty() {
+            return Ok(Some(t.to_string()));
+        }
+    }
+    Ok(pick_token(None, github_app_installation_token().await?))
+}
+
 /// Where a resolved token came from.
 ///
 /// Only the repository listing needs to know: an App installation token is not
@@ -1146,23 +1173,30 @@ pub async fn list_pull_requests(
     page: Option<u32>,
     token: Option<String>,
 ) -> Result<Vec<PullRequestSummary>> {
-    let token = resolve_github_token(token).await?;
+    let token = resolve_github_token_optional(token).await?;
 
     let state = state.unwrap_or_else(|| "open".to_string());
     let per_page = per_page.unwrap_or(30);
 
     let client = api_client()?;
-    let response = client
+    let mut request = client
         .get(format!(
             "{}/repos/{}/{}/pulls",
             GITHUB_API_BASE, owner, repo
         ))
         .query(&[("state", state.as_str())])
         .query(&pagination_query(per_page, page))
-        .header("Authorization", format!("Bearer {}", token))
         .header("User-Agent", "GitCraft-Git-Client")
         .header("Accept", "application/vnd.github+json")
-        .header("X-GitHub-Api-Version", "2022-11-28")
+        .header("X-GitHub-Api-Version", "2022-11-28");
+
+    // Anonymous list read for public repos: no credential anywhere means the
+    // Authorization header is omitted rather than failing the command.
+    if let Some(token) = token.as_deref() {
+        request = request.header("Authorization", format!("Bearer {}", token));
+    }
+
+    let response = request
         .send()
         .await
         .map_err(|e| GitCraftError::OperationFailed(format!("Failed to fetch PRs: {}", e)))?;
@@ -1890,7 +1924,7 @@ pub async fn get_workflow_runs(
     page: Option<u32>,
     token: Option<String>,
 ) -> Result<Vec<WorkflowRun>> {
-    let token = resolve_github_token(token).await?;
+    let token = resolve_github_token_optional(token).await?;
 
     let per_page = per_page.unwrap_or(20);
 
@@ -1901,10 +1935,15 @@ pub async fn get_workflow_runs(
             GITHUB_API_BASE, owner, repo
         ))
         .query(&pagination_query(per_page, page))
-        .header("Authorization", format!("Bearer {}", token))
         .header("User-Agent", "GitCraft-Git-Client")
         .header("Accept", "application/vnd.github+json")
         .header("X-GitHub-Api-Version", "2022-11-28");
+
+    // Anonymous list read for public repos: no credential anywhere means the
+    // Authorization header is omitted rather than failing the command.
+    if let Some(token) = token.as_deref() {
+        request = request.header("Authorization", format!("Bearer {}", token));
+    }
 
     if let Some(branch) = branch {
         request = request.query(&[("branch", branch)]);
@@ -2155,7 +2194,7 @@ pub async fn list_issues(
     page: Option<u32>,
     token: Option<String>,
 ) -> Result<IssuePage> {
-    let token = resolve_github_token(token).await?;
+    let token = resolve_github_token_optional(token).await?;
 
     let state = state.unwrap_or_else(|| "open".to_string());
     let per_page = per_page.unwrap_or(30);
@@ -2207,10 +2246,15 @@ pub async fn list_issues(
             ))
             .query(&[("state", state.as_str())])
             .query(&pagination_query(per_page, Some(current)))
-            .header("Authorization", format!("Bearer {}", token))
             .header("User-Agent", "GitCraft-Git-Client")
             .header("Accept", "application/vnd.github+json")
             .header("X-GitHub-Api-Version", "2022-11-28");
+
+        // Anonymous list read for public repos: no credential anywhere means
+        // the Authorization header is omitted rather than failing the command.
+        if let Some(token) = token.as_deref() {
+            request = request.header("Authorization", format!("Bearer {}", token));
+        }
 
         if let Some(labels) = labels.as_ref() {
             request = request.query(&[("labels", labels)]);
@@ -2958,21 +3002,28 @@ pub async fn list_releases(
     page: Option<u32>,
     token: Option<String>,
 ) -> Result<Vec<ReleaseSummary>> {
-    let token = resolve_github_token(token).await?;
+    let token = resolve_github_token_optional(token).await?;
 
     let per_page = per_page.unwrap_or(30);
 
     let client = api_client()?;
-    let response = client
+    let mut request = client
         .get(format!(
             "{}/repos/{}/{}/releases",
             GITHUB_API_BASE, owner, repo
         ))
         .query(&pagination_query(per_page, page))
-        .header("Authorization", format!("Bearer {}", token))
         .header("User-Agent", "GitCraft-Git-Client")
         .header("Accept", "application/vnd.github+json")
-        .header("X-GitHub-Api-Version", "2022-11-28")
+        .header("X-GitHub-Api-Version", "2022-11-28");
+
+    // Anonymous list read for public repos: no credential anywhere means the
+    // Authorization header is omitted rather than failing the command.
+    if let Some(token) = token.as_deref() {
+        request = request.header("Authorization", format!("Bearer {}", token));
+    }
+
+    let response = request
         .send()
         .await
         .map_err(|e| GitCraftError::OperationFailed(format!("Failed to fetch releases: {}", e)))?;
@@ -4382,6 +4433,26 @@ mod tests {
         .await
         .expect_err("offline mode should block the visibility probe");
         assert!(matches!(err, GitCraftError::NetworkBlocked(_)));
+    }
+
+    // ========================================================================
+    // Optional token resolution tests (anonymous read branch)
+    // ========================================================================
+
+    #[test]
+    fn test_pick_token_prefers_caller_then_app_then_none() {
+        assert_eq!(pick_token(Some("caller"), Some("app".to_string())), Some("caller".to_string()));
+        assert_eq!(
+            pick_token(Some(""), Some("app".to_string())),
+            Some("app".to_string()),
+            "an empty caller token falls through to the App installation"
+        );
+        assert_eq!(pick_token(None, Some("app".to_string())), Some("app".to_string()));
+        assert_eq!(
+            pick_token(None, None),
+            None,
+            "no credential anywhere is a valid anonymous read, not an error"
+        );
     }
 }
 
