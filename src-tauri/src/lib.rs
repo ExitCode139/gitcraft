@@ -655,6 +655,7 @@ pub fn run() {
             // GitHub integration
             commands::github::check_github_connection,
             commands::github::detect_github_repo,
+            commands::github::detect_github_repo_visibility,
             commands::github::list_pull_requests,
             commands::github::get_pull_request,
             commands::github::create_pull_request,

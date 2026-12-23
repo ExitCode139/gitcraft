@@ -439,6 +439,72 @@ fn parse_github_url(url: &str) -> Option<(String, String)> {
     None
 }
 
+/// Verdict of an anonymous `GET /repos/{owner}/{repo}` probe.
+///
+/// Drives the anonymous read-only views: only `Public` unlocks an unauthenticated
+/// list fetch; every other verdict keeps the existing connect gate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GitHubRepoVisibility {
+    Public,
+    /// GitHub hides private and missing repositories from unauthenticated
+    /// callers, so a 404 covers both cases and cannot tell them apart.
+    PrivateOrMissing,
+    /// The anonymous rate budget (60 req/h per IP) is spent.
+    RateLimited,
+    /// The API could not be reached at all (transport failure).
+    Unreachable,
+}
+
+/// Map an anonymous probe response to a verdict.
+///
+/// Pure so the status semantics are unit-testable without a transport: 2xx is
+/// public, 404 private-or-missing, 403 rate-limited, transport failure
+/// unreachable, anything else an error rather than a guess.
+fn map_visibility_response(
+    status: u16,
+    transport_failed: bool,
+) -> Result<GitHubRepoVisibility> {
+    if transport_failed {
+        return Ok(GitHubRepoVisibility::Unreachable);
+    }
+    match status {
+        200..=299 => Ok(GitHubRepoVisibility::Public),
+        404 => Ok(GitHubRepoVisibility::PrivateOrMissing),
+        403 => Ok(GitHubRepoVisibility::RateLimited),
+        other => Err(GitCraftError::OperationFailed(format!(
+            "GitHub visibility probe failed with status {}",
+            other
+        ))),
+    }
+}
+
+/// Probe whether a repository is publicly readable without credentials.
+///
+/// Deliberately sends no `Authorization` header: the whole point is what an
+/// anonymous caller can see. Still goes through `api_client()`, so offline mode
+/// and the remote allowlist refuse it like every other GitHub call.
+#[command]
+pub async fn detect_github_repo_visibility(
+    owner: String,
+    repo: String,
+) -> Result<GitHubRepoVisibility> {
+    let client = api_client()?;
+    let response = client
+        .get(format!("{}/repos/{}/{}", GITHUB_API_BASE, owner, repo))
+        .header("User-Agent", "GitCraft-Git-Client")
+        .header("Accept", "application/vnd.github+json")
+        .header("X-GitHub-Api-Version", "2022-11-28")
+        .send()
+        .await;
+
+    let (status, transport_failed) = match response {
+        Ok(r) => (r.status().as_u16(), false),
+        Err(_) => (0, true),
+    };
+    map_visibility_response(status, transport_failed)
+}
+
 // ============================================================================
 // Pagination Helpers
 // ============================================================================
@@ -4272,6 +4338,50 @@ mod tests {
         .await
         .expect_err("offline mode should block add_github_pr_comment");
         assert!(matches!(post_err, GitCraftError::NetworkBlocked(_)));
+    }
+
+    // ========================================================================
+    // Anonymous visibility probe tests
+    // ========================================================================
+
+    #[test]
+    fn test_map_visibility_response_status_mapping() {
+        assert_eq!(
+            map_visibility_response(200, false).unwrap(),
+            GitHubRepoVisibility::Public
+        );
+        assert_eq!(
+            map_visibility_response(404, false).unwrap(),
+            GitHubRepoVisibility::PrivateOrMissing,
+            "GitHub hides private and missing repos from unauthenticated callers"
+        );
+        assert_eq!(
+            map_visibility_response(403, false).unwrap(),
+            GitHubRepoVisibility::RateLimited,
+            "a 403 on the anonymous budget means rate-limited, not private"
+        );
+        assert_eq!(
+            map_visibility_response(0, true).unwrap(),
+            GitHubRepoVisibility::Unreachable,
+            "transport failures are unreachable, never an error the UI must guess about"
+        );
+        assert!(
+            map_visibility_response(500, false).is_err(),
+            "unexpected statuses stay errors instead of being guessed at"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_detect_github_repo_visibility_refused_in_offline_mode() {
+        let _guard = crate::services::security::test_support::offline();
+
+        let err = detect_github_repo_visibility(
+            "octocat".to_string(),
+            "hello-world".to_string(),
+        )
+        .await
+        .expect_err("offline mode should block the visibility probe");
+        assert!(matches!(err, GitCraftError::NetworkBlocked(_)));
     }
 }
 
