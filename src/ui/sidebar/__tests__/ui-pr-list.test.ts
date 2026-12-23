@@ -29,6 +29,7 @@ import { expect, fixture, html, waitUntil } from '@open-wc/testing';
 import { settingsStore } from '../../../stores/settings.store.ts';
 import { unifiedProfileStore } from '../../../stores/unified-profile.store.ts';
 import { invalidateProviderDetection } from '../../../services/pull-request.service.ts';
+import { clearRepoVisibilityCache } from '../../../services/github-visibility.service.ts';
 import '../ui-pr-list.ts';
 import type { UiPullRequestList } from '../ui-pr-list.ts';
 
@@ -44,6 +45,13 @@ interface MockOptions {
   pullRequests?: unknown[];
   /** When set, list_pull_requests rejects with this message. */
   listError?: string;
+  /**
+   * Answer for the anonymous visibility probe. Defaults to
+   * `private_or_missing`: that is the case the existing "Not connected"
+   * tests model, and GitHub cannot tell an unauthenticated caller between a
+   * private and a missing repository.
+   */
+  visibility?: string;
 }
 
 function setupMocks(options: MockOptions = {}): void {
@@ -52,6 +60,7 @@ function setupMocks(options: MockOptions = {}): void {
     token = 'gh-token',
     pullRequests = [],
     listError,
+    visibility = 'private_or_missing',
   } = options;
 
   mockInvoke = async (command: string) => {
@@ -62,6 +71,8 @@ function setupMocks(options: MockOptions = {}): void {
       case 'detect_gitlab_repo':
       case 'detect_bitbucket_repo':
         return null;
+      case 'detect_github_repo_visibility':
+        return visibility;
       case 'get_keyring_token':
         return token;
       case 'list_pull_requests':
@@ -152,6 +163,19 @@ function openedUrls(): string[] {
     .map((c) => String((c.args as { path?: string } | undefined)?.path ?? ''));
 }
 
+/** The pr-detail-request announcements the element made. */
+function detailRequests(el: HTMLElement): Array<Record<string, unknown>> {
+  return (el as unknown as { __prRequests?: Array<Record<string, unknown>> }).__prRequests ?? [];
+}
+
+function armRequestCapture(el: UiPullRequestList): void {
+  const seen: Array<Record<string, unknown>> = [];
+  (el as unknown as { __prRequests: Array<Record<string, unknown>> }).__prRequests = seen;
+  el.addEventListener('pr-detail-request', (e: Event) => {
+    seen.push((e as CustomEvent).detail);
+  });
+}
+
 describe('ui-pr-list', () => {
   beforeEach(() => {
     // Reset accounts BEFORE the counters: mocha runs the innermost afterEach
@@ -161,6 +185,7 @@ describe('ui-pr-list', () => {
     invokedCommands = [];
     invokeCalls = [];
     invalidateProviderDetection();
+    clearRepoVisibilityCache();
     settingsStore.getState().setOfflineMode(false);
     setupMocks();
   });
@@ -305,6 +330,54 @@ describe('ui-pr-list', () => {
       await settle(el);
 
       expect(el.shadowRoot!.querySelectorAll('.pr-item').length).to.equal(1);
+    });
+  });
+
+  // ── Anonymous read-only (public repository) ─────────────────────────────
+  describe('anonymous read-only for public repositories', () => {
+    it('lists pull requests with a read-only banner when no account is connected', async () => {
+      setupMocks({ token: null, visibility: 'public', pullRequests: [makePr()] });
+      const el = await renderList();
+
+      expect(el.shadowRoot!.querySelectorAll('.pr-item').length).to.equal(1);
+      expect(text(el)).to.contain('Anonymous read-only');
+      const listCall = invokeCalls.find((c) => c.command === 'list_pull_requests');
+      expect(
+        (listCall?.args as { token?: unknown } | undefined)?.token,
+        'the list request went out anonymously',
+      ).to.equal(null);
+    });
+
+    it('keeps the connect gate when the probe says rate-limited', async () => {
+      setupMocks({ token: null, visibility: 'rate_limited' });
+      const el = await renderList();
+
+      expect(text(el)).to.contain('Not connected to GitHub');
+      expect(invokedCommands).to.not.include('list_pull_requests');
+    });
+
+    it('shows the error state, never the offline notice, when the probe is unreachable', async () => {
+      setupMocks({ token: null, visibility: 'unreachable' });
+      const el = await renderList();
+
+      expect(text(el)).to.contain('Failed to load pull requests');
+      expect(
+        text(el),
+        'offline mode is off here, so the offline notice would be a lie',
+      ).to.not.contain('offline mode');
+      expect(invokedCommands).to.not.include('list_pull_requests');
+    });
+
+    it('opens a pull request in the browser instead of the detail pane when anonymous', async () => {
+      setupMocks({ token: null, visibility: 'public', pullRequests: [makePr()] });
+      const el = await renderList();
+      armRequestCapture(el);
+
+      (el.shadowRoot!.querySelector('.pr-item') as HTMLElement).click();
+      await new Promise((r) => setTimeout(r, 20));
+
+      expect(detailRequests(el), 'no drill-down to the detail pane').to.have.lengthOf(0);
+      expect(openedUrls()).to.contain('https://github.com/octo/gitcraft/pull/42');
     });
   });
 
@@ -540,19 +613,6 @@ describe('ui-pr-list', () => {
   // center pane (the browser path lives in the detail's View-on-provider
   // button now, S5C-R4).
   describe('click-through', () => {
-    /** The pr-detail-request announcements the element made. */
-    function detailRequests(el: HTMLElement): Array<Record<string, unknown>> {
-      return (el as unknown as { __prRequests?: Array<Record<string, unknown>> }).__prRequests ?? [];
-    }
-
-    function armRequestCapture(el: UiPullRequestList): void {
-      const seen: Array<Record<string, unknown>> = [];
-      (el as unknown as { __prRequests: Array<Record<string, unknown>> }).__prRequests = seen;
-      el.addEventListener('pr-detail-request', (e: Event) => {
-        seen.push((e as CustomEvent).detail);
-      });
-    }
-
     it('announces pr-detail-request with the row on click', async () => {
       setupMocks({ pullRequests: [makePr()] });
       const el = await renderList();

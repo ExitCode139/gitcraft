@@ -28,6 +28,8 @@ import {
   type PullRequestProviderTarget,
   type SidebarPullRequest,
 } from '../../services/pull-request.service.ts';
+import { probeRepoVisibility } from '../../services/github-visibility.service.ts';
+import { openExternalUrl } from '../../utils/external-link.ts';
 
 /**
  * Every state this section can be in. They are mutually exclusive and each one
@@ -50,6 +52,8 @@ interface CacheEntry {
   target: PullRequestProviderTarget | null;
   pullRequests: SidebarPullRequest[];
   errorMessage: string | null;
+  /** True when the list was fetched anonymously (public repo, no account). */
+  anonymous?: boolean;
 }
 
 @customElement('ui-pr-list')
@@ -192,6 +196,22 @@ export class UiPullRequestList extends LitElement {
         text-overflow: ellipsis;
         white-space: nowrap;
       }
+
+      /* One muted line above an anonymously-fetched list: the data is public
+         and readable, but acting on it (comment, merge) needs an account. */
+      .anon-banner {
+        display: flex;
+        align-items: center;
+        gap: var(--spacing-sm);
+        padding: 4px 12px;
+        font-size: var(--font-size-xs);
+        color: var(--color-text-muted);
+      }
+
+      .anon-banner-message {
+        flex: 1;
+        overflow-wrap: anywhere;
+      }
     `,
   ];
 
@@ -208,6 +228,8 @@ export class UiPullRequestList extends LitElement {
   @state() private target: PullRequestProviderTarget | null = null;
   @state() private pullRequests: SidebarPullRequest[] = [];
   @state() private errorMessage: string | null = null;
+  /** True while the visible list was fetched anonymously (public repo). */
+  @state() private anonymous = false;
 
   /**
    * Completed loads, keyed by repository path. Switching tabs back and forth
@@ -355,6 +377,7 @@ export class UiPullRequestList extends LitElement {
     this.target = entry.target;
     this.pullRequests = entry.pullRequests;
     this.errorMessage = entry.errorMessage;
+    this.anonymous = entry.anonymous ?? false;
     this.dispatchEvent(
       new CustomEvent('pull-request-count-changed', {
         // Only a loaded list has a meaningful count; every other state must
@@ -433,12 +456,36 @@ export class UiPullRequestList extends LitElement {
 
       const token = await getProviderToken(target);
       if (!isFresh()) return;
+
+      // No account: a PUBLIC repository is still readable — GitHub serves the
+      // lists to unauthenticated callers — so probe before falling back to the
+      // connect gate. `private_or_missing` and `rate_limited` keep the gate
+      // exactly as before; `null` (unreachable or probe error) settles the
+      // error state, never the offline notice: offline mode is off at this
+      // point and the notice would misdescribe the user's own settings.
+      let anonymous = false;
+      let listToken: string | null = token;
       if (!token) {
-        settle({ state: 'unauthenticated', target, pullRequests: [], errorMessage: null });
-        return;
+        const visibility = await probeRepoVisibility(target);
+        if (!isFresh()) return;
+        if (visibility === 'public') {
+          anonymous = true;
+          listToken = null;
+        } else if (visibility === null) {
+          settle({
+            state: 'error',
+            target,
+            pullRequests: [],
+            errorMessage: msg(str`Failed to load ${target.itemNounPlural}`),
+          });
+          return;
+        } else {
+          settle({ state: 'unauthenticated', target, pullRequests: [], errorMessage: null });
+          return;
+        }
       }
 
-      const result = await listOpenPullRequests(target, token);
+      const result = await listOpenPullRequests(target, listToken);
       if (!isFresh()) return;
 
       if (result.success) {
@@ -447,6 +494,7 @@ export class UiPullRequestList extends LitElement {
           target,
           pullRequests: result.data ?? [],
           errorMessage: null,
+          anonymous,
         });
         return;
       }
@@ -490,8 +538,16 @@ export class UiPullRequestList extends LitElement {
    * announces the row and the shell drills down to ui-pr-detail in the
    * center pane. The browser path lives in the detail's View-on-provider
    * button, so no URL leaves from here anymore.
+   *
+   * Exception: an anonymous (public-repo) list has no detail pane — comments
+   * and merges need an account — so the row opens the PR on the provider's
+   * website instead of announcing a drill-down that cannot work.
    */
   private handleOpen(pr: SidebarPullRequest): void {
+    if (this.anonymous) {
+      void openExternalUrl(pr.url);
+      return;
+    }
     this.dispatchEvent(
       new CustomEvent('pr-detail-request', {
         detail: { pr },
@@ -530,6 +586,26 @@ export class UiPullRequestList extends LitElement {
       <button class="btn btn-secondary btn-sm" @click=${() => void this.refresh()}>
         ${label}
       </button>
+    `;
+  }
+
+  /**
+   * Persistent read-only hint for an anonymously-fetched list. The connect
+   * affordance stays available here because the sign-in dialog is the way out
+   * of anonymous mode; the button string already exists (the unauthenticated
+   * state uses the same one).
+   */
+  private renderAnonymousBanner() {
+    if (!this.anonymous) return nothing;
+    return html`
+      <div class="anon-banner">
+        <span class="anon-banner-message">
+          ${msg('Anonymous read-only — connect an account to comment, merge, or act.')}
+        </span>
+        <button class="btn btn-secondary btn-sm" @click=${this.handleConnect}>
+          ${msg(str`Connect to ${this.target?.providerName ?? msg('provider')}`)}
+        </button>
+      </div>
     `;
   }
 
@@ -601,9 +677,13 @@ export class UiPullRequestList extends LitElement {
 
       case 'ready':
         if (this.pullRequests.length === 0) {
-          return html`<div class="empty">${msg(str`No open ${noun}`)}</div>`;
+          return html`
+            ${this.renderAnonymousBanner()}
+            <div class="empty">${msg(str`No open ${noun}`)}</div>
+          `;
         }
         return html`
+          ${this.renderAnonymousBanner()}
           ${this.target
             ? html`<div class="repo-label" title=${this.target.repoLabel}>
                 ${this.target.repoLabel}

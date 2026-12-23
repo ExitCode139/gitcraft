@@ -17,6 +17,15 @@ import { getRepoVisibility, type GitHubRepoVisibilityVerdict } from './git/provi
 const visibilityCache = new Map<string, GitHubRepoVisibilityVerdict>();
 
 /**
+ * Drop every cached verdict. Only tests need this: the cache is deliberately
+ * session-scoped, and a test that pins a verdict would otherwise leak into the
+ * next one.
+ */
+export function clearRepoVisibilityCache(): void {
+  visibilityCache.clear();
+}
+
+/**
  * Probe (or reuse the cached verdict for) the target's GitHub repository.
  *
  * Returns `null` for non-github targets, unreachable verdicts, and command
