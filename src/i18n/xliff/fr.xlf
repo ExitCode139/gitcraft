@@ -14285,6 +14285,14 @@ Cette action est irréversible.</target>
   <source>Anonymous read-only — connect an account to comment, merge, or act.</source>
   <target>Lecture anonyme : connectez un compte pour commenter, fusionner ou agir.</target>
 </trans-unit>
+<trans-unit id="s8783554fa4228353">
+  <source><x id="0" equiv-text="${pr.title}"/>, #<x id="1" equiv-text="${pr.number}"/>, opens in the browser</source>
+  <target><x id="0" equiv-text="${pr.title}"/>, n° <x id="1" equiv-text="${pr.number}"/>, ouvre dans le navigateur</target>
+</trans-unit>
+<trans-unit id="s83d084de7542b342">
+  <source><x id="0" equiv-text="${pr.title}"/> (<x id="1" equiv-text="${pr.sourceBranch}"/> → <x id="2" equiv-text="${pr.targetBranch}"/>) - opens in the browser</source>
+  <target><x id="0" equiv-text="${pr.title}"/> (<x id="1" equiv-text="${pr.sourceBranch}"/> → <x id="2" equiv-text="${pr.targetBranch}"/>) - ouvre dans le navigateur</target>
+</trans-unit>
 </body>
 </file>
 </xliff>
