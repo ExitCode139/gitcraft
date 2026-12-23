@@ -39,6 +39,8 @@ const OTHER_REPO_PATH = '/test/other-repo';
 interface MockOptions {
   /** Detected GitHub repo, or null for "no provider anywhere". */
   githubRepo?: { owner: string; repo: string; remoteName: string } | null;
+  /** Detected GitLab repo, for the other-provider gate tests. */
+  gitlabRepo?: { instanceUrl: string; projectPath: string; remoteName: string } | null;
   /** Keyring answer for the legacy GitHub token. */
   token?: string | null;
   /** Pull requests list_pull_requests resolves with. */
@@ -57,6 +59,7 @@ interface MockOptions {
 function setupMocks(options: MockOptions = {}): void {
   const {
     githubRepo = { owner: 'octo', repo: 'gitcraft', remoteName: 'origin' },
+    gitlabRepo = null,
     token = 'gh-token',
     pullRequests = [],
     listError,
@@ -67,8 +70,9 @@ function setupMocks(options: MockOptions = {}): void {
     switch (command) {
       case 'detect_github_repo':
         return githubRepo;
-      case 'detect_ado_repo':
       case 'detect_gitlab_repo':
+        return gitlabRepo;
+      case 'detect_ado_repo':
       case 'detect_bitbucket_repo':
         return null;
       case 'detect_github_repo_visibility':
@@ -378,6 +382,63 @@ describe('ui-pr-list', () => {
 
       expect(detailRequests(el), 'no drill-down to the detail pane').to.have.lengthOf(0);
       expect(openedUrls()).to.contain('https://github.com/octo/gitcraft/pull/42');
+    });
+
+    it('announces browser opening, not the detail view, on anonymous rows', async () => {
+      setupMocks({ token: null, visibility: 'public', pullRequests: [makePr()] });
+      const el = await renderList();
+
+      const item = el.shadowRoot!.querySelector('.pr-item') as HTMLAnchorElement;
+      expect(item.getAttribute('aria-label')).to.contain('opens in the browser');
+      expect(item.getAttribute('title')).to.contain('opens in the browser');
+    });
+
+    it('keeps the connect gate for other providers when no account is connected', async () => {
+      // Anonymous reads exist ONLY for GitHub; a public GitLab repo with no
+      // GitLab account must keep the pre-batch gate, not a generic error.
+      setupMocks({
+        githubRepo: null,
+        gitlabRepo: {
+          instanceUrl: 'https://gitlab.com',
+          projectPath: 'grp/proj',
+          remoteName: 'origin',
+        },
+        token: null,
+      });
+      const el = await renderList();
+
+      expect(text(el)).to.contain('Not connected to GitLab');
+      const connect = el.shadowRoot!.querySelector('.btn-primary') as HTMLButtonElement;
+      expect(connect).to.exist;
+      expect(invokedCommands).to.not.include('detect_github_repo_visibility');
+      expect(invokedCommands).to.not.include('list_pull_requests');
+    });
+
+    it('rechecks a cached anonymous list when a credential lands meanwhile', async () => {
+      setupMocks({ token: null, visibility: 'public', pullRequests: [makePr()] });
+      const el = await renderList();
+      expect(text(el)).to.contain('Anonymous read-only');
+
+      // A credential arrives while the section keeps its cached anonymous
+      // result; the sticky account signature cannot see a reconnect of an
+      // already-verified account, so the element re-checks the token itself.
+      setupMocks({ token: 'gh-token', pullRequests: [] });
+      el.expanded = false;
+      await settle(el);
+      el.expanded = true;
+      await settle(el);
+      await waitUntil(
+        () => !text(el).includes('Anonymous read-only'),
+        'the recheck to reload as connected',
+      );
+
+      const lastListCall = [...invokeCalls]
+        .reverse()
+        .find((c) => c.command === 'list_pull_requests');
+      expect(
+        (lastListCall?.args as { token?: unknown } | undefined)?.token,
+        'the reload went out with the credential, not anonymously',
+      ).to.equal('gh-token');
     });
   });
 

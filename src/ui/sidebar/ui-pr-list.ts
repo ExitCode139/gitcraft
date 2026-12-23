@@ -378,6 +378,7 @@ export class UiPullRequestList extends LitElement {
     this.pullRequests = entry.pullRequests;
     this.errorMessage = entry.errorMessage;
     this.anonymous = entry.anonymous ?? false;
+    this.recheckAnonymousEntry(entry);
     this.dispatchEvent(
       new CustomEvent('pull-request-count-changed', {
         // Only a loaded list has a meaningful count; every other state must
@@ -387,6 +388,32 @@ export class UiPullRequestList extends LitElement {
         composed: true,
       }),
     );
+  }
+
+  /**
+   * An anonymous list can go stale the moment a credential lands, and the
+   * account signature cannot see that: a reconnect of an ALREADY-verified
+   * account leaves the (deliberately sticky) signature identical, so no
+   * reload is triggered. Re-check the token once after applying an anonymous
+   * state — a local keyring read, no provider API call — and reload when a
+   * credential exists now. Without this, the cached banner would keep
+   * claiming "anonymous" while the user is connected.
+   */
+  private recheckAnonymousEntry(entry: CacheEntry): void {
+    if (entry.state !== 'ready' || !entry.anonymous || !entry.target) return;
+    const target = entry.target;
+    const path = this.repositoryPath;
+    void getProviderToken(target).then((token) => {
+      if (
+        token &&
+        this.repositoryPath === path &&
+        this.listState === 'ready' &&
+        this.anonymous
+      ) {
+        this.cache.delete(path);
+        void this.load();
+      }
+    });
   }
 
   private async load(): Promise<void> {
@@ -457,15 +484,21 @@ export class UiPullRequestList extends LitElement {
       const token = await getProviderToken(target);
       if (!isFresh()) return;
 
-      // No account: a PUBLIC repository is still readable — GitHub serves the
-      // lists to unauthenticated callers — so probe before falling back to the
-      // connect gate. `private_or_missing` and `rate_limited` keep the gate
-      // exactly as before; `null` (unreachable or probe error) settles the
-      // error state, never the offline notice: offline mode is off at this
+      // No account: a PUBLIC GitHub repository is still readable — GitHub
+      // serves the lists to unauthenticated callers — so probe before falling
+      // back to the connect gate. `private_or_missing` and `rate_limited` keep
+      // the gate exactly as before; `null` (unreachable or probe error) settles
+      // the error state, never the offline notice: offline mode is off at this
       // point and the notice would misdescribe the user's own settings.
+      // Only GitHub has an anonymous read path (the probe is a GitHub
+      // endpoint); the other providers keep the pre-batch gate untouched.
       let anonymous = false;
       let listToken: string | null = token;
       if (!token) {
+        if (target.provider !== 'github') {
+          settle({ state: 'unauthenticated', target, pullRequests: [], errorMessage: null });
+          return;
+        }
         const visibility = await probeRepoVisibility(target);
         if (!isFresh()) return;
         if (visibility === 'public') {
@@ -699,8 +732,12 @@ export class UiPullRequestList extends LitElement {
                     class="pr-item"
                     href=${pr.url}
                     rel="noreferrer noopener"
-                    aria-label=${msg(str`${pr.title}, #${pr.number}, opens the detail view`)}
-                    title=${msg(str`${pr.title} (${pr.sourceBranch} → ${pr.targetBranch}) - opens the detail view`)}
+                    aria-label=${this.anonymous
+                      ? msg(str`${pr.title}, #${pr.number}, opens in the browser`)
+                      : msg(str`${pr.title}, #${pr.number}, opens the detail view`)}
+                    title=${this.anonymous
+                      ? msg(str`${pr.title} (${pr.sourceBranch} → ${pr.targetBranch}) - opens in the browser`)
+                      : msg(str`${pr.title} (${pr.sourceBranch} → ${pr.targetBranch}) - opens the detail view`)}
                     @click=${(e: MouseEvent) => this.handleItemClick(e, pr)}
                     @keydown=${(e: KeyboardEvent) => this.handleItemKeydown(e, pr)}
                   >
