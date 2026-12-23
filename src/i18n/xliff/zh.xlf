@@ -14470,6 +14470,14 @@ This action cannot be undone.</source>
   <source>GitCraft - a green commit graph</source>
   <target>GitCraft - 绿色提交分支图</target>
 </trans-unit>
+<trans-unit id="s7f112b13eb253c8a">
+  <source>Connect an account to create.</source>
+  <target>连接账户后可创建。</target>
+</trans-unit>
+<trans-unit id="s97093273abd70da0">
+  <source>Anonymous read-only — connect an account to comment, merge, or act.</source>
+  <target>匿名只读——连接账户后可评论、合并或操作。</target>
+</trans-unit>
 </body>
 </file>
 </xliff>

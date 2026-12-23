@@ -14470,6 +14470,14 @@ Esta acción no se puede deshacer.</target>
   <source>GitCraft - a green commit graph</source>
   <target>GitCraft - un gráfico de commits verde</target>
 </trans-unit>
+<trans-unit id="s7f112b13eb253c8a">
+  <source>Connect an account to create.</source>
+  <target>Conecta una cuenta para crear.</target>
+</trans-unit>
+<trans-unit id="s97093273abd70da0">
+  <source>Anonymous read-only — connect an account to comment, merge, or act.</source>
+  <target>Solo lectura anónima: conecta una cuenta para comentar, fusionar o actuar.</target>
+</trans-unit>
 </body>
 </file>
 </xliff>
