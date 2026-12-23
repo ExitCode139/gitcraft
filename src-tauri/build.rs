@@ -41,6 +41,17 @@ fn main() {
     let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     let target_env = env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
 
+    // Watch the icon set ourselves. tauri-build documents `rerun-if-changed`
+    // coverage for `bundle > icon`, but the fingerprint cargo recorded for our
+    // build script only listed tauri.conf.json and capabilities, so swapping
+    // the icon master did not re-run this script: tauri-winres' resource.lib
+    // kept the old embedded icon bytes and every Windows binary linked after
+    // the swap still carried the previous artwork (observed 2026-12-22 with
+    // the green commit-tree replacement). Declaring the icons directory here
+    // makes the build script re-run whenever any master or derived icon file
+    // changes, so resource.lib and the embedded icon always follow the set.
+    println!("cargo:rerun-if-changed=icons");
+
     // llama-cpp-sys-2's Objective-C Metal backend (`ggml-metal-device.m`) uses
     // `@available(macOS 15.0, *)`. When Tauri sets `MACOSX_DEPLOYMENT_TARGET=11.0`
     // from `tauri.conf.json`, Clang lowers `@available` to `___isPlatformVersionAtLeast`,
