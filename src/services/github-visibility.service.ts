@@ -26,23 +26,21 @@ export function clearRepoVisibilityCache(): void {
 }
 
 /**
- * Probe (or reuse the cached verdict for) the target's GitHub repository.
+ * Probe (or reuse the cached verdict for) one GitHub repository.
  *
- * Returns `null` for non-github targets, unreachable verdicts, and command
- * errors — `null` always means "no usable verdict, keep the gated behaviour".
+ * Returns `null` for unreachable verdicts and command errors — `null` always
+ * means "no usable verdict, keep the gated behaviour".
  */
-export async function probeRepoVisibility(
-  target: PullRequestProviderTarget | null | undefined,
+export async function probeGitHubRepoVisibility(
+  owner: string,
+  repo: string,
 ): Promise<GitHubRepoVisibilityVerdict | null> {
-  const github = target?.github;
-  if (!github) return null;
-
-  const key = `${github.owner}/${github.repo}`;
+  const key = `${owner}/${repo}`;
   const cached = visibilityCache.get(key);
   if (cached !== undefined) return cached;
 
   try {
-    const result = await getRepoVisibility(github.owner, github.repo);
+    const result = await getRepoVisibility(owner, repo);
     if (!result.success || !result.data) return null;
     if (result.data === 'unreachable') return null;
     visibilityCache.set(key, result.data);
@@ -50,4 +48,16 @@ export async function probeRepoVisibility(
   } catch {
     return null;
   }
+}
+
+/**
+ * Probe the target's GitHub repository. `null` for non-github targets and for
+ * every "no usable verdict" case of {@link probeGitHubRepoVisibility}.
+ */
+export async function probeRepoVisibility(
+  target: PullRequestProviderTarget | null | undefined,
+): Promise<GitHubRepoVisibilityVerdict | null> {
+  const github = target?.github;
+  if (!github) return null;
+  return probeGitHubRepoVisibility(github.owner, github.repo);
 }

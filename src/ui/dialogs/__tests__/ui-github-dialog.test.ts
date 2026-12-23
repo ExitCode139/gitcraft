@@ -23,6 +23,7 @@ import { expect, fixture, html } from '@open-wc/testing';
 import { unifiedProfileStore, selectDefaultGlobalAccount } from '../../../stores/unified-profile.store.ts';
 import { uiStore } from '../../../stores/ui.store.ts';
 import * as oauthService from '../../../services/oauth.service.ts';
+import { clearRepoVisibilityCache } from '../../../services/github-visibility.service.ts';
 import { createEmptyIntegrationAccount } from '../../../types/unified-profile.types.ts';
 import type { IntegrationAccount } from '../../../types/unified-profile.types.ts';
 import '../ui-github-dialog.ts';
@@ -212,6 +213,10 @@ const mockAccount = createTestAccount({
 let connectionResponse: unknown = mockDisconnectedStatus;
 let detectedRepoResponse: unknown = mockDetectedRepo;
 let appConfigResponse: unknown = { connected: true, user: null, scopes: ['app-installation'] };
+// Answer for the anonymous visibility probe (detect_github_repo_visibility).
+// Defaults to private_or_missing: the case the existing "Connect to GitHub"
+// empty-state tests model.
+let visibilityResponse: string | null = 'private_or_missing';
 
 // --- Page-aware list responses (pagination tests) ---
 // When set, the list mocks answer from the requested `page` argument instead of
@@ -302,6 +307,7 @@ function setupMockInvoke(): void {
     if (command === 'check_github_connection') return connectionResponse;
     if (command === 'check_github_connection_with_token') return connectionResponse;
     if (command === 'detect_github_repo') return detectedRepoResponse;
+    if (command === 'detect_github_repo_visibility') return visibilityResponse;
     if (command === 'list_pull_requests') {
       const page = requestedPage(params);
       const gate = prPageGates[page];
@@ -358,6 +364,8 @@ describe('ui-github-dialog', () => {
     connectionResponse = mockDisconnectedStatus;
     detectedRepoResponse = mockDetectedRepo;
     appConfigResponse = { connected: true, user: null, scopes: ['app-installation'] };
+    visibilityResponse = 'private_or_missing';
+    clearRepoVisibilityCache();
     prPages = null;
     prPageThatFails = null;
     prPageGates = {};
@@ -921,6 +929,121 @@ describe('ui-github-dialog', () => {
       // Status indicator should exist
       const statusDot = firstRun.querySelector('.workflow-status');
       expect(statusDot).to.not.be.null;
+    });
+  });
+
+  describe('anonymous read-only (public repository)', () => {
+    async function openDialogWithTab(el: UiGitHubDialog, tabLabel: string): Promise<void> {
+      const tabs = el.shadowRoot!.querySelectorAll('.tab');
+      const tab = Array.from(tabs).find((t) => t.textContent?.trim() === tabLabel) as
+        | HTMLButtonElement
+        | undefined;
+      tab!.click();
+      await waitForLoad(el);
+    }
+
+    async function openDisconnectedDialog(): Promise<UiGitHubDialog> {
+      connectionResponse = mockDisconnectedStatus;
+      const el = await fixture<UiGitHubDialog>(html`
+        <ui-github-dialog .open=${true} .repositoryPath=${'/mock/repo'}></ui-github-dialog>
+      `);
+      await waitForLoad(el);
+      return el;
+    }
+
+    it('loads pull requests anonymously with a read-only banner when not connected', async () => {
+      visibilityResponse = 'public';
+      const el = await openDisconnectedDialog();
+      await openDialogWithTab(el, 'Pull Requests');
+
+      expect(el.shadowRoot!.querySelectorAll('.pr-item').length).to.equal(2);
+      expect(el.shadowRoot!.textContent).to.contain('Anonymous read-only');
+
+      const listCall = invokeHistory.find((h) => h.command === 'list_pull_requests');
+      expect(listCall, 'the list request went out').to.not.be.undefined;
+      expect(
+        (listCall!.args as { token?: unknown } | undefined)?.token ?? null,
+        'and it went out without a token',
+      ).to.equal(null);
+    });
+
+    it('fetches all four lists anonymously, never with a stale account token', async () => {
+      // The mocked account exists but its connection check says disconnected:
+      // its stored token must NOT ride along on the anonymous reads.
+      visibilityResponse = 'public';
+      const el = await openDisconnectedDialog();
+
+      for (const command of [
+        'list_pull_requests',
+        'list_issues',
+        'get_workflow_runs',
+        'list_releases',
+      ]) {
+        const call = invokeHistory.find((h) => h.command === command);
+        expect(call, `${command} was fetched`).to.not.be.undefined;
+        expect(
+          (call!.args as { token?: unknown } | undefined)?.token ?? null,
+          `${command} went out anonymously`,
+        ).to.equal(null);
+      }
+
+      // Labels feed the create form, which stays gated — no anonymous label call.
+      expect(
+        invokeHistory.find((h) => h.command === 'get_repo_labels'),
+        'labels stay gated',
+      ).to.be.undefined;
+      expect(el, 'sanity: the dialog rendered').to.exist;
+    });
+
+    it('keeps the connect gate when the probe is unreachable', async () => {
+      visibilityResponse = 'unreachable';
+      const el = await openDisconnectedDialog();
+      await openDialogWithTab(el, 'Pull Requests');
+
+      const emptyState = el.shadowRoot!.querySelector('.empty-state');
+      expect(emptyState).to.not.be.null;
+      expect(emptyState!.textContent).to.include('Connect to GitHub');
+      expect(
+        invokeHistory.find((h) => h.command === 'list_pull_requests'),
+        'no anonymous list call happened',
+      ).to.be.undefined;
+      expect(el.shadowRoot!.textContent).to.not.contain('Anonymous read-only');
+    });
+
+    it('disables the create buttons with a hint in anonymous mode', async () => {
+      visibilityResponse = 'public';
+      const el = await openDisconnectedDialog();
+
+      await openDialogWithTab(el, 'Issues');
+      const newIssueBtn = Array.from(el.shadowRoot!.querySelectorAll('.btn')).find(
+        (b) => b.textContent?.trim().includes('New Issue'),
+      ) as HTMLButtonElement;
+      expect(newIssueBtn).to.not.be.undefined;
+      expect(newIssueBtn.disabled, 'New Issue is not submit-able anonymously').to.be.true;
+      expect(newIssueBtn.title).to.contain('Connect an account to create.');
+
+      await openDialogWithTab(el, 'Releases');
+      const newReleaseBtn = Array.from(el.shadowRoot!.querySelectorAll('.btn')).find(
+        (b) => b.textContent?.trim().includes('New Release'),
+      ) as HTMLButtonElement;
+      expect(newReleaseBtn).to.not.be.undefined;
+      expect(newReleaseBtn.disabled, 'New Release is not submit-able anonymously').to.be.true;
+      expect(newReleaseBtn.title).to.contain('Connect an account to create.');
+    });
+
+    it('keeps create buttons enabled when connected', async () => {
+      connectionResponse = mockConnectedStatus;
+      visibilityResponse = 'public';
+      const el = await fixture<UiGitHubDialog>(html`
+        <ui-github-dialog .open=${true} .repositoryPath=${'/mock/repo'}></ui-github-dialog>
+      `);
+      await waitForLoad(el);
+      await openDialogWithTab(el, 'Issues');
+
+      const newIssueBtn = Array.from(el.shadowRoot!.querySelectorAll('.btn')).find(
+        (b) => b.textContent?.trim().includes('New Issue'),
+      ) as HTMLButtonElement;
+      expect(newIssueBtn.disabled, 'connected users keep creating').to.be.false;
     });
   });
 

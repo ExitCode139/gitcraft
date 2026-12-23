@@ -33,6 +33,7 @@ import { getClientId, isOAuthConfigured } from '../../services/oauth.service.ts'
 import type { OAuthFlowState, OAuthTokenResponse } from '../../types/oauth.types.ts';
 import * as aiService from '../../services/ai.service.ts';
 import { showToast } from '../../services/notification.service.ts';
+import { probeGitHubRepoVisibility } from '../../services/github-visibility.service.ts';
 import '../common/ui-modal.ts';
 import './ui-account-selector.ts';
 
@@ -625,6 +626,17 @@ export class UiGitHubDialog extends UiProviderDialogBase<
         font-size: var(--font-size-xs);
         color: var(--text-3);
       }
+
+      /* Persistent read-only hint above anonymously-fetched tabs: the data is
+         public, but acting on it (comment, merge, create) needs an account. */
+      .anon-banner {
+        padding: var(--spacing-sm) var(--spacing-md);
+        margin-bottom: var(--spacing-sm);
+        border-radius: var(--radius-md);
+        background: var(--bg-tertiary);
+        color: var(--text-3);
+        font-size: var(--font-size-xs);
+      }
     `,
   ];
 
@@ -686,6 +698,16 @@ export class UiGitHubDialog extends UiProviderDialogBase<
 
   // Releases
   @state() private releases: ReleaseSummary[] = [];
+
+  // Anonymous read-only mode: the repo is public and no account is connected,
+  // so the four read lists load without credentials. Set by the visibility
+  // probe after repo detection; every write entry point stays gated on it.
+  @state() private anonymousMode = false;
+
+  /** True while the visible tabs run anonymously (an account may connect later). */
+  private get isAnonymous(): boolean {
+    return this.anonymousMode && !this.connectionStatus?.connected;
+  }
 
   // Create Release form
   @state() private createReleaseTag = '';
@@ -944,6 +966,7 @@ export class UiGitHubDialog extends UiProviderDialogBase<
     const repoGen = this.repoGeneration;
     const detectGen = ++this.detectGeneration;
     this.detectedRepo = null;
+    this.anonymousMode = false;
     this.isDetectingRepo = true;
     try {
       const result = await gitService.detectGitHubRepo(requestedPath);
@@ -958,14 +981,20 @@ export class UiGitHubDialog extends UiProviderDialogBase<
       if (result.success && result.data) {
         this.detectedRepo = result.data;
         // SAFETY: IPC calls are batched with Promise.all to avoid N+1 sequential calls.
-        if (loadData && !this.isAddingAccount && this.connectionStatus?.connected) {
-          await Promise.all([
-            this.loadPullRequests(),
-            this.loadWorkflowRuns(),
-            this.loadIssues(),
-            this.loadLabels(),
-            this.loadReleases(),
-          ]);
+        if (loadData && !this.isAddingAccount) {
+          if (this.connectionStatus?.connected) {
+            await Promise.all([
+              this.loadPullRequests(),
+              this.loadWorkflowRuns(),
+              this.loadIssues(),
+              this.loadLabels(),
+              this.loadReleases(),
+            ]);
+          } else {
+            // No account: a public repo is still readable anonymously. The
+            // probe decides; a non-public verdict leaves the connect gate up.
+            await this.tryEnterAnonymousMode();
+          }
         }
       } else {
         this.detectedRepo = null;
@@ -983,12 +1012,44 @@ export class UiGitHubDialog extends UiProviderDialogBase<
   }
 
   /**
+   * Enter anonymous read-only mode when the detected repository is public and
+   * no account is connected. Loads the four read lists (NOT the labels, which
+   * feed the gated create forms) without credentials; a non-public verdict,
+   * an unreachable probe, or a command error leave the connect gate exactly as
+   * before.
+   */
+  private async tryEnterAnonymousMode(): Promise<void> {
+    const repo = this.detectedRepo;
+    if (!repo) return;
+
+    const targetRepoPath = this.repositoryPath;
+    const verdict = await probeGitHubRepoVisibility(repo.owner, repo.repo);
+    if (
+      this.repositoryPath !== targetRepoPath ||
+      this.detectedRepo !== repo ||
+      this.connectionStatus?.connected
+    ) {
+      return;
+    }
+    if (verdict !== 'public') return;
+
+    this.anonymousMode = true;
+    await Promise.all([
+      this.loadPullRequests(),
+      this.loadWorkflowRuns(),
+      this.loadIssues(),
+      this.loadReleases(),
+    ]);
+  }
+
+  /**
    * Load pull requests. With `append` the next page is fetched and added to the
    * list already on screen; without it the list restarts at page 1 (a filter
    * change, or the initial load).
    */
   private async loadPullRequests(providedToken?: string, append = false): Promise<void> {
-    if (!this.detectedRepo || !this.connectionStatus?.connected) return;
+    if (!this.detectedRepo || (!this.connectionStatus?.connected && !this.anonymousMode))
+      return;
 
     const targetRepoPath = this.repositoryPath;
     const targetDetectedRepo = this.detectedRepo;
@@ -1006,7 +1067,9 @@ export class UiGitHubDialog extends UiProviderDialogBase<
     this.error = null;
 
     try {
-      const token = providedToken ?? await this.getSelectedAccountToken();
+      // Anonymous mode never rides a stale account token: the account was
+      // just reported disconnected, so its token would 401 the anon read.
+      const token = providedToken ?? (this.isAnonymous ? null : await this.getSelectedAccountToken());
       const result = await gitService.listPullRequests(
         targetDetectedRepo.owner,
         targetDetectedRepo.repo,
@@ -1100,7 +1163,8 @@ export class UiGitHubDialog extends UiProviderDialogBase<
 
   /** Load workflow runs; see `loadPullRequests` for what `append` means. */
   private async loadWorkflowRuns(providedToken?: string, append = false): Promise<void> {
-    if (!this.detectedRepo || !this.connectionStatus?.connected) return;
+    if (!this.detectedRepo || (!this.connectionStatus?.connected && !this.anonymousMode))
+      return;
 
     const targetRepoPath = this.repositoryPath;
     const targetDetectedRepo = this.detectedRepo;
@@ -1113,7 +1177,8 @@ export class UiGitHubDialog extends UiProviderDialogBase<
     this.error = null;
 
     try {
-      const token = providedToken ?? await this.getSelectedAccountToken();
+      // See loadPullRequests: anonymous reads never ride a stale account token.
+      const token = providedToken ?? (this.isAnonymous ? null : await this.getSelectedAccountToken());
       const result = await gitService.getWorkflowRuns(
         targetDetectedRepo.owner,
         targetDetectedRepo.repo,
@@ -1164,7 +1229,8 @@ export class UiGitHubDialog extends UiProviderDialogBase<
    * mixes in pull requests and a page of them yields no issues at all.
    */
   private async loadIssues(providedToken?: string, append = false): Promise<void> {
-    if (!this.detectedRepo || !this.connectionStatus?.connected) return;
+    if (!this.detectedRepo || (!this.connectionStatus?.connected && !this.anonymousMode))
+      return;
 
     const targetRepoPath = this.repositoryPath;
     const targetDetectedRepo = this.detectedRepo;
@@ -1175,7 +1241,8 @@ export class UiGitHubDialog extends UiProviderDialogBase<
     this.error = null;
 
     try {
-      const token = providedToken ?? await this.getSelectedAccountToken();
+      // See loadPullRequests: anonymous reads never ride a stale account token.
+      const token = providedToken ?? (this.isAnonymous ? null : await this.getSelectedAccountToken());
       const result = await gitService.listIssues(
         targetDetectedRepo.owner,
         targetDetectedRepo.repo,
@@ -1259,7 +1326,8 @@ export class UiGitHubDialog extends UiProviderDialogBase<
 
   /** Load releases; see `loadPullRequests` for what `append` means. */
   private async loadReleases(providedToken?: string, append = false): Promise<void> {
-    if (!this.detectedRepo || !this.connectionStatus?.connected) return;
+    if (!this.detectedRepo || (!this.connectionStatus?.connected && !this.anonymousMode))
+      return;
 
     const targetRepoPath = this.repositoryPath;
     const targetDetectedRepo = this.detectedRepo;
@@ -1270,7 +1338,8 @@ export class UiGitHubDialog extends UiProviderDialogBase<
     this.error = null;
 
     try {
-      const token = providedToken ?? await this.getSelectedAccountToken();
+      // See loadPullRequests: anonymous reads never ride a stale account token.
+      const token = providedToken ?? (this.isAnonymous ? null : await this.getSelectedAccountToken());
       const result = await gitService.listReleases(
         targetDetectedRepo.owner,
         targetDetectedRepo.repo,
@@ -2233,8 +2302,21 @@ export class UiGitHubDialog extends UiProviderDialogBase<
     `;
   }
 
+  /**
+   * Persistent read-only hint for tabs fetched anonymously. Same string the
+   * sidebar PR panel uses, so translators see one message for both surfaces.
+   */
+  private renderAnonymousBanner() {
+    if (!this.isAnonymous) return nothing;
+    return html`
+      <div class="anon-banner">
+        ${msg('Anonymous read-only — connect an account to comment, merge, or act.')}
+      </div>
+    `;
+  }
+
   private renderPullRequestsTab() {
-    if (!this.connectionStatus?.connected) {
+    if (!this.connectionStatus?.connected && !this.anonymousMode) {
       return html`
         <div class="empty-state">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -2250,13 +2332,19 @@ export class UiGitHubDialog extends UiProviderDialogBase<
     }
 
     return html`
+      ${this.renderAnonymousBanner()}
       <div class="filter-row">
         <select class="filter-select" @change=${this.handlePrFilterChange}>
           <option value="open" ?selected=${this.prFilter === 'open'}>${msg('Open')}</option>
           <option value="closed" ?selected=${this.prFilter === 'closed'}>${msg('Closed')}</option>
           <option value="all" ?selected=${this.prFilter === 'all'}>${msg('All')}</option>
         </select>
-        <button class="btn" @click=${() => this.activeTab = 'create-pr'}>
+        <button
+          class="btn"
+          ?disabled=${this.isAnonymous}
+          title=${this.isAnonymous ? msg('Connect an account to create.') : ''}
+          @click=${() => this.activeTab = 'create-pr'}
+        >
           ${msg('+ New PR')}
         </button>
       </div>
@@ -2298,7 +2386,10 @@ export class UiGitHubDialog extends UiProviderDialogBase<
                 <button
                   class="btn pr-comments-toggle"
                   data-testid="pr-comments-toggle-${pr.number}"
-                  title=${msg('Review comments')}
+                  ?disabled=${this.isAnonymous}
+                  title=${this.isAnonymous
+                    ? msg('Anonymous read-only — connect an account to comment, merge, or act.')
+                    : msg('Review comments')}
                   @click=${() => this.togglePrComments(pr.number)}
                 >
                   ${msg('Comments')}${this.prComments[pr.number] ? ` (${this.prComments[pr.number].length})` : ''}
@@ -2322,7 +2413,7 @@ export class UiGitHubDialog extends UiProviderDialogBase<
   }
 
   private renderActionsTab() {
-    if (!this.connectionStatus?.connected) {
+    if (!this.connectionStatus?.connected && !this.anonymousMode) {
       return html`
         <div class="empty-state">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -2338,6 +2429,7 @@ export class UiGitHubDialog extends UiProviderDialogBase<
     }
 
     return html`
+      ${this.renderAnonymousBanner()}
       ${this.workflowRuns.length === 0 ? html`
         <div class="empty-state">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -2385,7 +2477,7 @@ export class UiGitHubDialog extends UiProviderDialogBase<
   }
 
   private renderIssuesTab() {
-    if (!this.connectionStatus?.connected) {
+    if (!this.connectionStatus?.connected && !this.anonymousMode) {
       return html`
         <div class="empty-state">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -2401,13 +2493,19 @@ export class UiGitHubDialog extends UiProviderDialogBase<
     }
 
     return html`
+      ${this.renderAnonymousBanner()}
       <div class="filter-row">
         <select class="filter-select" @change=${this.handleIssueFilterChange}>
           <option value="open" ?selected=${this.issueFilter === 'open'}>${msg('Open')}</option>
           <option value="closed" ?selected=${this.issueFilter === 'closed'}>${msg('Closed')}</option>
           <option value="all" ?selected=${this.issueFilter === 'all'}>${msg('All')}</option>
         </select>
-        <button class="btn" @click=${() => this.activeTab = 'create-issue'}>
+        <button
+          class="btn"
+          ?disabled=${this.isAnonymous}
+          title=${this.isAnonymous ? msg('Connect an account to create.') : ''}
+          @click=${() => this.activeTab = 'create-issue'}
+        >
           ${msg('+ New Issue')}
         </button>
       </div>
@@ -2531,7 +2629,7 @@ export class UiGitHubDialog extends UiProviderDialogBase<
   }
 
   private renderReleasesTab() {
-    if (!this.connectionStatus?.connected) {
+    if (!this.connectionStatus?.connected && !this.anonymousMode) {
       return html`
         <div class="empty-state">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -2547,8 +2645,14 @@ export class UiGitHubDialog extends UiProviderDialogBase<
     }
 
     return html`
+      ${this.renderAnonymousBanner()}
       <div class="filter-row">
-        <button class="btn" @click=${() => this.activeTab = 'create-release'}>
+        <button
+          class="btn"
+          ?disabled=${this.isAnonymous}
+          title=${this.isAnonymous ? msg('Connect an account to create.') : ''}
+          @click=${() => this.activeTab = 'create-release'}
+        >
           ${msg('+ New Release')}
         </button>
       </div>
