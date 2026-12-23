@@ -179,6 +179,9 @@ const NETWORK_COMMANDS = new Set([
   // user existence checks (branch cleanup dialog)
   'check_github_user_exists', 'check_ado_user_exists',
   'check_gitlab_user_exists', 'check_bitbucket_user_exists',
+  // anonymous visibility probe (public-repo read-only fallback): an
+  // unauthenticated GET /repos/{owner}/{repo} on api.github.com.
+  'detect_github_repo_visibility',
   // GitHub App auth — `configure_github_app` mints an installation token from
   // api.github.com before it stores anything, and the installation listing is
   // a plain API read.
