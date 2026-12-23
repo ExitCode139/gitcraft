@@ -13502,10 +13502,6 @@ This action cannot be undone.</source>
   <source>Git repositories open straight away; any other folder can be scanned or initialized.</source>
   <target>Git 仓库会立即打开；其他任何文件夹都可以扫描或初始化。</target>
 </trans-unit>
-<trans-unit id="s75221741aa984611">
-  <source>GitCraft - a tornado of git branches</source>
-  <target>GitCraft — git 分支的旋风</target>
-</trans-unit>
 <trans-unit id="sc4e51f82f9e539e5">
   <source>A powerful, open-source Git client</source>
   <target>功能强大、开源的 Git 客户端</target>
@@ -14469,6 +14465,10 @@ This action cannot be undone.</source>
 <trans-unit id="s958cad69395d23fb">
   <source>Connect to Bitbucket to view <x id="0" equiv-text="${feature}"/></source>
   <target>连接到 Bitbucket 以查看<x id="0" equiv-text="${feature}"/></target>
+</trans-unit>
+<trans-unit id="s9022afa562b7b33d">
+  <source>GitCraft - a green commit graph</source>
+  <target>GitCraft - 绿色提交分支图</target>
 </trans-unit>
 </body>
 </file>

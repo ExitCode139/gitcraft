@@ -4,17 +4,18 @@
  * `src-tauri/icons/icon-source.png` is a full-bleed 1024x1024 rounded tile.
  * `tauri icon` would resize it and nothing more, and that shows at every
  * size users actually meet:
- *   - the colour under the transparent corners is dark navy, so a straight
+ *   - the colour under the transparent corners is a dark ground, so a straight
  *     (non-premultiplied) resample drags it into the corner anti-aliasing —
  *     a dark fringe on light desktops;
  *   - 16–32px (Windows taskbar, Linux tray, Finder list view) turns the
- *     tornado's thin strokes into blue mush without a sharpening pass;
+ *     commit tree's thin strokes into mush without a sharpening pass;
  *   - macOS lays icons out on Apple's grid — an 824x824 body on a 1024
  *     canvas, with a soft shadow — so a full-bleed tile renders oversized
  *     and looks cut off in the Dock.
- * On top of that the art master carries a bright cyan band around the tile
- * edge that reads as an outline at every size; it is painted over from the
- * interior here, and a touch more saturation and contrast lifts the rest.
+ * On top of that the build repaints the outermost ring of pixels with the
+ * ground just inside it, so the tile ends in its own gradient and any edge
+ * band a master carries is removed; a touch more saturation and contrast
+ * lifts the greens.
  * All of it is done here, in one place,
  * deterministically: the same source always produces the same bytes, which
  * is what lets the contract test regenerate and compare.
@@ -67,17 +68,17 @@ export const macMargin = (size) => Math.floor((size * APPLE_MARGIN) / APPLE_CANV
 export const SHADOW = { opacity: 0.3, offsetY: 12, sigma: 12 };
 
 /**
- * The band around the master's tile edge — a dark outer line and a bright
- * cyan inner one, about 14px deep at 1024 — is painted over with the
- * colour this many pixels further in, so the tile ends in its own ground.
+ * The outermost ring of the master, about this many pixels deep at 1024, is
+ * painted over with the colour just inside it, so the tile ends in its own
+ * ground and any stray edge band a master carries is removed.
  */
 export const BORDER_DEPTH = 15;
 
 /**
  * The "pop" pass, applied once to the master before any resizing.
  *   saturation  — chroma multiplier about each pixel's luma;
- *   contrast    — slope about mid-grey, so the navy ground darkens a touch
- *                 and the cyan strokes lift.
+ *   contrast    — slope about mid-grey, so the dark ground darkens a touch
+ *                 and the green strokes lift.
  */
 export const ENHANCE = { saturation: 1.12, contrast: 1.06 };
 

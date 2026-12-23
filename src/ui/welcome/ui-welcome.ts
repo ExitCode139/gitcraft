@@ -590,7 +590,7 @@ export class UiWelcome extends LitElement {
         : ''}
 
       <div class="welcome-content">
-        <img class="mascot" src="${mascotImage}" alt=${msg('GitCraft - a tornado of git branches')} />
+        <img class="mascot" src="${mascotImage}" alt=${msg('GitCraft - a green commit graph')} />
         <div class="logo">GitCraft</div>
         <p class="tagline">${msg('A powerful, open-source Git client')}</p>
 

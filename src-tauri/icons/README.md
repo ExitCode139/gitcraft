@@ -27,14 +27,14 @@ as `tauri icon` made them, and the build does not touch them.
   Windows, Linux and the website composite their own shape (and the site
   wants a square hero) and would draw a padded tile undersized.
 - **Premultiplied resampling.** The colour under the tile's transparent
-  corners is dark navy, so a straight resize drags it into the corner
+  corners is a dark ground, so a straight resize drags it into the corner
   anti-aliasing — a dark fringe on light desktops.
 - **Sharpening at 64px and below.** Windows taskbar and Explorer (16–48px),
-  Linux trays and Finder list view are where the tornado's thin strokes turn
-  to mush without it.
-- **No outline.** The master carries a bright cyan band (and a dark outer
-  line) around the tile edge; the build paints it over with the ground just
-  inside it, so the tile ends in its own gradient.
+  Linux trays and Finder list view are where the commit tree's thin strokes
+  turn to mush without it.
+- **Edge repaint.** The build paints the outermost ring of pixels with the
+  ground just inside it, so the tile ends in its own gradient and any stray
+  edge band a master carries is removed.
 - **A touch more saturation and contrast.** Parameters live at the top of
   `scripts/build-icons.mjs`.
 - **Every size Windows asks for** in `icon.ico` (16, 20, 24, 32, 40, 48, 64,
