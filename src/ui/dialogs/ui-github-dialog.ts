@@ -1759,6 +1759,9 @@ export class UiGitHubDialog extends UiProviderDialogBase<
         this.issues = [];
         this.repoLabels = [];
         this.releases = [];
+        // Leave anonymous mode with the cleared lists: the tabs go back to the
+        // connect gate instead of rendering the banner over a stale empty list.
+        this.anonymousMode = false;
       },
     );
   }
@@ -1796,6 +1799,10 @@ export class UiGitHubDialog extends UiProviderDialogBase<
         this.workflowRuns = [];
         this.releases = [];
         this.repoLabels = [];
+        // Same as handleDisconnect: cleared lists must not render under the
+        // anonymous banner; the tabs fall back to the connect gate (or reload
+        // via loadInitialData below when a remaining account takes over).
+        this.anonymousMode = false;
 
         if (nextAccountId) {
           await this.loadInitialData();

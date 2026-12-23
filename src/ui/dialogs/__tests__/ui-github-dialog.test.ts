@@ -1045,6 +1045,28 @@ describe('ui-github-dialog', () => {
       ) as HTMLButtonElement;
       expect(newIssueBtn.disabled, 'connected users keep creating').to.be.false;
     });
+
+    it('restores the connect gate after disconnecting out of anonymous mode', async () => {
+      visibilityResponse = 'public';
+      const el = await openDisconnectedDialog();
+      await openDialogWithTab(el, 'Pull Requests');
+      expect(el.shadowRoot!.textContent).to.contain('Anonymous read-only');
+
+      // The sequence the reviewer described: anonymous list on screen, an
+      // account connects, then disconnects. The disconnect must clear
+      // anonymousMode so the tabs fall back to the connect gate instead of
+      // rendering the banner over the cleared list.
+      const dialog = el as unknown as {
+        connectionStatus: unknown;
+        handleDisconnect: () => Promise<void>;
+      };
+      dialog.connectionStatus = mockConnectedStatus;
+      await dialog.handleDisconnect();
+      await waitForLoad(el);
+
+      expect(el.shadowRoot!.textContent).to.not.contain('Anonymous read-only');
+      expect(el.shadowRoot!.textContent).to.contain('Connect to GitHub');
+    });
   });
 
   describe('Tab Navigation', () => {
