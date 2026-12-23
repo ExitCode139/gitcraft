@@ -35,6 +35,7 @@ import {
   listPullRequests,
   createPullRequest,
   listIssues,
+  getRepoVisibility,
   listGitLabIssues,
   listBitbucketPullRequests,
   listAdoPullRequests,
@@ -83,6 +84,11 @@ const NETWORK_OPERATIONS: Array<{ name: string; command: string; run: () => Prom
     run: () => createPullRequest('o', 'r', { title: 't', head: 'h', base: 'b' }),
   },
   { name: 'listIssues (provider API)', command: 'list_issues', run: () => listIssues('o', 'r') },
+  {
+    name: 'getRepoVisibility (provider API)',
+    command: 'detect_github_repo_visibility',
+    run: () => getRepoVisibility('o', 'r'),
+  },
   {
     name: 'listGitLabIssues (provider API)',
     command: 'list_gitlab_issues',

@@ -335,6 +335,29 @@ export async function detectGitHubRepo(
   });
 }
 
+// Repository visibility (anonymous read-only probe)
+
+/**
+ * Verdict of the backend's anonymous `GET /repos/{owner}/{repo}` probe,
+ * mirroring `GitHubRepoVisibility` in src-tauri/src/commands/github.rs
+ * (snake_case on the wire).
+ */
+export type GitHubRepoVisibilityVerdict =
+  | 'public'
+  | 'private_or_missing'
+  | 'rate_limited'
+  | 'unreachable';
+
+export async function getRepoVisibility(
+  owner: string,
+  repo: string,
+): Promise<CommandResult<GitHubRepoVisibilityVerdict>> {
+  return invokeProviderCommand<GitHubRepoVisibilityVerdict>(
+    'detect_github_repo_visibility',
+    { owner, repo },
+  );
+}
+
 // Pull Requests
 export async function listPullRequests(
   owner: string,
