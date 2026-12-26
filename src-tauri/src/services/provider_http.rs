@@ -23,12 +23,38 @@ pub fn ensure_url_allowed(url: &str) -> Result<()> {
 /// Construct a configured `reqwest::Client` with the standard provider
 /// timeout (`DEFAULT_PROVIDER_TIMEOUT_SECS`) and user agent
 /// (`DEFAULT_PROVIDER_USER_AGENT`).
+///
+/// Redirects are REFUSED (`Policy::none()`): the security gate judges the
+/// FIRST url of a request only, so a client that followed a 3xx would hand
+/// the next hop to a host the gate never saw. A 3xx surfaces to the caller
+/// as-is (the provider error mappers turn it into a labeled API error).
 pub fn build_provider_http_client() -> Result<reqwest::Client> {
     reqwest::Client::builder()
         .timeout(Duration::from_secs(DEFAULT_PROVIDER_TIMEOUT_SECS))
         .user_agent(DEFAULT_PROVIDER_USER_AGENT)
+        .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(|e| GitCraftError::OperationFailed(format!("Failed to build HTTP client: {}", e)))
+}
+
+/// A `reqwest::Client` that refuses redirects and NOTHING else — no timeout,
+/// no user agent.
+///
+/// For the sites that must not inherit the standard constructor's 30s cap:
+/// reqwest's timeout covers the WHOLE streamed body, and AI streaming
+/// responses run past 30s. Those sites also keep their own headers, so no UA
+/// is stamped here.
+///
+/// The signature is infallible on purpose: builder failure means reqwest
+/// itself is broken (TLS backend init), which is exactly when today's
+/// `reqwest::Client::new()` panics too. Keeping the panic semantics lets the
+/// AI providers' `new() -> Self` constructors migrate without a Result
+/// ripple; a failure here is environment corruption, not a user error.
+pub fn build_plain_http_client() -> reqwest::Client {
+    reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .expect("Failed to build HTTP client")
 }
 
 /// Validate `url` against the security gate and build a provider HTTP client.
@@ -180,6 +206,88 @@ mod tests {
     fn test_build_provider_http_client_succeeds() {
         let client = build_provider_http_client();
         assert!(client.is_ok());
+    }
+
+    /// Start two listeners: a TRAP that counts connections, and a server that
+    /// answers one request with a raw `302 Found` whose `Location` is the
+    /// trap's real address. Returns `(server_url, trap_hits)`: a client that
+    /// refuses redirects never touches the trap; one that follows does.
+    fn serving_302_to_a_trap() -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        use std::io::{Read, Write};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let trap = std::net::TcpListener::bind("127.0.0.1:0").expect("bind trap");
+        let trap_url = format!("http://{}/trap", trap.local_addr().expect("trap addr"));
+        let hits = std::sync::Arc::new(AtomicUsize::new(0));
+        let hits_for_thread = hits.clone();
+        std::thread::spawn(move || {
+            // Count every connection the trap receives, then drop it.
+            for stream in trap.incoming() {
+                hits_for_thread.fetch_add(1, Ordering::SeqCst);
+                if let Ok(mut stream) = stream {
+                    let mut buf = [0u8; 512];
+                    let _ = stream.read(&mut buf);
+                }
+            }
+        });
+
+        let server = std::net::TcpListener::bind("127.0.0.1:0").expect("bind server");
+        let url = format!("http://{}", server.local_addr().expect("server addr"));
+        std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = server.accept() {
+                // Read the request BEFORE answering: dropping the stream while
+                // the client is still sending makes Windows reset the
+                // connection mid-write, and hyper reports that as an
+                // unexpected message rather than a clean response.
+                let mut buf = [0u8; 2048];
+                let _ = stream.read(&mut buf);
+                let _ = stream.write_all(
+                    format!(
+                        "HTTP/1.1 302 Found\r\nLocation: {}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                        trap_url
+                    )
+                    .as_bytes(),
+                );
+                let _ = stream.flush();
+                let _ = stream.shutdown(std::net::Shutdown::Both);
+            }
+        });
+
+        (url, hits)
+    }
+
+    /// The gate judges the FIRST url only: a client that follows a 3xx hands
+    /// the next hop to a host the gate never saw. `Policy::none()` refuses —
+    /// and the trap listener proves the next hop was never even dialed.
+    #[tokio::test]
+    async fn standard_client_does_not_follow_redirects() {
+        let (url, hits) = serving_302_to_a_trap();
+        let client = build_provider_http_client().expect("client");
+        let resp = client.get(&url).send().await.expect("request");
+        assert_eq!(resp.status(), reqwest::StatusCode::FOUND);
+        // Let a followed hop have every chance to register before judging.
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        assert_eq!(
+            hits.load(std::sync::atomic::Ordering::SeqCst),
+            0,
+            "the redirect target must not be contacted"
+        );
+    }
+
+    /// Same refusal for the plain constructor — the sites that migrate to it
+    /// (OAuth, AI, MCP, Jira) inherit the policy, not just the providers.
+    #[tokio::test]
+    async fn plain_client_does_not_follow_redirects() {
+        let (url, hits) = serving_302_to_a_trap();
+        let client = build_plain_http_client();
+        let resp = client.get(&url).send().await.expect("request");
+        assert_eq!(resp.status(), reqwest::StatusCode::FOUND);
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        assert_eq!(
+            hits.load(std::sync::atomic::Ordering::SeqCst),
+            0,
+            "the redirect target must not be contacted"
+        );
     }
 
     #[test]
