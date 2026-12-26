@@ -255,7 +255,11 @@ test('the gate set matches security.rs exactly, and TestRepo takes the guard', (
   );
   assert.match(security, /pub\(crate\) fn no_policy\(\)/, 'the shared reader guard exists');
   const testUtils = readFileSync(join(REPO_ROOT, 'src-tauri/src/test_utils.rs'), 'utf8');
-  assert.match(testUtils, /test_support::no_policy\(\)/, 'TestRepo takes the reader guard');
+  // The guard is taken on the lock parameter (handoff tests run on local
+  // instances); the default constructor must still pass the GLOBAL lock, or
+  // TestRepo would stop excluding the writers the gate reads.
+  assert.match(testUtils, /lock\.no_policy\(\)/, 'TestRepo takes the reader guard');
+  assert.match(testUtils, /global_lock\(\)/, 'TestRepo defaults to the global lock');
 });
 
 test('the scan is not vacuous: the commands known to reach the gate are found', () => {

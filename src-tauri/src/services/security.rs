@@ -966,7 +966,6 @@ pub(crate) mod test_support {
         /// their guards exist on it and their bounded liveness waits are
         /// deterministic under a loaded suite. The production gate never sees
         /// a local instance's policy.
-        #[allow(dead_code)] // taken by the handoff tests' local instances
         pub(crate) fn new() -> Arc<PolicyLock> {
             Arc::new(PolicyLock {
                 state: Mutex::new(LockState {
@@ -985,7 +984,9 @@ pub(crate) mod test_support {
             self.state.lock().unwrap_or_else(|e| e.into_inner())
         }
 
-        fn snapshot(&self) -> SecuritySettings {
+        /// The policy this instance currently applies. `pub(crate)` so the
+        /// handoff tests can read a local instance's state directly.
+        pub(crate) fn snapshot(&self) -> SecuritySettings {
             self.store.snapshot()
         }
 
@@ -3423,16 +3424,30 @@ mod tests {
         global().snapshot() == SecuritySettings::default()
     }
 
+    /// The local-instance counterpart of [`policy_is_default`]: the state a
+    /// handoff test's own [`test_support::PolicyLock`] currently applies.
+    fn is_default(lock: &test_support::PolicyLock) -> bool {
+        lock.snapshot() == SecuritySettings::default()
+    }
+
+    /// Runs on a LOCAL [`test_support::PolicyLock`]: on the global lock a
+    /// writer waits for every reader in the process, and a full-suite run keeps
+    /// `TestRepo` readers alive in every window, so the bounded liveness wait
+    /// below times out under load. On a local instance only this test's guards
+    /// exist, so the handoff is deterministic — and the wait still runs
+    /// end-to-end through the real state machine, notify included.
     #[test]
     fn a_reader_holds_off_a_writer_until_it_drops() {
-        let reader = test_support::no_policy();
-        assert!(policy_is_default());
+        let lock = test_support::PolicyLock::new();
+        let reader = lock.no_policy();
+        assert!(is_default(&lock));
 
         let (acquired_tx, acquired_rx) = mpsc::channel();
         let (release_tx, release_rx) = mpsc::channel::<()>();
+        let writer_lock = Arc::clone(&lock);
         let writer = std::thread::spawn(move || {
-            let _guard = test_support::offline();
-            acquired_tx.send(global().snapshot().offline_mode).unwrap();
+            let _guard = writer_lock.offline();
+            acquired_tx.send(writer_lock.snapshot().offline_mode).unwrap();
             let _ = release_rx.recv();
         });
 
@@ -3443,7 +3458,7 @@ mod tests {
                 .is_err(),
             "a writer must wait for the reader"
         );
-        assert!(policy_is_default(), "the reader still sees the default");
+        assert!(is_default(&lock), "the reader still sees the default");
 
         drop(reader);
         assert!(
@@ -3452,10 +3467,10 @@ mod tests {
         );
         drop(release_tx);
         writer.join().unwrap();
-        // Read back under a reader of our own: another test's writer may
-        // otherwise be in force by now, which is the lock working, not failing.
-        let _reader = test_support::no_policy();
-        assert!(policy_is_default(), "the writer restored the default");
+        // Read back under a reader of our own: the instance is back to the
+        // pinned default, and this test's guards are the only ones on it.
+        let _reader = lock.no_policy();
+        assert!(is_default(&lock), "the writer restored the default");
     }
 
     #[test]
@@ -3499,20 +3514,26 @@ mod tests {
         drop(repo);
     }
 
+    /// Local-instance counterpart of the global story, for the same reason as
+    /// [`a_reader_holds_off_a_writer_until_it_drops`]: the bounded wait inside
+    /// [`on_another_thread`] is deterministic when only this test's guards
+    /// exist on the lock.
     #[test]
     fn a_reader_share_dropped_under_a_writer_leaves_the_count_consistent() {
-        let reader = test_support::no_policy();
-        let writer = test_support::offline();
+        let lock = test_support::PolicyLock::new();
+        let reader = lock.no_policy();
+        let writer = lock.offline();
         drop(reader);
         drop(writer);
         {
-            let _reader = test_support::no_policy();
-            assert!(policy_is_default());
+            let _reader = lock.no_policy();
+            assert!(is_default(&lock));
         }
         // Nothing is left counted: a writer on another thread gets straight in.
-        assert!(on_another_thread(|| {
-            let _g = test_support::offline();
-            global().snapshot().offline_mode
+        let writer_lock = Arc::clone(&lock);
+        assert!(on_another_thread(move || {
+            let _g = writer_lock.offline();
+            writer_lock.snapshot().offline_mode
         }));
     }
 
@@ -3541,13 +3562,22 @@ mod tests {
         );
     }
 
+    /// Local-instance counterpart of the global story, for the same reason as
+    /// [`a_reader_holds_off_a_writer_until_it_drops`]. The gate still reads
+    /// the GLOBAL store, so a global reader is held as well: it keeps another
+    /// test's writer from flipping the policy under the `guard_remote`
+    /// assertion, while the handoff itself — the part that flakes on the
+    /// global lock — runs on the local instance.
     #[test]
     fn a_test_repo_pins_the_default_for_as_long_as_it_lives() {
-        let repo = crate::test_utils::TestRepo::with_initial_commit();
+        let lock = test_support::PolicyLock::new();
+        let repo = crate::test_utils::TestRepo::with_initial_commit_on(&lock);
+        let _global_reader = test_support::no_policy();
         // A writer elsewhere waits until the repository is gone.
         let (tx, rx) = mpsc::channel();
+        let writer_lock = Arc::clone(&lock);
         let writer = std::thread::spawn(move || {
-            let _g = test_support::offline();
+            let _g = writer_lock.offline();
             let _ = tx.send(());
         });
         assert!(rx.recv_timeout(Duration::from_millis(300)).is_err());
