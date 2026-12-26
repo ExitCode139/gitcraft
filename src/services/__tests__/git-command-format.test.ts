@@ -592,6 +592,21 @@ describe('git-command-format', () => {
       expect(redactSecrets('access-token abcd1234efgh')).to.not.contain('abcd1234efgh');
     });
 
+    it('leaves prose that merely MENTIONS a credential alone', () => {
+      // The fork list and the repo picker classify their no-credential state
+      // on this exact phrase. A blanket `token <word>` redaction rewrote the
+      // sentence and misclassified both; a bare value is only redacted when
+      // it looks like a secret (contains a digit).
+      expect(redactSecrets('GitHub token not configured')).to.equal(
+        'GitHub token not configured',
+      );
+      expect(
+        redactSecrets('Operation failed: GitHub token not configured'),
+      ).to.equal('Operation failed: GitHub token not configured');
+      // ...while a bare value that does look like a secret is still redacted.
+      expect(redactSecrets('token abc123def')).to.not.contain('abc123def');
+    });
+
     it('is a no-op on ordinary git output', () => {
       const output = 'To github.com:o/r.git\n   abc1234..def5678  main -> main';
       expect(redactSecrets(output)).to.equal(output);

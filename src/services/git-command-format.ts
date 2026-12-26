@@ -45,9 +45,19 @@ const SECRET_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   // otherwise consume the word `Bearer` as `Authorization`'s value and leave
   // the token itself standing.
   [/\bbearer\s+[A-Za-z0-9._\-+/=]{6,}/gi, 'Bearer ***'],
-  // Anything explicitly NAMED as a secret, whatever its shape.
+  // Anything explicitly NAMED as a secret with an ASSIGNMENT separator —
+  // `password=hunter2`, `token: abc` — is redacted whatever its shape.
   [
-    /\b(password|passwd|token|access[_-]?token|api[_-]?key|secret|authorization)([=:]\s*|\s+)\S+/gi,
+    /\b(password|passwd|token|access[_-]?token|api[_-]?key|secret|authorization)([=:]\s*)\S+/gi,
+    '$1=***',
+  ],
+  // The same names followed by a BARE value are redacted only when the value
+  // looks like a secret: it contains a digit. Prose that merely MENTIONS a
+  // credential — "GitHub token not configured", which the fork list and the
+  // repo picker classify their no-credential states on — must survive: a
+  // blanket rewrite of the sentence broke both classifications.
+  [
+    /\b(password|passwd|token|access[_-]?token|api[_-]?key|secret|authorization)\s+(?=\S*\d)\S+/gi,
     '$1=***',
   ],
 ];
