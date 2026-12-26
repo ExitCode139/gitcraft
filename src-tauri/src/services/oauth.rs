@@ -474,6 +474,19 @@ pub fn validate_discovered_endpoints(
             discovery.issuer
         )
     })?;
+    // Same bare-origin-plus-path rule validate_issuer_url enforces on the
+    // REQUESTED issuer: userinfo hides the real authority, and a query or
+    // fragment would corrupt the comparison (normalization drops both).
+    if !doc_issuer.username().is_empty()
+        || doc_issuer.password().is_some()
+        || doc_issuer.query().is_some()
+        || doc_issuer.fragment().is_some()
+    {
+        return Err(format!(
+            "OIDC discovery refused: issuer `{}` must be a bare https origin + path (no userinfo, query, or fragment)",
+            discovery.issuer
+        ));
+    }
     if normalize_issuer_for_match(&doc_issuer) != normalize_issuer_for_match(&issuer) {
         return Err(format!(
             "OIDC discovery refused: issuer `{}` does not match the requested issuer `{}`",
@@ -1260,6 +1273,29 @@ mod tests {
         );
         let err = validate_discovered_endpoints(&d, "https://auth.example.com").unwrap_err();
         assert!(err.contains("issuer"), "message must name the issuer: {err}");
+    }
+
+    /// Review finding L2: the requested issuer is validated as a bare origin +
+    /// path (validate_issuer_url), so the DOCUMENT's issuer must obey the same
+    /// rule — `https://user@auth.example.com?x=1` would otherwise "match" after
+    /// normalization hides the userinfo and query.
+    #[test]
+    fn document_issuer_with_userinfo_query_or_fragment_is_refused() {
+        for bad in [
+            "https://user@auth.example.com",
+            "https://auth.example.com?x=1",
+            "https://auth.example.com#frag",
+        ] {
+            let d = discovery_with(
+                "https://auth.example.com/authorize",
+                "https://auth.example.com/token",
+                bad,
+                None,
+            );
+            let err =
+                validate_discovered_endpoints(&d, "https://auth.example.com").unwrap_err();
+            assert!(err.contains("issuer"), "message must name the issuer: {err}");
+        }
     }
 
     // ==========================================================================
