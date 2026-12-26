@@ -2,9 +2,9 @@
 
 #![cfg(test)]
 
-use crate::services::security::test_support::{self, GlobalSettingsGuard};
+use crate::services::security::test_support::{global_lock, GlobalSettingsGuard, PolicyLock};
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use tempfile::TempDir;
 
 /// Empty directory the isolated config search paths point at. Held for the
@@ -104,8 +104,20 @@ impl TestRepo {
     }
 
     fn new_in_subdir(dir_name: Option<&str>) -> Self {
+        Self::new_in_subdir_on(dir_name, global_lock())
+    }
+
+    /// Create a new empty git repository whose policy guard is taken on
+    /// `lock` instead of the global instance — for handoff tests that need
+    /// the lock's reader/writer story to involve only their own guards.
+    #[allow(dead_code)] // taken by the handoff tests' local instances
+    pub fn new_on(lock: &Arc<PolicyLock>) -> Self {
+        Self::new_in_subdir_on(None, lock)
+    }
+
+    fn new_in_subdir_on(dir_name: Option<&str>, lock: &Arc<PolicyLock>) -> Self {
         isolate_git_config();
-        let policy = test_support::no_policy();
+        let policy = lock.no_policy();
         let dir = TempDir::new().expect("Failed to create temp dir");
         let path = match dir_name {
             Some(name) => {
@@ -142,6 +154,12 @@ impl TestRepo {
     /// `with_initial_commit`, in a subdirectory with the given name.
     pub fn with_initial_commit_named(dir_name: &str) -> Self {
         Self::with_initial_commit_in(Self::new_named(dir_name))
+    }
+
+    /// `with_initial_commit` on a local policy lock instance (see [`new_on`]).
+    #[allow(dead_code)] // taken by the handoff tests' local instances
+    pub fn with_initial_commit_on(lock: &Arc<PolicyLock>) -> Self {
+        Self::with_initial_commit_in(Self::new_on(lock))
     }
 
     fn with_initial_commit_in(test_repo: Self) -> Self {

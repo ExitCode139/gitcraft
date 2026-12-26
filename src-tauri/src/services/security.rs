@@ -893,6 +893,7 @@ pub fn guard_endpoint(endpoint: &str) -> Result<()> {
 pub(crate) mod test_support {
     use super::{global, SecuritySettings};
     use std::cell::RefCell;
+    use std::collections::HashMap;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, Weak};
 
@@ -911,9 +912,6 @@ pub(crate) mod test_support {
     /// test on a local instance deterministic under a loaded suite.
     enum Store {
         Global,
-        // Constructed by PolicyLock::new() when local instances arrive; the
-        // global instance is the only one today.
-        #[allow(dead_code)]
         Local(Mutex<SecuritySettings>),
     }
 
@@ -964,6 +962,22 @@ pub(crate) mod test_support {
     }
 
     impl PolicyLock {
+        /// A lock instance of its own: the handoff tests run on one so only
+        /// their guards exist on it and their bounded liveness waits are
+        /// deterministic under a loaded suite. The production gate never sees
+        /// a local instance's policy.
+        #[allow(dead_code)] // taken by the handoff tests' local instances
+        pub(crate) fn new() -> Arc<PolicyLock> {
+            Arc::new(PolicyLock {
+                state: Mutex::new(LockState {
+                    readers: 0,
+                    writer: false,
+                }),
+                changed: Condvar::new(),
+                store: Store::Local(Mutex::new(SecuritySettings::default())),
+            })
+        }
+
         /// A test that panicked while holding the lock poisoned it; the counts
         /// are maintained by RAII so they are still right, and the poison
         /// carries no information here.
@@ -977,6 +991,48 @@ pub(crate) mod test_support {
 
         fn set(&self, settings: SecuritySettings) {
             self.store.set(settings)
+        }
+
+        /// The live writer of this thread on THIS instance, if any. Holds are
+        /// tracked per instance: a thread holding a global reader that takes a
+        /// local writer must not see the global one here.
+        fn slot_writer(self: &Arc<Self>) -> Option<Arc<WriterHold>> {
+            SLOTS.with(|slots| {
+                slots
+                    .borrow()
+                    .get(&slot_key(self))
+                    .and_then(|slot| slot.writer.upgrade())
+            })
+        }
+
+        /// The live reader share of this thread on THIS instance, if any.
+        fn slot_reader(self: &Arc<Self>) -> Option<Arc<ReaderShare>> {
+            SLOTS.with(|slots| {
+                slots
+                    .borrow()
+                    .get(&slot_key(self))
+                    .and_then(|slot| slot.reader.upgrade())
+            })
+        }
+
+        fn set_slot_reader(self: &Arc<Self>, share: &Arc<ReaderShare>) {
+            SLOTS.with(|slots| {
+                slots
+                    .borrow_mut()
+                    .entry(slot_key(self))
+                    .or_default()
+                .reader = Arc::downgrade(share);
+            });
+        }
+
+        fn set_slot_writer(self: &Arc<Self>, hold: &Arc<WriterHold>) {
+            SLOTS.with(|slots| {
+                slots
+                    .borrow_mut()
+                    .entry(slot_key(self))
+                    .or_default()
+                .writer = Arc::downgrade(hold);
+            });
         }
     }
 
@@ -1033,11 +1089,30 @@ pub(crate) mod test_support {
         }
     }
 
+    /// One thread's live holds on ONE lock instance. Keyed by lock address in
+    /// [`SLOTS`]: a thread may hold a global reader and a local writer at the
+    /// same time, and each instance's takeover logic must see only its own
+    /// holds.
+    #[derive(Default)]
+    struct Slot {
+        reader: Weak<ReaderShare>,
+        writer: Weak<WriterHold>,
+    }
+
     thread_local! {
-        /// The live reader share of this thread, if any.
-        static READER: RefCell<Weak<ReaderShare>> = const { RefCell::new(Weak::new()) };
-        /// The outermost live writer of this thread, if any.
-        static WRITER: RefCell<Weak<WriterHold>> = const { RefCell::new(Weak::new()) };
+        /// Per-thread, per-instance holds. Entries are never removed: a dead
+        /// share or writer reads as an absent hold (its `Weak` fails to
+        /// upgrade), and the number of instances a thread touches is bounded
+        /// by the test itself.
+        static SLOTS: RefCell<HashMap<usize, Slot>> = RefCell::new(HashMap::new());
+    }
+
+    /// The slot key for a lock: its heap address. Safe because a live
+    /// `Weak<ReaderShare>`/`Weak<WriterHold>` in a slot implies a live
+    /// `Arc<PolicyLock>` pinning that address; a stale entry's `Weak` fails to
+    /// upgrade and reads as an absent hold.
+    fn slot_key(lock: &Arc<PolicyLock>) -> usize {
+        Arc::as_ptr(lock) as usize
     }
 
     enum Hold {
@@ -1064,12 +1139,12 @@ pub(crate) mod test_support {
         /// Every `TestRepo` holds one; a test that reaches a guarded command
         /// without a repository takes its own.
         pub(crate) fn no_policy(self: &Arc<Self>) -> GlobalSettingsGuard {
-            if let Some(writer) = WRITER.with(|w| w.borrow().upgrade()) {
+            if let Some(writer) = self.slot_writer() {
                 return GlobalSettingsGuard {
                     _hold: Hold::UnderWriter(writer),
                 };
             }
-            if let Some(share) = READER.with(|r| r.borrow().upgrade()) {
+            if let Some(share) = self.slot_reader() {
                 return GlobalSettingsGuard {
                     _hold: Hold::Reader(share),
                 };
@@ -1090,7 +1165,7 @@ pub(crate) mod test_support {
                 suspended: AtomicBool::new(false),
                 lock: Arc::clone(self),
             });
-            READER.with(|r| *r.borrow_mut() = Arc::downgrade(&share));
+            self.set_slot_reader(&share);
             GlobalSettingsGuard {
                 _hold: Hold::Reader(share),
             }
@@ -1118,7 +1193,7 @@ pub(crate) mod test_support {
             self: &Arc<Self>,
             settings: SecuritySettings,
         ) -> GlobalSettingsGuard {
-            if let Some(outer) = WRITER.with(|w| w.borrow().upgrade()) {
+            if let Some(outer) = self.slot_writer() {
                 let previous = self.snapshot();
                 self.set(settings);
                 return GlobalSettingsGuard {
@@ -1134,7 +1209,7 @@ pub(crate) mod test_support {
             let mut state = self.state_guard();
             // A reader share this thread already holds would wait for itself.
             // Borrow its count for the duration of the writer instead.
-            let own_reader = READER.with(|r| r.borrow().upgrade());
+            let own_reader = self.slot_reader();
             if let Some(share) = &own_reader {
                 share.suspended.store(true, Ordering::SeqCst);
                 state.readers -= 1;
@@ -1155,7 +1230,7 @@ pub(crate) mod test_support {
                 suspended_reader: own_reader.as_ref().map(Arc::downgrade),
                 lock: Arc::clone(self),
             });
-            WRITER.with(|w| *w.borrow_mut() = Arc::downgrade(&hold));
+            self.set_slot_writer(&hold);
             GlobalSettingsGuard {
                 _hold: Hold::Writer(hold),
             }
