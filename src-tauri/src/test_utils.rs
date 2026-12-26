@@ -110,7 +110,6 @@ impl TestRepo {
     /// Create a new empty git repository whose policy guard is taken on
     /// `lock` instead of the global instance — for handoff tests that need
     /// the lock's reader/writer story to involve only their own guards.
-    #[allow(dead_code)] // taken by the handoff tests' local instances
     pub fn new_on(lock: &Arc<PolicyLock>) -> Self {
         Self::new_in_subdir_on(None, lock)
     }
@@ -157,7 +156,6 @@ impl TestRepo {
     }
 
     /// `with_initial_commit` on a local policy lock instance (see [`new_on`]).
-    #[allow(dead_code)] // taken by the handoff tests' local instances
     pub fn with_initial_commit_on(lock: &Arc<PolicyLock>) -> Self {
         Self::with_initial_commit_in(Self::new_on(lock))
     }
