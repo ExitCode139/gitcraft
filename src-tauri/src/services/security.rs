@@ -894,7 +894,7 @@ pub(crate) mod test_support {
     use super::{global, SecuritySettings};
     use std::cell::RefCell;
     use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
+    use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, Weak};
 
     /// The reader/writer count behind the lock. A plain `RwLock` cannot be
     /// used: a writer has to be able to take over from a reader share its own
@@ -905,17 +905,79 @@ pub(crate) mod test_support {
         writer: bool,
     }
 
-    static LOCK: Mutex<LockState> = Mutex::new(LockState {
-        readers: 0,
-        writer: false,
-    });
-    static CHANGED: Condvar = Condvar::new();
+    /// Where a [`PolicyLock`] keeps the policy it applies. The global instance
+    /// drives the real store the production gate reads; a local instance owns
+    /// its own, which the gate never sees — the isolation that makes a handoff
+    /// test on a local instance deterministic under a loaded suite.
+    enum Store {
+        Global,
+        // Constructed by PolicyLock::new() when local instances arrive; the
+        // global instance is the only one today.
+        #[allow(dead_code)]
+        Local(Mutex<SecuritySettings>),
+    }
 
-    /// A test that panicked while holding the lock poisoned it; the counts are
-    /// maintained by RAII so they are still right, and the poison carries no
-    /// information here.
-    fn lock_state() -> MutexGuard<'static, LockState> {
-        LOCK.lock().unwrap_or_else(|e| e.into_inner())
+    impl Store {
+        fn snapshot(&self) -> SecuritySettings {
+            match self {
+                Store::Global => global().snapshot(),
+                Store::Local(store) => store.lock().unwrap_or_else(|e| e.into_inner()).clone(),
+            }
+        }
+
+        fn set(&self, settings: SecuritySettings) {
+            match self {
+                Store::Global => global().set(settings),
+                Store::Local(store) => {
+                    *store.lock().unwrap_or_else(|e| e.into_inner()) = settings;
+                }
+            }
+        }
+    }
+
+    /// The policy lock, parameterized so the handoff tests can one day run on
+    /// an instance of their own. On the global instance a writer waits for
+    /// EVERY reader in the process; a full-suite run keeps `TestRepo` readers
+    /// alive in every window, so a bounded liveness wait times out. The global
+    /// instance keeps the exact semantics the production gate and the existing
+    /// lock tests rely on.
+    pub(crate) struct PolicyLock {
+        state: Mutex<LockState>,
+        changed: Condvar,
+        store: Store,
+    }
+
+    static GLOBAL_LOCK: OnceLock<Arc<PolicyLock>> = OnceLock::new();
+
+    /// The one lock the production gate and every `TestRepo` serialize on.
+    pub(crate) fn global_lock() -> &'static Arc<PolicyLock> {
+        GLOBAL_LOCK.get_or_init(|| {
+            Arc::new(PolicyLock {
+                state: Mutex::new(LockState {
+                    readers: 0,
+                    writer: false,
+                }),
+                changed: Condvar::new(),
+                store: Store::Global,
+            })
+        })
+    }
+
+    impl PolicyLock {
+        /// A test that panicked while holding the lock poisoned it; the counts
+        /// are maintained by RAII so they are still right, and the poison
+        /// carries no information here.
+        fn state_guard(&self) -> MutexGuard<'_, LockState> {
+            self.state.lock().unwrap_or_else(|e| e.into_inner())
+        }
+
+        fn snapshot(&self) -> SecuritySettings {
+            self.store.snapshot()
+        }
+
+        fn set(&self, settings: SecuritySettings) {
+            self.store.set(settings)
+        }
     }
 
     /// One share of the reader count, co-owned by every reader guard taken on
@@ -926,14 +988,17 @@ pub(crate) mod test_support {
         /// count; the drop then leaves the count alone, and the writer
         /// notices the share is gone and does not hand it back.
         suspended: AtomicBool,
+        /// The lock this share counts against: its state is decremented and
+        /// its condvar notified when the share is released.
+        lock: Arc<PolicyLock>,
     }
 
     impl Drop for ReaderShare {
         fn drop(&mut self) {
-            let mut state = lock_state();
+            let mut state = self.lock.state_guard();
             if !self.suspended.load(Ordering::SeqCst) {
                 state.readers -= 1;
-                CHANGED.notify_all();
+                self.lock.changed.notify_all();
             }
         }
     }
@@ -947,12 +1012,15 @@ pub(crate) mod test_support {
         outer: Option<Arc<WriterHold>>,
         /// The reader share this thread held when the writer took over.
         suspended_reader: Option<Weak<ReaderShare>>,
+        /// The lock this hold belongs to: its store is restored and its state
+        /// and condvar updated when the hold drops.
+        lock: Arc<PolicyLock>,
     }
 
     impl Drop for WriterHold {
         fn drop(&mut self) {
-            let mut state = lock_state();
-            global().set(self.previous.clone());
+            let mut state = self.lock.state_guard();
+            self.lock.set(self.previous.clone());
             if self.outer.is_some() {
                 return;
             }
@@ -961,7 +1029,7 @@ pub(crate) mod test_support {
                 share.suspended.store(false, Ordering::SeqCst);
                 state.readers += 1;
             }
-            CHANGED.notify_all();
+            self.lock.changed.notify_all();
         }
     }
 
@@ -988,96 +1056,135 @@ pub(crate) mod test_support {
         _hold: Hold,
     }
 
-    /// Pin the permissive default — no offline mode, no allowlist — for the
-    /// lifetime of the guard, and take a turn against every test that switches
-    /// a policy on.
-    ///
-    /// Every `TestRepo` holds one; a test that reaches a guarded command
-    /// without a repository takes its own.
-    pub(crate) fn no_policy() -> GlobalSettingsGuard {
-        if let Some(writer) = WRITER.with(|w| w.borrow().upgrade()) {
-            return GlobalSettingsGuard {
-                _hold: Hold::UnderWriter(writer),
-            };
-        }
-        if let Some(share) = READER.with(|r| r.borrow().upgrade()) {
-            return GlobalSettingsGuard {
+    impl PolicyLock {
+        /// Pin the permissive default — no offline mode, no allowlist — for the
+        /// lifetime of the guard, and take a turn against every test that switches
+        /// a policy on.
+        ///
+        /// Every `TestRepo` holds one; a test that reaches a guarded command
+        /// without a repository takes its own.
+        pub(crate) fn no_policy(self: &Arc<Self>) -> GlobalSettingsGuard {
+            if let Some(writer) = WRITER.with(|w| w.borrow().upgrade()) {
+                return GlobalSettingsGuard {
+                    _hold: Hold::UnderWriter(writer),
+                };
+            }
+            if let Some(share) = READER.with(|r| r.borrow().upgrade()) {
+                return GlobalSettingsGuard {
+                    _hold: Hold::Reader(share),
+                };
+            }
+            let mut state = self.state_guard();
+            while state.writer {
+                state = self
+                    .changed
+                    .wait(state)
+                    .unwrap_or_else(|e| e.into_inner());
+            }
+            state.readers += 1;
+            drop(state);
+            // Every writer restores the default on drop; this only makes the
+            // pinned state explicit rather than inherited.
+            self.set(SecuritySettings::default());
+            let share = Arc::new(ReaderShare {
+                suspended: AtomicBool::new(false),
+                lock: Arc::clone(self),
+            });
+            READER.with(|r| *r.borrow_mut() = Arc::downgrade(&share));
+            GlobalSettingsGuard {
                 _hold: Hold::Reader(share),
-            };
+            }
         }
-        let mut state = lock_state();
-        while state.writer {
-            state = CHANGED.wait(state).unwrap_or_else(|e| e.into_inner());
+
+        /// Put the process into offline mode for the lifetime of the guard.
+        pub(crate) fn offline(self: &Arc<Self>) -> GlobalSettingsGuard {
+            self.with(SecuritySettings {
+                offline_mode: true,
+                remote_allowlist: Vec::new(),
+            })
         }
-        state.readers += 1;
-        drop(state);
-        // Every writer restores the default on drop; this only makes the
-        // pinned state explicit rather than inherited.
-        global().set(SecuritySettings::default());
-        let share = Arc::new(ReaderShare {
-            suspended: AtomicBool::new(false),
-        });
-        READER.with(|r| *r.borrow_mut() = Arc::downgrade(&share));
-        GlobalSettingsGuard {
-            _hold: Hold::Reader(share),
+
+        /// Apply an allowlist for the lifetime of the guard.
+        pub(crate) fn allowlist(self: &Arc<Self>, entries: &[&str]) -> GlobalSettingsGuard {
+            self.with(SecuritySettings {
+                offline_mode: false,
+                remote_allowlist: entries.iter().map(|s| s.to_string()).collect(),
+            })
+        }
+
+        /// Apply `settings` for the lifetime of the guard, excluding every other
+        /// reader and writer. Dropping it restores what it replaced.
+        pub(crate) fn with(
+            self: &Arc<Self>,
+            settings: SecuritySettings,
+        ) -> GlobalSettingsGuard {
+            if let Some(outer) = WRITER.with(|w| w.borrow().upgrade()) {
+                let previous = self.snapshot();
+                self.set(settings);
+                return GlobalSettingsGuard {
+                    _hold: Hold::Writer(Arc::new(WriterHold {
+                        previous,
+                        outer: Some(outer),
+                        suspended_reader: None,
+                        lock: Arc::clone(self),
+                    })),
+                };
+            }
+
+            let mut state = self.state_guard();
+            // A reader share this thread already holds would wait for itself.
+            // Borrow its count for the duration of the writer instead.
+            let own_reader = READER.with(|r| r.borrow().upgrade());
+            if let Some(share) = &own_reader {
+                share.suspended.store(true, Ordering::SeqCst);
+                state.readers -= 1;
+            }
+            while state.writer || state.readers > 0 {
+                state = self
+                    .changed
+                    .wait(state)
+                    .unwrap_or_else(|e| e.into_inner());
+            }
+            state.writer = true;
+            self.set(settings);
+            drop(state);
+
+            let hold = Arc::new(WriterHold {
+                previous: SecuritySettings::default(),
+                outer: None,
+                suspended_reader: own_reader.as_ref().map(Arc::downgrade),
+                lock: Arc::clone(self),
+            });
+            WRITER.with(|w| *w.borrow_mut() = Arc::downgrade(&hold));
+            GlobalSettingsGuard {
+                _hold: Hold::Writer(hold),
+            }
         }
     }
 
-    /// Put the process into offline mode for the lifetime of the guard.
+    /// Pin the permissive default on the global lock — see [`PolicyLock::no_policy`].
+    pub(crate) fn no_policy() -> GlobalSettingsGuard {
+        global_lock().no_policy()
+    }
+
+    /// Put the process into offline mode on the global lock.
     pub(crate) fn offline() -> GlobalSettingsGuard {
-        with(SecuritySettings {
-            offline_mode: true,
-            remote_allowlist: Vec::new(),
-        })
+        global_lock().offline()
     }
 
-    /// Apply an allowlist for the lifetime of the guard.
+    /// Apply an allowlist on the global lock.
     pub(crate) fn allowlist(entries: &[&str]) -> GlobalSettingsGuard {
-        with(SecuritySettings {
-            offline_mode: false,
-            remote_allowlist: entries.iter().map(|s| s.to_string()).collect(),
-        })
+        global_lock().allowlist(entries)
     }
 
-    /// Apply `settings` for the lifetime of the guard, excluding every other
-    /// reader and writer. Dropping it restores what it replaced.
+    /// Apply `settings` on the global lock.
+    ///
+    /// The module-level shorthand the docs above name; today's callers reach
+    /// it through [`PolicyLock::with`] via `offline`/`allowlist`, so nothing
+    /// calls this directly yet. Kept so the documented writer surface stays.
+    #[allow(dead_code)]
     pub(crate) fn with(settings: SecuritySettings) -> GlobalSettingsGuard {
-        if let Some(outer) = WRITER.with(|w| w.borrow().upgrade()) {
-            let previous = global().snapshot();
-            global().set(settings);
-            return GlobalSettingsGuard {
-                _hold: Hold::Writer(Arc::new(WriterHold {
-                    previous,
-                    outer: Some(outer),
-                    suspended_reader: None,
-                })),
-            };
-        }
-
-        let mut state = lock_state();
-        // A reader share this thread already holds would wait for itself.
-        // Borrow its count for the duration of the writer instead.
-        let own_reader = READER.with(|r| r.borrow().upgrade());
-        if let Some(share) = &own_reader {
-            share.suspended.store(true, Ordering::SeqCst);
-            state.readers -= 1;
-        }
-        while state.writer || state.readers > 0 {
-            state = CHANGED.wait(state).unwrap_or_else(|e| e.into_inner());
-        }
-        state.writer = true;
-        global().set(settings);
-        drop(state);
-
-        let hold = Arc::new(WriterHold {
-            previous: SecuritySettings::default(),
-            outer: None,
-            suspended_reader: own_reader.as_ref().map(Arc::downgrade),
-        });
-        WRITER.with(|w| *w.borrow_mut() = Arc::downgrade(&hold));
-        GlobalSettingsGuard {
-            _hold: Hold::Writer(hold),
-        }
+        global_lock().with(settings)
     }
 }
 
