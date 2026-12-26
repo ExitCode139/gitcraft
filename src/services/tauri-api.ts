@@ -76,12 +76,17 @@ export async function invokeCommand<T, A = unknown>(
       message = String(error);
     }
 
+    // Backend error messages routinely quote a remote URL, which can carry
+    // `user:token@host`. The Output panel copy is scrubbed below, but the
+    // message this function RETURNS is what callers render (toasts, dialogs,
+    // error panels) — so it is scrubbed here too, once, before either consumer
+    // sees it. Without this the secret reached the UI through the return path.
+    message = redactSecrets(message);
+
     if (operationId !== undefined) {
-      // Backend error messages routinely quote a remote URL, which can carry
-      // `user:token@host` — scrub before it reaches the panel. When a real
-      // invocation already claimed this operation, the error is carried onto
-      // ITS row rather than opening a second one.
-      settleGitOperation(operationId, command, redactSecrets(message), false, {
+      // When a real invocation already claimed this operation, the error is
+      // carried onto ITS row rather than opening a second one.
+      settleGitOperation(operationId, command, message, false, {
         repoPath,
         gitCommand,
         synthesized: gitCommand !== undefined,
