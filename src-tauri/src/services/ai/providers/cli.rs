@@ -713,11 +713,30 @@ mod tests {
             std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
 
-        let found = find_executable_in_path(&dir.path().display().to_string(), "codex", ':', &[]);
         #[cfg(unix)]
-        assert_eq!(found, Some(bin));
+        {
+            let found = find_executable_in_path(&dir.path().display().to_string(), "codex", ':', &[]);
+            assert_eq!(found, Some(bin));
+        }
         #[cfg(not(unix))]
-        assert!(found.is_some());
+        {
+            // The separator must not occur inside the path string: a Windows
+            // path carries a ':' after the drive letter, and split(':') cuts
+            // "C:\..." into "C" plus a current-drive-relative "\Users\..."
+            // segment that resolves to the real temp dir only when the working
+            // drive happens to be C:. That accidental match passed on dev
+            // machines and went red on CI, whose checkout lives on D: (run 11:
+            // 3018 passed, 1 failed -- this one; reproduced locally by running
+            // the suite from a subst drive). Windows' real separator is ';',
+            // and there the bare extensionless file is found because
+            // is_executable_candidate is plain is_file().
+            let found =
+                find_executable_in_path(&dir.path().display().to_string(), "codex", ';', &[]);
+            assert!(
+                same_path(found.as_deref(), &bin),
+                "the bare-name candidate should win, got {found:?}"
+            );
+        }
     }
 
     #[test]
