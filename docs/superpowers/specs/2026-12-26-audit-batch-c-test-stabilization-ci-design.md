@@ -125,6 +125,35 @@ Three stabilization gaps, all observed this cycle:
   locale). Permanent guard, more scanner shapes and false-positive surface.
   Deferred by user ruling; recorded above.
 
+#### WS2 inventory outcome (execution, 2026-12-26)
+
+The inventory found **zero output-parsing spawns in test code** — the
+migration set is empty, so option A ships as a documented no-op:
+
+| Site | Command | Classification |
+|---|---|---|
+| commands/bisect.rs:1213 | worktree add --detach | status-only (stderr only in the failure message) |
+| commands/gpg.rs:1063 | commit -S | status-only |
+| commands/repository.rs:1309 | rev-parse --verify (stdout null) | status-only |
+| commands/repository.rs:1327 | hash-object --stdin (stdout null) | status-only (pipe fixture) |
+| commands/repository.rs:1455 | rev-parse HEAD (stdout null) | status-only |
+| commands/repository.rs:2219 | submodule add | status-only |
+| commands/repository.rs:2235 | commit | status-only |
+| commands/tags.rs:1151 | config write | output unused |
+| commands/worktree.rs:325 | worktree add -b | status-only |
+| commands/remote/remote_tests.rs:2951, 2969, 3031 | rev-parse / hash-object fixture | status-only |
+| utils/command.rs:2283, 2317, 2333, 2362 | (scanner's own tests) | env inspection, no spawn |
+| src-tauri/tests/* | — | no git spawns |
+| test_utils.rs | — | git2 (locale-immune); "sh" fixture only |
+
+Why the risk is latent, not active: production git spawns are pinned by
+`create_command` (`LC_ALL=C` + `GIT_TERMINAL_PROMPT=0` + cfg(test) config
+isolation) and contract-enforced; `TestRepo` builds with git2, never a spawn;
+the JS suite runs in Chromium (en-US default). The residual risk — a future
+test spawn that parses git's English output — is covered only by the deferred
+option-B contract extension; the deferral now rests on this evidence rather
+than on cost alone.
+
 ### WS3 — CI additions
 
 - **Jobs (CHOSEN shape):**
