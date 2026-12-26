@@ -187,10 +187,48 @@ impl OAuthConfig {
         }
     }
 
-    /// Build the authorization URL with PKCE challenge
-    pub fn build_authorize_url(&self, pkce: &PKCEChallenge, state: &str) -> String {
+    /// Build the authorization URL with PKCE challenge.
+    ///
+    /// The browser is pointed at `authorize_url` verbatim, so this is its
+    /// choke point: parse it, require an http(s) scheme (fork ruling —
+    /// intranet GitLab instances without TLS stay valid; `file:`,
+    /// `javascript:`, `data:` and friends are refused), and reject userinfo,
+    /// query, and fragment (they would hide the real host or corrupt the
+    /// parameter format appended below). Built-in providers are hardcoded
+    /// https, so this is defense in depth for them and the real guard for the
+    /// OIDC path, where the URL comes from a discovery document.
+    pub fn build_authorize_url(
+        &self,
+        pkce: &PKCEChallenge,
+        state: &str,
+    ) -> Result<String, crate::error::GitCraftError> {
+        let parsed = url::Url::parse(&self.authorize_url).map_err(|e| {
+            crate::error::GitCraftError::OAuth(format!(
+                "Invalid authorize URL `{}`: {}",
+                self.authorize_url, e
+            ))
+        })?;
+        match parsed.scheme() {
+            "http" | "https" => {}
+            other => {
+                return Err(crate::error::GitCraftError::OAuth(format!(
+                    "Authorize URL scheme `{other}` is not allowed (http/https only)"
+                )))
+            }
+        }
+        if !parsed.username().is_empty() || parsed.password().is_some() {
+            return Err(crate::error::GitCraftError::OAuth(
+                "Authorize URL must not contain userinfo".to_string(),
+            ));
+        }
+        if parsed.query().is_some() || parsed.fragment().is_some() {
+            return Err(crate::error::GitCraftError::OAuth(
+                "Authorize URL must not contain a query string or fragment".to_string(),
+            ));
+        }
+
         let scopes = self.scopes.join(" ");
-        format!(
+        Ok(format!(
             "{}?client_id={}&redirect_uri={}&response_type=code&scope={}&state={}&code_challenge={}&code_challenge_method=S256",
             self.authorize_url,
             urlencoding::encode(&self.client_id),
@@ -198,7 +236,7 @@ impl OAuthConfig {
             urlencoding::encode(&scopes),
             urlencoding::encode(state),
             urlencoding::encode(&pkce.challenge)
-        )
+        ))
     }
 }
 
@@ -759,7 +797,9 @@ mod tests {
     fn test_authorize_url_building() {
         let config = OAuthConfig::gitlab("test-client-id", None, 8080);
         let pkce = PKCEChallenge::new();
-        let url = config.build_authorize_url(&pkce, "test-state");
+        let url = config
+            .build_authorize_url(&pkce, "test-state")
+            .expect("valid config");
 
         assert!(url.starts_with("https://gitlab.com/oauth/authorize?"));
         assert!(url.contains("client_id=test-client-id"));
@@ -771,7 +811,9 @@ mod tests {
     fn test_authorize_url_contains_state() {
         let config = OAuthConfig::github("client", 8080);
         let pkce = PKCEChallenge::new();
-        let url = config.build_authorize_url(&pkce, "my-unique-state");
+        let url = config
+            .build_authorize_url(&pkce, "my-unique-state")
+            .expect("valid config");
 
         assert!(url.contains("state=my-unique-state"));
     }
@@ -780,7 +822,9 @@ mod tests {
     fn test_authorize_url_contains_pkce_challenge() {
         let config = OAuthConfig::github("client", 8080);
         let pkce = PKCEChallenge::new();
-        let url = config.build_authorize_url(&pkce, "state");
+        let url = config
+            .build_authorize_url(&pkce, "state")
+            .expect("valid config");
 
         assert!(url.contains(&format!("code_challenge={}", pkce.challenge)));
     }
@@ -789,10 +833,90 @@ mod tests {
     fn test_authorize_url_encodes_special_characters() {
         let config = OAuthConfig::gitlab("client-id-with-special-chars", None, 8080);
         let pkce = PKCEChallenge::new();
-        let url = config.build_authorize_url(&pkce, "state with spaces");
+        let url = config
+            .build_authorize_url(&pkce, "state with spaces")
+            .expect("valid config");
 
         // Spaces should be encoded
         assert!(url.contains("state+with+spaces") || url.contains("state%20with%20spaces"));
+    }
+
+    // ==========================================================================
+    // Authorize URL validation tests (Batch B choke point)
+    // ==========================================================================
+
+    /// The browser is pointed at `authorize_url` verbatim. A scheme that is
+    /// not http(s) — file:, javascript:, data: — is a different kind of
+    /// resource entirely; the flow must refuse before opening anything.
+    #[test]
+    fn authorize_url_rejects_dangerous_schemes() {
+        for bad in ["file:///etc/passwd", "javascript:alert(1)", "data:text/html,x"] {
+            let config = OAuthConfig::oidc(
+                "cid",
+                bad,
+                "https://auth.example.com/token",
+                vec![],
+                8080,
+            );
+            let pkce = PKCEChallenge::new();
+            let err = config
+                .build_authorize_url(&pkce, "state")
+                .unwrap_err()
+                .to_string();
+            let scheme = bad.split(':').next().unwrap();
+            assert!(
+                err.contains(scheme),
+                "message must name the scheme `{scheme}`, got: {err}"
+            );
+        }
+    }
+
+    /// Userinfo can hide the real host (`evil@github.com` reads as github.com
+    /// to a human but parses as host `evil`... or as userinfo in some tools);
+    /// query/fragment would corrupt the parameter format appended below.
+    #[test]
+    fn authorize_url_rejects_userinfo_query_fragment() {
+        for bad in [
+            "https://user:pass@github.com/login/oauth/authorize",
+            "https://github.com/login/oauth/authorize?x=1",
+            "https://github.com/login/oauth/authorize#frag",
+        ] {
+            let config = OAuthConfig::oidc(
+                "cid",
+                bad,
+                "https://auth.example.com/token",
+                vec![],
+                8080,
+            );
+            let pkce = PKCEChallenge::new();
+            assert!(
+                config.build_authorize_url(&pkce, "state").is_err(),
+                "must refuse: {bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn authorize_url_accepts_https() {
+        let config = OAuthConfig::gitlab("test-client-id", None, 8080);
+        let pkce = PKCEChallenge::new();
+        let url = config
+            .build_authorize_url(&pkce, "test-state")
+            .expect("https config must pass");
+        assert!(url.starts_with("https://gitlab.com/oauth/authorize?"));
+    }
+
+    /// Fork ruling (Variant B, user 2026-12-26): intranet GitLab instances
+    /// without TLS stay usable. The dangerous-scheme surface is closed; only
+    /// `file:`/`javascript:`/`data:`/... are refused.
+    #[test]
+    fn authorize_url_allows_http_for_intranet_instances() {
+        let config = OAuthConfig::gitlab("cid", Some("http://gitlab.internal"), 8080);
+        let pkce = PKCEChallenge::new();
+        let url = config
+            .build_authorize_url(&pkce, "state")
+            .expect("intranet http must pass under Variant B");
+        assert!(url.starts_with("http://gitlab.internal/oauth/authorize?"));
     }
 
     // ==========================================================================

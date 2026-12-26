@@ -413,7 +413,7 @@ pub async fn oauth_get_authorize_url(
         }
     };
 
-    let authorize_url = config.build_authorize_url(&pkce, &state);
+    let authorize_url = config.build_authorize_url(&pkce, &state)?;
 
     // Store the PKCE verifier and per-flow data SERVER-SIDE, keyed by `state`.
     // The verifier is never returned to the frontend; the loopback callback and
