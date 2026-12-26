@@ -565,6 +565,18 @@ pub async fn test_credentials(path: String, remote_url: String) -> Result<Creden
     // `resolved` guards the probe: an unresolved target's "destination" is the
     // remote string itself, which is not a host to connect to.
     if protocol == "ssh" && resolved {
+        // The destination reaches `ssh` as a positional argument, and an
+        // argument starting with `-` is parsed as an OPTION instead —
+        // `-oProxyCommand=…` is the classic ssh RCE. The destination is built
+        // from the URL's own login, and a URL like
+        // `ssh://-oProxyCommand=touch_x@evil.test/r.git` parses a login that
+        // starts with `-`, so the remote string itself is the vector. `--` is
+        // not the answer here the way it is for git: OpenSSH's handling of
+        // `--` is not uniform across builds (some resolve a host literally
+        // named `--`), so the fail-closed half — refuse the destination — is
+        // the guard. Same helper the clone/merge paths use.
+        crate::utils::reject_flag_like(&ssh_destination, "SSH destination")?;
+
         // For SSH, test the connection
         let mut command = create_command("ssh");
         command.args(ssh_probe_args());
@@ -1361,6 +1373,33 @@ mod tests {
             "the gate and the destination must read one host"
         );
         assert_eq!(target.ssh_destination, "git@github.com");
+    }
+
+    /// A remote whose login starts with `-` must never reach the ssh probe.
+    ///
+    /// The destination is handed to `ssh` as a positional argument, and an
+    /// argument starting with `-` is parsed as an OPTION instead —
+    /// `-oProxyCommand=…` is the classic ssh RCE. The login is taken verbatim
+    /// from the URL, so a crafted remote puts `-` at the front of the
+    /// destination; `test_credentials` refuses it before spawning anything.
+    #[tokio::test]
+    async fn a_flag_like_ssh_destination_is_refused_before_the_probe_runs() {
+        // The vector itself: the URL's login is taken verbatim.
+        let target = credential_target("-oProxyCommand=touch_x@evil.test:team/app.git");
+        assert_eq!(target.protocol, "ssh");
+        assert!(target.ssh_destination.starts_with('-'));
+
+        // The guard fires before any process is spawned.
+        let result = test_credentials(
+            ".".to_string(),
+            "-oProxyCommand=touch_x@evil.test:team/app.git".to_string(),
+        )
+        .await;
+        let err = result.unwrap_err().to_string();
+        assert!(
+            err.contains("must not start with '-'"),
+            "unexpected error: {err}"
+        );
     }
 
     /// A non-default port belongs in git's `host` field and on the ssh command

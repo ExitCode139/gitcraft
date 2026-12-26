@@ -390,6 +390,15 @@ pub async fn test_ssh_connection(host: String) -> Result<SshTestResult> {
     // bare host it was given.
     crate::services::security::guard_url(&host)?;
 
+    // Option injection, same guard as `test_credentials`: the resolved
+    // destination is handed to `ssh` positionally, and a leading `-` turns it
+    // into an option (`-oProxyCommand=…`). `resolve_ssh_target` builds
+    // `[user@]host` from whatever the user typed, and a URL like
+    // `ssh://-oProxyCommand=touch_x@evil.test` parses a user that starts with
+    // `-`. `--` is not a reliable terminator for OpenSSH across builds, so
+    // refusing the destination is the guard.
+    crate::utils::reject_flag_like(&target.ssh_host, "SSH host")?;
+
     // Run ssh -T to test connection
     let mut command = create_command("ssh");
     let output = command
@@ -560,6 +569,24 @@ mod tests {
                 host
             );
         }
+    }
+
+    /// A URL whose login starts with `-` resolves to a destination `ssh` would
+    /// parse as an OPTION — `-oProxyCommand=…` is the classic ssh RCE — so
+    /// `test_ssh_connection` refuses it before spawning anything.
+    #[tokio::test]
+    async fn test_ssh_connection_refuses_a_flag_like_destination() {
+        // The vector: the login is taken verbatim from the URL.
+        let target = resolve_ssh_target("ssh://-oProxyCommand=touch_x@evil.test/r.git");
+        assert!(target.ssh_host.starts_with('-'));
+
+        let result =
+            test_ssh_connection("-oProxyCommand=touch_x@evil.test/r.git".to_string()).await;
+        let err = result.unwrap_err().to_string();
+        assert!(
+            err.contains("must not start with '-'"),
+            "unexpected error: {err}"
+        );
     }
 
     /// The canonical hosts still resolve to their known banner.
