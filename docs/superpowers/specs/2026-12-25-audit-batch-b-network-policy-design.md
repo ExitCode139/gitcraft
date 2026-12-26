@@ -108,18 +108,29 @@ flow go through:
 - Refusals are `Err(String)` with a message naming the offending endpoint and
   the rule, so the UI can show why.
 
-Token exchange/refresh also validate the configured `token_url` at use time:
-https + no userinfo (the OIDC per-account flow carries the token URL in the
-pending flow state; an injected call must not be able to aim it).
+Token exchange/refresh `token_url` validation: DROPPED during planning. The
+token_url is server-side — pending-flow state written only by
+`start_oauth_flow` from validated config — and already passes `guard_url` at
+both call sites (`commands/oauth.rs`). Structural validation of it adds no
+defense at this layer: an attacker who can write the flow state owns the app
+already. Recorded in the SDD ledger.
 
 ### 3. Authorize URL choke point
 
 `OAuthConfig::build_authorize_url` validates `self.authorize_url` before
-formatting: parseable, scheme `https`, no userinfo, no query, no fragment.
-Signature becomes `Result<String, String>` (or the crate error type — the
-plan settles it by looking at the callers); `start_oauth_flow` refuses before
-opening the browser. Built-in providers are hardcoded https, so this is
-defense in depth for them and the real guard for the OIDC path.
+formatting: parseable, scheme `http` or `https` (fork ruling below), no
+userinfo, no query, no fragment. Signature becomes
+`Result<String, GitCraftError>` (the plan settled it by looking at the
+callers); `start_oauth_flow` refuses before opening the browser. Built-in
+providers are hardcoded https, so this is defense in depth for them and the
+real guard for the OIDC path.
+
+Fork ruling (2026-12-26, user: "B"): the scheme check allows `http` +
+`https` and refuses every other scheme (`file:`, `javascript:`, `data:`, ...).
+The originally-approved https-only rule would break intranet GitLab —
+`OAuthConfig::gitlab` accepts a user-typed instance URL and works over http
+today. The dangerous-scheme surface is fully closed either way, and OIDC stays
+https-enforced via the issuer rule (above) where the threat is public-facing.
 
 ## What's left to the builder
 
