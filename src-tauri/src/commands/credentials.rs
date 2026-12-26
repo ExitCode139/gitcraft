@@ -1384,6 +1384,10 @@ mod tests {
     /// destination; `test_credentials` refuses it before spawning anything.
     #[tokio::test]
     async fn a_flag_like_ssh_destination_is_refused_before_the_probe_runs() {
+        // The command reaches the network gate, so this test holds the policy
+        // lock like every other gate-reaching test.
+        let _policy = crate::services::security::test_support::no_policy();
+
         // The vector itself: the URL's login is taken verbatim.
         let target = credential_target("-oProxyCommand=touch_x@evil.test:team/app.git");
         assert_eq!(target.protocol, "ssh");

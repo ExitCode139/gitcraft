@@ -576,6 +576,10 @@ mod tests {
     /// `test_ssh_connection` refuses it before spawning anything.
     #[tokio::test]
     async fn test_ssh_connection_refuses_a_flag_like_destination() {
+        // The command reaches the network gate, so this test holds the policy
+        // lock like every other gate-reaching test.
+        let _policy = crate::services::security::test_support::no_policy();
+
         // The vector: the login is taken verbatim from the URL.
         let target = resolve_ssh_target("ssh://-oProxyCommand=touch_x@evil.test/r.git");
         assert!(target.ssh_host.starts_with('-'));
