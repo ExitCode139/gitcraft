@@ -47,12 +47,24 @@ jobs:
 
   rust:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+      # tauri::generate_context!() is a proc macro that validates frontendDist
+      # at compile time; without dist/ the lib fails to check ("this path
+      # doesn't exist"), which is exactly how the first live run of this job
+      # went red 2/2. The bundle job never hit it because tauri's
+      # beforeBuildCommand builds the frontend first; this job invokes cargo
+      # directly, so it must build the frontend itself. Same command as the
+      # bundle's beforeBuildCommand (npm run build = prebuild + tsc + vite).
+      - name: Install JS dependencies
+        run: npm ci
+      - name: Build frontend bundle
+        run: npm run build
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -63,7 +75,17 @@ jobs:
       - name: Rust tests
         run: cargo test --lib --tests
         working-directory: src-tauri
+      # cargo-audit is a standalone tool; the advisory DB is fetched fresh by
+      # `cargo audit` on every run, so caching the binary across runs is safe
+      # and skips a ~5-10 min source install on cache hits.
+      - name: Cache cargo-audit binary
+        id: cargo-audit-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/cargo-audit.exe
+          key: cargo-audit-${{ runner.os }}-v1
       - name: Install cargo-audit
+        if: steps.cargo-audit-cache.outputs.cache-hit != 'true'
         run: cargo install --locked cargo-audit
       - name: Rust advisory gate
         run: node scripts/cargo-audit-check.mjs
