@@ -30,13 +30,19 @@ of an outbound request. Two gaps let a request leave the judged host:
   the requested one.
 - The authorize URL is validated at its single choke point before it is handed
   to the browser.
-- Token exchange refuses a token URL that is not https.
+- Token exchange/refresh keep their existing backend `guard_url` backstop; the
+  planned structural https check on `token_url` was DROPPED during planning
+  (see §2 — the URL is server-side flow state and already gated at both call
+  sites).
 
 ## Non-goals
 
 - Backend offline/allowlist backstop for `discover_oidc_provider` /
-  `oauth_exchange_code` / `oauth_refresh_token` (frontend gate covers them;
-  backend backstop recorded as a Batch D follow-up).
+  `oauth_exchange_code` / `oauth_refresh_token`: NOT missing — all three already
+  pass `guard_url` server-side (discovery at `services/oauth.rs`, exchange and
+  refresh at their `commands/oauth.rs` call sites). What was dropped is the
+  planned STRUCTURAL validation of `token_url` (see §2); the gate backstop
+  stays as-is.
 - OAuth PKCE-secret migration (Batch D).
 - The tauri-plugin-updater download stack: it is the plugin's own HTTP client,
   already fronted by `guard_update_download`; not a GitCraft-built client.
@@ -76,7 +82,11 @@ praise:
 
 - `build_provider_http_client()` (existing: 30s timeout + UA) adds
   `.redirect(reqwest::redirect::Policy::none())`. Provider API commands
-  (github, gitlab, bitbucket, azure_devops, jira, github_app) route through it.
+  (github, gitlab, bitbucket, azure_devops) route through it. Recorded
+  deviation: jira and github_app were bare `Client::new()` sites, not
+  standard-client sites, and migrated to the PLAIN factory instead — plain
+  preserves their no-timeout/no-UA semantics, and a 30s cap could break slow
+  self-hosted Jira instances.
 - NEW `build_plain_http_client()` — `Policy::none()` ONLY, no timeout, no UA:
   for sites that must not inherit the 30s cap (AI streaming responses run
   longer than 30s; reqwest's timeout covers the whole streamed body) or that
@@ -103,8 +113,12 @@ flow go through:
   parseable URL, scheme `https`, no userinfo, no query, no fragment, and host
   (lowercased) EQUAL to the issuer's host (lowercased).
 - `issuer` in the document must match the requested issuer: compared after
-  trimming a trailing `/` and lowercasing the host component (IdPs differ on
-  trailing slash and host case; path must match exactly).
+  trimming a trailing `/`, lowercasing the host component, and dropping a
+  default port (IdPs differ on all three; path must match exactly). The
+  document's issuer must also be a bare https origin + path — no userinfo,
+  query, or fragment — the same shape rule `validate_issuer_url` enforces on
+  the requested issuer (review finding L2; otherwise normalization would hide
+  `https://user@auth.example.com?x=1` matching `https://auth.example.com`).
 - Refusals are `Err(String)` with a message naming the offending endpoint and
   the rule, so the UI can show why.
 
