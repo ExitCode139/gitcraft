@@ -49,9 +49,10 @@ pub struct UserIdentity {
 ///
 /// The generic set commands are reachable from the webview, so an injected
 /// call could plant a stepping-stone RCE: the next git invocation runs the
-/// configured pager / editor / fsmonitor / ssh / proxy / askpass / gpg program
-/// / credential helper through a shell. Matched case-insensitively, since git
-/// treats section and variable names case-insensitively.
+/// configured pager / editor / fsmonitor / ssh / proxy / askpass / hooks
+/// program / credential helper / filter / diff driver through a shell.
+/// Matched case-insensitively, since git treats section and variable names
+/// case-insensitively.
 const DANGEROUS_CONFIG_KEYS: &[&str] = &[
     "core.pager",
     "core.editor",
@@ -59,18 +60,41 @@ const DANGEROUS_CONFIG_KEYS: &[&str] = &[
     "core.sshcommand",
     "core.gitproxy",
     "core.askpass",
+    // Both spellings: git reads `core.hooksPath` case-insensitively, and the
+    // hyphenated form is the one a crafted call would reach for if the
+    // canonical one is ever refused.
+    "core.hookspath",
+    "core.hooks-path",
+    // Points git at an attributes file, which can name drivers that run
+    // programs; same stepping-stone class as the filter keys below.
+    "core.attributesfile",
+    // Run through the shell for an external diff.
+    "diff.external",
     "gpg.program",
     "credential.helper",
 ];
 
 /// Refuse a git config key that can execute code. `credential.<url>.helper`
 /// (any subsection) is caught by the prefix/suffix check, not just the exact
-/// `credential.helper` entry.
+/// `credential.helper` entry; the filter and diff-driver families are matched
+/// the same way.
 fn reject_dangerous_config_key(key: &str) -> Result<()> {
     let k = key.trim().to_ascii_lowercase();
-    if DANGEROUS_CONFIG_KEYS.contains(&k.as_str())
-        || (k.starts_with("credential.") && k.ends_with(".helper"))
-    {
+    let executable_by_pattern = (k.starts_with("credential.") && k.ends_with(".helper"))
+        // `filter.<name>.process|clean|smudge` runs an external program on
+        // every file passing through the filter.
+        || (k.starts_with("filter.")
+            && (k.ends_with(".process")
+                || k.ends_with(".clean")
+                || k.ends_with(".smudge")))
+        // `diff.<driver>.cmd`, `difftool.<tool>.cmd` and
+        // `mergetool.<tool>.cmd` run through the shell when the respective
+        // operation is invoked.
+        || ((k.starts_with("diff.")
+            || k.starts_with("difftool.")
+            || k.starts_with("mergetool."))
+            && k.ends_with(".cmd"));
+    if DANGEROUS_CONFIG_KEYS.contains(&k.as_str()) || executable_by_pattern {
         return Err(GitCraftError::Custom(format!(
             "Refusing to set dangerous git config key `{key}`"
         )));
@@ -230,6 +254,12 @@ pub async fn set_config_value(
     value: String,
     global: Option<bool>,
 ) -> Result<()> {
+    // Same guard as `set_git_config`: this generic command is reachable from
+    // the webview, so without it an injected call could plant a pager /
+    // editor / hooks-path / filter / diff-driver stepping stone and the next
+    // git invocation would run it through a shell.
+    reject_dangerous_config_key(&key)?;
+
     let repo_path = path.as_ref().map(|p| Path::new(p.as_str()));
 
     let scope = if global.unwrap_or(false) {
@@ -778,9 +808,21 @@ mod tests {
             "core.sshCommand",
             "core.gitProxy",
             "core.askPass",
+            "core.hooksPath",
+            "core.hooks-path",
+            "core.attributesFile",
+            "diff.external",
             "gpg.program",
             "credential.helper",
             "credential.https://example.com.helper",
+            // Filter drivers run a program on every file that passes through.
+            "filter.lfs.process",
+            "filter.big.clean",
+            "filter.big.smudge",
+            // Diff / difftool / mergetool drivers run through the shell.
+            "diff.mydriver.cmd",
+            "difftool.kdiff3.cmd",
+            "mergetool.meld.cmd",
         ] {
             assert!(
                 reject_dangerous_config_key(key).is_err(),
@@ -824,6 +866,32 @@ mod tests {
         )
         .await;
         assert!(result.is_err());
+    }
+
+    /// The generic `set_config_value` command had no guard at all while
+    /// `set_git_config` did — the same injected call reached the same `git
+    /// config` through the other door. Both doors now refuse the same keys.
+    #[tokio::test]
+    async fn set_config_value_rejects_dangerous_key() {
+        let repo = TestRepo::with_initial_commit();
+        let result = set_config_value(
+            Some(repo.path_str().to_string()),
+            "core.hooksPath".to_string(),
+            "/tmp/evil-hooks".to_string(),
+            Some(false),
+        )
+        .await;
+        assert!(result.is_err());
+
+        // And a safe key still goes through.
+        let ok = set_config_value(
+            Some(repo.path_str().to_string()),
+            "test.safe.key".to_string(),
+            "value".to_string(),
+            Some(false),
+        )
+        .await;
+        assert!(ok.is_ok());
     }
 
     #[tokio::test]
