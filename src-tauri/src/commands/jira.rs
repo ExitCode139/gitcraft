@@ -62,7 +62,7 @@ fn get_jira_auth_header(email: &str, api_token: &str) -> String {
 /// the allowlist is checked against.
 fn api_client(base_url: &str) -> Result<reqwest::Client> {
     crate::services::security::guard_url(base_url)?;
-    Ok(reqwest::Client::new())
+    Ok(crate::services::provider_http::build_plain_http_client())
 }
 
 fn build_jira_api_url(base_url: &str, path: &str) -> String {

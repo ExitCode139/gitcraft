@@ -45,7 +45,7 @@ impl OllamaProvider {
     pub fn new(endpoint: String) -> Self {
         Self {
             endpoint,
-            client: reqwest::Client::new(),
+            client: crate::services::provider_http::build_plain_http_client(),
         }
     }
 }

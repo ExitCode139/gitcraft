@@ -147,7 +147,7 @@ const GITHUB_API_BASE: &str = "https://api.github.com";
 /// (see services/security.rs).
 fn api_client() -> crate::error::Result<reqwest::Client> {
     crate::services::security::guard_url(GITHUB_API_BASE)?;
-    Ok(reqwest::Client::new())
+    Ok(crate::services::provider_http::build_plain_http_client())
 }
 
 /// Get an installation access token from GitHub.

@@ -46,6 +46,7 @@ pub async fn bridge<R: BufRead, W: Write>(
     validate_local_url(url)?;
     let client = reqwest::Client::builder()
         .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(|e| e.to_string())?;
     for line in input.lines() {

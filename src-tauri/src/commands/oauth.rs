@@ -523,7 +523,7 @@ pub async fn oauth_exchange_code(
     // Offline mode / remote allowlist. An OAuth exchange is an outbound
     // request like any other.
     crate::services::security::guard_url(&token_url)?;
-    let client = reqwest::Client::new();
+    let client = crate::services::provider_http::build_plain_http_client();
     let response = client
         .post(&token_url)
         .header("Accept", "application/json")
@@ -533,6 +533,14 @@ pub async fn oauth_exchange_code(
         .map_err(|e| GitCraftError::OAuth(format!("Token request failed: {}", e)))?;
 
     let status = response.status();
+    // A redirect here is not a valid token response, and a 3xx body may echo
+    // the submitted `code` / `code_verifier`. Refuse before reading anything.
+    if status.is_redirection() {
+        return Err(GitCraftError::OAuth(format!(
+            "Token request refused a redirect ({})",
+            status
+        )));
+    }
     let text = response.text().await.unwrap_or_default();
 
     if !status.is_success() {
@@ -633,7 +641,7 @@ pub async fn oauth_refresh_token(
     // Offline mode / remote allowlist. An OAuth exchange is an outbound
     // request like any other.
     crate::services::security::guard_url(&token_url)?;
-    let client = reqwest::Client::new();
+    let client = crate::services::provider_http::build_plain_http_client();
     let response = client
         .post(&token_url)
         .header("Accept", "application/json")
@@ -641,6 +649,15 @@ pub async fn oauth_refresh_token(
         .send()
         .await
         .map_err(|e| GitCraftError::OAuth(format!("Refresh request failed: {}", e)))?;
+
+    // A redirect is not a valid refresh response, and a 3xx body may echo the
+    // submitted refresh_token. Refuse before reading anything.
+    if response.status().is_redirection() {
+        return Err(GitCraftError::OAuth(format!(
+            "Refresh request refused a redirect ({})",
+            response.status()
+        )));
+    }
 
     if !response.status().is_success() {
         let status = response.status();

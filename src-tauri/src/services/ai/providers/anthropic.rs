@@ -53,7 +53,7 @@ impl AnthropicProvider {
         Self {
             endpoint,
             api_key,
-            client: reqwest::Client::new(),
+            client: crate::services::provider_http::build_plain_http_client(),
         }
     }
 
