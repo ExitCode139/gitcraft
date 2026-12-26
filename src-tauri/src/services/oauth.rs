@@ -356,6 +356,105 @@ pub fn validate_issuer_url(issuer_url: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Normalize an issuer URL for comparison: lowercase host (the `url` crate
+/// already does), drop the port when it is the scheme default, and trim
+/// trailing `/` from the path. IdPs differ on all three, and a legitimate
+/// issuer must not fail discovery over cosmetic differences.
+fn normalize_issuer_for_match(parsed: &url::Url) -> String {
+    let host = parsed.host_str().unwrap_or("");
+    let scheme = parsed.scheme();
+    let default_port = match scheme {
+        "https" => Some(443),
+        "http" => Some(80),
+        _ => None,
+    };
+    let hostport = match (parsed.port_or_known_default(), default_port) {
+        (Some(p), Some(d)) if p == d => host.to_string(),
+        (Some(p), _) => format!("{}:{}", host, p),
+        (None, _) => host.to_string(),
+    };
+    format!(
+        "{}://{}{}",
+        scheme,
+        hostport,
+        parsed.path().trim_end_matches('/')
+    )
+}
+
+/// Validate one endpoint URL from a discovery document: https, no userinfo,
+/// no query/fragment, and on the ISSUER's host. A document pointing an
+/// endpoint at another host is the injection this closes — the token exchange
+/// would otherwise send credentials to a host the issuer check never saw.
+fn validate_discovered_endpoint(field: &str, url_str: &str, issuer_host: &str) -> Result<(), String> {
+    let parsed = url::Url::parse(url_str)
+        .map_err(|_| format!("OIDC discovery refused: {field} `{url_str}` is not a valid URL"))?;
+    if parsed.scheme() != "https" {
+        return Err(format!(
+            "OIDC discovery refused: {field} must use https (got '{}')",
+            parsed.scheme()
+        ));
+    }
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err(format!(
+            "OIDC discovery refused: {field} must not contain userinfo"
+        ));
+    }
+    if parsed.query().is_some() || parsed.fragment().is_some() {
+        return Err(format!(
+            "OIDC discovery refused: {field} must not contain a query string or fragment"
+        ));
+    }
+    // `url` lowercases hosts for special schemes, so this is case-insensitive.
+    let host = parsed.host_str().unwrap_or("");
+    if host != issuer_host {
+        return Err(format!(
+            "OIDC discovery refused: {field} host `{host}` is not the issuer's host `{issuer_host}`"
+        ));
+    }
+    Ok(())
+}
+
+/// Validate a parsed discovery document against the issuer it was requested
+/// from: every endpoint must be https on the issuer's host, and the document's
+/// own `issuer` field must match the requested issuer (modulo trailing slash,
+/// host case, and default port). Called from `discover_oidc_config` — the one
+/// choke point every discovery path goes through.
+pub fn validate_discovered_endpoints(
+    discovery: &OidcDiscovery,
+    requested_issuer: &str,
+) -> Result<(), String> {
+    let issuer = url::Url::parse(requested_issuer)
+        .map_err(|e| format!("Invalid issuer URL `{requested_issuer}`: {e}"))?;
+    let issuer_host = issuer
+        .host_str()
+        .ok_or_else(|| "Issuer URL has no host".to_string())?
+        .to_string();
+
+    let doc_issuer = url::Url::parse(&discovery.issuer).map_err(|e| {
+        format!(
+            "OIDC discovery refused: issuer `{}` is not a valid URL: {e}",
+            discovery.issuer
+        )
+    })?;
+    if normalize_issuer_for_match(&doc_issuer) != normalize_issuer_for_match(&issuer) {
+        return Err(format!(
+            "OIDC discovery refused: issuer `{}` does not match the requested issuer `{}`",
+            discovery.issuer, requested_issuer
+        ));
+    }
+
+    validate_discovered_endpoint(
+        "authorization_endpoint",
+        &discovery.authorization_endpoint,
+        &issuer_host,
+    )?;
+    validate_discovered_endpoint("token_endpoint", &discovery.token_endpoint, &issuer_host)?;
+    if let Some(jwks) = &discovery.jwks_uri {
+        validate_discovered_endpoint("jwks_uri", jwks, &issuer_host)?;
+    }
+    Ok(())
+}
+
 /// Discover OIDC provider configuration from the well-known endpoint
 pub async fn discover_oidc_config(issuer_url: &str) -> Result<OidcDiscovery, String> {
     // Offline mode / remote allowlist. Guarded here rather than at the two
@@ -387,6 +486,17 @@ pub async fn discover_oidc_config(issuer_url: &str) -> Result<OidcDiscovery, Str
         .await
         .map_err(|e| format!("Failed to fetch OIDC discovery: {}", e))?;
 
+    if response.status().is_redirection() {
+        // Policy::none() means a 3xx arrives here as a response. Refuse it
+        // with a message that names the source — following it would hand the
+        // document (and every endpoint inside it) to a host nobody judged.
+        return Err(format!(
+            "OIDC discovery refused a redirect ({}) from {}",
+            response.status(),
+            discovery_url
+        ));
+    }
+
     if !response.status().is_success() {
         return Err(format!(
             "OIDC discovery failed (HTTP {})",
@@ -394,10 +504,17 @@ pub async fn discover_oidc_config(issuer_url: &str) -> Result<OidcDiscovery, Str
         ));
     }
 
-    response
-        .json::<OidcDiscovery>()
+    let discovery: OidcDiscovery = response
+        .json()
         .await
-        .map_err(|e| format!("Failed to parse OIDC discovery: {}", e))
+        .map_err(|e| format!("Failed to parse OIDC discovery: {}", e))?;
+
+    // The document is only as trustworthy as its contents: endpoints on
+    // another host, over http, or with userinfo are refused before the flow
+    // can aim credentials at them.
+    validate_discovered_endpoints(&discovery, issuer_url)?;
+
+    Ok(discovery)
 }
 
 /// Decode an OIDC ID token JWT without signature verification.
@@ -897,6 +1014,128 @@ mod tests {
         let discovery: OidcDiscovery = serde_json::from_str(json).unwrap();
         assert!(discovery.jwks_uri.is_none());
         assert!(discovery.scopes_supported.is_empty());
+    }
+
+    // ==========================================================================
+    // Discovered-endpoint validation tests (Batch B)
+    // ==========================================================================
+
+    fn discovery_with(
+        authorize: &str,
+        token: &str,
+        issuer: &str,
+        jwks: Option<&str>,
+    ) -> OidcDiscovery {
+        OidcDiscovery {
+            authorization_endpoint: authorize.to_string(),
+            token_endpoint: token.to_string(),
+            jwks_uri: jwks.map(|s| s.to_string()),
+            issuer: issuer.to_string(),
+            scopes_supported: vec![],
+        }
+    }
+
+    #[test]
+    fn https_same_host_endpoints_are_accepted() {
+        let d = discovery_with(
+            "https://auth.example.com/authorize",
+            "https://auth.example.com/token",
+            "https://auth.example.com",
+            Some("https://auth.example.com/.well-known/jwks.json"),
+        );
+        assert!(validate_discovered_endpoints(&d, "https://auth.example.com").is_ok());
+    }
+
+    #[test]
+    fn http_endpoint_is_refused() {
+        let d = discovery_with(
+            "https://auth.example.com/authorize",
+            "http://auth.example.com/token",
+            "https://auth.example.com",
+            None,
+        );
+        let err = validate_discovered_endpoints(&d, "https://auth.example.com").unwrap_err();
+        assert!(err.contains("token_endpoint"), "message must name the field: {err}");
+    }
+
+    #[test]
+    fn cross_host_endpoint_is_refused() {
+        let d = discovery_with(
+            "https://auth.example.com/authorize",
+            "https://api.evil.test/token",
+            "https://auth.example.com",
+            None,
+        );
+        let err = validate_discovered_endpoints(&d, "https://auth.example.com").unwrap_err();
+        assert!(err.contains("api.evil.test"), "must name the offending host: {err}");
+        assert!(err.contains("auth.example.com"), "must name the issuer host: {err}");
+    }
+
+    #[test]
+    fn userinfo_query_fragment_endpoints_are_refused() {
+        // Userinfo: risks embedding secrets and confusing host matching.
+        let d = discovery_with(
+            "https://user:pass@auth.example.com/authorize",
+            "https://auth.example.com/token",
+            "https://auth.example.com",
+            None,
+        );
+        assert!(validate_discovered_endpoints(&d, "https://auth.example.com").is_err());
+        // Query string on an endpoint.
+        let d = discovery_with(
+            "https://auth.example.com/authorize",
+            "https://auth.example.com/token?x=1",
+            "https://auth.example.com",
+            None,
+        );
+        assert!(validate_discovered_endpoints(&d, "https://auth.example.com").is_err());
+        // Fragment on an endpoint.
+        let d = discovery_with(
+            "https://auth.example.com/authorize",
+            "https://auth.example.com/token#frag",
+            "https://auth.example.com",
+            None,
+        );
+        assert!(validate_discovered_endpoints(&d, "https://auth.example.com").is_err());
+    }
+
+    #[test]
+    fn jwks_uri_is_validated_too() {
+        let d = discovery_with(
+            "https://auth.example.com/authorize",
+            "https://auth.example.com/token",
+            "https://auth.example.com",
+            Some("http://auth.example.com/jwks"),
+        );
+        let err = validate_discovered_endpoints(&d, "https://auth.example.com").unwrap_err();
+        assert!(err.contains("jwks_uri"), "message must name the field: {err}");
+    }
+
+    #[test]
+    fn issuer_match_normalizes_trailing_slash_and_host_case() {
+        // IdPs differ on trailing slash and host case; both must match.
+        let d = discovery_with(
+            "https://auth.example.com/authorize",
+            "https://auth.example.com/token",
+            "https://auth.example.com/tenant/",
+            None,
+        );
+        assert!(
+            validate_discovered_endpoints(&d, "https://Auth.Example.com/tenant").is_ok(),
+            "trailing slash and host case must normalize"
+        );
+    }
+
+    #[test]
+    fn issuer_mismatch_is_refused() {
+        let d = discovery_with(
+            "https://auth.example.com/authorize",
+            "https://auth.example.com/token",
+            "https://evil.test",
+            None,
+        );
+        let err = validate_discovered_endpoints(&d, "https://auth.example.com").unwrap_err();
+        assert!(err.contains("issuer"), "message must name the issuer: {err}");
     }
 
     // ==========================================================================
