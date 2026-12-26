@@ -1724,6 +1724,144 @@ mod tests {
 
         oauth_cancel_flow(BITBUCKET_PORT).await.unwrap();
     }
+
+    // ==========================================================================
+    // Redirect-refusal tests (Batch B review follow-ups L1 + L3)
+    // ==========================================================================
+
+    /// A listener that answers one request with `302 Found` and then stalls:
+    /// the headers promise a 100-byte body that never arrives. A client that
+    /// refuses the redirect returns immediately; one that reads the body
+    /// first hangs here. The hang is the observable that pins "refuse BEFORE
+    /// reading" — a 3xx body may echo the submitted code / refresh_token.
+    fn stalling_302_server() -> u16 {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind 302 server");
+        let port = listener.local_addr().expect("302 server addr").port();
+        std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                // Read the request before answering (Windows resets a stream
+                // dropped mid-write; hyper reports that as UnexpectedMessage).
+                let mut buf = [0u8; 2048];
+                let _ = stream.read(&mut buf);
+                let _ = stream.write_all(
+                    b"HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:1/elsewhere\r\nContent-Length: 100\r\n\r\n",
+                );
+                let _ = stream.flush();
+                // Keep the connection open and silent; a body read stalls.
+                std::thread::sleep(std::time::Duration::from_secs(10));
+            }
+        });
+        port
+    }
+
+    #[tokio::test]
+    async fn exchange_refuses_a_redirect_before_reading_the_body() {
+        let _policy = no_policy();
+        let port = stalling_302_server();
+
+        // A pending GitLab flow whose instance URL is the 302 server, so the
+        // exchange builds http://127.0.0.1:<port>/oauth/token as its target.
+        let state = "batch-b-test-exchange-3xx".to_string();
+        OAUTH_FLOWS
+            .insert_pending(
+                state.clone(),
+                PendingOAuthFlow {
+                    provider: OAuthProvider::GitLab,
+                    verifier: "verifier".to_string(),
+                    instance_url: Some(format!("http://127.0.0.1:{port}")),
+                    client_id: "cid".to_string(),
+                    redirect_uri: "http://127.0.0.1:1234/callback".to_string(),
+                    created_at: std::time::Instant::now(),
+                },
+            )
+            .expect("insert pending flow");
+
+        let result = tokio::time::timeout(
+            Duration::from_secs(5),
+            oauth_exchange_code(state, "code".to_string(), "cid".to_string(), None),
+        )
+        .await;
+
+        match result {
+            Ok(Err(e)) => {
+                let msg = format!("{e}");
+                assert!(
+                    msg.contains("refused a redirect"),
+                    "expected the explicit redirect refusal, got: {msg}"
+                );
+            }
+            Ok(Ok(_)) => panic!("a 302 must never complete an exchange"),
+            Err(_) => panic!(
+                "the exchange stalled reading the redirect body — the is_redirection() branch is missing or sits after the body read"
+            ),
+        }
+    }
+
+    #[tokio::test]
+    async fn refresh_refuses_a_redirect_before_reading_the_body() {
+        let _policy = no_policy();
+        let port = stalling_302_server();
+
+        let result = tokio::time::timeout(
+            Duration::from_secs(5),
+            oauth_refresh_token(
+                "gitlab".to_string(),
+                "refresh-token".to_string(),
+                "cid".to_string(),
+                None,
+                Some(format!("http://127.0.0.1:{port}")),
+            ),
+        )
+        .await;
+
+        match result {
+            Ok(Err(e)) => {
+                let msg = format!("{e}");
+                assert!(
+                    msg.contains("refused a redirect"),
+                    "expected the explicit redirect refusal, got: {msg}"
+                );
+            }
+            Ok(Ok(_)) => panic!("a 302 must never complete a refresh"),
+            Err(_) => panic!(
+                "the refresh stalled reading the redirect body — the is_redirection() branch is missing or sits after the body read"
+            ),
+        }
+    }
+
+    /// Review finding L3: the service tests pin build_authorize_url's refusal,
+    /// but only the `?` propagation at the command level keeps a dangerous
+    /// instance URL from becoming a panic (or a browser hop to `javascript:`).
+    /// The failed flow parks a loopback server before the refusal, so the test
+    /// removes exactly the entry it created.
+    #[tokio::test]
+    async fn authorize_flow_refuses_a_dangerous_instance_url() {
+        let _policy = no_policy();
+        let before: Vec<u16> = PENDING_SERVERS
+            .lock()
+            .expect("pending servers")
+            .keys()
+            .copied()
+            .collect();
+
+        let err = oauth_get_authorize_url(
+            "gitlab".to_string(),
+            Some("javascript:alert(1)".to_string()),
+            "cid".to_string(),
+        )
+        .await
+        .expect_err("a javascript: instance URL must be refused, not panicked on");
+
+        PENDING_SERVERS
+            .lock()
+            .expect("pending servers")
+            .retain(|port, _| !before.contains(port));
+
+        assert!(matches!(err, GitCraftError::OAuth(_)), "got: {err:?}");
+        let msg = format!("{err}");
+        assert!(msg.contains("javascript"), "message must name the scheme: {msg}");
+    }
 }
 
 // ========================================================================
