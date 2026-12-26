@@ -15,4 +15,32 @@ ignore = [
     "RUSTSEC-2026-0546",
     "RUSTSEC-2026-0547",
     "RUSTSEC-2026-0548",
+    # zvariant_derive 5.10.0 is unmaintained (RUSTSEC-2026-0372) and no fixed
+    # release exists. It is a build-time proc-macro for zvariant (DBus
+    # serialization), reached only on Linux targets through the secret-service
+    # (keyring) and GTK rendering stacks; Windows and macOS builds never
+    # compile it. "Unmaintained" is a supply-chain staleness signal, not a
+    # vulnerability -- and removing it would mean dropping Linux D-Bus/keyring
+    # support. Revisit when zvariant ships a maintained release.
+    "RUSTSEC-2026-0372",
+    # git2 0.21.0: unsound DiffBinaryFile::data() (RUSTSEC-2026-0706), patched
+    # in 0.22.0. Upgrading was attempted and reverted: 0.22 changed error and
+    # Option return signatures across the API -- 41 compile errors (E0599 x23,
+    # E0277 x17, E0308 x1) in 12 core files (branch, fetch_pull, remote,
+    # github, gitlab, azure_devops, bitbucket, ...). The advisory's UB is
+    # confined to DiffBinaryFile::data(); GitCraft's diff usage
+    # (commands/recompose.rs, commands/stash.rs) reads only delta paths and
+    # statuses, and git2 0.21 has no internal callers of DiffBinaryFile, so
+    # the vulnerable path is unreachable. Migrate to 0.22 as its own effort;
+    # remove this entry then.
+    "RUSTSEC-2026-0706",
+    # glib 0.18.5: unsound VariantStrIter (RUSTSEC-2024-0429), patched in
+    # 0.20.0. Linux-only transitive dependency: glib <- gtk 0.18.2 <-
+    # webkit2gtk 2.0.2 <- tauri 2.12.7 (the Linux rendering stack); Windows
+    # and macOS builds never compile it (cargo tree -i glib is empty on those
+    # targets). `cargo update -p glib` moves 0 packages -- gtk 0.18 pins glib
+    # 0.18 semver-compatible, so the fix requires a tauri/GTK stack upgrade
+    # that changes rendering on all platforms. Out of scope for the audit
+    # gate; remove when the chain allows glib >= 0.20.
+    "RUSTSEC-2024-0429",
 ]
