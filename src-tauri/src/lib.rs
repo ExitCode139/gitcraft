@@ -316,9 +316,6 @@ pub fn run() {
                 }
             }
 
-            // The application menu bar is HTML (src/ui/chrome/ui-menubar.ts);
-            // the native menu was removed in the Tower UI rewrite.
-
             // Set up system tray
             let minimize_to_tray = Arc::new(AtomicBool::new(false));
             let minimize_to_tray_clone = minimize_to_tray.clone();
