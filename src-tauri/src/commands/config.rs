@@ -103,10 +103,13 @@ fn reject_dangerous_config_key(key: &str) -> Result<()> {
             && k.ends_with(".cmd"))
         // Per-command pagers (`diff.pager`, `log.pager`, `branch.pager`,
         // `reflog.pager`, `show.pager`, `tag.pager`, ...) each run a pager
-        // through a shell -- the same class as `core.pager` above. Every
-        // `<cmd>.pager` key is a pager, so matching the suffix is safe; it
-        // also subsumes the exact `core.pager` entry (kept for clarity).
-        || k.ends_with(".pager");
+        // through a shell -- the same class as `core.pager` above. The color
+        // section is excluded: `color.pager` is a git-config COLOR boolean
+        // (whether to colorize output sent to the pager), not a pager
+        // program, so it stays allowed. Every other `<cmd>.pager` still runs
+        // a pager and is refused; the arm also subsumes the exact
+        // `core.pager` entry (kept for clarity).
+        || (k.ends_with(".pager") && !k.starts_with("color."));
     if DANGEROUS_CONFIG_KEYS.contains(&k.as_str()) || executable_by_pattern {
         return Err(GitCraftError::Custom(format!(
             "Refusing to set dangerous git config key `{key}`"
@@ -861,6 +864,8 @@ mod tests {
             "core.autocrlf",
             "pull.rebase",
             "init.defaultBranch",
+            // A colorization boolean, not a pager program.
+            "color.pager",
         ] {
             assert!(
                 reject_dangerous_config_key(key).is_ok(),
