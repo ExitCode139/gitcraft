@@ -9,6 +9,9 @@ pub mod models;
 pub mod services;
 pub mod utils;
 
+#[cfg(target_os = "macos")]
+mod macos_menu;
+
 #[cfg(test)]
 mod test_utils;
 
@@ -76,6 +79,25 @@ fn panic_log_path() -> std::path::PathBuf {
         .or_else(dirs::data_local_dir)
         .unwrap_or_else(std::env::temp_dir);
     base.join("gitcraft").join("panic.log")
+}
+
+/// Always-compiled wrapper around the macOS-only native menu sync: the
+/// `invoke_handler` list cannot be cfg'd per platform, so the body carries
+/// the platform split. The TS side gates on `isMacOS()` and never invokes
+/// this elsewhere; on other platforms it answers with an error.
+#[tauri::command]
+fn sync_native_menu(app: tauri::AppHandle, payload: serde_json::Value) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let typed: crate::macos_menu::NativeMenuPayload =
+            serde_json::from_value(payload).map_err(|e| e.to_string())?;
+        crate::macos_menu::sync_native_menu(app, typed)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (app, payload);
+        Err("native menu is only available on macOS".to_string())
+    }
 }
 
 pub fn run() {
@@ -312,6 +334,19 @@ pub fn run() {
                     }
                 }
             });
+
+            // Native menu bar (macOS): relay every menu click to the frontend
+            // router as `native-menu-action` with `{ "id": <menu item id> }`.
+            // Predefined/section ids are relayed unfiltered — the JS side
+            // decides what each id means. The menu itself is pushed by the
+            // frontend via `sync_native_menu`; until then the bar stays empty.
+            #[cfg(target_os = "macos")]
+            {
+                app.on_menu_event(|app_handle, event| {
+                    let id = event.id().as_ref();
+                    let _ = app_handle.emit("native-menu-action", serde_json::json!({ "id": id }));
+                });
+            }
 
             // Build the tray menu
             use tauri::menu::{MenuBuilder, MenuItemBuilder};
@@ -1004,6 +1039,8 @@ pub fn run() {
             commands::jira::get_jira_transitions,
             commands::jira::transition_jira_issue,
             commands::jira::create_branch_from_jira,
+            // Native macOS menu bar (always-compiled wrapper; body is cfg-branched)
+            sync_native_menu,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
