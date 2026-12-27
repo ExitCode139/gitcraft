@@ -39,9 +39,15 @@ const TAURI_CONF = join(REPO_ROOT, 'src-tauri', 'tauri.conf.json');
 const capability = JSON.parse(readFileSync(CAPABILITY, 'utf8'));
 const conf = JSON.parse(readFileSync(TAURI_CONF, 'utf8'));
 
-// String permission entries only; the fs:scope object entry is checked
-// separately so a scope glob cannot hide behind the object-vs-string split.
-const permissionStrings = capability.permissions.filter((p) => typeof p === 'string');
+// Every permission entry mapped to its identifier, whichever form it takes
+// (bare string, or {identifier, ...} object). A DEAD check that only saw
+// string entries would miss a re-widening that re-adds a grant in object
+// form -- Tauri v2 accepts both -- which is the exact failure this pin
+// exists to catch. The fs:scope object entry is still checked separately
+// below so a scope glob cannot hide behind the split.
+const permissionIds = capability.permissions.map((p) =>
+  typeof p === 'string' ? p : (p && p.identifier) || ''
+);
 
 const DEAD = [
   'fs:allow-exists',
@@ -61,7 +67,7 @@ const NEEDED = [
 ];
 
 test('dead permissions stay removed', () => {
-  const returned = DEAD.filter((p) => permissionStrings.includes(p));
+  const returned = DEAD.filter((p) => permissionIds.includes(p));
   assert.deepEqual(
     returned,
     [],
@@ -71,7 +77,7 @@ test('dead permissions stay removed', () => {
 });
 
 test('needed permissions are not over-narrowed', () => {
-  const missing = NEEDED.filter((p) => !permissionStrings.includes(p));
+  const missing = NEEDED.filter((p) => !permissionIds.includes(p));
   assert.deepEqual(
     missing,
     [],
@@ -81,12 +87,12 @@ test('needed permissions are not over-narrowed', () => {
 
 test('fs scope is present and keeps $HOME/**', () => {
   const scope = capability.permissions.find(
-    (p) => typeof p === 'object' && p.identifier === 'fs:scope'
+    (p) => p !== null && typeof p === 'object' && p.identifier === 'fs:scope'
   );
   assert.ok(scope, 'the fs:scope entry must exist (workspace export needs it)');
   assert.ok(
-    scope.allow.includes('$HOME/**'),
-    'fs:scope must keep $HOME/** -- export targets are user-chosen paths'
+    Array.isArray(scope.allow) && scope.allow.includes('$HOME/**'),
+    'fs:scope must keep $HOME/** in its allow list -- export targets are user-chosen paths'
   );
 });
 
