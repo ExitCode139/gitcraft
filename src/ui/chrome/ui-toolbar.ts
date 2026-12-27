@@ -32,6 +32,7 @@ import {
   showNoRemoteToast,
 } from '../../utils/remote-availability.ts';
 import { RefLockController, isPushRunning } from '../../utils/ref-lock.ts';
+import { isMacOS } from '../../utils/platform.ts';
 import { runningRemoteOperation } from '../../services/remote-operations.service.ts';
 import '../dialogs/ui-clone-dialog.ts';
 import '../dialogs/ui-init-dialog.ts';
@@ -557,7 +558,7 @@ export class UiToolbar extends LitElement {
   // ── remote trio (ported availability rules) ─────────────────────────────
 
   private get isMacPlatform(): boolean {
-    return navigator.platform.toLowerCase().includes('mac');
+    return isMacOS();
   }
 
   private remoteShortcut(op: RemoteOp): string {

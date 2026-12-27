@@ -17,6 +17,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { localized, msg, str } from '@lit/localize';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { keyboardService, type Shortcut, type ShortcutBinding } from '../../services/keyboard.service.ts';
+import { isMacOS } from '../../utils/platform.ts';
 import { showConfirm } from '../../services/dialog.service.ts';
 import '../common/ui-toggle.ts';
 import '../common/ui-modal.ts';
@@ -443,7 +444,7 @@ export class UiKeyboardShortcutsDialog extends LitElement {
   }
 
   private formatKeyCombo(shortcut: Shortcut): string[] {
-    const isMac = navigator.platform.toLowerCase().includes('mac');
+    const isMac = isMacOS();
     const keys: string[] = [];
 
     if (shortcut.ctrl || shortcut.meta) {
@@ -534,7 +535,7 @@ export class UiKeyboardShortcutsDialog extends LitElement {
   }
 
   private formatKeyComboFromBinding(binding: ShortcutBinding): string[] {
-    const isMac = navigator.platform.toLowerCase().includes('mac');
+    const isMac = isMacOS();
     const keys: string[] = [];
 
     if (binding.ctrl) {

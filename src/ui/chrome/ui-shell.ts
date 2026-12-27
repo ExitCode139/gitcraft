@@ -18,6 +18,7 @@ import {
   type MenuShellHandlers,
 } from '../../services/app-menu.service.ts';
 import { loggers } from '../../utils/logger.ts';
+import { isMacOS } from '../../utils/platform.ts';
 import {
   loadNumber,
   saveNumber,
@@ -5194,7 +5195,7 @@ export class AppShell extends LitElement {
    * cache key.
    */
   private getPaletteCommands(): PaletteCommand[] {
-    const mod = navigator.platform.includes('Mac') ? '⌘' : 'Ctrl';
+    const mod = isMacOS() ? '⌘' : 'Ctrl';
     // The locale is part of the cache key: the table's labels go through
     // msg(), and a memo keyed only on the modifier would hand back the
     // startup locale's labels after a language switch.

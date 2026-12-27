@@ -159,4 +159,58 @@ describe('platform', () => {
       expect(matchesShortcut(event, 'z', { ctrl: true, alt: true, shift: true, meta: true })).to.be.true;
     });
   });
+
+  describe('getPlatform detection source (navigator.platform)', () => {
+    // An own data property on `navigator` shadows the prototype getter.
+    // Save/restore the INSTANCE descriptors in afterEach so stubs never leak
+    // into other test files (delete restores prototype access when there was
+    // no own property to begin with).
+    let platformDescriptor: PropertyDescriptor | undefined;
+    let userAgentDescriptor: PropertyDescriptor | undefined;
+
+    function stubPlatform(value: string): void {
+      Object.defineProperty(navigator, 'platform', { value, configurable: true });
+    }
+
+    function stubUserAgent(value: string): void {
+      Object.defineProperty(navigator, 'userAgent', { value, configurable: true });
+    }
+
+    beforeEach(() => {
+      platformDescriptor = Object.getOwnPropertyDescriptor(navigator, 'platform');
+      userAgentDescriptor = Object.getOwnPropertyDescriptor(navigator, 'userAgent');
+    });
+
+    afterEach(() => {
+      if (platformDescriptor) {
+        Object.defineProperty(navigator, 'platform', platformDescriptor);
+      } else {
+        Reflect.deleteProperty(navigator, 'platform');
+      }
+      if (userAgentDescriptor) {
+        Object.defineProperty(navigator, 'userAgent', userAgentDescriptor);
+      } else {
+        Reflect.deleteProperty(navigator, 'userAgent');
+      }
+    });
+
+    it('reads navigator.platform, not userAgent', () => {
+      // On this machine (UA contains mac), stub to Linux; if the
+      // implementation still reads UA it returns 'macos' → fail.
+      stubPlatform('Linux x86_64');
+      expect(getPlatform()).to.equal('linux');
+      stubPlatform('Win32');
+      expect(getPlatform()).to.equal('windows');
+      stubPlatform('MacIntel');
+      expect(getPlatform()).to.equal('macos');
+    });
+
+    it('falls back to userAgent when navigator.platform is empty', () => {
+      stubPlatform('');
+      stubUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36');
+      expect(getPlatform()).to.equal('windows');
+      stubUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)');
+      expect(getPlatform()).to.equal('macos');
+    });
+  });
 });

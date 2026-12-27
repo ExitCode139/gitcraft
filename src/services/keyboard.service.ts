@@ -5,6 +5,7 @@
 
 import { msg, str } from '@lit/localize';
 import { isOverlayOpen } from '../utils/overlay-stack.ts';
+import { isMacOS } from '../utils/platform.ts';
 
 export interface Shortcut {
   key: string;
@@ -679,7 +680,7 @@ class KeyboardService {
    * Format a shortcut for display
    */
   formatShortcut(shortcut: Shortcut): string {
-    const isMac = navigator.platform.toLowerCase().includes('mac');
+    const isMac = isMacOS();
     const parts: string[] = [];
 
     if (shortcut.ctrl || shortcut.meta) {
