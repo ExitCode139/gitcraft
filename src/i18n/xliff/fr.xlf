@@ -5574,7 +5574,7 @@ Les fichiers créés depuis sont supprimés et les fichiers modifiés sont resta
   <target>Configurer l’identité</target>
 </trans-unit>
 <trans-unit id="s9e439d74b9c9da11">
-  <source>Commit staged changes (<x id="0" equiv-text="${navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'}"/>+Enter)</source>
+  <source>Commit staged changes (<x id="0" equiv-text="${isMacOS() ? '⌘' : 'Ctrl'}"/>+Enter)</source>
   <target>Commiter les modifications en scène (<x id="0" equiv-text="${navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'}"/>+Enter)</target>
 </trans-unit>
 <trans-unit id="s90f1a51727771416">
@@ -14292,6 +14292,42 @@ Cette action est irréversible.</target>
 <trans-unit id="s83d084de7542b342">
   <source><x id="0" equiv-text="${pr.title}"/> (<x id="1" equiv-text="${pr.sourceBranch}"/> → <x id="2" equiv-text="${pr.targetBranch}"/>) - opens in the browser</source>
   <target><x id="0" equiv-text="${pr.title}"/> (<x id="1" equiv-text="${pr.sourceBranch}"/> → <x id="2" equiv-text="${pr.targetBranch}"/>) - ouvre dans le navigateur</target>
+</trans-unit>
+<trans-unit id="sb8ff8077e44d9a6a">
+  <source>Settings…</source>
+  <target>Réglages…</target>
+</trans-unit>
+<trans-unit id="sf55d634dcc743595">
+  <source>Services</source>
+  <target>Services</target>
+</trans-unit>
+<trans-unit id="sa5e2cd1b289bbf69">
+  <source>Hide GitCraft</source>
+  <target>Masquer GitCraft</target>
+</trans-unit>
+<trans-unit id="s105c34f9516b1150">
+  <source>Hide Others</source>
+  <target>Masquer les autres</target>
+</trans-unit>
+<trans-unit id="s9c55b48de3e2306f">
+  <source>Show All</source>
+  <target>Tout afficher</target>
+</trans-unit>
+<trans-unit id="sa1fbbc1c2beac88c">
+  <source>Quit GitCraft</source>
+  <target>Quitter GitCraft</target>
+</trans-unit>
+<trans-unit id="s7417792bbe720149">
+  <source>Redo</source>
+  <target>Rétablir</target>
+</trans-unit>
+<trans-unit id="s0bc31719aa7a8f43">
+  <source>Cut</source>
+  <target>Couper</target>
+</trans-unit>
+<trans-unit id="sd374c80e17e18808">
+  <source>Paste</source>
+  <target>Coller</target>
 </trans-unit>
 </body>
 </file>

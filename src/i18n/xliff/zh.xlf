@@ -4971,7 +4971,7 @@ Files created since then are removed and changed files are reverted. HEAD and yo
   <target>配置身份</target>
 </trans-unit>
 <trans-unit id="s9e439d74b9c9da11">
-  <source>Commit staged changes (<x id="0" equiv-text="${navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'}"/>+Enter)</source>
+  <source>Commit staged changes (<x id="0" equiv-text="${isMacOS() ? '⌘' : 'Ctrl'}"/>+Enter)</source>
   <target>提交已暂存的更改 (<x id="0" equiv-text="${navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'}"/>+Enter)</target>
 </trans-unit>
 <trans-unit id="s90f1a51727771416">
@@ -14485,6 +14485,42 @@ This action cannot be undone.</source>
 <trans-unit id="s83d084de7542b342">
   <source><x id="0" equiv-text="${pr.title}"/> (<x id="1" equiv-text="${pr.sourceBranch}"/> → <x id="2" equiv-text="${pr.targetBranch}"/>) - opens in the browser</source>
   <target><x id="0" equiv-text="${pr.title}"/>（<x id="1" equiv-text="${pr.sourceBranch}"/> → <x id="2" equiv-text="${pr.targetBranch}"/>）— 在浏览器中打开</target>
+</trans-unit>
+<trans-unit id="sb8ff8077e44d9a6a">
+  <source>Settings…</source>
+  <target>设置…</target>
+</trans-unit>
+<trans-unit id="sf55d634dcc743595">
+  <source>Services</source>
+  <target>服务</target>
+</trans-unit>
+<trans-unit id="sa5e2cd1b289bbf69">
+  <source>Hide GitCraft</source>
+  <target>隐藏 GitCraft</target>
+</trans-unit>
+<trans-unit id="s105c34f9516b1150">
+  <source>Hide Others</source>
+  <target>隐藏其他</target>
+</trans-unit>
+<trans-unit id="s9c55b48de3e2306f">
+  <source>Show All</source>
+  <target>显示全部</target>
+</trans-unit>
+<trans-unit id="sa1fbbc1c2beac88c">
+  <source>Quit GitCraft</source>
+  <target>退出 GitCraft</target>
+</trans-unit>
+<trans-unit id="s7417792bbe720149">
+  <source>Redo</source>
+  <target>重做</target>
+</trans-unit>
+<trans-unit id="s0bc31719aa7a8f43">
+  <source>Cut</source>
+  <target>剪切</target>
+</trans-unit>
+<trans-unit id="sd374c80e17e18808">
+  <source>Paste</source>
+  <target>粘贴</target>
 </trans-unit>
 </body>
 </file>
