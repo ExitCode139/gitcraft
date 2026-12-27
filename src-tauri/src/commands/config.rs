@@ -101,15 +101,21 @@ fn reject_dangerous_config_key(key: &str) -> Result<()> {
             || k.starts_with("difftool.")
             || k.starts_with("mergetool."))
             && k.ends_with(".cmd"))
-        // Per-command pagers (`diff.pager`, `log.pager`, `branch.pager`,
-        // `reflog.pager`, `show.pager`, `tag.pager`, ...) each run a pager
-        // through a shell -- the same class as `core.pager` above. The color
-        // section is excluded: `color.pager` is a git-config COLOR boolean
-        // (whether to colorize output sent to the pager), not a pager
-        // program, so it stays allowed. Every other `<cmd>.pager` still runs
-        // a pager and is refused; the arm also subsumes the exact
-        // `core.pager` entry (kept for clarity).
-        || (k.ends_with(".pager") && !k.starts_with("color."));
+        // The real per-command pager family is `pager.<cmd>` (`pager.log`,
+        // `pager.diff`, `pager.branch`, `pager.grep`, `pager.show`,
+        // `pager.tag`, ...): git's pager.c reads these and runs the value
+        // through a shell (verified: git's own t/t7006-pager.sh sets e.g.
+        // `pager.log` to a shell string and executes it). The `<cmd>.pager`
+        // form (diff.pager, log.pager, ...) is a phantom key git ignores.
+        // `color.pager` is a colorization boolean and is naturally allowed
+        // (it does not start with `pager.`). Key-level refusal is
+        // fail-closed and deliberate: `pager.<cmd> = false` (disable the
+        // pager for a command) is also refused, consistent with `core.pager`
+        // already being refused -- the guard only sees the key. The exact
+        // `core.pager` entry is KEPT and is now load-bearing: the prefix arm
+        // does NOT subsume it (`core.pager` does not start with `pager.`)
+        // and it documents the original audit item.
+        || k.starts_with("pager.");
     if DANGEROUS_CONFIG_KEYS.contains(&k.as_str()) || executable_by_pattern {
         return Err(GitCraftError::Custom(format!(
             "Refusing to set dangerous git config key `{key}`"
@@ -842,12 +848,14 @@ mod tests {
             // Batch D5: value-level vectors the A-2 denylist missed.
             "sequence.editor",
             "gpg.ssh.program",
-            // Per-command pagers run a pager through a shell, like core.pager.
-            "diff.pager",
-            "log.pager",
+            // The real per-command pager family is `pager.<cmd>`: git's
+            // pager.c reads and executes these through a shell (t7006).
+            "pager.log",
+            "pager.diff",
+            "pager.branch",
             // Case variants: the guard lowercases; git keys are case-insensitive.
             "Sequence.Editor",
-            "DIFF.PAGER",
+            "PAGER.LOG",
         ] {
             assert!(
                 reject_dangerous_config_key(key).is_err(),

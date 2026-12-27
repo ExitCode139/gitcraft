@@ -30,7 +30,13 @@ the same stepping-stone RCE class A-2 closed for the rest of the list.
 |---|---|---|
 | `sequence.editor` | `git rebase -i` edits the todo list through it (shell) | Not in `DANGEROUS_CONFIG_KEYS`; only `core.editor` is. GitCraft's own rebase flows set `GIT_SEQUENCE_EDITOR`/`GIT_EDITOR` env (which win over config), but a value planted through the generic door is executed by any *bare* rebase. |
 | `gpg.ssh.program` | `git commit -S` / tag SSH signing (git >= 2.34) | `gpg.program` is guarded; the SSH-signing sibling is not. |
-| `<cmd>.pager` family (`diff.pager`, `log.pager`, `branch.pager`, `reflog.pager`, `show.pager`, `tag.pager`, ...) | each command's pager, via shell | Only `core.pager` (the default) is guarded; the per-command overrides are the same class and are missed. |
+| `pager.<cmd>` family (`pager.log`, `pager.diff`, `pager.branch`, `pager.grep`, `pager.show`, `pager.tag`, ...) | git's pager.c resolves the per-command pager from `pager.<cmd>` and runs the value through a shell (verified: git's own t/t7006-pager.sh sets e.g. `pager.log` to a shell string and executes it) | Only `core.pager` (the default) is guarded; the per-command overrides are the same class and are missed. |
+
+> Recon correction (2026-12-27, final whole-branch review): the original D5
+> recon listed this family as `<cmd>.pager` (`diff.pager`, `log.pager`, ...).
+> Those keys do not exist -- git ignores them. Verified against git's own
+> t/t7006-pager.sh, the real family is `pager.<cmd>`; the shipped `.pager`
+> suffix arm was corrected to a `pager.` prefix arm before this batch landed.
 
 ## Goals
 
@@ -95,14 +101,17 @@ Laid out to the user; they chose **full class sweep**:
   self-documenting). A `*.program` suffix was considered and rejected -- the
   only executable `.program` keys are these two, and exact entries avoid any
   chance of over-matching a future non-executable `.program` key.
-- The pager family goes in as a **suffix pattern** `k.ends_with(".pager")` in
-  the `executable_by_pattern` branch, with a comment naming the per-command
-  pagers. A suffix (not enumeration) because the family is defined by the
-  suffix and could grow; every `<cmd>.pager` runs a pager, so there is no
-  legitimate `.pager` key to over-match. The existing exact `core.pager`
-  entry is kept alongside (subsumed by the pattern, but harmless and
-  documents the original audit item) -- a deliberate redundancy, not an
-  oversight.
+- The pager family goes in as a **prefix pattern** `k.starts_with("pager.")`
+  in the `executable_by_pattern` branch, with a comment naming the
+  per-command pagers and the t7006 verification. A prefix (not enumeration)
+  because the family is defined by the prefix and could grow. Key-level
+  refusal of `pager.*` is fail-closed and deliberate: `pager.<cmd> = false`
+  (disable the pager for a command) is also refused, consistent with
+  `core.pager` already being refused -- the guard only sees the key.
+  `color.pager` is a colorization boolean and is naturally allowed (it does
+  not start with `pager.`); it is pinned safe in the tests. The existing
+  exact `core.pager` entry is kept and remains load-bearing: the prefix arm
+  does not subsume it (`core.pager` does not start with `pager.`).
 - Error message stays the shared one ("Refusing to set dangerous git config
   key `<key>`"); no per-key messages.
 
@@ -110,9 +119,9 @@ Laid out to the user; they chose **full class sweep**:
 
 - TDD: write the refusal tests first (watch them fail), then add the entries
   + pattern, then re-run. Pin each class: `sequence.editor`, `gpg.ssh.program`,
-  at least one `<cmd>.pager` (e.g. `diff.pager`), and a safe-key passthrough.
-  Extend the existing `dangerous_config_keys_are_rejected` table test if it
-  enumerates keys.
+  at least two `pager.<cmd>` keys (e.g. `pager.log`, `pager.diff`), and a
+  safe-key passthrough. Extend the existing `dangerous_config_keys_are_rejected`
+  table test if it enumerates keys.
 - Run the config module + full `cargo test --lib` regression; commit.
 
 ## Test plan (pinned input classes)
@@ -120,9 +129,9 @@ Laid out to the user; they chose **full class sweep**:
 1. `sequence.editor` refused by `reject_dangerous_config_key` directly and by
    `set_config_value` / `set_git_config`.
 2. `gpg.ssh.program` refused (same three levels).
-3. `diff.pager` (and a second, e.g. `log.pager`) refused via the suffix
+3. `pager.log` (and a second, e.g. `pager.diff`) refused via the prefix
    pattern; confirms the family, not just one key.
-4. Case-insensitivity: e.g. `Sequence.Editor` / `DIFF.PAGER` refused (the
+4. Case-insensitivity: e.g. `Sequence.Editor` / `PAGER.LOG` refused (the
    lowercase normalization already handles it; pin it).
-5. Safe keys pass: `user.name`, `test.safe.key` (and confirm `core.pager` is
-   still refused after the pattern change).
+5. Safe keys pass: `user.name`, `test.safe.key`, `color.pager` (and confirm
+   `core.pager` is still refused after the pattern change).
