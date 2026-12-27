@@ -43,4 +43,18 @@ ignore = [
     # that changes rendering on all platforms. Out of scope for the audit
     # gate; remove when the chain allows glib >= 0.20.
     "RUSTSEC-2024-0429",
+    # zbus 5.14.0: a message with an unknown header field can cut the program
+    # off from D-Bus (RUSTSEC-2026-0724, CVSS 5.5, issued 2026-12-27), patched
+    # only in >= 6.9.0 -- a major bump. Linux-only transitive dependency:
+    # zbus <- notify-rust 4.18.2 <- tauri-plugin-notification 2.8.1, and
+    # zbus <- tauri-plugin-single-instance 2.5.5; cargo tree -i zbus is empty
+    # on the Windows and macOS targets -- only Linux builds compile it. Impact
+    # is a local denial-of-service against the D-Bus connection (any local
+    # user on the system bus can stall notifications / single-instance
+    # signalling); no confidentiality or integrity impact, and no git-operation
+    # impact. The advisory states versions before 6.0 all stop reading on
+    # unknown flags, so no 5.x release clears it, and both parents resolve the
+    # 5.x line -- migration requires the tauri plugin ecosystem to move to
+    # zbus 6 (same class as the glib entry above). Remove when that lands.
+    "RUSTSEC-2026-0724",
 ]
