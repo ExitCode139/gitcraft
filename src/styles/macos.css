@@ -1,0 +1,147 @@
+/**
+ * GitCraft macOS HIG visual layer (macos-support Task 8).
+ *
+ * Loaded ONLY on macOS: src/index.ts gates this sheet behind isMacOS()
+ * (dynamic import, plus a `macos` class on <html>). Windows/Linux never
+ * fetch or parse it, so their appearance is unchanged by construction.
+ * Every rule below is additionally written with a `:root.macos` / `.macos`
+ * scope, so even a hypothetical mis-load could not leak into another
+ * platform's look.
+ *
+ * Pixel values follow Apple's Human Interface Guidelines (design §7 leaves
+ * them to the implementer); any change here should be confirmed with a
+ * `tauri:dev` walkthrough screenshot, light and dark themes.
+ *
+ * Reach: this is a LIGHT-DOM sheet. Lit components render into shadow roots,
+ * so class/element selectors here cannot match their internals (and this
+ * task must not edit component files to force it). What does cross a shadow
+ * boundary is (a) inherited properties such as font-family and (b) custom
+ * properties — --font-family-base, --selection, --gn-focus-ring-*,
+ * --menu-shadow — which shared-styles.ts, tokens.css and component css all
+ * consume. The groups below follow the brief's target list; groups that are
+ * unreachable from a light-DOM sheet are annotated instead of hacked.
+ */
+
+/* 1. Typography (design §4.4) — the exact macOS system stack. font-family
+   inherits through every shadow root, so this repaints the whole UI with
+   SF. The mono stack is deliberately untouched: code-like surfaces (OIDs,
+   diffs, paths) keep JetBrains Mono. */
+:root.macos {
+  --font-family-base: -apple-system, BlinkMacSystemFont, 'SF Pro Text',
+    'Helvetica Neue', sans-serif;
+}
+
+/* 2. Focus ring + selection (design §4.5).
+   Both are custom properties: the ring colour is consumed by the
+   focusRingStyles fragment inside every shadow root and by the light-DOM
+   mirror in tokens.css; --selection is consumed by both ::selection rules.
+   One override therefore reaches every surface. macOS blue per theme —
+   #0063e1 on light, the #0a84ff system blue on dark — same hue family as
+   the existing --accent token, so it stays in step with links/primaries. */
+:root.macos {
+  --gn-focus-ring-color: #0063e1;
+  --selection: rgba(0, 99, 225, 0.22);
+}
+
+:root.macos[data-theme='dark'] {
+  --gn-focus-ring-color: #0a84ff;
+  --selection: rgba(10, 132, 255, 0.32);
+}
+
+/* settings.store resolves the theme to an explicit data-theme attribute,
+   but before the first apply it can be absent — mirror tokens.css's
+   prefers-color-scheme fallback so the dark ring/selection never lands on
+   a light palette. */
+@media (prefers-color-scheme: dark) {
+  :root.macos:not([data-theme='light']) {
+    --gn-focus-ring-color: #0a84ff;
+    --selection: rgba(10, 132, 255, 0.32);
+  }
+}
+
+/* 3. Scrollbars — thin-translucent FALLBACK (pre-authorised in the brief;
+   the `all: revert` attempt was not shipped because WebKit keys
+   overlay-vs-classic scrollbars on the PRESENCE of author
+   ::-webkit-scrollbar rules, which a revert cannot remove — see the task
+   report). Scope note: this sheet cannot reach shadow-internal scroll
+   containers at all — those already render WebKit's native (overlay) bars.
+   These rules retune the light-DOM scrollbars styled by tokens.css. */
+:root.macos::-webkit-scrollbar,
+:root.macos ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+:root.macos::-webkit-scrollbar-track,
+:root.macos ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+:root.macos::-webkit-scrollbar-thumb,
+:root.macos ::-webkit-scrollbar-thumb {
+  background: rgba(128, 128, 128, 0.35);
+  border-radius: 4px;
+}
+
+:root.macos::-webkit-scrollbar-thumb:hover,
+:root.macos ::-webkit-scrollbar-thumb:hover {
+  background: rgba(128, 128, 128, 0.55);
+}
+
+:root.macos::-webkit-scrollbar-corner,
+:root.macos ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Standard scrollbar properties: newer WebKit honours these over the legacy
+   pseudo-elements, so restate the same values (tokens.css sets them on an
+   unscoped `*`; the .macos scope outranks it) to keep the two in sync. */
+:root.macos * {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(128, 128, 128, 0.35) transparent;
+}
+
+/* 4. Controls (design §4.4) — NO RULES SHIPPED, BY DESIGN.
+   Every button/input/checkbox/toggle in the app is styled inside a Lit
+   shadow root (shared-styles.ts buttonStyles/inputStyles mixins +
+   per-component css), which a light-DOM sheet cannot match; the brief's
+   escape hatch (:host-context / platform class inside component styles)
+   would require component-file edits this task forbids. The only
+   cross-boundary levers are global tokens (--accent, --radius-md, …),
+   and retuning those would repaint every consumer app-wide — beyond the
+   brief's "fine-tune" scope and risky for tested surfaces. Current values
+   are already HIG-adjacent: 6px radii, subtle neutral hover washes,
+   accent-coloured primaries. Recorded as a concern in the task report. */
+
+/* 5. Context menus (design §4.5) — ui-context-menu and the ui-menubar
+   dropdown both live in shadow roots and keep their 8px radius (already
+   HIG) and --bg-hover wash (a subtle neutral ≈ macOS; retuning it would
+   change every list/button hover app-wide). The one menu-exclusive lever
+   that reaches them is --menu-shadow — consumed ONLY by these two menus —
+   retuned to a softer, deeper two-layer shadow per macOS menus. Item
+   fonts arrive via group 1 (font-family inherits; .menu-item uses
+   `font: inherit`). */
+:root.macos {
+  --menu-shadow: 0 12px 32px rgba(0, 0, 0, 0.16), 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+:root.macos[data-theme='dark'] {
+  --menu-shadow: 0 12px 36px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root.macos:not([data-theme='light']) {
+    --menu-shadow: 0 12px 36px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.45);
+  }
+}
+
+/* 6. Dialogs (design §4.5) — NO RULES NEEDED.
+   The shared ui-modal primitive already lays out the footer right-aligned
+   (.modal-foot: justify-content: flex-end — the HIG button placement) and
+   titles the header at 13px/600 semibold (the macOS dialog title weight);
+   every dialog slots its buttons into that footer. Both live in shadow
+   roots (unreachable, and unneeded). Converting confirm-style popups to
+   the native Tauri dialog plugin is explicitly out of scope for this task
+   (design §4.5: decide after the walkthrough; note that showConfirm /
+   showAsk / showMessage in dialog.service.ts already route to
+   @tauri-apps/plugin-dialog natively under Tauri). */
