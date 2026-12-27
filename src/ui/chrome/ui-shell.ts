@@ -231,6 +231,7 @@ import { settingsStore } from '../../stores/settings.store.ts';
 import { workspaceStore } from '../../stores/workspace.store.ts';
 import * as workspaceService from '../../services/workspace.service.ts';
 import { listenToEvent, safeUnlisten } from '../../services/tauri-api.ts';
+import { installNativeMenuSync } from '../../services/native-menu-sync.service.ts';
 import { invalidateRepositoryCache } from '../../services/cache.service.ts';
 import {
   startGitCommandLogging,
@@ -1313,6 +1314,14 @@ export class AppShell extends LitElement {
   private updateUnlisteners: UnlistenFn[] = [];
   /** Teardown for the menubar's key-press watcher (accelerator de-dup guard). */
   private appMenuWatchDispose?: () => void;
+  /**
+   * Teardown for the native menu bridge (macOS support, Task 6): the menu
+   * sync subscriptions and the `native-menu-action` event listener. Both are
+   * no-ops off macOS — the sync install returns a no-op dispose there, and
+   * the Rust side only ever emits the event from the macOS menu module.
+   */
+  private disposeNativeMenuSync: (() => void) | null = null;
+  private disposeNativeMenuListener: (() => void) | null = null;
   private shownIntegrationSuggestions: Set<string> = new Set();
   private isRestoringRepositories = false;
   private autoFetchUnsubscribe?: () => void;
@@ -2576,6 +2585,11 @@ export class AppShell extends LitElement {
     this.appMenuWatchDispose?.();
     this.appMenuWatchDispose = undefined;
     this.removeEventListener(MENU_ACTION_EVENT, this.onMenuActionEvent);
+    // Tear down the native menu bridge (macOS support, Task 6).
+    this.disposeNativeMenuSync?.();
+    this.disposeNativeMenuSync = null;
+    this.disposeNativeMenuListener?.();
+    this.disposeNativeMenuListener = null;
   }
 
   private async checkUnifiedProfilesMigration(): Promise<void> {
@@ -5070,11 +5084,13 @@ export class AppShell extends LitElement {
   /**
    * Wire the application menubar.
    *
-   * The menubar is HTML (`ui-menubar`, Tower rewrite Task 2 — the native Rust
-   * menu is gone). It never implements an action of its own: an item's id
-   * arrives through the bar's `app-menu-action` DOM event (wired in the
-   * template) and is resolved — through `app-menu.service` — to the very
-   * function its command-palette twin runs.
+   * The menubar is HTML (`ui-menubar`, Tower rewrite Task 2). It never
+   * implements an action of its own: an item's id arrives through the bar's
+   * `app-menu-action` DOM event and is resolved — through `app-menu.service`
+   * — to the very function its command-palette twin runs. On macOS the
+   * NATIVE menu replaces the HTML bar (macOS support, Task 6): its clicks
+   * arrive as `native-menu-action` Tauri events and go through the same
+   * `handleAppMenuAction` router below.
    */
   private setupAppMenu(): void {
     // Watch key presses so a menu action triggered by its own accelerator is
@@ -5085,6 +5101,29 @@ export class AppShell extends LitElement {
     // event from inside this shell's shadow root. Listening on the shell
     // itself keeps the routing independent of template binding.
     this.addEventListener(MENU_ACTION_EVENT, this.onMenuActionEvent);
+
+    // macOS support (Task 6): push the menu to the native side and route the
+    // clicks back through the SAME router the HTML bar uses — the dedup guard
+    // lives in handleAppMenuAction, so it cannot be bypassed from here.
+    this.disposeNativeMenuSync = installNativeMenuSync();
+    void listenToEvent<{ id: string }>('native-menu-action', (payload) => {
+      const id = payload.id;
+      if (id === 'open-settings') {
+        // Native-only item: deliberately NOT in APP_MENU_ACTIONS (adding it
+        // there would touch the shared menu definition and its one-menu-item-
+        // per-action test), so it is special-cased to the settings dialog.
+        dialogs.open('settings');
+        return;
+      }
+      // Predefined/section items either produce no event or are not routable;
+      // ignore silently instead of warning about an "unavailable" action.
+      // The resolveMenuAction check runs BEFORE handleAppMenuAction so its
+      // unknown-id warning toast never fires for them.
+      if (!resolveMenuAction(id, this.getPaletteCommands(), this.appMenuShellHandlers())) return;
+      this.handleAppMenuAction(id);
+    }).then((unlisten) => {
+      this.disposeNativeMenuListener = unlisten;
+    });
   }
 
   private onMenuActionEvent = (e: Event): void => {
@@ -5961,7 +6000,7 @@ export class AppShell extends LitElement {
 
       ${this.renderWindowDropOverlay()}
 
-      <ui-menubar></ui-menubar>
+      ${isMacOS() ? nothing : html`<ui-menubar></ui-menubar>`}
 
       <ui-toolbar
         .canGoBack=${this.navIndex > 0}

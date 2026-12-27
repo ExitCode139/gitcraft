@@ -64,6 +64,24 @@ interface PaletteCommandLike {
 }
 
 describe('app-shell application menu routing', () => {
+  // Platform pin (macOS support, Task 6): the shell now renders <ui-menubar>
+  // ONLY off macOS, so this file — which pins the HTML menubar path — must run
+  // as Windows regardless of the host. Save/restore the descriptor so the stub
+  // can never leak into other test files (same helper as
+  // native-menu-sync.service.test.ts).
+  let platformDescriptor: PropertyDescriptor | undefined;
+  before(() => {
+    platformDescriptor = Object.getOwnPropertyDescriptor(navigator, 'platform');
+    Object.defineProperty(navigator, 'platform', { value: 'Win32', configurable: true });
+  });
+  after(() => {
+    if (platformDescriptor) {
+      Object.defineProperty(navigator, 'platform', platformDescriptor);
+    } else {
+      Reflect.deleteProperty(navigator, 'platform');
+    }
+  });
+
   beforeEach(() => {
     invokeCalls.length = 0;
     uiStore.setState({ toasts: [] });
