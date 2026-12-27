@@ -423,7 +423,12 @@ fn normalize_issuer_for_match(parsed: &url::Url) -> String {
 /// no query/fragment, and on the ISSUER's host. A document pointing an
 /// endpoint at another host is the injection this closes — the token exchange
 /// would otherwise send credentials to a host the issuer check never saw.
-fn validate_discovered_endpoint(field: &str, url_str: &str, issuer_host: &str) -> Result<(), String> {
+fn validate_discovered_endpoint(
+    field: &str,
+    url_str: &str,
+    issuer_host: &str,
+    issuer_port: Option<u16>,
+) -> Result<(), String> {
     let parsed = url::Url::parse(url_str)
         .map_err(|_| format!("OIDC discovery refused: {field} `{url_str}` is not a valid URL"))?;
     if parsed.scheme() != "https" {
@@ -449,6 +454,16 @@ fn validate_discovered_endpoint(field: &str, url_str: &str, issuer_host: &str) -
             "OIDC discovery refused: {field} host `{host}` is not the issuer's host `{issuer_host}`"
         ));
     }
+    // Port equality, scheme-default normalized: an endpoint on a different port
+    // than the issuer is an unjudged hop (audit L5) even on the same host.
+    let endpoint_port = parsed.port_or_known_default();
+    if endpoint_port != issuer_port {
+        return Err(format!(
+            "OIDC discovery refused: {field} is on port {} but the issuer `{issuer_host}` is on port {}",
+            endpoint_port.map_or_else(|| "none".to_string(), |p| p.to_string()),
+            issuer_port.map_or_else(|| "none".to_string(), |p| p.to_string())
+        ));
+    }
     Ok(())
 }
 
@@ -467,6 +482,7 @@ pub fn validate_discovered_endpoints(
         .host_str()
         .ok_or_else(|| "Issuer URL has no host".to_string())?
         .to_string();
+    let issuer_port = issuer.port_or_known_default();
 
     let doc_issuer = url::Url::parse(&discovery.issuer).map_err(|e| {
         format!(
@@ -498,10 +514,16 @@ pub fn validate_discovered_endpoints(
         "authorization_endpoint",
         &discovery.authorization_endpoint,
         &issuer_host,
+        issuer_port,
     )?;
-    validate_discovered_endpoint("token_endpoint", &discovery.token_endpoint, &issuer_host)?;
+    validate_discovered_endpoint(
+        "token_endpoint",
+        &discovery.token_endpoint,
+        &issuer_host,
+        issuer_port,
+    )?;
     if let Some(jwks) = &discovery.jwks_uri {
-        validate_discovered_endpoint("jwks_uri", jwks, &issuer_host)?;
+        validate_discovered_endpoint("jwks_uri", jwks, &issuer_host, issuer_port)?;
     }
     Ok(())
 }
@@ -1206,6 +1228,65 @@ mod tests {
         let err = validate_discovered_endpoints(&d, "https://auth.example.com").unwrap_err();
         assert!(err.contains("api.evil.test"), "must name the offending host: {err}");
         assert!(err.contains("auth.example.com"), "must name the issuer host: {err}");
+    }
+
+    #[test]
+    fn https_same_host_different_port_endpoint_is_refused() {
+        let d = discovery_with(
+            "https://auth.example.com/authorize",
+            "https://auth.example.com:8443/token",
+            "https://auth.example.com",
+            None,
+        );
+        let err = validate_discovered_endpoints(&d, "https://auth.example.com").unwrap_err();
+        assert!(err.contains("token_endpoint"), "message must name the field: {err}");
+        assert!(err.contains("8443"), "message must name the endpoint port: {err}");
+    }
+
+    #[test]
+    fn https_non_default_port_on_both_sides_is_accepted() {
+        let d = discovery_with(
+            "https://auth.example.com:8443/authorize",
+            "https://auth.example.com:8443/token",
+            "https://auth.example.com:8443",
+            Some("https://auth.example.com:8443/.well-known/jwks.json"),
+        );
+        assert!(validate_discovered_endpoints(&d, "https://auth.example.com:8443").is_ok());
+    }
+
+    #[test]
+    fn https_explicit_default_port_endpoint_is_accepted() {
+        let d = discovery_with(
+            "https://auth.example.com:443/authorize",
+            "https://auth.example.com:443/token",
+            "https://auth.example.com",
+            None,
+        );
+        assert!(validate_discovered_endpoints(&d, "https://auth.example.com").is_ok());
+    }
+
+    #[test]
+    fn https_jwks_uri_on_different_port_is_refused() {
+        let d = discovery_with(
+            "https://auth.example.com/authorize",
+            "https://auth.example.com/token",
+            "https://auth.example.com",
+            Some("https://auth.example.com:8443/.well-known/jwks.json"),
+        );
+        let err = validate_discovered_endpoints(&d, "https://auth.example.com").unwrap_err();
+        assert!(err.contains("jwks_uri"), "message must name the field: {err}");
+    }
+
+    #[test]
+    fn https_ipv6_host_different_port_is_refused() {
+        let d = discovery_with(
+            "https://[2001:db8::1]/authorize",
+            "https://[2001:db8::1]:8443/token",
+            "https://[2001:db8::1]",
+            None,
+        );
+        let err = validate_discovered_endpoints(&d, "https://[2001:db8::1]").unwrap_err();
+        assert!(err.contains("token_endpoint"), "message must name the field: {err}");
     }
 
     #[test]
