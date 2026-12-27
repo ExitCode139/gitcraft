@@ -1,15 +1,13 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default capabilities for the main window. NOTE: $HOME/** scope is required because Git repositories can be located anywhere under the user's home directory, and the inline file editor needs direct fs access.",
+  "description": "Default capabilities for the main window. fs permissions cover workspace import/export (the only webview fs consumer: ui-workspace-manager-dialog.ts readTextFile/writeTextFile); $HOME/** scope stays because the native dialog lets users export to any path. shell:allow-open is deliberately unscoped: Tauri v2 shell scope is command-based (no URL field), so protocol control lives in external-link.ts (http/https whitelist) + server-side OAuth authorize-URL validation.",
   "windows": ["main"],
   "permissions": [
     "core:default",
     "core:window:allow-set-title",
     "shell:allow-open",
     "deep-link:default",
-    "deep-link:allow-get-current",
-    "deep-link:allow-register",
     "dialog:allow-open",
     "dialog:allow-save",
     "dialog:allow-message",
@@ -18,11 +16,6 @@
     "notification:default",
     "fs:allow-read-text-file",
     "fs:allow-write-text-file",
-    "fs:allow-exists",
-    "fs:allow-mkdir",
-    "fs:allow-remove",
-    "fs:allow-rename",
-    "fs:allow-copy-file",
     {
       "identifier": "fs:scope",
       "allow": [

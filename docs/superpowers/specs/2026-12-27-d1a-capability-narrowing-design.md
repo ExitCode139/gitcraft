@@ -98,8 +98,13 @@ so nobody re-chases it.
   `fs:allow-write-text-file`, `shell:allow-open`, `core:default` are PRESENT
   (guards against over-narrowing). Add the file to the `test:contract` list.
 - Verification: frontend build, then cargo build/check (proves
-  `withGlobalTauri` off compiles), full gates, and the workspace-manager e2e
-  specs that exercise import/export (the only fs consumer).
+  `withGlobalTauri` off compiles), full gates, and targeted e2e (workspace-
+  manager + oauth). Correction (plan Step 6.7): e2e runs in plain Chromium
+  against the vite dev server with tauri-mock fixtures -- it guards app
+  logic but cannot exercise real Tauri-runtime capability enforcement;
+  runtime verification is a user smoke (`npm run tauri:dev`: app start +
+  workspace export/import round-trip), governed by the fallback ruling
+  below.
 - Fallback ruling (pre-authorized): if turning `withGlobalTauri` off breaks
   anything the e2e/gates do not cover (e.g. an internal Tauri dependency),
   keep it `true`, record the fallback in the ledger and report, and point
