@@ -35,7 +35,7 @@ GitCraft 是 Windows-first 的 Tauri 2 + Rust + Lit Git GUI 客户端。用户�
 **目标**
 
 1. macOS（Apple Silicon，macOS 15）上 `tauri:dev` 与 `tauri:build` 全流程可用，核心 Git 功能（提交图、暂存、diff、分支、stash、worktree、凭据、终端、AI provider）行为与 Windows 一致。
-2. macOS UI 达到 HIG 水准：原生菜单栏、Cmd 快捷键体系、系统字体、HIG 控件样式/间距/圆角、原生化观感的右键菜单、覆盖式滚动条、侧边栏 vibrancy。
+2. macOS UI 达到 HIG 水准：原生菜单栏（**全量同步**：仓库状态置灰、四语言标签、自定义加速键实时同步）、Cmd 快捷键体系、系统字体、HIG 控件样式/间距/圆角、原生化观感的右键菜单、覆盖式滚动条、侧边栏 vibrancy、Dock 点击恢复窗口。
 3. **Windows/Linux 零回归**：现有 6,883 单测 + 1,534 e2e 全绿，Windows 行为逐像素不变。
 
 **非目标**
@@ -72,24 +72,35 @@ SwiftUI/AppKit 外壳包裹 webview。对 Tauri 应用是荒谬选项，仅列�
 
 ### 4.1 平台检测
 
-- 前端：新增单一工具函数（如 `src/utils/platform.ts` 的 `isMacOS()`），基于 `navigator.platform`（与 `app-menu.service.ts` 既有信号一致），全应用只此一个判定源。禁止散落的 `navigator.userAgent` 判断。
+- 前端：`src/utils/platform.ts` **已存在**（`getPlatform`/`isMacOS`/`formatShortcut` 等，现有消费者 `ui-gpg-dialog.ts`），但基于 `navigator.userAgent`。决定：**改写 `getPlatform()` 读 `navigator.platform`**（API 表面不变，消费者无感；与 `app-menu.service.ts`、`keyboard.service.ts` 等既有 `navigator.platform` 信号一致，且测试对 `navigator.platform` 的直接 stub 依然有效）。新 macOS 代码只经此模块；现存约 8 处散落的 `navigator.platform` 内联检查在流 3/4 中顺手迁移，消灭双判定源。
 - Rust：编译期 `cfg(target_os = "macos")`。
 
-### 4.2 原生菜单栏（仅 macOS）
+### 4.2 原生菜单栏（仅 macOS）——全量同步架构（用户选定）
 
 - Rust 端在 macOS 上构建原生菜单（`tauri::menu`），菜单树镜像 `ui-menubar.ts` 的动作集（该文件注释明确：结构移植自被删的 `menu.rs`，id 即动作 id）。
-- 必备菜单：App（关于/设置/隐藏/退出）、Edit（撤销/redo/剪切/复制/粘贴/全选——macOS 文本编辑反射）、View、Repository/分支等应用菜单（镜像 HTML 菜单的分组）。
-- **桥接**：原生菜单点击 → Rust emit `native-menu-action`（携带菜单 id）→ `ui-shell` 监听后在自身派发既有 `app-menu-action` CustomEvent → 复用 `resolveMenuAction` 路由。**前端功能代码零改动**。
+- 必备菜单：App（关于/**设置…**/隐藏/退出）、Edit（撤销/redo/剪切/复制/粘贴/全选——macOS 文本编辑反射）、View、Repository/分支等应用菜单（镜像 HTML 菜单的分组）。
+- **「设置…」为 macOS 原生专属**：HTML 菜单栏本无设置项（仅命令面板可达）。桥接新增仅原生侧触发的 `open-settings` 动作 id，`ui-shell` 直接路由到既有设置对话框。**不触碰共享菜单定义，Windows HTML 菜单栏零改动**。
+- **桥接（点击）**：原生菜单点击 → Rust emit `native-menu-action`（携带菜单 id）→ `ui-shell` 监听后在自身派发既有 `app-menu-action` CustomEvent → 复用 `resolveMenuAction` 路由。**前端功能代码零改动**。
+- **同步协议（用户选定全量同步 C）**：菜单不是静态的，以下三类状态由前端推送到 Rust（沿用 `lib.rs` 既有 `update-tray-settings`/`update-security-settings` 监听器模式）：
+  1. `update-menu-state`——仓库打开/关闭：~20 个仓库相关菜单项（`ui-menubar.ts` 的 `repositoryScoped` 集）随之置灰/恢复；
+  2. `update-menu-labels`——语言切换（中/英/法/西）：前端经 `msg()` 推送 id→译文映射，Rust 更新菜单项标题；
+  3. `update-menu-bindings`——自定义快捷键变更：`keyboard.service` 在绑定写入持久化的同一路径上 emit id→加速键映射（`toAccelerator` 的可移植 CmdOrCtrl 记法），Rust 同步菜单显示的加速键，消除"菜单消费旧加速键"的幻影问题。
+  - 实现优先**就地更新**（`MenuItem::set_text`/`set_enabled`/加速键更新），仅结构变化才整体重建。
 - macOS 上隐藏 `<ui-menubar>`（条件渲染或 CSS，实施时取渲染层隐藏以保留 Windows 测试路径）。
 - 加速键去重：macOS 原生菜单在 webview 看到按键前消费加速键；既有 `startAcceleratorWatch` 守卫保留，审计时验证无双触发。
 - 托盘菜单（既有 `TrayIconBuilder`）保持不变。
+
+### 4.2a Dock 重开行为（用户选定：做受限原生修复）
+
+- 现状：minimize-to-tray 默认关闭，关窗即销毁窗口；macOS 上 Tauri 无 app-reopen 事件，点 Dock 图标无法恢复窗口——macOS 用户首次关窗即会碰到"应用在跑却没窗口"。
+- 决定：macOS 专属（`cfg` + 少量 Obj-C）挂 `NSApplicationDelegate` 的 `applicationShouldHandleReopen`，重新显示并聚焦主窗口。置于流 1（可移植性）——这是"跑起来"体验的一部分，不是美化。
 
 ### 4.3 快捷键
 
 - 默认绑定不改注册方式（`ctrl: true` 经 mod 归一已在 macOS 以 Cmd 触发）；审计找出 Ctrl-only 特例（如 `keyboard.service.ts` 中 `e.ctrlKey && !e.metaKey` 类判断）逐个修正为 mod 语义或平台分支。
 - 组件局部键处理（commit list、working copy、merge editor 等）多数已是 `ctrlKey || metaKey`，审计补漏。
 - 显示层（⌘）已就绪，验证快捷键对话框、工具栏 tooltip、命令面板三处渲染。
-- 自定义绑定存储格式不变（兼容性反目标）。
+- 自定义绑定存储格式不变（兼容性反目标）；但绑定**变更**时需向 Rust 菜单同步加速键（见 §4.2 同步协议第 3 条）——emit 挂在 `keyboard.service` 写持久化的同一路径上，存储本身不动。
 
 ### 4.4 字体
 
@@ -127,16 +138,17 @@ SwiftUI/AppKit 外壳包裹 webview。对 Tauri 应用是荒谬选项，仅列�
 
 - 本机环境：Apple Silicon、macOS 15.8.3、Node 24、Xcode 已装。**Rust 需 `rustup update stable` 至 ≥ 1.95**（当前 1.94.1）。
 - Windows 工具链不在本次范围：Windows 侧验证依赖 CI 与用户自测。
-- 测试套件（web-test-runner + Playwright chromium + node --test 契约测试）平台无关，应在 macOS 本地全绿；契约测试中的 Windows 假设（盘符路径等，近期已有 drive-colon 修复先例）需审计修正为平台中立或加门控。
+- 测试套件（web-test-runner + Playwright chromium + node --test 契约测试）应在 macOS 本地全绿。
+- **测试平台策略**（评审拍板项）：现有单测/e2e 统一 pin 到非 macOS 平台 stub（`navigator.platform`），保持原断言有效；macOS 门控行为（菜单栏隐藏、`macos.css` 加载、同步协议）另加 macOS-gated 测试。不搞双平台期望。契约测试中的 Windows 假设（盘符路径等，近期已有 drive-colon 修复先例）需审计修正为平台中立或加门控。
 
 ## 6. 工作分解（给计划阶段的输入）
 
 1. **流 0 — 可移植性审计**：`rustup update` 后 `cargo check` / `cargo test` / `tauri:dev`，枚举全部破损点与 Windows 专有行为，产出清单。**审计结果可能显著改变后续工作量估计**，故置于最前。
-2. **流 1 — 移植修复**：按清单逐个 cfg/运行时修复，至核心功能可用。
-3. **流 2 — 原生菜单 + 键盘**：Rust 菜单、事件桥接、HTML 菜单隐藏、Ctrl-only 特例修正。
-4. **流 3 — HIG 视觉层**：macOS CSS 覆盖层、字体切换、控件/滚动条/右键菜单/对话框样式。
+2. **流 1 — 移植修复**：按清单逐个 cfg/运行时修复，至核心功能可用；含 **Dock 重开原生钩子**（§4.2a）。
+3. **流 2 — 原生菜单全量同步**：Rust 菜单构建、点击桥接、三条同步通道（仓库状态/语言/绑定）、HTML 菜单隐藏、Ctrl-only 特例修正。用户已确认全量同步（较静态方案约翻倍）。
+4. **流 3 — HIG 视觉层**：macOS CSS 覆盖层、字体切换、控件/滚动条/右键菜单/对话框样式、`platform.ts` 改写与散落检查迁移。
 5. **流 4 — Vibrancy**：window-vibrancy 接入与回退规则执行。
-6. **流 5 — 验证**：全测试套件 macOS 本地全绿 + 核心功能手动走查清单。
+6. **流 5 — 验证**：全测试套件 macOS 本地全绿（含 pin 策略与 macOS-gated 新测试）+ 核心功能手动走查清单。
 
 ## 7. 留给实施者的
 
