@@ -685,6 +685,7 @@ mod tests {
 
     // ── PATH lookup ────────────────────────────────────────────────────────
 
+    #[cfg(windows)]
     #[test]
     fn finds_windows_style_shims_with_patext() {
         let dir = tempfile::tempdir().unwrap();
@@ -750,6 +751,7 @@ mod tests {
         );
     }
 
+    #[cfg(windows)]
     #[test]
     fn path_lookup_respects_extension_order() {
         let dir = tempfile::tempdir().unwrap();
