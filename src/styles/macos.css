@@ -145,3 +145,40 @@
    (design §4.5: decide after the walkthrough; note that showConfirm /
    showAsk / showMessage in dialog.service.ts already route to
    @tauri-apps/plugin-dialog natively under Tauri). */
+
+/* 7. Sidebar vibrancy (macos-support Task 9, design §4.6).
+   The window and webview are transparent (tauri.macos.conf.json) and carry a
+   whole-window NSVisualEffectView (Sidebar material, applied in lib.rs
+   setup, re-tinted per app theme via `update-vibrancy-theme`). This sheet
+   makes the LIGHT-DOM layers transparent so the blur shows through; the
+   sidebar column's own translucency (the .left-panel wash + ui-sidebar
+   transparency) lives in ui-shell.ts's macOS-only styles, because this sheet
+   cannot reach inside a shadow root — see the reach note at the top. Every
+   other region keeps its own opaque painted background (ui-shell.ts
+   re-anchors them), so the effect reads as a sidebar accent, not a glass
+   window. */
+:root.macos,
+:root.macos body {
+  background: transparent;
+}
+
+/* The tint painted over the blur inside the sidebar column — keeps sidebar
+   text readable instead of putting it straight on raw desktop blur. Values
+   mirror the --bg-sidebar tokens (light #f6f8fa / dark #16181c) at a fixed
+   alpha; retune together with a walkthrough screenshot, light and dark. */
+:root.macos {
+  --gn-sidebar-vibrancy-wash: rgba(246, 248, 250, 0.6);
+}
+
+:root.macos[data-theme='dark'] {
+  --gn-sidebar-vibrancy-wash: rgba(22, 24, 28, 0.55);
+}
+
+/* settings.store resolves the theme to an explicit data-theme attribute, but
+   before the first apply it can be absent — mirror the groups above so the
+   dark wash never lands on the light palette (same pattern as group 2). */
+@media (prefers-color-scheme: dark) {
+  :root.macos:not([data-theme='light']) {
+    --gn-sidebar-vibrancy-wash: rgba(22, 24, 28, 0.55);
+  }
+}

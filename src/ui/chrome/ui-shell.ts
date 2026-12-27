@@ -324,6 +324,73 @@ function defaultDetailDockWidth(): number {
 }
 
 /**
+ * macOS vibrancy (macos-support Task 9, design §4.6) — macOS-only by
+ * construction: included only when isMacOS() is true, so Windows and Linux
+ * render exactly the styles above and nothing else.
+ *
+ * The window is transparent (tauri.macos.conf.json) and carries a
+ * whole-window NSVisualEffectView (Sidebar material, applied in lib.rs
+ * setup). These rules open the sidebar column so the blur shows through, and
+ * re-anchor every other region on the same opaque background the :host rule
+ * above provides on other platforms — the design keeps center/right opaque
+ * for readability.
+ *
+ * Why not macos.css: it is a light-DOM sheet and cannot reach inside this
+ * component's shadow root (the reach note at the top of that file says the
+ * same). Two levers work from here:
+ *  - `:host { background: transparent }` — later in the styles array than the
+ *    opaque :host rule above, same specificity, so it wins on macOS.
+ *  - `.left-panel { --bg-sidebar: transparent }` — ui-sidebar's own :host
+ *    rule paints `var(--bg-sidebar)`; overriding the custom property ON
+ *    .left-panel inherits into ui-sidebar and turns it transparent WITHOUT
+ *    touching --bg-sidebar globally (the diff/blame/image-diff views consume
+ *    the same token and must stay opaque — they are not under .left-panel).
+ * The rgba wash itself (--gn-sidebar-vibrancy-wash) is defined per theme in
+ * macos.css, which CAN set it on :root and have it inherit in here.
+ */
+const macosVibrancyStyles = isMacOS()
+  ? css`
+      :host {
+        background: transparent;
+      }
+
+      .left-panel {
+        /* See the note above: inherits into ui-sidebar, making its own
+           :host background transparent so the wash below is what tints the
+           blur. The panel's border-right (from the rule above) still draws
+           the seam. */
+        --bg-sidebar: transparent;
+        background: var(--gn-sidebar-vibrancy-wash);
+      }
+
+      /* Center column: the graph area already paints --color-bg-primary;
+         this covers the non-graph modes (working-copy / stashes /
+         pull-requests), whose panes do not paint their own backdrop. */
+      .center-panel {
+        background: var(--color-bg-primary);
+      }
+
+      /* Bottom strips and overlay panels: their children paint their own
+         headers/bodies, but the containers themselves were transparent and
+         relied on the opaque :host background. */
+      .output-panel-container,
+      .terminal-panel-container,
+      .analytics-overlay-container,
+      .commit-panel-container {
+        background: var(--color-bg-primary);
+      }
+
+      /* Divider strips (4px): same story — they used to show the :host
+         background; keep them opaque so vibrancy never leaks between panes.
+         (The :hover rules above still win on hover: higher specificity.) */
+      .resize-handle-h,
+      .resize-handle-v {
+        background: var(--color-bg-primary);
+      }
+    `
+  : css``;
+
+/**
  * Main application shell component
  * Provides the top-level layout and routing
  */
@@ -872,6 +939,9 @@ export class AppShell extends LitElement {
         cursor: row-resize !important;
       }
     `,
+    // macOS vibrancy (Task 9): empty off macOS, opens the sidebar column on
+    // macOS — see the constant's note for why this cannot live in macos.css.
+    macosVibrancyStyles,
   ];
 
   @state() activeRepository: OpenRepository | null = null;
@@ -1325,6 +1395,13 @@ export class AppShell extends LitElement {
   private shownIntegrationSuggestions: Set<string> = new Set();
   private isRestoringRepositories = false;
   private autoFetchUnsubscribe?: () => void;
+  /**
+   * macOS sidebar vibrancy theme channel (macos-support Task 9) — the store
+   * subscription and the matchMedia watcher registered by
+   * setupVibrancyThemeSync; both torn down in disconnectedCallback.
+   */
+  private vibrancyThemeUnsubscribe?: () => void;
+  private vibrancySystemThemeCleanup?: () => void;
   private focusHandler?: () => void;
 
   // Bound event handlers for cleanup
@@ -2384,6 +2461,10 @@ export class AppShell extends LitElement {
     // Set up auto-fetch based on settings
     this.setupAutoFetch();
 
+    // macOS only (no-op elsewhere): keep the sidebar vibrancy material in
+    // step with the app theme (macos-support Task 9).
+    this.setupVibrancyThemeSync();
+
     // Set up window focus handler for fetch-on-focus
     this.focusHandler = () => {
       if (!settingsStore.getState().fetchOnFocus || !this.activeRepository) return;
@@ -2564,6 +2645,11 @@ export class AppShell extends LitElement {
     gitService.cleanupRemoteOperationListeners();
     // Clean up auto-fetch
     this.autoFetchUnsubscribe?.();
+    // Clean up the macOS vibrancy theme channel (Task 9)
+    this.vibrancyThemeUnsubscribe?.();
+    this.vibrancyThemeUnsubscribe = undefined;
+    this.vibrancySystemThemeCleanup?.();
+    this.vibrancySystemThemeCleanup = undefined;
     if (this.focusHandler) {
       window.removeEventListener('focus', this.focusHandler);
     }
@@ -5439,6 +5525,57 @@ export class AppShell extends LitElement {
       // frontend's persisted settings.
       emitSecuritySettings(state);
     });
+  }
+
+  /**
+   * macOS sidebar vibrancy (macos-support Task 9, design §4.6): keep the
+   * window's NSVisualEffectView material in step with the APP theme.
+   *
+   * The Rust side (lib.rs) applies the vibrancy in setup — with the
+   * system-resolved Sidebar material — and listens for `update-vibrancy-theme`
+   * to re-tint the effect view. This pushes the RESOLVED theme ('dark' |
+   * 'light', never 'system' — Rust never has to guess) once at startup, so
+   * the first material matches the theme, and on every change afterwards.
+   *
+   * 'system' is resolved here with the same matchMedia logic
+   * settings.store.applyTheme uses, and a matchMedia watcher covers system
+   * flips: the store's own system listener re-applies data-theme WITHOUT
+   * writing the store, so its subscription cannot see those.
+   *
+   * No-op off macOS: the Rust listener is cfg'd to macOS and the vibrancy
+   * never exists elsewhere; isMacOS() keeps nothing registered here at all.
+   */
+  private setupVibrancyThemeSync(): void {
+    if (!isMacOS()) return;
+
+    const emitTheme = (): void => {
+      const { theme } = settingsStore.getState();
+      const resolved: 'dark' | 'light' =
+        theme === 'system'
+          ? window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light'
+          : theme;
+      void emit('update-vibrancy-theme', { theme: resolved });
+    };
+
+    emitTheme();
+
+    this.vibrancyThemeUnsubscribe = settingsStore.subscribe((state, prev) => {
+      if (state.theme !== prev.theme) {
+        emitTheme();
+      }
+    });
+
+    const colorSchemeQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    const handleSystemThemeChange = (): void => {
+      if (settingsStore.getState().theme === 'system') {
+        emitTheme();
+      }
+    };
+    colorSchemeQuery.addEventListener('change', handleSystemThemeChange);
+    this.vibrancySystemThemeCleanup = () =>
+      colorSchemeQuery.removeEventListener('change', handleSystemThemeChange);
   }
 
   /**
