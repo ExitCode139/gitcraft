@@ -34,6 +34,7 @@ a file gains or loses a `msg()` call and this list does not follow.
 - `src/services/keyboard.service.ts`
 - `src/services/mcp-snippets.ts`
 - `src/services/mcp.service.ts`
+- `src/services/native-menu-sync.service.ts`
 - `src/services/oauth.service.ts`
 - `src/services/open-location.service.ts`
 - `src/services/pull-request.service.ts`

@@ -160,6 +160,35 @@ describe('keyboard.service', () => {
       expect(upCalled).to.be.false;
       expect(downCalled).to.be.false;
     });
+
+    it('vim mode: Ctrl+D / Ctrl+U scroll half pages (intentional Ctrl semantics on all platforms)', async () => {
+      const { keyboardService } = await import('../keyboard.service.ts');
+      let pageDown = 0;
+      let pageUp = 0;
+
+      keyboardService.setVimMode(true);
+      keyboardService.setVimActions({
+        pageDown: () => { pageDown++; },
+        pageUp: () => { pageUp++; },
+      });
+
+      try {
+        // Ctrl+D / Ctrl+U are deliberate Ctrl-only vim semantics (design §4.3):
+        // handleVimKey guards with `e.ctrlKey && !e.metaKey`, so this test pins
+        // that decision — any "unify to mod" change reddens here.
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'd', ctrlKey: true }));
+        expect(pageDown, 'Ctrl+D scrolls half a page down').to.equal(1);
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'u', ctrlKey: true }));
+        expect(pageUp, 'Ctrl+U scrolls half a page up').to.equal(1);
+
+        // The !e.metaKey guard: Cmd+D must NOT trigger vim page-down.
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'd', ctrlKey: true, metaKey: true }));
+        expect(pageDown, 'Cmd+D is not vim page-down (the !e.metaKey guard holds)').to.equal(1);
+      } finally {
+        keyboardService.setVimMode(false);
+        keyboardService.setVimActions({});
+      }
+    });
   });
 
   describe('setEnabled', () => {

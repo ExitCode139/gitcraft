@@ -1,0 +1,35 @@
+// GitCraft macOS config overlay (macos-support Task 9, design §4.6).
+//
+// Merged over tauri.conf.json with RFC 7396 JSON Merge Patch — and that merge
+// replaces arrays WHOLESALE, it does not merge them element by element. The
+// `app.windows` array below is therefore the COMPLETE windows list from
+// tauri.conf.json, copied verbatim; the only intended difference is the main
+// window's "transparent": true, which lets the sidebar's NSVisualEffectView
+// vibrancy show through. Every other region keeps its own opaque painted
+// background (ui-shell.ts / macos.css), so only the sidebar column is
+// see-through.
+//
+// IF YOU ADD, REMOVE, OR EDIT ANY FIELD IN THE BASE `app.windows` ENTRIES,
+// MIRROR THAT CHANGE HERE — otherwise the macOS build silently ships this
+// stale array instead of the updated one.
+//
+// (This comment is why the tauri dependency enables the `config-json5`
+// feature: Tauri parses config files as JSON5 first, so a .json config may
+// carry comments.)
+{
+  "app": {
+    "windows": [
+      {
+        "title": "GitCraft",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 800,
+        "minHeight": 600,
+        "resizable": true,
+        "fullscreen": false,
+        "decorations": true,
+        "transparent": true
+      }
+    ]
+  }
+}

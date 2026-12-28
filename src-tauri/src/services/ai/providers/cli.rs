@@ -661,6 +661,7 @@ mod tests {
     /// a PATHEXT-ordered search returns `claude.CMD` for a file written as
     /// `claude.cmd`. Compare paths ignoring case so the tests assert the
     /// mechanism (which candidate won), not the shell's casing.
+    #[cfg(windows)]
     fn same_path(found: Option<&Path>, expected: &Path) -> bool {
         found.is_some_and(|p| {
             p.display()
@@ -685,6 +686,7 @@ mod tests {
 
     // ── PATH lookup ────────────────────────────────────────────────────────
 
+    #[cfg(windows)]
     #[test]
     fn finds_windows_style_shims_with_patext() {
         let dir = tempfile::tempdir().unwrap();
@@ -750,6 +752,7 @@ mod tests {
         );
     }
 
+    #[cfg(windows)]
     #[test]
     fn path_lookup_respects_extension_order() {
         let dir = tempfile::tempdir().unwrap();

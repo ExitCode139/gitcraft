@@ -9,6 +9,9 @@ pub mod models;
 pub mod services;
 pub mod utils;
 
+#[cfg(target_os = "macos")]
+mod macos_menu;
+
 #[cfg(test)]
 mod test_utils;
 
@@ -76,6 +79,97 @@ fn panic_log_path() -> std::path::PathBuf {
         .or_else(dirs::data_local_dir)
         .unwrap_or_else(std::env::temp_dir);
     base.join("gitcraft").join("panic.log")
+}
+
+/// Always-compiled wrapper around the macOS-only native menu sync: the
+/// `invoke_handler` list cannot be cfg'd per platform, so the body carries
+/// the platform split. The TS side gates on `isMacOS()` and never invokes
+/// this elsewhere; on other platforms it answers with an error.
+#[tauri::command]
+fn sync_native_menu(app: tauri::AppHandle, payload: serde_json::Value) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let typed: crate::macos_menu::NativeMenuPayload =
+            serde_json::from_value(payload).map_err(|e| e.to_string())?;
+        crate::macos_menu::sync_native_menu(app, typed)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (app, payload);
+        Err("native menu is only available on macOS".to_string())
+    }
+}
+
+/// Tag window-vibrancy stamps on the NSVisualEffectView it inserts behind the
+/// window content (`NS_VIEW_TAG_BLUR_VIEW` in its `src/macos/vibrancy.rs`).
+/// The constant lives in window-vibrancy's private `macos` module, so it is
+/// restated here; window-vibrancy is pinned to the version tauri itself ships
+/// (0.8.1), so the value is stable for as long as that pin holds. If the
+/// dependency is ever upgraded, re-check the tag before trusting
+/// `set_vibrancy_theme_appearance`.
+#[cfg(target_os = "macos")]
+const NS_VIEW_TAG_BLUR_VIEW: isize = 91_376_254;
+
+/// Re-tint the sidebar vibrancy so its NSVisualEffectView material resolves
+/// against the APP theme instead of the system appearance (design §4.6).
+///
+/// The frontend pushes the resolved theme ('dark' | 'light', never 'system')
+/// via `update-vibrancy-theme`. The material itself stays the semantic
+/// `Sidebar` one applied in `setup` — what follows the theme is the effect
+/// view's `NSAppearance`, which is what a semantic material resolves against.
+///
+/// Forcing the VIEW's appearance — deliberately not the window's — keeps
+/// WKWebView's `prefers-color-scheme` tracking the real system appearance, so
+/// settings.store's 'system' theme option (and its matchMedia logic) keeps
+/// working; a window-level appearance would mask that signal and could strand
+/// the app on a stale theme. The effect view sits behind the web content, so
+/// nothing else in the window is affected.
+///
+/// AppKit calls require the main thread — the listener queues here through
+/// `run_on_main_thread` (see the `update-vibrancy-theme` listener in `setup`).
+#[cfg(target_os = "macos")]
+fn set_vibrancy_theme_appearance(app: &tauri::AppHandle, dark: bool) {
+    use objc2_app_kit::{
+        NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
+        NSView,
+    };
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+    // SAFETY: AppKit's exported appearance-name constants (static NSStrings
+    // with process lifetime); reading them is what names an appearance.
+    let name = if dark {
+        unsafe { NSAppearanceNameDarkAqua }
+    } else {
+        unsafe { NSAppearanceNameAqua }
+    };
+    let Some(appearance) = NSAppearance::appearanceNamed(name) else {
+        tracing::warn!("update-vibrancy-theme: NSAppearance is unavailable");
+        return;
+    };
+    let Some(window) = app.get_webview_window("main") else {
+        tracing::warn!("update-vibrancy-theme: main window not found");
+        return;
+    };
+    let Ok(handle) = window.window_handle() else {
+        tracing::warn!("update-vibrancy-theme: main window has no window handle");
+        return;
+    };
+    let RawWindowHandle::AppKit(appkit) = handle.as_raw() else {
+        tracing::warn!("update-vibrancy-theme: unexpected window handle type");
+        return;
+    };
+    // SAFETY: the pointer comes from tauri's own window handle (the root NSView
+    // tao installed in the window) and this runs on the main thread; the
+    // non-retaining cast is the same pattern window-vibrancy's own apply path
+    // uses. The view outlives the call (the window owns it).
+    let ns_view: &NSView = unsafe { &*appkit.ns_view.as_ptr().cast::<NSView>() };
+    let Some(effect_view) = ns_view.viewWithTag(NS_VIEW_TAG_BLUR_VIEW) else {
+        tracing::warn!(
+            "update-vibrancy-theme: vibrancy view not found — was apply_vibrancy applied?"
+        );
+        return;
+    };
+    NSAppearanceCustomization::setAppearance(&*effect_view, Some(&appearance));
 }
 
 pub fn run() {
@@ -294,9 +388,6 @@ pub fn run() {
                 }
             }
 
-            // The application menu bar is HTML (src/ui/chrome/ui-menubar.ts);
-            // the native menu was removed in the Tower UI rewrite.
-
             // Set up system tray
             let minimize_to_tray = Arc::new(AtomicBool::new(false));
             let minimize_to_tray_clone = minimize_to_tray.clone();
@@ -312,6 +403,78 @@ pub fn run() {
                     }
                 }
             });
+
+            // Native menu bar (macOS): relay every menu click to the frontend
+            // router as `native-menu-action` with `{ "id": <menu item id> }`.
+            // Predefined/section ids are relayed unfiltered — the JS side
+            // decides what each id means. The menu itself is pushed by the
+            // frontend via `sync_native_menu`; until then the bar stays empty.
+            #[cfg(target_os = "macos")]
+            {
+                app.on_menu_event(|app_handle, event| {
+                    let id = event.id().as_ref();
+                    let _ = app_handle.emit("native-menu-action", serde_json::json!({ "id": id }));
+                });
+            }
+
+            // Sidebar vibrancy (macos-support Task 9, design §4.6): a
+            // whole-window NSVisualEffectView (semantic Sidebar material,
+            // BehindWindow blending) sits behind the web content. The window
+            // and webview are transparent (tauri.macos.conf.json) and the
+            // sidebar's CSS backgrounds are translucent (ui-shell.ts +
+            // macos.css), so the blur reads through the sidebar column; the
+            // center/right panels keep opaque backgrounds. Failure is
+            // non-fatal — the sidebar then shows its translucent wash over
+            // the unblurred backdrop.
+            #[cfg(target_os = "macos")]
+            {
+                if let Some(window) = app.get_webview_window("main") {
+                    // Material/state/radius: Sidebar is the material Apple
+                    // prescribes for sidebars; the theme channel below re-tints
+                    // the view instead of swapping the material, so the
+                    // material stays semantic. Defaults: FollowsWindowActiveState,
+                    // no corner radius.
+                    if let Err(err) = window_vibrancy::apply_vibrancy(
+                        &window,
+                        window_vibrancy::NSVisualEffectMaterial::Sidebar,
+                        None,
+                        None,
+                    ) {
+                        tracing::warn!("Sidebar vibrancy not applied: {err}");
+                    }
+                } else {
+                    tracing::warn!("Sidebar vibrancy skipped: main window not found");
+                }
+
+                // Theme-following channel: the frontend (ui-shell.ts, gated on
+                // isMacOS()) pushes the RESOLVED theme — 'dark' | 'light',
+                // never 'system' — once at startup and on every change. The
+                // effect view's NSAppearance follows it (see
+                // `set_vibrancy_theme_appearance` for why the view, not the
+                // window, is re-tinted).
+                let vibrancy_app = app.handle().clone();
+                app.listen("update-vibrancy-theme", move |event| {
+                    let Ok(payload) = serde_json::from_str::<serde_json::Value>(event.payload())
+                    else {
+                        tracing::warn!("update-vibrancy-theme: malformed payload");
+                        return;
+                    };
+                    let dark = match payload.get("theme").and_then(serde_json::Value::as_str) {
+                        Some("dark") => true,
+                        Some("light") => false,
+                        other => {
+                            tracing::warn!("update-vibrancy-theme: unexpected theme {other:?}");
+                            return;
+                        }
+                    };
+                    // AppKit work must run on the main thread, and the listener
+                    // is not contractually on it — queue through the event loop.
+                    let app_for_task = vibrancy_app.clone();
+                    let _ = vibrancy_app.run_on_main_thread(move || {
+                        set_vibrancy_theme_appearance(&app_for_task, dark);
+                    });
+                });
+            }
 
             // Build the tray menu
             use tauri::menu::{MenuBuilder, MenuItemBuilder};
@@ -1004,9 +1167,24 @@ pub fn run() {
             commands::jira::get_jira_transitions,
             commands::jira::transition_jira_issue,
             commands::jira::create_branch_from_jira,
+            // Native macOS menu bar (always-compiled wrapper; body is cfg-branched)
+            sync_native_menu,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
 
-    app.run(|_app_handle, _event| {});
+    app.run(|app_handle, event| {
+        #[cfg(target_os = "macos")]
+        if let tauri::RunEvent::Reopen { .. } = event {
+            if let Some(window) = app_handle.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = (&app_handle, &event);
+        }
+    });
 }

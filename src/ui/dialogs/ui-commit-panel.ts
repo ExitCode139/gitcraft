@@ -10,6 +10,7 @@ import { repositoryStore, settingsStore } from '../../stores/index.ts';
 import type { CommitTemplate, ConventionalType, CommitMessageRules } from '../../services/git.service.ts';
 import type { Commit } from '../../types/git.types.ts';
 import { RefLockController, tryAcquireRefOpOrWarn, releaseRefOp } from '../../utils/ref-lock.ts';
+import { isMacOS } from '../../utils/platform.ts';
 import {
   adoptTrailers,
   applyTrailers,
@@ -2534,7 +2535,7 @@ export class UiCommitPanel extends LitElement {
           class="commit-btn"
           ?disabled=${!this.canCommit}
           @click=${this.handleCommit}
-          title=${msg(str`Commit staged changes (${navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'}+Enter)`)}
+          title=${msg(str`Commit staged changes (${isMacOS() ? '⌘' : 'Ctrl'}+Enter)`)}
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <polyline points="20 6 9 17 4 12"></polyline>

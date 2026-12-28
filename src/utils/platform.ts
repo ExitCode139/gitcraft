@@ -8,8 +8,13 @@ export type Platform = 'macos' | 'windows' | 'linux' | 'unknown';
  * Detect the current platform
  */
 export function getPlatform(): Platform {
-  const userAgent = navigator.userAgent.toLowerCase();
+  const platform = navigator.platform.toLowerCase();
+  if (platform.includes('mac')) return 'macos';
+  if (platform.includes('win')) return 'windows';
+  if (platform.includes('linux') || platform.includes('x11')) return 'linux';
 
+  // Fallback: some webviews report an empty/unhelpful navigator.platform.
+  const userAgent = navigator.userAgent.toLowerCase();
   if (userAgent.includes('mac')) return 'macos';
   if (userAgent.includes('win')) return 'windows';
   if (userAgent.includes('linux')) return 'linux';

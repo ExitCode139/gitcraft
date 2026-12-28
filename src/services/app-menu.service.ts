@@ -15,6 +15,7 @@
 
 import type { PaletteCommand } from '../ui/dialogs/ui-command-palette.ts';
 import { keyboardService, type ShortcutBinding } from './keyboard.service.ts';
+import { isMacOS } from '../utils/platform.ts';
 
 /** Event carrying the id of the chosen menu item (DOM, from the HTML menubar). */
 export const MENU_ACTION_EVENT = 'app-menu-action';
@@ -238,7 +239,7 @@ const ACCELERATOR_DISPLAY_KEYS: Record<string, string> = {
  */
 export function formatAcceleratorForDisplay(accelerator: string | null): string | null {
   if (!accelerator) return null;
-  const isMac = navigator.platform.toLowerCase().includes('mac');
+  const isMac = isMacOS();
   const rendered = accelerator.split('+').map((part) => {
     switch (part) {
       case 'CmdOrCtrl':

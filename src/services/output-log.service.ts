@@ -535,6 +535,10 @@ const SKIP_COMMANDS = new Set([
   // rebind plumbing — the native menu carried it on the Rust side, where it
   // never touched this log).
   'sync_app_menu',
+  // Same plumbing for the JS-driven macOS menu bar: pushed on startup,
+  // repository open/close, locale switch and shortcut rebind — app plumbing,
+  // not a git operation the user ran.
+  'sync_native_menu',
   // Repository discovery: the "Add repository" browse/scan plumbing.
   'classify_repository_path',
   'scan_for_repositories',

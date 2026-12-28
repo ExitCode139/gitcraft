@@ -20,7 +20,11 @@ crate-type = ["lib", "cdylib", "staticlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon"] }
+# `config-json5` (macos-support Task 9): lets Tauri parse config files as
+# JSON5 first (falling back to strict JSON), so `tauri.macos.conf.json` can
+# carry the header comment the task requires. Parsing of the existing strict-
+# JSON configs is unchanged — valid JSON is valid JSON5.
+tauri = { version = "2", features = ["tray-icon", "config-json5"] }
 tauri-plugin-shell = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
@@ -87,6 +91,25 @@ keyring = { version = "3", features = ["windows-native", "linux-native-sync-pers
 # `ParseOption`, breaking Linux compilation unless pinned to 0.21.1.
 [target.'cfg(target_os = "linux")'.dependencies]
 rust-ini = "=0.21.3"
+
+# Sidebar vibrancy (macos-support Task 9, design §4.6): a whole-window
+# NSVisualEffectView behind the web content; the sidebar's CSS goes
+# translucent so the blur shows through. Target-gated — Windows/Linux builds
+# never resolve or compile any of this (tauri pulls its own window-vibrancy
+# for its built-in effects on those platforms; that is independent of us).
+[target.'cfg(target_os = "macos")'.dependencies]
+# The brief suggested 0.9 (latest on crates.io); tauri 2.12.7 itself pins
+# 0.8.1 and it is already in the lockfile, so we ride that exact version:
+# identical apply_vibrancy/clear_vibrancy API for this use, and no second
+# copy of the crate in the dependency tree.
+window-vibrancy = "0.8.1"
+# Raw-handle extraction (the NSView behind the tauri window) and the AppKit
+# types for following the app theme with the vibrancy view's appearance.
+# Both are already in the lockfile via tauri/tao — declaring them here
+# reuses them; the objc2 features mirror what tao already enables plus
+# NSAppearance (theme-following).
+raw-window-handle = { version = "0.6", features = ["std"] }
+objc2-app-kit = { version = "0.3", features = ["NSAppearance", "NSResponder", "NSView", "NSWindow"] }
 
 [dev-dependencies]
 tempfile = "3"

@@ -10,6 +10,7 @@ import '@fontsource-variable/jetbrains-mono';
 
 // Import styles
 import './styles/tokens.css';
+import { isMacOS } from './utils/platform.ts';
 
 // Localization runtime. Importing this configures @lit/localize in runtime
 // mode. The persisted language is applied at the bottom of this file, but a
@@ -34,6 +35,19 @@ import { loggers } from './utils/logger.ts';
 // theme select looked broken (the choice reset on restart).
 import { applyUiTokens } from './ui/styles/ui-theme.ts';
 import { composeTitle, getBuildInfo } from './ui/build-info.ts';
+
+// macOS HIG visual layer (macos-support Task 8): the overlay sheet is
+// dynamically imported ONLY on macOS, so Windows/Linux never fetch or parse
+// it — their look is unchanged by construction. The `macos` class on the root
+// element is what scopes every rule in macos.css (`:root.macos` / `.macos`),
+// keeping a stray rule from reaching another platform even if the sheet were
+// loaded somewhere it should not be. `void import()` lets Vite code-split the
+// CSS into a runtime-injected chunk (works in dev and build). Done before
+// applyUiTokens() so the platform class is present on the first paint.
+if (isMacOS()) {
+  document.documentElement.classList.add('macos');
+  void import('./styles/macos.css');
+}
 
 applyUiTokens();
 

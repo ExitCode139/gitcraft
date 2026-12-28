@@ -260,6 +260,11 @@ export async function setupTauriMocks(
   // Inject the mock before any page scripts run
   await page.addInitScript(
     ({ mockData }) => {
+      // Pin the platform to Windows so every spec exercises the HTML-menu
+      // code path even on macOS hosts (the shell hides the HTML menubar
+      // there). configurable: true so individual specs can override it.
+      Object.defineProperty(navigator, 'platform', { value: 'Win32', configurable: true });
+
       // Deep clone mock data into mutable state that mutations can update
       const state = JSON.parse(JSON.stringify(mockData)) as typeof defaultMockData;
 
