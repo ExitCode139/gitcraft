@@ -133,24 +133,31 @@ function isSeparatorEntry(entry: UiMenuEntry): entry is UiMenuSeparator {
  * locale's text. The enabled predicate matches the menubar's own rendering
  * rule (ui-menubar.ts): repository-scoped items are disabled until a
  * repository is open.
+ *
+ * The mirrored `about` item is DROPPED here: the app section already carries
+ * the predefined About (the standard AppKit panel), and keeping the mirrored
+ * one would show two same-labelled items opening two different dialogs. This
+ * filter is native-only — the HTML menubar (Windows) keeps its about item.
  */
 function mapAppMenuSection(section: UiMenuSection): NativeMenuSection {
   return {
     id: section.id,
     label: section.label,
-    items: section.items.map((entry) =>
-      isSeparatorEntry(entry)
-        ? { kind: 'separator' as const }
-        : {
-            kind: 'item' as const,
-            id: entry.id,
-            label: entry.label,
-            enabled:
-              !entry.repositoryScoped ||
-              repositoryStore.getState().openRepositories.length > 0,
-            accelerator: acceleratorForMenuItem(entry.id),
-          }
-    ),
+    items: section.items
+      .filter((entry) => isSeparatorEntry(entry) || entry.id !== 'about')
+      .map((entry) =>
+        isSeparatorEntry(entry)
+          ? { kind: 'separator' as const }
+          : {
+              kind: 'item' as const,
+              id: entry.id,
+              label: entry.label,
+              enabled:
+                !entry.repositoryScoped ||
+                repositoryStore.getState().openRepositories.length > 0,
+              accelerator: acceleratorForMenuItem(entry.id),
+            }
+      ),
   };
 }
 

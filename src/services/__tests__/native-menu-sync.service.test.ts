@@ -204,6 +204,37 @@ describe('native-menu-sync service', () => {
     });
   });
 
+  it('drops the mirrored about item from the native payload; the app section keeps the predefined About', () => {
+    // The app section's About is a predefined AppKit item (standard panel);
+    // the mirrored getAppMenu() Help section also carries an `about` item
+    // (routed to the custom showAboutDialog). Two same-labelled items opening
+    // two different dialogs is the bug — the native payload must show About
+    // exactly once, so the mirrored item is filtered out. The HTML menubar
+    // (Windows) keeps its own about item; this is a native-only filter.
+    stubPlatform('MacIntel');
+    const payload = buildNativeMenuPayload();
+
+    // The app section still carries the predefined About.
+    const app = payload.sections.find((section) => section.id === 'app');
+    expect(app, 'app section present').to.exist;
+    expect(
+      app?.items.some((node) => node.kind === 'predefined' && node.id === 'about'),
+      'app section keeps the predefined about'
+    ).to.be.true;
+
+    // No mirrored section carries a kind:'item' with id 'about'.
+    const mirroredAbout = payload.sections
+      .filter((section) => section.id !== 'app' && section.id !== 'edit')
+      .flatMap((section) => section.items)
+      .filter((node) => node.kind === 'item' && node.id === 'about');
+    expect(mirroredAbout, 'no mirrored about item anywhere').to.deep.equal([]);
+
+    // The Help section survives the filter with its remaining item.
+    const help = payload.sections.find((section) => section.id === 'help');
+    expect(help, 'help section still present').to.exist;
+    expect(help?.items.map(describeNode)).to.deep.equal(['item:keyboard-shortcuts']);
+  });
+
   it('disables repository-scoped items when no repository is open, re-enables on open', () => {
     stubPlatform('MacIntel');
     dispose = installNativeMenuSync();
