@@ -28,7 +28,7 @@ fn api_client() -> Result<reqwest::Client> {
 ///
 /// Must stay in sync with `BITBUCKET_APP_PASSWORD_PREFIX` in
 /// `src/services/credential.service.ts`.
-const APP_PASSWORD_PREFIX: &str = "bbapp:";
+pub(crate) const APP_PASSWORD_PREFIX: &str = "bbapp:";
 
 /// Default page size for the pull-request and issue listings.
 ///

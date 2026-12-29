@@ -248,6 +248,72 @@ where
     Ok(Some(refreshed.access_token))
 }
 
+// =============================================================================
+// Legacy single-token chain (absorbed from the frontend)
+// =============================================================================
+
+/// The legacy chain's per-host gate. A hint that cannot be parsed to a host
+/// matches nothing (the frontend's `!host -> undefined` shape); no hint at all
+/// is the default-account shape and always passes.
+fn legacy_hint_matches(remote_hint: Option<&str>, base: &str) -> bool {
+    match remote_hint {
+        None => true,
+        Some(hint) => match crate::services::security::url_host(hint) {
+            Some(host) => host == base || host.ends_with(&format!(".{base}")),
+            None => false,
+        },
+    }
+}
+
+/// Whether a legacy read is allowed for this type + hint pair. Mirrors the
+/// frontend gates:
+/// - GitHub: `github.com` / `.github.com` only (shared.ts:751).
+/// - GitLab: `gitlab.com` / `.gitlab.com` only — a self-hosted instance's
+///   token must not ride gitlab.com (shared.ts:794-801).
+/// - Bitbucket: `bitbucket.org` / `.bitbucket.org` (shared.ts:804).
+/// - Azure DevOps: org-agnostic on purpose — it bypasses the default account
+///   whatever the organization (shared.ts:771-776).
+fn legacy_host_allowed(integration_type: &str, remote_hint: Option<&str>) -> bool {
+    match integration_type {
+        "github" => legacy_hint_matches(remote_hint, "github.com"),
+        "gitlab" => legacy_hint_matches(remote_hint, "gitlab.com"),
+        "bitbucket" => legacy_hint_matches(remote_hint, "bitbucket.org"),
+        "azure-devops" => true,
+        _ => false,
+    }
+}
+
+/// Resolve the legacy single-token credential for a type with no account.
+/// Keys mirror `CredentialKeys` (credential.service.ts:17-23); the Bitbucket
+/// pair assembles into `bbapp:<user>:<pass>` exactly as
+/// `formatBitbucketAppPasswordCredential` does.
+async fn resolve_legacy_token_with(
+    integration_type: &str,
+    remote_hint: Option<&str>,
+    read: &(dyn Fn(&str) -> Result<Option<String>> + Send + Sync),
+) -> Result<Option<String>> {
+    if !legacy_host_allowed(integration_type, remote_hint) {
+        return Ok(None);
+    }
+    match integration_type {
+        "github" => read("github_token"),
+        "gitlab" => read("gitlab_token"),
+        "azure-devops" => read("azure_devops_token"),
+        "bitbucket" => {
+            let username = read("bitbucket_username")?;
+            let password = read("bitbucket_password")?;
+            Ok(match (username, password) {
+                (Some(username), Some(password)) => Some(format!(
+                    "{}{username}:{password}",
+                    crate::commands::bitbucket::APP_PASSWORD_PREFIX
+                )),
+                _ => None,
+            })
+        }
+        _ => Ok(None),
+    }
+}
+
 /// Current wall-clock time in epoch milliseconds.
 fn now_ms() -> i64 {
     std::time::SystemTime::now()
@@ -384,11 +450,15 @@ pub(crate) async fn resolve_account_token(
     integration_type: &str,
     account_id: Option<&str>,
     instance_url: Option<&str>,
-    _remote_hint: Option<&str>,
+    remote_hint: Option<&str>,
 ) -> Result<Option<String>> {
     let Some(account_id) = account_id else {
-        // Legacy chain (Task 4).
-        return Ok(None);
+        // Legacy chain: no account was resolved; the host gate in the
+        // resolver decides whether the legacy key may ride.
+        return resolve_legacy_token_with(integration_type, remote_hint, &|key| {
+            read_keyring_token(INTEGRATION_SERVICE, key)
+        })
+        .await;
     };
 
     resolve_account_token_with_flight(
@@ -989,5 +1059,161 @@ mod tests {
         )
         .await
     }
+
+    // ==========================================================================
+    // Task 4: legacy single-token chain (absorbed from the frontend)
+    // ==========================================================================
+
+    // 13. No host context (default-account shape) or a github.com hint both
+    //     resolve the legacy key.
+    #[tokio::test]
+    async fn legacy_github_token() {
+        let entries = StdMutex::new(HashMap::from([(
+            "github_token".to_string(),
+            "ghp_legacy".to_string(),
+        )]));
+        for hint in [
+            None,
+            Some("https://github.com/org/repo.git"),
+            Some("git@github.com:org/repo.git"),
+        ] {
+            let result = resolve_legacy_token_with("github", hint, &|key| {
+                Ok(entries.lock().unwrap().get(key).cloned())
+            })
+            .await;
+            assert_eq!(
+                result.unwrap().as_deref(),
+                Some("ghp_legacy"),
+                "hint: {hint:?}"
+            );
+        }
+    }
+
+    // 13b. A github command pointed at another host does not ride the
+    //      github legacy key (the frontend host gate).
+    #[tokio::test]
+    async fn legacy_github_other_host_gated_out() {
+        let entries = StdMutex::new(HashMap::from([(
+            "github_token".to_string(),
+            "ghp_legacy".to_string(),
+        )]));
+        let result = resolve_legacy_token_with(
+            "github",
+            Some("https://gitlab.com/org/repo.git"),
+            &|key| Ok(entries.lock().unwrap().get(key).cloned()),
+        )
+        .await;
+        assert!(matches!(result, Ok(None)));
+    }
+
+    // 14. GitLab legacy is gitlab.com-gated: a self-hosted instance's token
+    //     must not ride gitlab.com (shared.ts:794-801 comment).
+    #[tokio::test]
+    async fn legacy_gitlab_com_gated() {
+        let entries = StdMutex::new(HashMap::from([(
+            "gitlab_token".to_string(),
+            "glpat_legacy".to_string(),
+        )]));
+        for hint in [
+            None,
+            Some("https://gitlab.com/org/repo.git"),
+            Some("git@gitlab.com:org/repo.git"),
+        ] {
+            let result = resolve_legacy_token_with("gitlab", hint, &|key| {
+                Ok(entries.lock().unwrap().get(key).cloned())
+            })
+            .await;
+            assert_eq!(
+                result.unwrap().as_deref(),
+                Some("glpat_legacy"),
+                "hint: {hint:?}"
+            );
+        }
+        let result = resolve_legacy_token_with(
+            "gitlab",
+            Some("https://gitlab.example.com/org/repo.git"),
+            &|key| Ok(entries.lock().unwrap().get(key).cloned()),
+        )
+        .await;
+        assert!(matches!(result, Ok(None)));
+    }
+
+    // 15. ADO legacy is org-agnostic on purpose: it bypasses the default
+    //     account whatever the organization (shared.ts:771-776).
+    #[tokio::test]
+    async fn legacy_azure_org_agnostic() {
+        let entries = StdMutex::new(HashMap::from([(
+            "azure_devops_token".to_string(),
+            "adopat_legacy".to_string(),
+        )]));
+        for hint in [
+            None,
+            Some("https://dev.azure.com/org/proj/_git/repo"),
+            Some("https://gitlab.com/org/repo.git"),
+        ] {
+            let result = resolve_legacy_token_with("azure-devops", hint, &|key| {
+                Ok(entries.lock().unwrap().get(key).cloned())
+            })
+            .await;
+            assert_eq!(
+                result.unwrap().as_deref(),
+                Some("adopat_legacy"),
+                "hint: {hint:?}"
+            );
+        }
+    }
+
+    // 16. Bitbucket legacy is a pair: username + password assemble into
+    //     `bbapp:<user>:<pass>`.
+    #[tokio::test]
+    async fn legacy_bitbucket_pair_assembled() {
+        let entries = StdMutex::new(HashMap::from([
+            ("bitbucket_username".to_string(), "user".to_string()),
+            ("bitbucket_password".to_string(), "pass".to_string()),
+        ]));
+        let result = resolve_legacy_token_with("bitbucket", None, &|key| {
+            Ok(entries.lock().unwrap().get(key).cloned())
+        })
+        .await;
+        assert_eq!(result.unwrap().as_deref(), Some("bbapp:user:pass"));
+    }
+
+    // 16b. A lone half of the pair is not a credential.
+    #[tokio::test]
+    async fn legacy_bitbucket_username_alone_returns_none() {
+        let entries = StdMutex::new(HashMap::from([(
+            "bitbucket_username".to_string(),
+            "user".to_string(),
+        )]));
+        let result = resolve_legacy_token_with("bitbucket", None, &|key| {
+            Ok(entries.lock().unwrap().get(key).cloned())
+        })
+        .await;
+        assert!(matches!(result, Ok(None)));
+    }
+
+    // 17. Account mode never falls through to the legacy key: the picked
+    //     account with no stored credential resolves to None (the CALLER
+    //     decides whether to retry legacy — shared.ts:746-748 fall-through is
+    //     caller-side).
+    #[tokio::test]
+    async fn account_mode_precedes_legacy() {
+        let entries: StdMutex<HashMap<String, String>> = StdMutex::new(HashMap::from([(
+            "github_token".to_string(),
+            "ghp_legacy".to_string(),
+        )]));
+        let result = resolve_account_token_with(
+            "github",
+            "acct17",
+            None,
+            NOW,
+            &|key| Ok(entries.lock().unwrap().get(key).cloned()),
+            &|_, _| Ok(()),
+            |_req| std::future::ready(Ok(token_response("at2", None, None))),
+        )
+        .await;
+        assert!(matches!(result, Ok(None)));
+    }
 }
+
 
