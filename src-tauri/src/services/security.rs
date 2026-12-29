@@ -2914,7 +2914,8 @@ mod tests {
         let _guard = test_support::offline();
 
         expect_blocked(
-            crate::commands::github::check_github_connection(Some("token".to_string())).await,
+            crate::commands::github::check_github_connection(Some("token".to_string()), None)
+                .await,
             "check_github_connection",
         );
         expect_blocked(
@@ -3199,6 +3200,7 @@ mod tests {
                 Some(10),
                 Some(1),
                 Some("token".to_string()),
+                None,
             )
             .await,
             "list_github_repositories",

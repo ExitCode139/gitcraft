@@ -441,45 +441,144 @@ where
     result
 }
 
+/// The real integration-keyring read.
+fn real_read(key: &str) -> Result<Option<String>> {
+    read_keyring_token(INTEGRATION_SERVICE, key)
+}
+
+/// The real integration-keyring write.
+fn real_write(key: &str, value: &str) -> Result<()> {
+    write_keyring_token(INTEGRATION_SERVICE, key, value)
+}
+
+/// The real refresh: HTTP + `guard_url` through services/oauth.
+fn real_refresh(
+    request: RefreshRequest,
+) -> impl std::future::Future<Output = Result<OAuthTokenResponse>> + Send {
+    async move {
+        crate::services::oauth::refresh_oauth_token_http(
+            request.provider,
+            &request.refresh_token,
+            &request.client_id,
+            request.client_secret.as_deref(),
+            request.instance_url.as_deref(),
+        )
+        .await
+    }
+}
+
+/// Shared command-resolution core (injected, testable). Resolution order:
+///
+/// 1. A caller-supplied, non-empty `token` (an INPUT flow — connect-time
+///    verification, MCP save) wins over everything.
+/// 2. `account_id` -> the account resolver (bundle-aware, refresh-aware).
+/// 3. No account -> the legacy chain with its host gate.
+///
+/// A command whose fallback chain runs AFTER this (GitHub App installation
+/// token, anonymous reads) feeds the result into its own resolution.
+async fn resolve_command_token_with<F, Fut>(
+    token: Option<String>,
+    account_id: Option<&str>,
+    integration_type: &str,
+    instance_url: Option<&str>,
+    remote_hint: Option<&str>,
+    now_ms: i64,
+    read: &(dyn Fn(&str) -> Result<Option<String>> + Send + Sync),
+    write: &(dyn Fn(&str, &str) -> Result<()> + Send + Sync),
+    refresh: F,
+) -> Result<Option<String>>
+where
+    F: FnOnce(RefreshRequest) -> Fut + Send,
+    Fut: std::future::Future<Output = Result<OAuthTokenResponse>> + Send,
+{
+    if let Some(t) = token.filter(|t| !t.trim().is_empty()) {
+        return Ok(Some(t));
+    }
+    // Parity: a type without a git-host token never reaches the keyring.
+    if integration_type_to_provider(integration_type).is_none() {
+        return Ok(None);
+    }
+    match account_id {
+        Some(account_id) => {
+            resolve_account_token_with_flight(
+                integration_type,
+                account_id,
+                instance_url,
+                now_ms,
+                read,
+                write,
+                refresh,
+            )
+            .await
+        }
+        None => resolve_legacy_token_with(integration_type, remote_hint, read).await,
+    }
+}
+
 /// Public entry: resolve a stored account token, refreshing an expiring OAuth
 /// bundle transparently.
-///
-/// `account_id: None` is the legacy single-token chain — Task 4 fills it in;
-/// until then it resolves to None (no caller exists yet).
 pub(crate) async fn resolve_account_token(
     integration_type: &str,
     account_id: Option<&str>,
     instance_url: Option<&str>,
     remote_hint: Option<&str>,
 ) -> Result<Option<String>> {
-    let Some(account_id) = account_id else {
-        // Legacy chain: no account was resolved; the host gate in the
-        // resolver decides whether the legacy key may ride.
-        return resolve_legacy_token_with(integration_type, remote_hint, &|key| {
-            read_keyring_token(INTEGRATION_SERVICE, key)
-        })
-        .await;
-    };
-
-    resolve_account_token_with_flight(
-        integration_type,
+    resolve_command_token_with(
+        None,
         account_id,
+        integration_type,
         instance_url,
+        remote_hint,
         now_ms(),
-        &|key| read_keyring_token(INTEGRATION_SERVICE, key),
-        &|key, value| write_keyring_token(INTEGRATION_SERVICE, key, value),
-        |request| async move {
-            crate::services::oauth::refresh_oauth_token_http(
-                request.provider,
-                &request.refresh_token,
-                &request.client_id,
-                request.client_secret.as_deref(),
-                request.instance_url.as_deref(),
-            )
-            .await
-        },
+        &real_read,
+        &real_write,
+        real_refresh,
     )
     .await
+}
+
+/// Entry point for migrated commands: the caller token (while present and
+/// non-empty) wins; else `account_id` resolves through the resolver; else the
+/// legacy chain. The command's own fallback chain (GitHub App installation
+/// token, anonymous reads) runs afterwards on the result.
+pub(crate) async fn resolve_command_token(
+    token: Option<String>,
+    account_id: Option<&str>,
+    integration_type: &str,
+    instance_url: Option<&str>,
+    remote_hint: Option<&str>,
+) -> Result<Option<String>> {
+    resolve_command_token_with(
+        token,
+        account_id,
+        integration_type,
+        instance_url,
+        remote_hint,
+        now_ms(),
+        &real_read,
+        &real_write,
+        real_refresh,
+    )
+    .await
+}
+
+/// Derives the integration type from a remote URL's host — the same family
+/// split the frontend's host->account matching uses: the github/ADO/bitbucket
+/// families are host-gated, and everything else rides the gitlab family (the
+/// frontend only ever pairs unrecognized hosts with gitlab-type accounts).
+pub(crate) fn integration_type_for_remote(remote_url: &str) -> &'static str {
+    match crate::services::security::url_host(remote_url) {
+        Some(host) if host == "github.com" || host.ends_with(".github.com") => "github",
+        Some(host)
+            if host == "dev.azure.com"
+                || host == "ssh.dev.azure.com"
+                || host.ends_with(".visualstudio.com") =>
+        {
+            "azure-devops"
+        }
+        Some(host) if host == "bitbucket.org" || host.ends_with(".bitbucket.org") => "bitbucket",
+        _ => "gitlab",
+    }
 }
 
 #[cfg(test)]
@@ -1214,6 +1313,150 @@ mod tests {
         .await;
         assert!(matches!(result, Ok(None)));
     }
+
+    // ==========================================================================
+    // Task 6: the shared command-resolution helper
+    // ==========================================================================
+
+    // 18. A caller-supplied token (an INPUT flow — connect-time verification,
+    //     MCP save) wins over everything; the keyring is never touched.
+    #[tokio::test]
+    async fn command_token_wins_over_account() {
+        let entries: StdMutex<HashMap<String, String>> = StdMutex::new(HashMap::from([(
+            "github_token_acct18".to_string(),
+            "stored".to_string(),
+        )]));
+        let reads = AtomicUsize::new(0);
+        let result = resolve_command_token_with(
+            Some("input-tok".to_string()),
+            Some("acct18"),
+            "github",
+            None,
+            None,
+            NOW,
+            &|key| {
+                reads.fetch_add(1, Ordering::SeqCst);
+                Ok(entries.lock().unwrap().get(key).cloned())
+            },
+            &|_, _| Ok(()),
+            |_req| std::future::ready(Ok(token_response("at2", None, None))),
+        )
+        .await;
+        assert_eq!(result.unwrap().as_deref(), Some("input-tok"));
+        assert_eq!(reads.load(Ordering::SeqCst), 0);
+    }
+
+    // 19. An empty-string token is "absent" (the frontend's anon legs pass
+    //     null/empty); resolution falls to the account.
+    #[tokio::test]
+    async fn command_token_empty_falls_to_account() {
+        let entries: StdMutex<HashMap<String, String>> = StdMutex::new(HashMap::from([(
+            "github_token_acct19".to_string(),
+            "stored".to_string(),
+        )]));
+        let result = resolve_command_token_with(
+            Some(String::new()),
+            Some("acct19"),
+            "github",
+            None,
+            None,
+            NOW,
+            &|key| Ok(entries.lock().unwrap().get(key).cloned()),
+            &|_, _| Ok(()),
+            |_req| std::future::ready(Ok(token_response("at2", None, None))),
+        )
+        .await;
+        assert_eq!(result.unwrap().as_deref(), Some("stored"));
+    }
+
+    // 20. No token, no account: the legacy chain (with its host gate).
+    #[tokio::test]
+    async fn command_token_none_no_account_legacy() {
+        let entries: StdMutex<HashMap<String, String>> = StdMutex::new(HashMap::from([(
+            "github_token".to_string(),
+            "ghp_legacy".to_string(),
+        )]));
+        let result = resolve_command_token_with(
+            None,
+            None,
+            "github",
+            None,
+            None,
+            NOW,
+            &|key| Ok(entries.lock().unwrap().get(key).cloned()),
+            &|_, _| Ok(()),
+            |_req| std::future::ready(Ok(token_response("at2", None, None))),
+        )
+        .await;
+        assert_eq!(result.unwrap().as_deref(), Some("ghp_legacy"));
+    }
+
+    // 21. A type without a git-host token resolves to None even with no
+    //     caller token (the parity gate sits behind the token branch).
+    #[tokio::test]
+    async fn command_token_unknown_type_returns_none() {
+        let entries: StdMutex<HashMap<String, String>> = StdMutex::new(HashMap::from([(
+            "github_token".to_string(),
+            "ghp_legacy".to_string(),
+        )]));
+        let reads = AtomicUsize::new(0);
+        let result = resolve_command_token_with(
+            None,
+            None,
+            "oidc",
+            None,
+            None,
+            NOW,
+            &|key| {
+                reads.fetch_add(1, Ordering::SeqCst);
+                Ok(entries.lock().unwrap().get(key).cloned())
+            },
+            &|_, _| Ok(()),
+            |_req| std::future::ready(Ok(token_response("at2", None, None))),
+        )
+        .await;
+        assert!(matches!(result, Ok(None)));
+        assert_eq!(reads.load(Ordering::SeqCst), 0);
+    }
+
+    // 22. Transport commands derive the integration type from the remote
+    //     URL's host — the same family split the frontend's host->account
+    //     matching uses.
+    #[test]
+    fn integration_type_for_remote_maps_host_families() {
+        assert_eq!(
+            integration_type_for_remote("https://github.com/org/repo.git"),
+            "github"
+        );
+        assert_eq!(
+            integration_type_for_remote("git@github.com:org/repo.git"),
+            "github"
+        );
+        assert_eq!(
+            integration_type_for_remote("https://dev.azure.com/org/proj/_git/repo"),
+            "azure-devops"
+        );
+        assert_eq!(
+            integration_type_for_remote("https://org.visualstudio.com/defaultcollection/_git/repo"),
+            "azure-devops"
+        );
+        assert_eq!(
+            integration_type_for_remote("https://bitbucket.org/team/repo.git"),
+            "bitbucket"
+        );
+        assert_eq!(
+            integration_type_for_remote("https://gitlab.com/group/project.git"),
+            "gitlab"
+        );
+        // Self-hosted and unrecognized hosts ride the gitlab family: the
+        // frontend only ever pairs them with gitlab-type accounts.
+        assert_eq!(
+            integration_type_for_remote("https://gitlab.example.com/group/project.git"),
+            "gitlab"
+        );
+        assert_eq!(integration_type_for_remote("not a url"), "gitlab");
+    }
 }
+
 
 

@@ -193,7 +193,7 @@ pub async fn call(
                 .ok_or_else(|| "Missing required argument: pr_number".to_string())?;
             let (owner, repo) = github_repo(repo_path).await?;
             let comments =
-                crate::commands::github::get_github_pr_comments(owner, repo, number as u32, None)
+                crate::commands::github::get_github_pr_comments(owner, repo, number as u32, None, None)
                     .await
                     .map_err(err_string)?;
             serde_json::to_value(comments).map_err(|e| e.to_string())
