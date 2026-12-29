@@ -250,7 +250,6 @@ pub async fn push_tag(
     name: String,
     remote: Option<String>,
     force: Option<bool>,
-    token: Option<String>,
     account_id: Option<String>,
 ) -> Result<()> {
     // Resolved BEFORE the blocking closure: account -> resolver, else the
@@ -265,7 +264,7 @@ pub async fn push_tag(
             .ok()
             .and_then(|r| r.url().ok().map(str::to_string));
         let token =
-            resolve_transport_token(token, account_id.as_deref(), remote_url.as_deref(), None)
+            resolve_transport_token(None, account_id.as_deref(), remote_url.as_deref(), None)
                 .await?;
         (token, remote_name)
     };
@@ -302,7 +301,6 @@ pub async fn delete_remote_tag(
     path: String,
     name: String,
     remote: Option<String>,
-    token: Option<String>,
     account_id: Option<String>,
 ) -> Result<()> {
     // Resolved BEFORE the blocking closure: account -> resolver, else the
@@ -314,7 +312,7 @@ pub async fn delete_remote_tag(
             .find_remote(remote_name)
             .ok()
             .and_then(|r| r.url().ok().map(str::to_string));
-        resolve_transport_token(token, account_id.as_deref(), remote_url.as_deref(), None).await?
+        resolve_transport_token(None, account_id.as_deref(), remote_url.as_deref(), None).await?
     };
 
     crate::utils::blocking_git(move || {
@@ -451,7 +449,6 @@ mod tests {
                 Some("origin".to_string()),
                 None,
                 None,
-                None,
             )
             .await,
         );
@@ -462,7 +459,6 @@ mod tests {
                 repo.path_str(),
                 "v1".to_string(),
                 Some("origin".to_string()),
-                None,
                 None,
             )
             .await,
@@ -504,7 +500,6 @@ mod tests {
                 Some("origin".to_string()),
                 None,
                 None,
-                None,
             )
             .await,
         );
@@ -527,14 +522,12 @@ mod tests {
                 Some("origin".to_string()),
                 None,
                 None,
-                None,
             )
             .await,
             delete_remote_tag(
                 repo.path_str(),
                 "v1".to_string(),
                 Some("origin".to_string()),
-                None,
                 None,
             )
             .await,
@@ -562,7 +555,6 @@ mod tests {
         let result = push_tag(
             repo.path_str(),
             "v1".to_string(),
-            None,
             None,
             None,
             None,
@@ -602,7 +594,6 @@ mod tests {
             None,
             None,
             None,
-            None,
         )
         .await;
         assert!(result.is_ok(), "{:?}", result.err().map(|e| e.to_string()));
@@ -633,7 +624,6 @@ mod tests {
             repo.path_str(),
             "v1".to_string(),
             Some("nope".to_string()),
-            None,
             None,
             None,
         )
@@ -668,7 +658,6 @@ mod tests {
             Some("origin".to_string()),
             None,
             None,
-            None,
         )
         .await;
         assert!(result.is_err(), "pre-push exit 1 must abort the tag push");
@@ -694,7 +683,6 @@ mod tests {
             Some("origin".to_string()),
             None,
             None,
-            None,
         )
         .await
         .unwrap();
@@ -710,7 +698,6 @@ mod tests {
             repo.path_str(),
             "v1".to_string(),
             Some("origin".to_string()),
-            None,
             None,
         )
         .await
@@ -743,7 +730,6 @@ mod tests {
             "v1".to_string(),
             Some("nope".to_string()),
             None,
-            None,
         )
         .await
         .unwrap_err();
@@ -771,7 +757,6 @@ mod tests {
             Some("origin".to_string()),
             None,
             None,
-            None,
         )
         .await
         .unwrap();
@@ -785,7 +770,6 @@ mod tests {
             repo.path_str(),
             "v1".to_string(),
             Some("origin".to_string()),
-            None,
             None,
         )
         .await;
@@ -822,7 +806,6 @@ mod tests {
             Some("origin".to_string()),
             None,
             None,
-            None,
         )
         .await
         .unwrap();
@@ -844,7 +827,6 @@ mod tests {
             repo.path_str(),
             "v1".to_string(),
             Some("origin".to_string()),
-            None,
             None,
         )
         .await

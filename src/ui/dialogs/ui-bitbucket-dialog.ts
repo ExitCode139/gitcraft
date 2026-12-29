@@ -910,7 +910,6 @@ color: var(--text);
         targetDetectedRepo.repoSlug,
         this.prFilter,
         BITBUCKET_LIST_PAGE_SIZE,
-        undefined,
         accountId
       );
       if (
@@ -997,7 +996,6 @@ color: var(--text);
         targetDetectedRepo.repoSlug,
         undefined,
         BITBUCKET_LIST_PAGE_SIZE,
-        undefined,
         accountId
       );
       if (
@@ -1040,7 +1038,6 @@ color: var(--text);
         targetDetectedRepo.workspace,
         targetDetectedRepo.repoSlug,
         BITBUCKET_PIPELINE_PAGE_SIZE,
-        undefined,
         accountId
       );
       if (
@@ -1534,7 +1531,6 @@ color: var(--text);
           repo.workspace,
           repo.repoSlug,
           input,
-          undefined,
           accountId,
         ),
       onSuccess: async () => {
@@ -1565,7 +1561,6 @@ color: var(--text);
           repo.workspace,
           repo.repoSlug,
           input,
-          undefined,
           accountId,
         ),
       onSuccess: async () => {

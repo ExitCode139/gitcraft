@@ -13,7 +13,6 @@ pub async fn start_auto_fetch(
     interval_minutes: u32,
     remote: String,
     remote_url: String,
-    token: Option<String>,
     account_id: Option<String>,
 ) -> Result<()> {
     if interval_minutes == 0 {
@@ -33,7 +32,7 @@ pub async fn start_auto_fetch(
         interval_minutes,
         remote,
         remote_url,
-        token,
+        None,
         account_id,
         app,
     );

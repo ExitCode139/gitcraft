@@ -692,11 +692,14 @@ fn map_repository_list_error(status: reqwest::StatusCode, body: &str) -> GitCraf
 pub async fn list_github_repositories(
     per_page: Option<u32>,
     page: Option<u32>,
-    token: Option<String>,
     account_id: Option<String>,
 ) -> Result<ProviderRepositoryPage> {
+    // The gate judges the API base before the resolver spends work on
+    // credentials, so offline mode answers with the refusal rather than
+    // "token not configured". `api_client()` applies the same guard below.
+    provider_http::ensure_url_allowed(GITHUB_API_BASE)?;
     let token =
-        resolve_command_token(token, account_id.as_deref(), "github", None, None).await?;
+        resolve_command_token(None, account_id.as_deref(), "github", None, None).await?;
     let (token, source) = resolve_github_token_with_source(token).await?;
     let per_page = per_page.unwrap_or(REPOSITORIES_DEFAULT_PER_PAGE);
     let page = page.unwrap_or(1).max(1);
@@ -918,11 +921,10 @@ fn compare_basehead(parent_owner: &str, parent_branch: &str, fork_branch: &str) 
 /// split `list_github_repositories` makes).
 #[command]
 pub async fn list_github_forks(
-    token: Option<String>,
     account_id: Option<String>,
 ) -> Result<ForkPage> {
     let token =
-        resolve_command_token(token, account_id.as_deref(), "github", None, None).await?;
+        resolve_command_token(None, account_id.as_deref(), "github", None, None).await?;
     let (token, source) = resolve_github_token_with_source(token).await?;
     let from_app = source == GitHubTokenSource::AppInstallation;
     let client = api_client()?;
@@ -997,11 +999,10 @@ pub async fn list_github_forks(
 pub async fn get_fork_sync_status(
     owner: String,
     repo: String,
-    token: Option<String>,
     account_id: Option<String>,
 ) -> Result<ForkSyncStatus> {
     let token =
-        resolve_command_token(token, account_id.as_deref(), "github", None, None).await?;
+        resolve_command_token(None, account_id.as_deref(), "github", None, None).await?;
     let token = resolve_github_token(token).await?;
     let client = api_client()?;
 
@@ -1122,11 +1123,10 @@ pub async fn sync_fork_branch(
     owner: String,
     repo: String,
     branch: String,
-    token: Option<String>,
     account_id: Option<String>,
 ) -> Result<ForkSyncResult> {
     let token =
-        resolve_command_token(token, account_id.as_deref(), "github", None, None).await?;
+        resolve_command_token(None, account_id.as_deref(), "github", None, None).await?;
     let token = resolve_github_token(token).await?;
     let client = api_client()?;
 
@@ -1191,11 +1191,10 @@ pub async fn list_pull_requests(
     state: Option<String>,
     per_page: Option<u32>,
     page: Option<u32>,
-    token: Option<String>,
     account_id: Option<String>,
 ) -> Result<Vec<PullRequestSummary>> {
     let token =
-        resolve_command_token(token, account_id.as_deref(), "github", None, None).await?;
+        resolve_command_token(None, account_id.as_deref(), "github", None, None).await?;
     let token = resolve_github_token_optional(token).await?;
 
     let state = state.unwrap_or_else(|| "open".to_string());
@@ -1308,11 +1307,10 @@ pub async fn get_pull_request(
     owner: String,
     repo: String,
     number: u32,
-    token: Option<String>,
     account_id: Option<String>,
 ) -> Result<PullRequestDetails> {
     let token =
-        resolve_command_token(token, account_id.as_deref(), "github", None, None).await?;
+        resolve_command_token(None, account_id.as_deref(), "github", None, None).await?;
     let token = resolve_github_token(token).await?;
 
     let client = api_client()?;
@@ -1466,11 +1464,10 @@ pub async fn create_pull_request(
     owner: String,
     repo: String,
     input: CreatePullRequestInput,
-    token: Option<String>,
     account_id: Option<String>,
 ) -> Result<PullRequestSummary> {
     let token =
-        resolve_command_token(token, account_id.as_deref(), "github", None, None).await?;
+        resolve_command_token(None, account_id.as_deref(), "github", None, None).await?;
     let token = resolve_github_token(token).await?;
 
     #[derive(Serialize)]
@@ -1754,12 +1751,11 @@ pub async fn get_github_pr_comments(
     owner: String,
     repo: String,
     pull_number: u32,
-    token: Option<String>,
     account_id: Option<String>,
 ) -> Result<Vec<GitHubPrComment>> {
     let client = api_client()?;
     let token =
-        resolve_command_token(token, account_id.as_deref(), "github", None, None).await?;
+        resolve_command_token(None, account_id.as_deref(), "github", None, None).await?;
     let token = resolve_github_token(token).await?;
 
     let auth_header = format!("{} {}", "Bearer", token);
@@ -1836,12 +1832,11 @@ pub async fn add_github_pr_comment(
     path: Option<String>,
     line: Option<u32>,
     commit_id: Option<String>,
-    token: Option<String>,
     account_id: Option<String>,
 ) -> Result<GitHubPrComment> {
     let client = api_client()?;
     let token =
-        resolve_command_token(token, account_id.as_deref(), "github", None, None).await?;
+        resolve_command_token(None, account_id.as_deref(), "github", None, None).await?;
     let token = resolve_github_token(token).await?;
 
     let auth_header = format!("{} {}", "Bearer", token);
@@ -1957,11 +1952,10 @@ pub async fn get_workflow_runs(
     branch: Option<String>,
     per_page: Option<u32>,
     page: Option<u32>,
-    token: Option<String>,
     account_id: Option<String>,
 ) -> Result<Vec<WorkflowRun>> {
     let token =
-        resolve_command_token(token, account_id.as_deref(), "github", None, None).await?;
+        resolve_command_token(None, account_id.as_deref(), "github", None, None).await?;
     let token = resolve_github_token_optional(token).await?;
 
     let per_page = per_page.unwrap_or(20);
@@ -2230,11 +2224,10 @@ pub async fn list_issues(
     labels: Option<String>,
     per_page: Option<u32>,
     page: Option<u32>,
-    token: Option<String>,
     account_id: Option<String>,
 ) -> Result<IssuePage> {
     let token =
-        resolve_command_token(token, account_id.as_deref(), "github", None, None).await?;
+        resolve_command_token(None, account_id.as_deref(), "github", None, None).await?;
     let token = resolve_github_token_optional(token).await?;
 
     let state = state.unwrap_or_else(|| "open".to_string());
@@ -2501,11 +2494,10 @@ pub async fn create_issue(
     owner: String,
     repo: String,
     input: CreateIssueInput,
-    token: Option<String>,
     account_id: Option<String>,
 ) -> Result<IssueSummary> {
     let token =
-        resolve_command_token(token, account_id.as_deref(), "github", None, None).await?;
+        resolve_command_token(None, account_id.as_deref(), "github", None, None).await?;
     let token = resolve_github_token(token).await?;
 
     #[derive(Serialize)]
@@ -2918,11 +2910,10 @@ pub async fn get_repo_labels(
     owner: String,
     repo: String,
     per_page: Option<u32>,
-    token: Option<String>,
     account_id: Option<String>,
 ) -> Result<Vec<Label>> {
     let token =
-        resolve_command_token(token, account_id.as_deref(), "github", None, None).await?;
+        resolve_command_token(None, account_id.as_deref(), "github", None, None).await?;
     let token = resolve_github_token(token).await?;
 
     let per_page = per_page.unwrap_or(100);
@@ -3047,11 +3038,10 @@ pub async fn list_releases(
     repo: String,
     per_page: Option<u32>,
     page: Option<u32>,
-    token: Option<String>,
     account_id: Option<String>,
 ) -> Result<Vec<ReleaseSummary>> {
     let token =
-        resolve_command_token(token, account_id.as_deref(), "github", None, None).await?;
+        resolve_command_token(None, account_id.as_deref(), "github", None, None).await?;
     let token = resolve_github_token_optional(token).await?;
 
     let per_page = per_page.unwrap_or(30);
@@ -3312,11 +3302,10 @@ pub async fn create_release(
     owner: String,
     repo: String,
     input: CreateReleaseInput,
-    token: Option<String>,
     account_id: Option<String>,
 ) -> Result<ReleaseSummary> {
     let token =
-        resolve_command_token(token, account_id.as_deref(), "github", None, None).await?;
+        resolve_command_token(None, account_id.as_deref(), "github", None, None).await?;
     let token = resolve_github_token(token).await?;
 
     #[derive(Serialize)]
@@ -3483,11 +3472,10 @@ fn extract_github_noreply_username(email: &str) -> Option<String> {
 pub async fn check_github_user_exists(
     author_name: Option<String>,
     author_email: Option<String>,
-    token: Option<String>,
     account_id: Option<String>,
 ) -> Result<ProviderUserStatus> {
     let token =
-        resolve_command_token(token, account_id.as_deref(), "github", None, None).await?;
+        resolve_command_token(None, account_id.as_deref(), "github", None, None).await?;
     let token = resolve_github_token(token).await?;
     let client = api_client()?;
 
@@ -3662,11 +3650,10 @@ pub async fn update_pull_request(
     repo: String,
     number: u32,
     input: UpdatePullRequestInput,
-    token: Option<String>,
     account_id: Option<String>,
 ) -> Result<()> {
     let token =
-        resolve_command_token(token, account_id.as_deref(), "github", None, None).await?;
+        resolve_command_token(None, account_id.as_deref(), "github", None, None).await?;
     let token = resolve_github_token(token).await?;
     let client = api_client()?;
     let response = client
@@ -4318,7 +4305,7 @@ mod tests {
         let _policy = no_policy();
         // No token and no GitHub App configured: the command must refuse rather
         // than issue an unauthenticated request.
-        let result = list_github_repositories(Some(10), Some(1), Some(String::new()), None).await;
+        let result = list_github_repositories(Some(10), Some(1), None).await;
         assert!(result.is_err());
     }
 
@@ -4429,7 +4416,6 @@ mod tests {
             "octocat".to_string(),
             "hello-world".to_string(),
             1,
-            Some("ghp_test".to_string()),
             None,
         )
         .await
@@ -4444,7 +4430,6 @@ mod tests {
             None,
             None,
             None,
-            Some("ghp_test".to_string()),
             None,
         )
         .await

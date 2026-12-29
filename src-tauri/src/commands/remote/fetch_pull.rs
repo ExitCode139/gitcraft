@@ -52,7 +52,6 @@ pub async fn fetch(
     path: String,
     remote: Option<String>,
     prune: Option<bool>,
-    token: Option<String>,
     account_id: Option<String>,
     timeout_secs: Option<u64>,
     quiet: Option<bool>,
@@ -114,7 +113,7 @@ pub async fn fetch(
     // the legacy chain, host-gated on this remote's URL). The resolved token
     // rides the existing callback chain.
     let token = resolve_fetch_token(
-        token,
+        None,
         account_id.as_deref(),
         &path,
         Some(remote_name_owned.as_str()),
@@ -712,7 +711,6 @@ pub async fn pull(
     remote: Option<String>,
     branch: Option<String>,
     rebase: Option<bool>,
-    token: Option<String>,
     account_id: Option<String>,
     timeout_secs: Option<u64>,
     operation_id: Option<String>,
@@ -749,7 +747,7 @@ pub async fn pull(
     // thread so the Tokio runtime stays responsive; the slot rides into that
     // thread so it is released when the pull really ends.
     let token =
-        resolve_fetch_token(token, account_id.as_deref(), &path_for_task, None).await?;
+        resolve_fetch_token(None, account_id.as_deref(), &path_for_task, None).await?;
     let handle = remote_ops::spawn_holding(Some(slot), move || {
         let _op_guard = op_guard;
         pull_branch(

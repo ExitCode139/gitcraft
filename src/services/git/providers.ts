@@ -359,7 +359,6 @@ export async function listPullRequests(
   state?: string,
   perPage?: number,
   page?: number,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<PullRequestSummary[]>> {
   return invokeProviderCommand<PullRequestSummary[]>("list_pull_requests", {
@@ -368,7 +367,6 @@ export async function listPullRequests(
     state,
     perPage,
     page,
-    token,
     accountId,
   });
 }
@@ -377,14 +375,12 @@ export async function getPullRequest(
   owner: string,
   repo: string,
   number: number,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<PullRequestDetails>> {
   return invokeProviderCommand<PullRequestDetails>("get_pull_request", {
     owner,
     repo,
     number,
-    token,
     accountId,
   });
 }
@@ -393,14 +389,12 @@ export async function createPullRequest(
   owner: string,
   repo: string,
   input: CreatePullRequestInput,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<PullRequestSummary>> {
   return invokeProviderCommand<PullRequestSummary>("create_pull_request", {
     owner,
     repo,
     input,
-    token,
     accountId,
   });
 }
@@ -418,7 +412,6 @@ export async function updatePullRequest(
   repo: string,
   number: number,
   input: UpdatePullRequestInput,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<void>> {
   return invokeProviderCommand<void>("update_pull_request", {
@@ -426,7 +419,6 @@ export async function updatePullRequest(
     repo,
     number,
     input,
-    token,
     accountId,
   });
 }
@@ -459,14 +451,12 @@ export async function getGitHubPrComments(
   owner: string,
   repo: string,
   pullNumber: number,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<PrReviewComment[]>> {
   return invokeProviderCommand<PrReviewComment[]>("get_github_pr_comments", {
     owner,
     repo,
     pullNumber,
-    token,
     accountId,
   });
 }
@@ -479,7 +469,6 @@ export async function addGitHubPrComment(
   path?: string,
   line?: number,
   commitId?: string,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<PrReviewComment>> {
   return invokeProviderCommand<PrReviewComment>("add_github_pr_comment", {
@@ -490,7 +479,6 @@ export async function addGitHubPrComment(
     path,
     line,
     commitId,
-    token,
     accountId,
   });
 }
@@ -502,7 +490,6 @@ export async function getWorkflowRuns(
   branch?: string,
   perPage?: number,
   page?: number,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<WorkflowRun[]>> {
   return invokeProviderCommand<WorkflowRun[]>("get_workflow_runs", {
@@ -511,7 +498,6 @@ export async function getWorkflowRuns(
     branch,
     perPage,
     page,
-    token,
     accountId,
   });
 }
@@ -597,7 +583,6 @@ export async function listIssues(
   labels?: string,
   perPage?: number,
   page?: number,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<IssuePage>> {
   return invokeProviderCommand<IssuePage>("list_issues", {
@@ -607,7 +592,6 @@ export async function listIssues(
     labels,
     perPage,
     page,
-    token,
     accountId,
   });
 }
@@ -630,14 +614,12 @@ export async function createIssue(
   owner: string,
   repo: string,
   input: CreateIssueInput,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<IssueSummary>> {
   return invokeProviderCommand<IssueSummary>("create_issue", {
     owner,
     repo,
     input,
-    token,
     accountId,
   });
 }
@@ -694,14 +676,12 @@ export async function getRepoLabels(
   owner: string,
   repo: string,
   perPage?: number,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<Label[]>> {
   return invokeProviderCommand<Label[]>("get_repo_labels", {
     owner,
     repo,
     perPage,
-    token,
     accountId,
   });
 }
@@ -819,7 +799,6 @@ export async function listReleases(
   repo: string,
   perPage?: number,
   page?: number,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<ReleaseSummary[]>> {
   return invokeProviderCommand<ReleaseSummary[]>("list_releases", {
@@ -827,7 +806,6 @@ export async function listReleases(
     repo,
     perPage,
     page,
-    token,
     accountId,
   });
 }
@@ -862,14 +840,12 @@ export async function createRelease(
   owner: string,
   repo: string,
   input: CreateReleaseInput,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<ReleaseSummary>> {
   return invokeProviderCommand<ReleaseSummary>("create_release", {
     owner,
     repo,
     input,
-    token,
     accountId,
   });
 }
@@ -1062,7 +1038,6 @@ export async function listAdoPullRequests(
   repository: string,
   status?: string,
   top?: number,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<AdoPullRequest[]>> {
   return invokeProviderCommand<AdoPullRequest[]>("list_ado_pull_requests", {
@@ -1071,7 +1046,6 @@ export async function listAdoPullRequests(
     repository,
     status,
     top,
-    token,
     accountId,
   });
 }
@@ -1081,7 +1055,6 @@ export async function getAdoPullRequest(
   project: string,
   repository: string,
   pullRequestId: number,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<AdoPullRequest>> {
   return invokeProviderCommand<AdoPullRequest>("get_ado_pull_request", {
@@ -1089,7 +1062,6 @@ export async function getAdoPullRequest(
     project,
     repository,
     pullRequestId,
-    token,
     accountId,
   });
 }
@@ -1099,7 +1071,6 @@ export async function createAdoPullRequest(
   project: string,
   repository: string,
   input: CreateAdoPullRequestInput,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<AdoPullRequest>> {
   return invokeProviderCommand<AdoPullRequest>("create_ado_pull_request", {
@@ -1107,7 +1078,6 @@ export async function createAdoPullRequest(
     project,
     repository,
     input,
-    token,
     accountId,
   });
 }
@@ -1126,7 +1096,6 @@ export async function updateAdoPullRequest(
   repository: string,
   pullRequestId: number,
   input: UpdateAdoPullRequestInput,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<void>> {
   return invokeProviderCommand<void>("update_ado_pull_request", {
@@ -1135,7 +1104,6 @@ export async function updateAdoPullRequest(
     repository,
     pullRequestId,
     input,
-    token,
     accountId,
   });
 }
@@ -1145,7 +1113,6 @@ export async function getAdoPrComments(
   project: string,
   repository: string,
   pullRequestId: number,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<PrReviewComment[]>> {
   return invokeProviderCommand<PrReviewComment[]>("get_ado_pr_comments", {
@@ -1153,7 +1120,6 @@ export async function getAdoPrComments(
     project,
     repository,
     pullRequestId,
-    token,
     accountId,
   });
 }
@@ -1166,7 +1132,6 @@ export async function addAdoPrComment(
   content: string,
   filePath?: string,
   line?: number,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<PrReviewComment>> {
   return invokeProviderCommand<PrReviewComment>("add_ado_pr_comment", {
@@ -1177,7 +1142,6 @@ export async function addAdoPrComment(
     content,
     filePath,
     line,
-    token,
     accountId,
   });
 }
@@ -1203,7 +1167,6 @@ export async function queryAdoWorkItems(
   project: string,
   state?: string,
   limit?: number,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<AdoWorkItem[]>> {
   return invokeProviderCommand<AdoWorkItem[]>("query_ado_work_items", {
@@ -1211,7 +1174,6 @@ export async function queryAdoWorkItems(
     project,
     state,
     limit,
-    token,
     accountId,
   });
 }
@@ -1228,14 +1190,12 @@ export async function createAzureDevOpsWorkItem(
   organization: string,
   project: string,
   input: CreateAdoWorkItemInput,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<AdoWorkItem>> {
   return invokeProviderCommand<AdoWorkItem>("create_azure_devops_work_item", {
     organization,
     project,
     input,
-    token,
     accountId,
   });
 }
@@ -1247,7 +1207,6 @@ export async function listAdoPipelineRuns(
   project: string,
   repository: string,
   top?: number,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<AdoPipelineRun[]>> {
   return invokeProviderCommand<AdoPipelineRun[]>("list_ado_pipeline_runs", {
@@ -1255,7 +1214,6 @@ export async function listAdoPipelineRuns(
     project,
     repository,
     top,
-    token,
     accountId,
   });
 }
@@ -1428,7 +1386,6 @@ export async function listGitLabMergeRequests(
   projectPath: string,
   state?: string,
   perPage?: number,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<GitLabMergeRequest[]>> {
   return invokeProviderCommand<GitLabMergeRequest[]>("list_gitlab_merge_requests", {
@@ -1436,7 +1393,6 @@ export async function listGitLabMergeRequests(
     projectPath,
     state,
     perPage,
-    token,
     accountId,
   });
 }
@@ -1445,14 +1401,12 @@ export async function getGitLabMergeRequest(
   instanceUrl: string,
   projectPath: string,
   mrIid: number,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<GitLabMergeRequest>> {
   return invokeProviderCommand<GitLabMergeRequest>("get_gitlab_merge_request", {
     instanceUrl,
     projectPath,
     mrIid,
-    token,
     accountId,
   });
 }
@@ -1461,14 +1415,12 @@ export async function createGitLabMergeRequest(
   instanceUrl: string,
   projectPath: string,
   input: CreateMergeRequestInput,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<GitLabMergeRequest>> {
   return invokeProviderCommand<GitLabMergeRequest>("create_gitlab_merge_request", {
     instanceUrl,
     projectPath,
     input,
-    token,
     accountId,
   });
 }
@@ -1486,7 +1438,6 @@ export async function updateGitLabMergeRequest(
   projectPath: string,
   iid: number,
   input: UpdateMergeRequestInput,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<void>> {
   return invokeProviderCommand<void>("update_gitlab_merge_request", {
@@ -1494,7 +1445,6 @@ export async function updateGitLabMergeRequest(
     projectPath,
     iid,
     input,
-    token,
     accountId,
   });
 }
@@ -1503,14 +1453,12 @@ export async function getGitLabMrComments(
   instanceUrl: string,
   projectPath: string,
   mrIid: number,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<PrReviewComment[]>> {
   return invokeProviderCommand<PrReviewComment[]>("get_gitlab_mr_comments", {
     instanceUrl,
     projectPath,
     mrIid,
-    token,
     accountId,
   });
 }
@@ -1520,7 +1468,6 @@ export async function addGitLabMrComment(
   projectPath: string,
   mrIid: number,
   body: string,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<PrReviewComment>> {
   return invokeProviderCommand<PrReviewComment>("add_gitlab_mr_comment", {
@@ -1528,7 +1475,6 @@ export async function addGitLabMrComment(
     projectPath,
     mrIid,
     body,
-    token,
     accountId,
   });
 }
@@ -1541,7 +1487,6 @@ export async function listGitLabIssues(
   state?: string,
   labels?: string,
   perPage?: number,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<GitLabIssue[]>> {
   return invokeProviderCommand<GitLabIssue[]>("list_gitlab_issues", {
@@ -1550,7 +1495,6 @@ export async function listGitLabIssues(
     state,
     labels,
     perPage,
-    token,
     accountId,
   });
 }
@@ -1559,14 +1503,12 @@ export async function createGitLabIssue(
   instanceUrl: string,
   projectPath: string,
   input: CreateGitLabIssueInput,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<GitLabIssue>> {
   return invokeProviderCommand<GitLabIssue>("create_gitlab_issue", {
     instanceUrl,
     projectPath,
     input,
-    token,
     accountId,
   });
 }
@@ -1578,7 +1520,6 @@ export async function listGitLabPipelines(
   projectPath: string,
   status?: string,
   perPage?: number,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<GitLabPipeline[]>> {
   return invokeProviderCommand<GitLabPipeline[]>("list_gitlab_pipelines", {
@@ -1586,7 +1527,6 @@ export async function listGitLabPipelines(
     projectPath,
     status,
     perPage,
-    token,
     accountId,
   });
 }
@@ -1594,13 +1534,11 @@ export async function listGitLabPipelines(
 export async function getGitLabLabels(
   instanceUrl: string,
   projectPath: string,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<string[]>> {
   return invokeProviderCommand<string[]>("get_gitlab_labels", {
     instanceUrl,
     projectPath,
-    token,
     accountId,
   });
 }
@@ -1773,7 +1711,6 @@ export async function listBitbucketPullRequests(
   repoSlug: string,
   state?: string,
   pagelen?: number,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<BitbucketPullRequest[]>> {
   return invokeProviderCommand<BitbucketPullRequest[]>("list_bitbucket_pull_requests", {
@@ -1781,7 +1718,6 @@ export async function listBitbucketPullRequests(
     repoSlug,
     state,
     pagelen,
-    token,
     accountId,
   });
 }
@@ -1790,14 +1726,12 @@ export async function getBitbucketPullRequest(
   workspace: string,
   repoSlug: string,
   prId: number,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<BitbucketPullRequest>> {
   return invokeProviderCommand<BitbucketPullRequest>("get_bitbucket_pull_request", {
     workspace,
     repoSlug,
     prId,
-    token,
     accountId,
   });
 }
@@ -1806,14 +1740,12 @@ export async function createBitbucketPullRequest(
   workspace: string,
   repoSlug: string,
   input: CreateBitbucketPullRequestInput,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<BitbucketPullRequest>> {
   return invokeProviderCommand<BitbucketPullRequest>("create_bitbucket_pull_request", {
     workspace,
     repoSlug,
     input,
-    token,
     accountId,
   });
 }
@@ -1831,7 +1763,6 @@ export async function updateBitbucketPullRequest(
   repoSlug: string,
   id: number,
   input: UpdateBitbucketPullRequestInput,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<void>> {
   return invokeProviderCommand<void>("update_bitbucket_pull_request", {
@@ -1839,7 +1770,6 @@ export async function updateBitbucketPullRequest(
     repoSlug,
     id,
     input,
-    token,
     accountId,
   });
 }
@@ -1848,14 +1778,12 @@ export async function getBitbucketPrComments(
   workspace: string,
   repoSlug: string,
   prId: number,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<PrReviewComment[]>> {
   return invokeProviderCommand<PrReviewComment[]>("get_bitbucket_pr_comments", {
     workspace,
     repoSlug,
     prId,
-    token,
     accountId,
   });
 }
@@ -1867,7 +1795,6 @@ export async function addBitbucketPrComment(
   content: string,
   filePath?: string,
   line?: number,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<PrReviewComment>> {
   return invokeProviderCommand<PrReviewComment>("add_bitbucket_pr_comment", {
@@ -1877,7 +1804,6 @@ export async function addBitbucketPrComment(
     content,
     filePath,
     line,
-    token,
     accountId,
   });
 }
@@ -1889,7 +1815,6 @@ export async function listBitbucketIssues(
   repoSlug: string,
   state?: string,
   pagelen?: number,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<BitbucketIssue[]>> {
   return invokeProviderCommand<BitbucketIssue[]>("list_bitbucket_issues", {
@@ -1897,7 +1822,6 @@ export async function listBitbucketIssues(
     repoSlug,
     state,
     pagelen,
-    token,
     accountId,
   });
 }
@@ -1913,14 +1837,12 @@ export async function createBitbucketIssue(
   workspace: string,
   repoSlug: string,
   input: CreateBitbucketIssueInput,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<BitbucketIssue>> {
   return invokeProviderCommand<BitbucketIssue>("create_bitbucket_issue", {
     workspace,
     repoSlug,
     input,
-    token,
     accountId,
   });
 }
@@ -1931,14 +1853,12 @@ export async function listBitbucketPipelines(
   workspace: string,
   repoSlug: string,
   pagelen?: number,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<BitbucketPipeline[]>> {
   return invokeProviderCommand<BitbucketPipeline[]>("list_bitbucket_pipelines", {
     workspace,
     repoSlug,
     pagelen,
-    token,
     accountId,
   });
 }
@@ -1982,13 +1902,11 @@ export interface ProviderRepositoryPage {
 export async function listGitHubRepositories(
   perPage?: number,
   page?: number,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<ProviderRepositoryPage>> {
   return invokeProviderCommand<ProviderRepositoryPage>("list_github_repositories", {
     perPage,
     page,
-    token,
     accountId,
   });
 }
@@ -1998,14 +1916,12 @@ export async function listGitLabProjects(
   instanceUrl: string,
   perPage?: number,
   page?: number,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<ProviderRepositoryPage>> {
   return invokeProviderCommand<ProviderRepositoryPage>("list_gitlab_projects", {
     instanceUrl,
     perPage,
     page,
-    token,
     accountId,
   });
 }
@@ -2019,14 +1935,12 @@ export async function listBitbucketRepositories(
   workspace?: string | null,
   pagelen?: number,
   page?: number,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<ProviderRepositoryPage>> {
   return invokeProviderCommand<ProviderRepositoryPage>("list_bitbucket_repositories", {
     workspace,
     pagelen,
     page,
-    token,
     accountId,
   });
 }
@@ -2036,14 +1950,12 @@ export async function listAdoRepositories(
   organization: string,
   perPage?: number,
   page?: number,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<ProviderRepositoryPage>> {
   return invokeProviderCommand<ProviderRepositoryPage>("list_ado_repositories", {
     organization,
     perPage,
     page,
-    token,
     accountId,
   });
 }
@@ -2062,13 +1974,11 @@ export interface ProviderUserStatus {
 export async function checkGitHubUserExists(
   authorName?: string | null,
   authorEmail?: string | null,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<ProviderUserStatus>> {
   return invokeProviderCommand<ProviderUserStatus>("check_github_user_exists", {
     authorName,
     authorEmail,
-    token,
     accountId,
   });
 }
@@ -2077,14 +1987,12 @@ export async function checkAdoUserExists(
   organization: string,
   authorName?: string | null,
   authorEmail?: string | null,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<ProviderUserStatus>> {
   return invokeProviderCommand<ProviderUserStatus>("check_ado_user_exists", {
     organization,
     authorName,
     authorEmail,
-    token,
     accountId,
   });
 }
@@ -2093,14 +2001,12 @@ export async function checkGitLabUserExists(
   instanceUrl: string,
   authorName?: string | null,
   authorEmail?: string | null,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<ProviderUserStatus>> {
   return invokeProviderCommand<ProviderUserStatus>("check_gitlab_user_exists", {
     instanceUrl,
     authorName,
     authorEmail,
-    token,
     accountId,
   });
 }
@@ -2109,14 +2015,12 @@ export async function checkBitbucketUserExists(
   workspace: string,
   authorName?: string | null,
   authorEmail?: string | null,
-  token?: string | null,
   accountId?: string | null,
 ): Promise<CommandResult<ProviderUserStatus>> {
   return invokeProviderCommand<ProviderUserStatus>("check_bitbucket_user_exists", {
     workspace,
     authorName,
     authorEmail,
-    token,
     accountId,
   });
 }

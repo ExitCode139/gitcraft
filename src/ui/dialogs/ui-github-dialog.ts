@@ -1069,7 +1069,6 @@ export class UiGitHubDialog extends UiProviderDialogBase<
         this.prFilter,
         PR_PAGE_SIZE,
         requestedPage,
-        undefined,
         accountId
       );
 
@@ -1173,7 +1172,6 @@ export class UiGitHubDialog extends UiProviderDialogBase<
         undefined,
         WORKFLOW_PAGE_SIZE,
         requestedPage,
-        undefined,
         accountId
       );
 
@@ -1239,7 +1237,6 @@ export class UiGitHubDialog extends UiProviderDialogBase<
         undefined,
         ISSUE_PAGE_SIZE,
         requestedPage,
-        undefined,
         accountId
       );
 
@@ -1285,7 +1282,6 @@ export class UiGitHubDialog extends UiProviderDialogBase<
       const result = await gitService.getRepoLabels(
         targetDetectedRepo.owner,
         targetDetectedRepo.repo,
-        undefined,
         undefined,
         targetAccountId
       );
@@ -1335,7 +1331,6 @@ export class UiGitHubDialog extends UiProviderDialogBase<
         targetDetectedRepo.repo,
         RELEASE_PAGE_SIZE,
         requestedPage,
-        undefined,
         accountId
       );
 
@@ -1959,7 +1954,7 @@ export class UiGitHubDialog extends UiProviderDialogBase<
       successMessage: msg('Pull request created successfully'),
       failureMessage: msg('Failed to create pull request'),
       execute: (repo, accountId) =>
-        gitService.createPullRequest(repo.owner, repo.repo, input, undefined, accountId),
+        gitService.createPullRequest(repo.owner, repo.repo, input, accountId),
       onSuccess: async () => {
         this.createPrTitle = '';
         this.createPrBody = '';
@@ -1997,7 +1992,7 @@ export class UiGitHubDialog extends UiProviderDialogBase<
       successMessage: msg('Issue created successfully'),
       failureMessage: msg('Failed to create issue'),
       execute: (repo, accountId) =>
-        gitService.createIssue(repo.owner, repo.repo, input, undefined, accountId),
+        gitService.createIssue(repo.owner, repo.repo, input, accountId),
       onSuccess: async () => {
         this.createIssueTitle = '';
         this.createIssueBody = '';
@@ -2042,7 +2037,7 @@ export class UiGitHubDialog extends UiProviderDialogBase<
       successMessage: msg('Release created successfully'),
       failureMessage: msg('Failed to create release'),
       execute: (repo, accountId) =>
-        gitService.createRelease(repo.owner, repo.repo, input, undefined, accountId),
+        gitService.createRelease(repo.owner, repo.repo, input, accountId),
       onSuccess: async () => {
         this.createReleaseTag = '';
         this.createReleaseName = '';

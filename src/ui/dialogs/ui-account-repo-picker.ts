@@ -473,7 +473,7 @@ export class UiAccountRepoPicker extends LitElement {
   ): Promise<CommandResult<ProviderRepositoryPage> | null> {
     switch (account.integrationType) {
       case 'github':
-        return listGitHubRepositories(REPO_PICKER_PAGE_SIZE, page, undefined, account.id);
+        return listGitHubRepositories(REPO_PICKER_PAGE_SIZE, page, account.id);
       case 'gitlab': {
         const instanceUrl =
           account.config.type === 'gitlab' ? account.config.instanceUrl : '';
@@ -481,14 +481,14 @@ export class UiAccountRepoPicker extends LitElement {
           this.failWith('misconfigured', msg('This GitLab account has no instance URL.'));
           return null;
         }
-        return listGitLabProjects(instanceUrl, REPO_PICKER_PAGE_SIZE, page, undefined, account.id);
+        return listGitLabProjects(instanceUrl, REPO_PICKER_PAGE_SIZE, page, account.id);
       }
       case 'bitbucket': {
         const workspace =
           account.config.type === 'bitbucket' ? account.config.workspace : '';
         // An empty workspace is legitimate: the API then lists every workspace
         // the account belongs to.
-        return listBitbucketRepositories(workspace || null, REPO_PICKER_PAGE_SIZE, page, undefined, account.id);
+        return listBitbucketRepositories(workspace || null, REPO_PICKER_PAGE_SIZE, page, account.id);
       }
       case 'azure-devops': {
         const organization =
@@ -504,7 +504,7 @@ export class UiAccountRepoPicker extends LitElement {
         // HTTP response with no server-side paging or sorting, so omit perPage
         // to receive the full sorted list at once rather than re-downloading
         // the entire organization 30 items at a time.
-        return listAdoRepositories(organization, undefined, page, undefined, account.id);
+        return listAdoRepositories(organization, undefined, page, account.id);
       }
       default:
         this.failWith('misconfigured', msg('This account type cannot list repositories.'));

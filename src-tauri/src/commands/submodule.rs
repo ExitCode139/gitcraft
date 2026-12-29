@@ -670,7 +670,6 @@ pub async fn update_submodules(
     init: Option<bool>,
     recursive: Option<bool>,
     remote: Option<bool>,
-    token: Option<String>,
     account_id_remote: Option<String>,
 ) -> Result<()> {
     // Resolved BEFORE the blocking closure: account -> resolver, else the
@@ -678,7 +677,7 @@ pub async fn update_submodules(
     // scope); nested levels inherit the resolved token and the scope's remote
     // name.
     let (token, scope_remote) =
-        match resolve_submodule_token(token, account_id_remote.as_deref(), Path::new(&path))
+        match resolve_submodule_token(None, account_id_remote.as_deref(), Path::new(&path))
             .await?
         {
             Some((token, scope)) => (Some(token), scope),
@@ -884,7 +883,7 @@ mod tests {
         // `--init` is what makes git clone this uncloned submodule; without it
         // git skips an entry that has no config url, and so does the gate.
         let message = blocked_message(
-            update_submodules(repo.path_str(), None, Some(true), None, None, None, None).await,
+            update_submodules(repo.path_str(), None, Some(true), None, None, None).await,
         );
         assert!(
             message.contains("gitlab.com"),
@@ -901,7 +900,7 @@ mod tests {
         );
         let _guard = test_support::allowlist(&["github.com"]);
 
-        let result = update_submodules(repo.path_str(), None, None, None, None, None, None).await;
+        let result = update_submodules(repo.path_str(), None, None, None, None, None).await;
         assert_not_blocked(&result, "an allowlisted submodule host");
     }
 
@@ -926,7 +925,6 @@ mod tests {
             None,
             None,
             None,
-            None,
         )
         .await;
         assert_not_blocked(&result, "updating only the allowlisted submodule");
@@ -936,7 +934,6 @@ mod tests {
                 repo.path_str(),
                 Some(vec!["vendor/off".to_string()]),
                 Some(true),
-                None,
                 None,
                 None,
                 None,
@@ -957,7 +954,7 @@ mod tests {
         );
         let _guard = test_support::allowlist(&["github.com"]);
 
-        let result = update_submodules(repo.path_str(), None, None, None, None, None, None).await;
+        let result = update_submodules(repo.path_str(), None, None, None, None, None).await;
         assert_not_blocked(
             &result,
             "a relative submodule url on the superproject's host",
@@ -999,7 +996,7 @@ mod tests {
         let _guard = test_support::allowlist(&["github.com"]);
 
         blocked_message(
-            update_submodules(repo.path_str(), None, Some(true), None, None, None, None).await,
+            update_submodules(repo.path_str(), None, Some(true), None, None, None).await,
         );
     }
 
@@ -1112,7 +1109,6 @@ mod tests {
                 None,
                 None,
                 None,
-                None,
             )
             .await,
         );
@@ -1142,7 +1138,6 @@ mod tests {
                 None,
                 None,
                 None,
-                None,
             )
             .await,
         );
@@ -1169,7 +1164,6 @@ mod tests {
                 None,
                 None,
                 None,
-                None,
             )
             .await,
         );
@@ -1193,7 +1187,7 @@ mod tests {
         );
         let _guard = test_support::allowlist(&["github.com"]);
 
-        let result = update_submodules(repo.path_str(), None, None, None, None, None, None).await;
+        let result = update_submodules(repo.path_str(), None, None, None, None, None).await;
         assert_not_blocked(
             &result,
             "an allowlisted submodule on a superproject with no remote",
@@ -1215,7 +1209,7 @@ mod tests {
         let _guard = test_support::allowlist(&["github.com"]);
 
         blocked_message(
-            update_submodules(repo.path_str(), None, Some(true), None, None, None, None).await,
+            update_submodules(repo.path_str(), None, Some(true), None, None, None).await,
         );
     }
 
@@ -1231,7 +1225,7 @@ mod tests {
         let _guard = test_support::offline();
 
         let message = blocked_message(
-            update_submodules(repo.path_str(), None, Some(true), None, None, None, None).await,
+            update_submodules(repo.path_str(), None, Some(true), None, None, None).await,
         );
         assert!(
             message.contains("Offline mode"),
@@ -1253,7 +1247,7 @@ mod tests {
         let _guard = test_support::offline();
 
         assert_not_blocked(
-            &update_submodules(repo.path_str(), None, Some(true), None, None, None, None).await,
+            &update_submodules(repo.path_str(), None, Some(true), None, None, None).await,
             "a local submodule url under offline mode",
         );
         // The same dialog lets the user ADD that submodule while offline, so
@@ -1281,7 +1275,7 @@ mod tests {
         let _guard = test_support::allowlist(&["github.com"]);
 
         assert_not_blocked(
-            &update_submodules(repo.path_str(), None, Some(true), None, None, None, None).await,
+            &update_submodules(repo.path_str(), None, Some(true), None, None, None).await,
             "a local submodule url under an allowlist",
         );
     }
@@ -1369,7 +1363,6 @@ mod tests {
                 Some(true),
                 None,
                 None,
-                None,
             )
             .await,
         );
@@ -1404,7 +1397,6 @@ mod tests {
             None,
             Some(true),
             Some(true),
-            None,
             None,
             None,
         )
@@ -1442,7 +1434,6 @@ mod tests {
             None,
             Some(true),
             Some(true),
-            None,
             None,
             None,
         )
@@ -1485,7 +1476,6 @@ mod tests {
             Some(true),
             None,
             None,
-            None,
         )
         .await;
         assert!(
@@ -1509,7 +1499,6 @@ mod tests {
             None,
             Some(true),
             Some(true),
-            None,
             None,
             None,
         )
@@ -1538,7 +1527,6 @@ mod tests {
             None,
             None,
             Some(true),
-            None,
             None,
             None,
         )
@@ -1628,7 +1616,7 @@ mod tests {
     async fn test_update_submodules_no_submodules() {
         let repo = TestRepo::with_initial_commit();
         // Update on repo with no submodules should succeed
-        let result = update_submodules(repo.path_str(), None, None, None, None, None, None).await;
+        let result = update_submodules(repo.path_str(), None, None, None, None, None).await;
         assert!(result.is_ok());
     }
 
@@ -1722,7 +1710,6 @@ mod tests {
             None,
             None,
             None,
-            None,
         )
         .await;
         assert!(result.is_ok());
@@ -1737,7 +1724,6 @@ mod tests {
             None,
             None,
             Some(true), // recursive
-            None,
             None,
             None,
         )
@@ -1824,7 +1810,6 @@ mod tests {
                 None,
                 Some(true),
                 None,
-                None,
             )
             .await,
         );
@@ -1847,7 +1832,6 @@ mod tests {
             None,
             None,
             Some(true),
-            None,
             None,
         )
         .await;
@@ -1894,7 +1878,7 @@ mod tests {
 
         for init in [None, Some(true)] {
             let message = blocked_message(
-                update_submodules(repo.path_str(), None, init, None, None, None, None).await,
+                update_submodules(repo.path_str(), None, init, None, None, None).await,
             );
             assert!(
                 message.contains("gitlab.com"),
@@ -1910,7 +1894,7 @@ mod tests {
         let repo = superproject_with_config_url("gitlab.com", "github.com");
         let _guard = test_support::allowlist(&["github.com"]);
 
-        let result = update_submodules(repo.path_str(), None, None, None, None, None, None).await;
+        let result = update_submodules(repo.path_str(), None, None, None, None, None).await;
         assert_not_blocked(&result, "a submodule whose config url is allowlisted");
     }
 
@@ -1996,13 +1980,13 @@ mod tests {
             .unwrap();
         let _guard = test_support::allowlist(&["github.com"]);
 
-        let result = update_submodules(repo.path_str(), None, None, None, None, None, None).await;
+        let result = update_submodules(repo.path_str(), None, None, None, None, None).await;
         assert_not_blocked(&result, "an update that skips the unregistered submodule");
 
         // With `--init` that same submodule WOULD be registered and cloned
         // from its `.gitmodules` url, so it is judged — and refused.
         let message = blocked_message(
-            update_submodules(repo.path_str(), None, Some(true), None, None, None, None).await,
+            update_submodules(repo.path_str(), None, Some(true), None, None, None).await,
         );
         assert!(message.contains("gitlab.com"), "got: {}", message);
     }
@@ -2206,7 +2190,6 @@ mod tests {
             None,
             None,
             None,
-            Some("ghp_test_token".to_string()),
             Some("origin".to_string()),
         )
         .await;
@@ -2553,7 +2536,6 @@ mod tests {
             None,
             None,
             None,
-            Some("ghp_test_token".to_string()),
             Some("origin".to_string()),
         )
         .await
@@ -2572,7 +2554,6 @@ mod tests {
                 None,
                 None,
                 None,
-                Some("ghp_test_token".to_string()),
                 Some("origin".to_string()),
             )
             .await

@@ -273,7 +273,6 @@ pub async fn delete_remote_branch(
     path: String,
     name: String,
     remote: Option<String>,
-    token: Option<String>,
     account_id: Option<String>,
 ) -> Result<()> {
     // Resolved BEFORE the blocking closure: account -> resolver, else the
@@ -288,7 +287,7 @@ pub async fn delete_remote_branch(
             .ok()
             .and_then(|r| r.url().ok().map(str::to_string));
         let token =
-            resolve_transport_token(token, account_id.as_deref(), remote_url.as_deref(), None)
+            resolve_transport_token(None, account_id.as_deref(), remote_url.as_deref(), None)
                 .await?;
         (token, remote_name)
     };

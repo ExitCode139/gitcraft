@@ -309,7 +309,6 @@ pub async fn push(
     force_with_lease: Option<bool>,
     push_tags: Option<bool>,
     set_upstream: Option<bool>,
-    token: Option<String>,
     account_id: Option<String>,
     timeout_secs: Option<u64>,
     operation_id: Option<String>,
@@ -361,7 +360,7 @@ pub async fn push(
     // stays responsive during slow remotes.
     let repo = git2::Repository::open(Path::new(&path_for_task))?;
     let remote_for_task = super::fetch_pull::resolve_fetch_remote(&repo, requested_remote.clone());
-    let token = resolve_push_token(token, account_id.as_deref(), &path_for_task, &remote_for_task)
+    let token = resolve_push_token(None, account_id.as_deref(), &path_for_task, &remote_for_task)
         .await?;
     let handle = remote_ops::spawn_holding(Some(slot), move || {
         let _op_guard = op_guard;

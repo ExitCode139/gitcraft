@@ -2861,7 +2861,7 @@ mod tests {
             "unshallow_repository",
         );
         expect_blocked(
-            crate::commands::lfs::lfs_pull(repo.path_str(), None, None).await,
+            crate::commands::lfs::lfs_pull(repo.path_str(), None).await,
             "lfs_pull",
         );
         expect_blocked(
@@ -2869,7 +2869,6 @@ mod tests {
                 repo.path_str(),
                 None,
                 Some(true),
-                None,
                 None,
                 None,
                 None,
@@ -2892,7 +2891,6 @@ mod tests {
                 repo.path_str(),
                 vec!["origin".to_string()],
                 None,
-                None,
             )
             .await,
             "prune_remote_tracking_branches",
@@ -2902,7 +2900,6 @@ mod tests {
                 repo.path_str(),
                 "v1".to_string(),
                 Some("origin".to_string()),
-                None,
                 None,
                 None,
             )
@@ -3204,7 +3201,6 @@ mod tests {
             crate::commands::github::list_github_repositories(
                 Some(10),
                 Some(1),
-                Some("token".to_string()),
                 None,
             )
             .await,
@@ -3215,7 +3211,6 @@ mod tests {
                 "https://gitlab.com".to_string(),
                 Some(10),
                 Some(1),
-                Some("token".to_string()),
                 None,
             )
             .await,
@@ -3226,7 +3221,6 @@ mod tests {
                 None,
                 Some(10),
                 Some(1),
-                Some("token".to_string()),
                 None,
                 None,
                 None,
@@ -3239,7 +3233,6 @@ mod tests {
                 "org".to_string(),
                 Some(10),
                 Some(1),
-                Some("token".to_string()),
                 None,
             )
             .await,
@@ -3258,7 +3251,6 @@ mod tests {
                 None,
                 Some(10),
                 Some(1),
-                Some("token".to_string()),
                 None,
                 None,
                 None,
@@ -3271,7 +3263,6 @@ mod tests {
                 "org".to_string(),
                 Some(10),
                 Some(1),
-                Some("token".to_string()),
                 None,
             )
             .await,

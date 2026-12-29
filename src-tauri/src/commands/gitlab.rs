@@ -438,11 +438,10 @@ pub async fn list_gitlab_merge_requests(
     project_path: String,
     state: Option<String>,
     per_page: Option<u32>,
-    token: Option<String>,
     account_id: Option<String>,
 ) -> Result<Vec<GitLabMergeRequest>> {
     let token =
-        resolve_command_token(token, account_id.as_deref(), "gitlab", Some(&instance_url), None)
+        resolve_command_token(None, account_id.as_deref(), "gitlab", Some(&instance_url), None)
             .await?;
     let token = resolve_token(token)?;
 
@@ -526,11 +525,10 @@ pub async fn get_gitlab_merge_request(
     instance_url: String,
     project_path: String,
     mr_iid: u64,
-    token: Option<String>,
     account_id: Option<String>,
 ) -> Result<GitLabMergeRequest> {
     let token =
-        resolve_command_token(token, account_id.as_deref(), "gitlab", Some(&instance_url), None)
+        resolve_command_token(None, account_id.as_deref(), "gitlab", Some(&instance_url), None)
             .await?;
     let token = resolve_token(token)?;
 
@@ -606,11 +604,10 @@ pub async fn create_gitlab_merge_request(
     instance_url: String,
     project_path: String,
     input: CreateMergeRequestInput,
-    token: Option<String>,
     account_id: Option<String>,
 ) -> Result<GitLabMergeRequest> {
     let token =
-        resolve_command_token(token, account_id.as_deref(), "gitlab", Some(&instance_url), None)
+        resolve_command_token(None, account_id.as_deref(), "gitlab", Some(&instance_url), None)
             .await?;
     let token = resolve_token(token)?;
 
@@ -774,7 +771,6 @@ pub async fn get_gitlab_mr_comments(
     instance_url: String,
     project_path: String,
     mr_iid: u64,
-    token: Option<String>,
     account_id: Option<String>,
 ) -> Result<Vec<GitLabMrComment>> {
     let url = build_api_url(
@@ -787,7 +783,7 @@ pub async fn get_gitlab_mr_comments(
     );
     api_client(&url)?;
     let token =
-        resolve_command_token(token, account_id.as_deref(), "gitlab", Some(&instance_url), None)
+        resolve_command_token(None, account_id.as_deref(), "gitlab", Some(&instance_url), None)
             .await?;
     let token = resolve_token(token)?;
 
@@ -817,7 +813,6 @@ pub async fn add_gitlab_mr_comment(
     project_path: String,
     mr_iid: u64,
     body: String,
-    token: Option<String>,
     account_id: Option<String>,
 ) -> Result<GitLabMrComment> {
     let url = build_api_url(
@@ -830,7 +825,7 @@ pub async fn add_gitlab_mr_comment(
     );
     api_client(&url)?;
     let token =
-        resolve_command_token(token, account_id.as_deref(), "gitlab", Some(&instance_url), None)
+        resolve_command_token(None, account_id.as_deref(), "gitlab", Some(&instance_url), None)
             .await?;
     let token = resolve_token(token)?;
 
@@ -861,11 +856,10 @@ pub async fn list_gitlab_issues(
     state: Option<String>,
     labels: Option<String>,
     per_page: Option<u32>,
-    token: Option<String>,
     account_id: Option<String>,
 ) -> Result<Vec<GitLabIssue>> {
     let token =
-        resolve_command_token(token, account_id.as_deref(), "gitlab", Some(&instance_url), None)
+        resolve_command_token(None, account_id.as_deref(), "gitlab", Some(&instance_url), None)
             .await?;
     let token = resolve_token(token)?;
 
@@ -957,11 +951,10 @@ pub async fn create_gitlab_issue(
     instance_url: String,
     project_path: String,
     input: CreateGitLabIssueInput,
-    token: Option<String>,
     account_id: Option<String>,
 ) -> Result<GitLabIssue> {
     let token =
-        resolve_command_token(token, account_id.as_deref(), "gitlab", Some(&instance_url), None)
+        resolve_command_token(None, account_id.as_deref(), "gitlab", Some(&instance_url), None)
             .await?;
     let token = resolve_token(token)?;
 
@@ -1061,11 +1054,10 @@ pub async fn list_gitlab_pipelines(
     project_path: String,
     status: Option<String>,
     per_page: Option<u32>,
-    token: Option<String>,
     account_id: Option<String>,
 ) -> Result<Vec<GitLabPipeline>> {
     let token =
-        resolve_command_token(token, account_id.as_deref(), "gitlab", Some(&instance_url), None)
+        resolve_command_token(None, account_id.as_deref(), "gitlab", Some(&instance_url), None)
             .await?;
     let token = resolve_token(token)?;
 
@@ -1134,11 +1126,10 @@ pub async fn list_gitlab_pipelines(
 pub async fn get_gitlab_labels(
     instance_url: String,
     project_path: String,
-    token: Option<String>,
     account_id: Option<String>,
 ) -> Result<Vec<String>> {
     let token =
-        resolve_command_token(token, account_id.as_deref(), "gitlab", Some(&instance_url), None)
+        resolve_command_token(None, account_id.as_deref(), "gitlab", Some(&instance_url), None)
             .await?;
     let token = resolve_token(token)?;
 
@@ -1267,11 +1258,12 @@ pub async fn list_gitlab_projects(
     instance_url: String,
     per_page: Option<u32>,
     page: Option<u32>,
-    token: Option<String>,
     account_id: Option<String>,
 ) -> Result<ProviderRepositoryPage> {
+    // Gate before credential work; `api_client()` applies the same guard below.
+    provider_http::ensure_url_allowed(&instance_url)?;
     let token =
-        resolve_command_token(token, account_id.as_deref(), "gitlab", Some(&instance_url), None)
+        resolve_command_token(None, account_id.as_deref(), "gitlab", Some(&instance_url), None)
             .await?;
     let token = resolve_token(token)?;
     let per_page = per_page.unwrap_or(PROJECTS_DEFAULT_PER_PAGE);
@@ -1353,12 +1345,11 @@ pub async fn check_gitlab_user_exists(
     instance_url: String,
     author_name: Option<String>,
     author_email: Option<String>,
-    token: Option<String>,
     account_id: Option<String>,
 ) -> Result<ProviderUserStatus> {
     api_client(&instance_url)?;
     let token =
-        resolve_command_token(token, account_id.as_deref(), "gitlab", Some(&instance_url), None)
+        resolve_command_token(None, account_id.as_deref(), "gitlab", Some(&instance_url), None)
             .await?;
     let token = resolve_token(token)?;
 
@@ -1459,11 +1450,10 @@ pub async fn update_gitlab_merge_request(
     project_path: String,
     iid: u64,
     input: UpdateMergeRequestInput,
-    token: Option<String>,
     account_id: Option<String>,
 ) -> Result<()> {
     let token =
-        resolve_command_token(token, account_id.as_deref(), "gitlab", Some(&instance_url), None)
+        resolve_command_token(None, account_id.as_deref(), "gitlab", Some(&instance_url), None)
             .await?;
     let token = resolve_token(token)?;
     let url = build_api_url(
@@ -1840,7 +1830,7 @@ mod tests {
     async fn test_list_gitlab_projects_no_token() {
         let _policy = no_policy();
         let result =
-            list_gitlab_projects("https://gitlab.com".to_string(), None, None, None, None).await;
+            list_gitlab_projects("https://gitlab.com".to_string(), None, None, None).await;
         assert!(result.is_err());
     }
 
@@ -1850,7 +1840,6 @@ mod tests {
         let result = list_gitlab_merge_requests(
             "https://gitlab.com".to_string(),
             "user/repo".to_string(),
-            None,
             None,
             None,
             None,
@@ -1867,7 +1856,6 @@ mod tests {
             "user/repo".to_string(),
             1,
             None,
-            None,
         )
         .await;
         assert!(result.is_err());
@@ -1879,7 +1867,6 @@ mod tests {
         let result = list_gitlab_issues(
             "https://gitlab.com".to_string(),
             "user/repo".to_string(),
-            None,
             None,
             None,
             None,
@@ -1898,7 +1885,6 @@ mod tests {
             None,
             None,
             None,
-            None,
         )
         .await;
         assert!(result.is_err());
@@ -1910,7 +1896,6 @@ mod tests {
         let result = get_gitlab_labels(
             "https://gitlab.com".to_string(),
             "user/repo".to_string(),
-            None,
             None,
         )
         .await;
@@ -2153,7 +2138,6 @@ mod tests {
             "https://gitlab.com".to_string(),
             "group/project".to_string(),
             42,
-            Some("glpat-test".to_string()),
             None,
         )
         .await
@@ -2165,7 +2149,6 @@ mod tests {
             "group/project".to_string(),
             42,
             "Blocked note".to_string(),
-            Some("glpat-test".to_string()),
             None,
         )
         .await

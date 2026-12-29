@@ -162,24 +162,6 @@ fn remote_url(repo: &git2::Repository, remote_name: &str) -> Option<String> {
         .and_then(|remote| remote.url().ok().map(str::to_owned))
 }
 
-/// The app-managed token for one remote, or `None` when the map holds none for
-/// it.
-///
-/// The map is keyed by remote NAME because each remote is resolved
-/// independently: a token belongs to the host ITS remote points at, so handing
-/// `origin` a token keyed to `upstream` would offer one provider's credential
-/// to another provider's host. Any remote the map does not name simply gets no
-/// credential.
-fn token_for<'a>(
-    tokens: &'a Option<HashMap<String, String>>,
-    remote_name: &str,
-) -> Option<&'a str> {
-    tokens
-        .as_ref()
-        .and_then(|values| values.get(remote_name))
-        .map(String::as_str)
-}
-
 /// One `git remote prune` invocation, with the app's token attached as a
 /// url-scoped credential helper when there is one for this remote.
 ///
@@ -215,7 +197,6 @@ fn prune_command(
 pub async fn prune_remote_tracking_branches(
     path: String,
     remotes: Vec<String>,
-    tokens: Option<HashMap<String, String>>,
     accounts: Option<HashMap<String, String>>,
 ) -> Result<PruneResult> {
     let repo_path = Path::new(&path);
@@ -235,20 +216,17 @@ pub async fn prune_remote_tracking_branches(
 
     for remote_name in remotes {
         let remote_url = remote_url(&git2::Repository::open(&path)?, &remote_name);
-        // Staged precedence: an account for this remote resolves through the
-        // resolver (None account -> the resolver's legacy chain, host-gated
-        // on this remote's URL); else the tokens map; else no credential.
+        // An account for this remote resolves through the resolver (None
+        // account -> the resolver's legacy chain, host-gated on this remote's
+        // URL); no credential when neither produces one.
         let account = resolve_prune_token(&accounts, &remote_name, remote_url.as_deref());
-        let mut resolved = resolve_transport_token(
+        let resolved = resolve_transport_token(
             None,
             account,
             remote_url.as_deref(),
             remote_url.as_deref(),
         )
         .await?;
-        if resolved.is_none() {
-            resolved = token_for(&tokens, &remote_name).map(str::to_string);
-        }
         let token = resolved.as_deref();
 
         // First, do a dry-run to see what would be pruned
@@ -650,7 +628,7 @@ mod tests {
 
         // A repo without remotes should succeed but prune nothing
         let result =
-            prune_remote_tracking_branches(repo.path_str(), vec![], None, None).await;
+            prune_remote_tracking_branches(repo.path_str(), vec![], None).await;
 
         assert!(result.is_ok());
         let prune_result = result.unwrap();
@@ -672,7 +650,6 @@ mod tests {
             repo.path_str(),
             vec!["origin".to_string()],
             None,
-            None,
         )
         .await;
 
@@ -682,20 +659,19 @@ mod tests {
     }
 
     /// The tracking refs that the remote no longer has are what this command
-    /// exists to remove, and a token must not get in the way of removing them.
+    /// exists to remove, and a credential must not get in the way of removing
+    /// them.
     #[tokio::test]
-    async fn test_prune_remote_tracking_branches_removes_stale_refs_with_a_token() {
+    async fn test_prune_remote_tracking_branches_removes_stale_refs() {
         let repo = TestRepo::with_initial_commit();
         let remote_repo = TestRepo::with_initial_commit();
         repo.add_remote("origin", &remote_repo.path_str());
         // The remote never had this branch, so `git remote prune` must drop it.
         repo.create_remote_branch("gone", repo.head_oid());
 
-        let tokens = HashMap::from([("origin".to_string(), "tok".to_string())]);
         let result = prune_remote_tracking_branches(
             repo.path_str(),
             vec!["origin".to_string()],
-            Some(tokens),
             None,
         )
         .await;
@@ -718,70 +694,23 @@ mod tests {
         );
     }
 
-    /// A tokens map naming only OTHER remotes must not get in the way of the
-    /// prune it is not for. End to end over a local remote, which carries no
-    /// credential either way — the keying itself is covered by
-    /// `test_token_for_is_keyed_by_remote_name`.
-    #[tokio::test]
-    async fn test_prune_remote_tracking_branches_with_a_token_for_another_remote() {
-        let repo = TestRepo::with_initial_commit();
-        let remote_repo = TestRepo::with_initial_commit();
-        repo.add_remote("origin", &remote_repo.path_str());
-        repo.create_remote_branch("gone", repo.head_oid());
-
-        let tokens = HashMap::from([("upstream".to_string(), "tok".to_string())]);
-        let result = prune_remote_tracking_branches(
-            repo.path_str(),
-            vec!["origin".to_string()],
-            Some(tokens),
-            None,
-        )
-        .await;
-
-        let prune_result = result.expect("prune succeeded");
-        assert!(prune_result.success);
-        assert!(
-            prune_result
-                .branches_pruned
-                .iter()
-                .any(|b| b == "origin/gone"),
-            "expected origin/gone to be pruned, got {:?}",
-            prune_result.branches_pruned
-        );
-    }
-
-    /// The lookup is by remote NAME, not "any token in the map": a token keyed
-    /// to `upstream` is scoped to `upstream`'s host, so offering it while
-    /// pruning `origin` would hand one provider's credential to another.
-    #[test]
-    fn test_token_for_is_keyed_by_remote_name() {
-        let tokens = Some(HashMap::from([("upstream".to_string(), "tok".to_string())]));
-
-        assert_eq!(token_for(&tokens, "upstream"), Some("tok"));
-        assert_eq!(
-            token_for(&tokens, "origin"),
-            None,
-            "a token keyed to another remote must not be handed to origin"
-        );
-        assert_eq!(token_for(&None, "origin"), None);
-    }
-
-    /// Lookup and injection together, over an https url that CAN carry a
-    /// credential: with a token for `upstream` only, `origin` must be given
-    /// none while `upstream` gets it.
+    /// The token is scoped per remote by the per-remote resolution, and
+    /// injection must follow it: over an https url that CAN carry a credential,
+    /// a token resolved for `upstream` is given to `upstream` and not to
+    /// `origin`.
     #[test]
     fn test_prune_command_injects_only_the_matching_remotes_token() {
-        let tokens = Some(HashMap::from([(
-            "upstream".to_string(),
-            "ghp_secret".to_string(),
-        )]));
-
         let envs_for = |remote_name: &str| -> HashMap<String, String> {
             prune_command(
                 "/repo",
                 remote_name,
                 Some("https://github.com/acme/repo.git"),
-                token_for(&tokens, remote_name),
+                // What the per-remote resolution would hand this remote.
+                if remote_name == "upstream" {
+                    Some("ghp_secret")
+                } else {
+                    None
+                },
                 false,
             )
             .get_envs()
@@ -796,7 +725,7 @@ mod tests {
 
         assert!(
             !envs_for("origin").contains_key("GITCRAFT_GIT_TOKEN"),
-            "origin has no token in the map and must be offered none"
+            "origin resolved no token and must be offered none"
         );
         assert_eq!(
             envs_for("upstream")
@@ -888,7 +817,7 @@ mod tests {
     async fn test_prune_remote_tracking_branches_invalid_path() {
         let _policy = no_policy();
         let result =
-            prune_remote_tracking_branches("/nonexistent/path".to_string(), vec![], None, None)
+            prune_remote_tracking_branches("/nonexistent/path".to_string(), vec![], None)
             .await;
 
         assert!(result.is_err());

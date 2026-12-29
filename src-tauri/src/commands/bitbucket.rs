@@ -486,13 +486,12 @@ pub async fn list_bitbucket_pull_requests(
     repo_slug: String,
     state: Option<String>,
     pagelen: Option<u32>,
-    token: Option<String>,
     account_id: Option<String>,
     username: Option<String>,
     app_password: Option<String>,
 ) -> Result<Vec<BitbucketPullRequest>> {
     let token =
-        resolve_command_token(token, account_id.as_deref(), "bitbucket", None, None).await?;
+        resolve_command_token(None, account_id.as_deref(), "bitbucket", None, None).await?;
     let auth_header = get_auth_header_with_token(
         token.as_deref(),
         username.as_deref(),
@@ -610,13 +609,12 @@ pub async fn get_bitbucket_pull_request(
     workspace: String,
     repo_slug: String,
     pr_id: u64,
-    token: Option<String>,
     account_id: Option<String>,
     username: Option<String>,
     app_password: Option<String>,
 ) -> Result<BitbucketPullRequest> {
     let token =
-        resolve_command_token(token, account_id.as_deref(), "bitbucket", None, None).await?;
+        resolve_command_token(None, account_id.as_deref(), "bitbucket", None, None).await?;
     let auth_header = get_auth_header_with_token(
         token.as_deref(),
         username.as_deref(),
@@ -850,12 +848,11 @@ pub async fn get_bitbucket_pr_comments(
     workspace: String,
     repo_slug: String,
     pr_id: u64,
-    token: Option<String>,
     account_id: Option<String>,
 ) -> Result<Vec<BitbucketPrComment>> {
     let client = api_client()?;
     let token =
-        resolve_command_token(token, account_id.as_deref(), "bitbucket", None, None).await?;
+        resolve_command_token(None, account_id.as_deref(), "bitbucket", None, None).await?;
     let auth_header = get_auth_header_with_token(token.as_deref(), None, None)?;
 
     let url = format!(
@@ -897,12 +894,11 @@ pub async fn add_bitbucket_pr_comment(
     content: String,
     file_path: Option<String>,
     line: Option<u32>,
-    token: Option<String>,
     account_id: Option<String>,
 ) -> Result<BitbucketPrComment> {
     let client = api_client()?;
     let token =
-        resolve_command_token(token, account_id.as_deref(), "bitbucket", None, None).await?;
+        resolve_command_token(None, account_id.as_deref(), "bitbucket", None, None).await?;
     let auth_header = get_auth_header_with_token(token.as_deref(), None, None)?;
 
     let url = format!(
@@ -948,13 +944,12 @@ pub async fn create_bitbucket_pull_request(
     workspace: String,
     repo_slug: String,
     input: CreateBitbucketPullRequestInput,
-    token: Option<String>,
     account_id: Option<String>,
     username: Option<String>,
     app_password: Option<String>,
 ) -> Result<BitbucketPullRequest> {
     let token =
-        resolve_command_token(token, account_id.as_deref(), "bitbucket", None, None).await?;
+        resolve_command_token(None, account_id.as_deref(), "bitbucket", None, None).await?;
     let auth_header = get_auth_header_with_token(
         token.as_deref(),
         username.as_deref(),
@@ -1095,13 +1090,12 @@ pub async fn list_bitbucket_issues(
     repo_slug: String,
     state: Option<String>,
     pagelen: Option<u32>,
-    token: Option<String>,
     account_id: Option<String>,
     username: Option<String>,
     app_password: Option<String>,
 ) -> Result<Vec<BitbucketIssue>> {
     let token =
-        resolve_command_token(token, account_id.as_deref(), "bitbucket", None, None).await?;
+        resolve_command_token(None, account_id.as_deref(), "bitbucket", None, None).await?;
     let auth_header = get_auth_header_with_token(
         token.as_deref(),
         username.as_deref(),
@@ -1229,13 +1223,12 @@ pub async fn create_bitbucket_issue(
     workspace: String,
     repo_slug: String,
     input: CreateBitbucketIssueInput,
-    token: Option<String>,
     account_id: Option<String>,
     username: Option<String>,
     app_password: Option<String>,
 ) -> Result<BitbucketIssue> {
     let token =
-        resolve_command_token(token, account_id.as_deref(), "bitbucket", None, None).await?;
+        resolve_command_token(None, account_id.as_deref(), "bitbucket", None, None).await?;
     let auth_header = get_auth_header_with_token(
         token.as_deref(),
         username.as_deref(),
@@ -1374,13 +1367,12 @@ pub async fn list_bitbucket_pipelines(
     workspace: String,
     repo_slug: String,
     pagelen: Option<u32>,
-    token: Option<String>,
     account_id: Option<String>,
     username: Option<String>,
     app_password: Option<String>,
 ) -> Result<Vec<BitbucketPipeline>> {
     let token =
-        resolve_command_token(token, account_id.as_deref(), "bitbucket", None, None).await?;
+        resolve_command_token(None, account_id.as_deref(), "bitbucket", None, None).await?;
     let auth_header = get_auth_header_with_token(
         token.as_deref(),
         username.as_deref(),
@@ -1617,13 +1609,14 @@ pub async fn list_bitbucket_repositories(
     workspace: Option<String>,
     pagelen: Option<u32>,
     page: Option<u32>,
-    token: Option<String>,
     account_id: Option<String>,
     username: Option<String>,
     app_password: Option<String>,
 ) -> Result<ProviderRepositoryPage> {
+    // Gate before credential work; `api_client()` applies the same guard below.
+    provider_http::ensure_url_allowed(BITBUCKET_API_BASE)?;
     let token =
-        resolve_command_token(token, account_id.as_deref(), "bitbucket", None, None).await?;
+        resolve_command_token(None, account_id.as_deref(), "bitbucket", None, None).await?;
     let auth_header = get_auth_header_with_token(
         token.as_deref(),
         username.as_deref(),
@@ -1763,14 +1756,13 @@ pub async fn check_bitbucket_user_exists(
     workspace: String,
     author_name: Option<String>,
     author_email: Option<String>,
-    token: Option<String>,
     account_id: Option<String>,
     username: Option<String>,
     app_password: Option<String>,
 ) -> Result<ProviderUserStatus> {
     let client = api_client()?;
     let token =
-        resolve_command_token(token, account_id.as_deref(), "bitbucket", None, None).await?;
+        resolve_command_token(None, account_id.as_deref(), "bitbucket", None, None).await?;
     let auth_header = get_auth_header_with_token(
         token.as_deref(),
         username.as_deref(),
@@ -1853,13 +1845,12 @@ pub async fn update_bitbucket_pull_request(
     repo_slug: String,
     id: u64,
     input: UpdateBitbucketPullRequestInput,
-    token: Option<String>,
     account_id: Option<String>,
     username: Option<String>,
     app_password: Option<String>,
 ) -> Result<()> {
     let token =
-        resolve_command_token(token, account_id.as_deref(), "bitbucket", None, None).await?;
+        resolve_command_token(None, account_id.as_deref(), "bitbucket", None, None).await?;
     let auth_header = get_auth_header_with_token(
         token.as_deref(),
         username.as_deref(),
@@ -2007,7 +1998,7 @@ mod tests {
         let _policy = no_policy();
         // No token and no app password: refuse rather than call the API
         // unauthenticated.
-        let result = list_bitbucket_repositories(None, None, None, None, None, None, None).await;
+        let result = list_bitbucket_repositories(None, None, None, None, None, None).await;
         assert!(result.is_err());
     }
 
@@ -2688,7 +2679,6 @@ mod tests {
             "my-workspace".to_string(),
             "my-repo".to_string(),
             12,
-            Some("bb-token".to_string()),
             None,
         )
         .await
@@ -2702,7 +2692,6 @@ mod tests {
             "Blocked comment".to_string(),
             None,
             None,
-            Some("bb-token".to_string()),
             None,
         )
         .await

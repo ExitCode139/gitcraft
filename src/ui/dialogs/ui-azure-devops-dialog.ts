@@ -1116,7 +1116,6 @@ color: var(--text);
         // is a valid PullRequestStatus, so it goes over the wire like the rest.
         this.prFilter,
         PULL_REQUESTS_PAGE_SIZE,
-        undefined,
         accountId
       );
       if (
@@ -1212,7 +1211,6 @@ color: var(--text);
         targetDetectedRepo.project,
         this.workItemFilter || undefined,
         WORK_ITEMS_PAGE_SIZE,
-        undefined,
         accountId
       );
       if (
@@ -1257,7 +1255,6 @@ color: var(--text);
         targetDetectedRepo.project,
         targetDetectedRepo.repository,
         PIPELINE_RUNS_PAGE_SIZE,
-        undefined,
         accountId
       );
       if (
@@ -2013,7 +2010,6 @@ color: var(--text);
           repo.project,
           repo.repository,
           input,
-          undefined,
           this.accountServingOrg(accountId, repo.organization),
         ),
       onSuccess: async () => {
@@ -2058,7 +2054,6 @@ color: var(--text);
           repo.organization,
           repo.project,
           input,
-          undefined,
           this.accountServingOrg(accountId, repo.organization),
         ),
       onSuccess: async (created) => {

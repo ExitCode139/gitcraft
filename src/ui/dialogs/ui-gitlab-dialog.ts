@@ -1007,7 +1007,6 @@ color: var(--text);
         targetDetectedRepo.projectPath,
         this.mrFilter === 'all' ? undefined : this.mrFilter,
         GITLAB_LIST_PAGE_SIZE,
-        undefined,
         accountId
       );
       if (
@@ -1098,7 +1097,6 @@ color: var(--text);
         this.issueFilter === 'all' ? undefined : this.issueFilter,
         undefined, // labels
         GITLAB_LIST_PAGE_SIZE,
-        undefined,
         accountId
       );
       if (
@@ -1140,7 +1138,6 @@ color: var(--text);
         targetDetectedRepo.projectPath,
         undefined, // status
         GITLAB_PIPELINE_PAGE_SIZE,
-        undefined,
         accountId
       );
       if (
@@ -1180,7 +1177,6 @@ color: var(--text);
       const result = await gitService.getGitLabLabels(
         targetDetectedRepo.instanceUrl,
         targetDetectedRepo.projectPath,
-        undefined,
         accountId
       );
       if (
@@ -1716,7 +1712,6 @@ color: var(--text);
           repo.instanceUrl,
           repo.projectPath,
           input,
-          undefined,
           this.accountServingInstance(accountId, repo.instanceUrl),
         ),
       onSuccess: async () => {
@@ -1748,7 +1743,6 @@ color: var(--text);
           repo.instanceUrl,
           repo.projectPath,
           input,
-          undefined,
           this.accountServingInstance(accountId, repo.instanceUrl),
         ),
       onSuccess: async () => {
