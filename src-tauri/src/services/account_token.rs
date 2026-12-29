@@ -24,6 +24,7 @@
 //!   reading the keyring (parity with `getFreshTokenForAccount`).
 
 use std::future::Future;
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
@@ -115,8 +116,8 @@ async fn resolve_account_token_with<F, Fut>(
     account_id: &str,
     instance_url: Option<&str>,
     now_ms: i64,
-    read: &dyn Fn(&str) -> Result<Option<String>>,
-    write: &dyn Fn(&str, &str) -> Result<()>,
+    read: &(dyn Fn(&str) -> Result<Option<String>> + Send + Sync),
+    write: &(dyn Fn(&str, &str) -> Result<()> + Send + Sync),
     refresh: F,
 ) -> Result<Option<String>>
 where
@@ -195,6 +196,27 @@ where
         }
     };
 
+    // Mid-refresh change detection (credential.service.ts:494-506): the
+    // stored credential may have changed while the refresh was in flight —
+    // setToken (a PAT / app password saved over this account) retires the
+    // OAuth bundle, and deleteToken removes it outright. Persisting the
+    // rotated bundle now would recreate the blob and overwrite the main key,
+    // resurrecting the OAuth credential the user just superseded or deleted.
+    // Only write back when the bundle we refreshed from is still the one on
+    // disk.
+    let changed = match read(&oauth_key)? {
+        Some(current_raw) => serde_json::from_str::<AccountOAuthBundle>(&current_raw)
+            .map(|current| current.refresh_token.as_deref() != Some(refresh_token.as_str()))
+            .unwrap_or(true),
+        None => true,
+    };
+    if changed {
+        tracing::debug!(
+            "Discarding refreshed OAuth token for {integration_type} account {account_id}; the stored credential changed mid-refresh"
+        );
+        return Ok(read(&key)?);
+    }
+
     // Persist the rotated bundle exactly as `storeAccountOAuthToken` does:
     // the main key carries the new access token (backward compatibility),
     // the companion key the full bundle. Entra rotates refresh tokens; keep
@@ -234,6 +256,125 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
+// =============================================================================
+// Single-flight: concurrent resolutions of the same account share one refresh
+// =============================================================================
+
+/// One in-flight refresh for a single account. Mirrors the frontend
+/// `inFlightTokenRefreshes` promise map: concurrent callers (e.g. a git push
+/// and the background token validator) share one refresh so rotated refresh
+/// tokens aren't lost to an overwrite.
+struct Flight {
+    done: tokio::sync::Notify,
+    /// The leader's outcome, projected into cloneable pieces: the resolved
+    /// token (on the Ok path) and the error message (on the Err path). A
+    /// follower reconstructs the error as `OperationFailed` — error identity
+    /// is lost only when two concurrent resolutions of the same account BOTH
+    /// fail, and the message survives.
+    outcome: std::sync::Mutex<Option<(Option<String>, Option<String>)>>,
+}
+
+/// Process-wide flight registry, keyed `${integration_type}:${account_id}`
+/// (the frontend's `inFlightTokenRefreshes` key).
+static IN_FLIGHT: once_cell::sync::Lazy<
+    std::sync::Mutex<std::collections::HashMap<String, Arc<Flight>>>,
+> = once_cell::sync::Lazy::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+
+/// Deregisters the flight and wakes waiters when the leader finishes — or
+/// dies (a panic inside the resolution), so followers re-resolve locally
+/// instead of blocking forever.
+struct FlightGuard<'a> {
+    key: &'a str,
+    flight: Arc<Flight>,
+}
+
+impl Drop for FlightGuard<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut flights) = IN_FLIGHT.lock() {
+            flights.remove(self.key);
+        }
+        self.flight.done.notify_waiters();
+    }
+}
+
+/// [`resolve_account_token_with`] with per-account single-flight.
+async fn resolve_account_token_with_flight<F, Fut>(
+    integration_type: &str,
+    account_id: &str,
+    instance_url: Option<&str>,
+    now_ms: i64,
+    read: &(dyn Fn(&str) -> Result<Option<String>> + Send + Sync),
+    write: &(dyn Fn(&str, &str) -> Result<()> + Send + Sync),
+    refresh: F,
+) -> Result<Option<String>>
+where
+    F: FnOnce(RefreshRequest) -> Fut + Send,
+    Fut: std::future::Future<Output = Result<OAuthTokenResponse>> + Send,
+{
+    let flight_key = format!("{integration_type}:{account_id}");
+
+    let existing: Option<Arc<Flight>> = {
+        let flights = IN_FLIGHT.lock().expect("IN_FLIGHT poisoned");
+        flights.get(&flight_key).cloned()
+    };
+
+    if let Some(leader) = existing {
+        // Follower: read the leader's outcome when it lands.
+        if let Some((token, err)) = leader.outcome.lock().expect("outcome poisoned").clone() {
+            return match err {
+                Some(message) => Err(GitCraftError::OperationFailed(message)),
+                None => Ok(token),
+            };
+        }
+        leader.done.notified().await;
+        if let Some((token, err)) = leader.outcome.lock().expect("outcome poisoned").clone() {
+            return match err {
+                Some(message) => Err(GitCraftError::OperationFailed(message)),
+                None => Ok(token),
+            };
+        }
+        // Woken with no outcome: the leader died without storing one.
+        // Re-resolve locally (the bundle is either still expiring — a second
+        // refresh attempt — or was rotated by someone else).
+        return resolve_account_token_with(
+            integration_type,
+            account_id,
+            instance_url,
+            now_ms,
+            read,
+            write,
+            refresh,
+        )
+        .await;
+    }
+
+    // Leader: register the flight, resolve, project the outcome, hand off.
+    let flight = Arc::new(Flight {
+        done: tokio::sync::Notify::new(),
+        outcome: std::sync::Mutex::new(None),
+    });
+    IN_FLIGHT
+        .lock()
+        .expect("IN_FLIGHT poisoned")
+        .insert(flight_key.clone(), flight.clone());
+    let guard = FlightGuard {
+        key: &flight_key,
+        flight: flight.clone(),
+    };
+
+    let result =
+        resolve_account_token_with(integration_type, account_id, instance_url, now_ms, read, write, refresh).await;
+
+    let projection = match &result {
+        Ok(token) => (token.clone(), None),
+        Err(error) => (None, Some(error.to_string())),
+    };
+    *flight.outcome.lock().expect("outcome poisoned") = Some(projection);
+    drop(guard); // deregisters + wakes waiters (panic-safe)
+
+    result
+}
+
 /// Public entry: resolve a stored account token, refreshing an expiring OAuth
 /// bundle transparently.
 ///
@@ -250,7 +391,7 @@ pub(crate) async fn resolve_account_token(
         return Ok(None);
     };
 
-    resolve_account_token_with(
+    resolve_account_token_with_flight(
         integration_type,
         account_id,
         instance_url,
@@ -274,8 +415,8 @@ pub(crate) async fn resolve_account_token(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::RefCell;
     use std::collections::HashMap;
+    use std::sync::{Arc, Mutex as StdMutex};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     const NOW: i64 = 1_000_000_000_000;
@@ -307,8 +448,8 @@ mod tests {
     // 1. No stored credential at all.
     #[tokio::test]
     async fn account_absent_returns_none() {
-        let entries: RefCell<HashMap<String, String>> = RefCell::new(HashMap::new());
-        let writes: RefCell<Vec<(String, String)>> = RefCell::new(Vec::new());
+        let entries: StdMutex<HashMap<String, String>> = StdMutex::new(HashMap::new());
+        let writes: StdMutex<Vec<(String, String)>> = StdMutex::new(Vec::new());
         let calls = AtomicUsize::new(0);
 
         let result = resolve_account_token_with(
@@ -316,9 +457,9 @@ mod tests {
             "acct1",
             None,
             NOW,
-            &|key| Ok(entries.borrow().get(key).cloned()),
+            &|key| Ok(entries.lock().unwrap().get(key).cloned()),
             &|key, value| {
-                writes.borrow_mut().push((key.to_string(), value.to_string()));
+                writes.lock().unwrap().push((key.to_string(), value.to_string()));
                 Ok(())
             },
             |_req| {
@@ -330,13 +471,13 @@ mod tests {
 
         assert!(matches!(result, Ok(None)));
         assert_eq!(calls.load(Ordering::SeqCst), 0);
-        assert!(writes.borrow().is_empty());
+        assert!(writes.lock().unwrap().is_empty());
     }
 
     // 2. PAT account: plain stored token, no bundle.
     #[tokio::test]
     async fn pat_token_returned_unchanged() {
-        let entries: RefCell<HashMap<String, String>> = RefCell::new(HashMap::from([(
+        let entries: StdMutex<HashMap<String, String>> = StdMutex::new(HashMap::from([(
             "github_token_acct1".to_string(),
             "ghp_plain".to_string(),
         )]));
@@ -347,7 +488,7 @@ mod tests {
             "acct1",
             None,
             NOW,
-            &|key| Ok(entries.borrow().get(key).cloned()),
+            &|key| Ok(entries.lock().unwrap().get(key).cloned()),
             &|_, _| Ok(()),
             |_req| {
                 calls.fetch_add(1, Ordering::SeqCst);
@@ -363,7 +504,7 @@ mod tests {
     // 3. Bundle without expiresAt is treated as valid.
     #[tokio::test]
     async fn bundle_without_expiry_is_valid() {
-        let entries: RefCell<HashMap<String, String>> = RefCell::new(HashMap::from([
+        let entries: StdMutex<HashMap<String, String>> = StdMutex::new(HashMap::from([
             (
                 "github_token_acct1_oauth".to_string(),
                 bundle_json("at", Some("rt"), None),
@@ -377,7 +518,7 @@ mod tests {
             "acct1",
             None,
             NOW,
-            &|key| Ok(entries.borrow().get(key).cloned()),
+            &|key| Ok(entries.lock().unwrap().get(key).cloned()),
             &|_, _| Ok(()),
             |_req| {
                 calls.fetch_add(1, Ordering::SeqCst);
@@ -393,7 +534,7 @@ mod tests {
     // 4. Bundle expiring beyond the 5-minute window: stored token, no refresh.
     #[tokio::test]
     async fn bundle_not_expiring_uses_stored() {
-        let entries: RefCell<HashMap<String, String>> = RefCell::new(HashMap::from([
+        let entries: StdMutex<HashMap<String, String>> = StdMutex::new(HashMap::from([
             (
                 "github_token_acct1_oauth".to_string(),
                 bundle_json("at", Some("rt"), Some(NOW + 3_600_000)),
@@ -407,7 +548,7 @@ mod tests {
             "acct1",
             None,
             NOW,
-            &|key| Ok(entries.borrow().get(key).cloned()),
+            &|key| Ok(entries.lock().unwrap().get(key).cloned()),
             &|_, _| Ok(()),
             |_req| {
                 calls.fetch_add(1, Ordering::SeqCst);
@@ -424,23 +565,23 @@ mod tests {
     //    persist both keys (access token + full bundle).
     #[tokio::test]
     async fn bundle_expiring_within_window_refreshes() {
-        let entries: RefCell<HashMap<String, String>> = RefCell::new(HashMap::from([
+        let entries: StdMutex<HashMap<String, String>> = StdMutex::new(HashMap::from([
             (
                 "github_token_acct1_oauth".to_string(),
                 bundle_json("at", Some("rt1"), Some(NOW + 60_000)),
             ),
             ("github_token_acct1".to_string(), "at".to_string()),
         ]));
-        let writes: RefCell<Vec<(String, String)>> = RefCell::new(Vec::new());
+        let writes: StdMutex<Vec<(String, String)>> = StdMutex::new(Vec::new());
 
         let result = resolve_account_token_with(
             "github",
             "acct1",
             None,
             NOW,
-            &|key| Ok(entries.borrow().get(key).cloned()),
+            &|key| Ok(entries.lock().unwrap().get(key).cloned()),
             &|key, value| {
-                writes.borrow_mut().push((key.to_string(), value.to_string()));
+                writes.lock().unwrap().push((key.to_string(), value.to_string()));
                 Ok(())
             },
             |req| {
@@ -457,7 +598,7 @@ mod tests {
 
         assert_eq!(result.unwrap().as_deref(), Some("at2"));
 
-        let writes = writes.borrow();
+        let writes = writes.lock().unwrap();
         let main = writes
             .iter()
             .find(|(key, _)| key == "github_token_acct1")
@@ -478,20 +619,20 @@ mod tests {
     // 5b. Provider that does not rotate: the previous refresh token is kept.
     #[tokio::test]
     async fn refresh_without_new_token_keeps_previous() {
-        let entries: RefCell<HashMap<String, String>> = RefCell::new(HashMap::from([(
+        let entries: StdMutex<HashMap<String, String>> = StdMutex::new(HashMap::from([(
             "github_token_acct1_oauth".to_string(),
             bundle_json("at", Some("rt1"), Some(NOW + 60_000)),
         )]));
-        let writes: RefCell<Vec<(String, String)>> = RefCell::new(Vec::new());
+        let writes: StdMutex<Vec<(String, String)>> = StdMutex::new(Vec::new());
 
         let result = resolve_account_token_with(
             "github",
             "acct1",
             None,
             NOW,
-            &|key| Ok(entries.borrow().get(key).cloned()),
+            &|key| Ok(entries.lock().unwrap().get(key).cloned()),
             &|key, value| {
-                writes.borrow_mut().push((key.to_string(), value.to_string()));
+                writes.lock().unwrap().push((key.to_string(), value.to_string()));
                 Ok(())
             },
             |_req| {
@@ -503,7 +644,7 @@ mod tests {
 
         assert_eq!(result.unwrap().as_deref(), Some("at2"));
         let oauth = writes
-            .borrow()
+            .lock().unwrap()
             .iter()
             .find(|(key, _)| key == "github_token_acct1_oauth")
             .map(|(_, value)| value.clone())
@@ -516,7 +657,7 @@ mod tests {
     // 6. Expiring but no refresh token: stored access token, no refresh call.
     #[tokio::test]
     async fn bundle_expiring_no_refresh_token_returns_stored() {
-        let entries: RefCell<HashMap<String, String>> = RefCell::new(HashMap::from([(
+        let entries: StdMutex<HashMap<String, String>> = StdMutex::new(HashMap::from([(
             "github_token_acct1_oauth".to_string(),
             bundle_json("at", None, Some(NOW + 60_000)),
         )]));
@@ -527,7 +668,7 @@ mod tests {
             "acct1",
             None,
             NOW,
-            &|key| Ok(entries.borrow().get(key).cloned()),
+            &|key| Ok(entries.lock().unwrap().get(key).cloned()),
             &|_, _| Ok(()),
             |_req| {
                 calls.fetch_add(1, Ordering::SeqCst);
@@ -544,7 +685,7 @@ mod tests {
     //    without reading the keyring at all.
     #[tokio::test]
     async fn unknown_integration_type_returns_none() {
-        let entries: RefCell<HashMap<String, String>> = RefCell::new(HashMap::from([(
+        let entries: StdMutex<HashMap<String, String>> = StdMutex::new(HashMap::from([(
             "oidc_token_acct1".to_string(),
             "id-token-ish".to_string(),
         )]));
@@ -557,7 +698,7 @@ mod tests {
             NOW,
             &|key| {
                 reads.fetch_add(1, Ordering::SeqCst);
-                Ok(entries.borrow().get(key).cloned())
+                Ok(entries.lock().unwrap().get(key).cloned())
             },
             &|_, _| Ok(()),
             |_req| std::future::ready(Ok(token_response("at2", None, None))),
@@ -572,7 +713,7 @@ mod tests {
     //    so the plain main-key token is returned.
     #[tokio::test]
     async fn bundle_unparseable_treated_as_absent() {
-        let entries: RefCell<HashMap<String, String>> = RefCell::new(HashMap::from([
+        let entries: StdMutex<HashMap<String, String>> = StdMutex::new(HashMap::from([
             (
                 "github_token_acct1_oauth".to_string(),
                 "not json{".to_string(),
@@ -585,7 +726,7 @@ mod tests {
             "acct1",
             None,
             NOW,
-            &|key| Ok(entries.borrow().get(key).cloned()),
+            &|key| Ok(entries.lock().unwrap().get(key).cloned()),
             &|_, _| Ok(()),
             |_req| std::future::ready(Ok(token_response("at2", None, None))),
         )
@@ -598,23 +739,23 @@ mod tests {
     //    stored access token — it never hard-fails the operation.
     #[tokio::test]
     async fn refresh_failure_falls_back_to_stored() {
-        let entries: RefCell<HashMap<String, String>> = RefCell::new(HashMap::from([
+        let entries: StdMutex<HashMap<String, String>> = StdMutex::new(HashMap::from([
             (
                 "github_token_acct1_oauth".to_string(),
                 bundle_json("at", Some("rt1"), Some(NOW + 60_000)),
             ),
             ("github_token_acct1".to_string(), "at".to_string()),
         ]));
-        let writes: RefCell<Vec<(String, String)>> = RefCell::new(Vec::new());
+        let writes: StdMutex<Vec<(String, String)>> = StdMutex::new(Vec::new());
 
         let result = resolve_account_token_with(
             "github",
             "acct1",
             None,
             NOW,
-            &|key| Ok(entries.borrow().get(key).cloned()),
+            &|key| Ok(entries.lock().unwrap().get(key).cloned()),
             &|key, value| {
-                writes.borrow_mut().push((key.to_string(), value.to_string()));
+                writes.lock().unwrap().push((key.to_string(), value.to_string()));
                 Ok(())
             },
             |_req| {
@@ -626,7 +767,227 @@ mod tests {
         .await;
 
         assert_eq!(result.unwrap().as_deref(), Some("at"));
-        assert!(writes.borrow().is_empty());
+        assert!(writes.lock().unwrap().is_empty());
+    }
+
+    // ==========================================================================
+    // Task 3: orchestration fidelity — change detection + single-flight
+    // ==========================================================================
+
+    // 9. The stored credential changed while the refresh was in flight (a PAT
+    //    save retired the bundle): the rotated bundle is NOT written; the
+    //    freshly-read stored token is returned.
+    #[tokio::test]
+    async fn mid_refresh_change_discards_result() {
+        let entries: StdMutex<HashMap<String, String>> = StdMutex::new(HashMap::from([
+            (
+                "github_token_acct9_oauth".to_string(),
+                bundle_json("at", Some("rt1"), Some(NOW + 60_000)),
+            ),
+            ("github_token_acct9".to_string(), "at".to_string()),
+        ]));
+        let writes: StdMutex<Vec<(String, String)>> = StdMutex::new(Vec::new());
+
+        let result = resolve_account_token_with_flight(
+            "github",
+            "acct9",
+            None,
+            NOW,
+            &|key| Ok(entries.lock().unwrap().get(key).cloned()),
+            &|key, value| {
+                writes.lock().unwrap().push((key.to_string(), value.to_string()));
+                Ok(())
+            },
+            |_req| {
+                // A PAT save (or another rotation) lands while the refresh is
+                // in flight: the stored bundle's refresh token changes.
+                entries.lock().unwrap().insert(
+                    "github_token_acct9_oauth".to_string(),
+                    bundle_json("at", Some("rt9"), Some(NOW + 60_000)),
+                );
+                std::future::ready(Ok(token_response("at2", Some("rt2"), Some(3600))))
+            },
+        )
+        .await;
+
+        assert_eq!(result.unwrap().as_deref(), Some("at"));
+        assert!(writes.lock().unwrap().is_empty());
+    }
+
+    // 9b. The bundle was DELETED mid-refresh (deleteToken): same discard path,
+    //     the main-key token is returned.
+    #[tokio::test]
+    async fn mid_refresh_deletion_discards_result() {
+        let entries: StdMutex<HashMap<String, String>> = StdMutex::new(HashMap::from([
+            (
+                "github_token_acct9b_oauth".to_string(),
+                bundle_json("at", Some("rt1"), Some(NOW + 60_000)),
+            ),
+            ("github_token_acct9b".to_string(), "at".to_string()),
+        ]));
+        let writes: StdMutex<Vec<(String, String)>> = StdMutex::new(Vec::new());
+
+        let result = resolve_account_token_with_flight(
+            "github",
+            "acct9b",
+            None,
+            NOW,
+            &|key| Ok(entries.lock().unwrap().get(key).cloned()),
+            &|key, value| {
+                writes.lock().unwrap().push((key.to_string(), value.to_string()));
+                Ok(())
+            },
+            |_req| {
+                entries.lock().unwrap().remove("github_token_acct9b_oauth");
+                std::future::ready(Ok(token_response("at2", Some("rt2"), Some(3600))))
+            },
+        )
+        .await;
+
+        assert_eq!(result.unwrap().as_deref(), Some("at"));
+        assert!(writes.lock().unwrap().is_empty());
+    }
+
+    // 11. Two concurrent resolutions of the SAME account share one refresh
+    //     (single-flight, mirrors the frontend inFlightTokenRefreshes map):
+    //     the refresh stub is invoked exactly once and both callers get the
+    //     rotated token.
+    #[tokio::test]
+    async fn single_flight_same_account() {
+        let entries = Arc::new(StdMutex::new(HashMap::from([(
+            "github_token_acct11_oauth".to_string(),
+            bundle_json("at", Some("rt1"), Some(NOW + 60_000)),
+        )])));
+        let writes: Arc<StdMutex<Vec<(String, String)>>> = Arc::new(StdMutex::new(Vec::new()));
+        let arrived = Arc::new(tokio::sync::Notify::new());
+        let release = Arc::new(tokio::sync::Notify::new());
+        let calls = Arc::new(AtomicUsize::new(0));
+
+        let t1 = {
+            let (entries, writes, arrived, release, calls) = (
+                entries.clone(),
+                writes.clone(),
+                arrived.clone(),
+                release.clone(),
+                calls.clone(),
+            );
+            tokio::spawn(async move {
+                resolve_gated("acct11", entries, writes, arrived, release, calls).await
+            })
+        };
+
+        // t1 reaches the (gated) refresh and holds the flight.
+        arrived.notified().await;
+
+        let t2 = {
+            let (entries, writes, arrived, release, calls) = (
+                entries.clone(),
+                writes.clone(),
+                arrived.clone(),
+                release.clone(),
+                calls.clone(),
+            );
+            tokio::spawn(async move {
+                resolve_gated("acct11", entries, writes, arrived, release, calls).await
+            })
+        };
+        // Give t2 one poll so it joins the flight before the gate opens.
+        tokio::task::yield_now().await;
+
+        release.notify_waiters();
+
+        let r1 = t1.await.unwrap();
+        let r2 = t2.await.unwrap();
+        assert_eq!(r1.unwrap().as_deref(), Some("at2"));
+        assert_eq!(r2.unwrap().as_deref(), Some("at2"));
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+    }
+
+    // 12. Two DIFFERENT accounts resolve independently (two refreshes).
+    #[tokio::test]
+    async fn single_flight_different_accounts_independent() {
+        let entries = Arc::new(StdMutex::new(HashMap::from([
+            (
+                "github_token_acct12a_oauth".to_string(),
+                bundle_json("at1", Some("rt1"), Some(NOW + 60_000)),
+            ),
+            (
+                "github_token_acct12b_oauth".to_string(),
+                bundle_json("at2", Some("rt2"), Some(NOW + 60_000)),
+            ),
+        ])));
+        let calls = Arc::new(AtomicUsize::new(0));
+
+        let t1 = {
+            let (entries, calls) = (entries.clone(), calls.clone());
+            tokio::spawn(async move { resolve_plain("acct12a", entries, calls).await })
+        };
+        let t2 = {
+            let (entries, calls) = (entries.clone(), calls.clone());
+            tokio::spawn(async move { resolve_plain("acct12b", entries, calls).await })
+        };
+
+        let r1 = t1.await.unwrap();
+        let r2 = t2.await.unwrap();
+        assert_eq!(r1.unwrap().as_deref(), Some("fresh1"));
+        assert_eq!(r2.unwrap().as_deref(), Some("fresh2"));
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+    }
+
+    /// Shared resolution for the single-flight tests: gated refresh (the stub
+    /// signals `arrived` and blocks on `release`).
+    async fn resolve_gated(
+        account_id: &str,
+        entries: Arc<StdMutex<HashMap<String, String>>>,
+        writes: Arc<StdMutex<Vec<(String, String)>>>,
+        arrived: Arc<tokio::sync::Notify>,
+        release: Arc<tokio::sync::Notify>,
+        calls: Arc<AtomicUsize>,
+    ) -> Result<Option<String>> {
+        resolve_account_token_with_flight(
+            "github",
+            account_id,
+            None,
+            NOW,
+            &move |key| Ok(entries.lock().unwrap().get(key).cloned()),
+            &move |key, value| {
+                writes.lock().unwrap().push((key.to_string(), value.to_string()));
+                Ok(())
+            },
+            move |_req| {
+                calls.fetch_add(1, Ordering::SeqCst);
+                let arrived = arrived.clone();
+                let release = release.clone();
+                async move {
+                    arrived.notify_waiters();
+                    release.notified().await;
+                    Ok(token_response("at2", Some("rt2"), Some(3600)))
+                }
+            },
+        )
+        .await
+    }
+
+    /// Ungated resolution for the independence test.
+    async fn resolve_plain(
+        account_id: &str,
+        entries: Arc<StdMutex<HashMap<String, String>>>,
+        calls: Arc<AtomicUsize>,
+    ) -> Result<Option<String>> {
+        resolve_account_token_with_flight(
+            "github",
+            account_id,
+            None,
+            NOW,
+            &move |key| Ok(entries.lock().unwrap().get(key).cloned()),
+            &|_, _| Ok(()),
+            move |req| {
+                calls.fetch_add(1, Ordering::SeqCst);
+                let fresh = if req.refresh_token == "rt1" { "fresh1" } else { "fresh2" };
+                std::future::ready(Ok(token_response(fresh, None, None)))
+            },
+        )
+        .await
     }
 }
 
