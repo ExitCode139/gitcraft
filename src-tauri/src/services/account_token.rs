@@ -358,7 +358,15 @@ struct FlightGuard<'a> {
 impl Drop for FlightGuard<'_> {
     fn drop(&mut self) {
         if let Ok(mut flights) = IN_FLIGHT.lock() {
-            flights.remove(self.key);
+            // Remove only THIS guard's entry: a racing registration can have
+            // replaced ours in the map, and a blind remove-by-key would erase
+            // that survivor while it is still in flight.
+            if flights
+                .get(self.key)
+                .is_some_and(|current| Arc::ptr_eq(current, &self.flight))
+            {
+                flights.remove(self.key);
+            }
         }
         self.flight.done.notify_waiters();
     }
@@ -380,21 +388,34 @@ where
 {
     let flight_key = format!("{integration_type}:{account_id}");
 
-    let existing: Option<Arc<Flight>> = {
-        let flights = IN_FLIGHT.lock().expect("IN_FLIGHT poisoned");
-        flights.get(&flight_key).cloned()
+    // Check + insert under ONE lock hold. A get and a later insert in two
+    // separate holds let two concurrent resolutions both miss and both become
+    // leaders: both refresh the same (rotating) refresh token, and the last
+    // write-back discards the other's rotation.
+    let (flight, is_leader) = {
+        let mut flights = IN_FLIGHT.lock().expect("IN_FLIGHT poisoned");
+        if let Some(existing) = flights.get(&flight_key) {
+            (existing.clone(), false)
+        } else {
+            let flight = Arc::new(Flight {
+                done: tokio::sync::Notify::new(),
+                outcome: std::sync::Mutex::new(None),
+            });
+            flights.insert(flight_key.clone(), flight.clone());
+            (flight, true)
+        }
     };
 
-    if let Some(leader) = existing {
+    if !is_leader {
         // Follower: read the leader's outcome when it lands.
-        if let Some((token, err)) = leader.outcome.lock().expect("outcome poisoned").clone() {
+        if let Some((token, err)) = flight.outcome.lock().expect("outcome poisoned").clone() {
             return match err {
                 Some(message) => Err(GitCraftError::OperationFailed(message)),
                 None => Ok(token),
             };
         }
-        leader.done.notified().await;
-        if let Some((token, err)) = leader.outcome.lock().expect("outcome poisoned").clone() {
+        flight.done.notified().await;
+        if let Some((token, err)) = flight.outcome.lock().expect("outcome poisoned").clone() {
             return match err {
                 Some(message) => Err(GitCraftError::OperationFailed(message)),
                 None => Ok(token),
@@ -415,15 +436,7 @@ where
         .await;
     }
 
-    // Leader: register the flight, resolve, project the outcome, hand off.
-    let flight = Arc::new(Flight {
-        done: tokio::sync::Notify::new(),
-        outcome: std::sync::Mutex::new(None),
-    });
-    IN_FLIGHT
-        .lock()
-        .expect("IN_FLIGHT poisoned")
-        .insert(flight_key.clone(), flight.clone());
+    // Leader: resolve, project the outcome, hand off.
     let guard = FlightGuard {
         key: &flight_key,
         flight: flight.clone(),
@@ -1218,6 +1231,98 @@ mod tests {
         assert_eq!(r1.unwrap().as_deref(), Some("fresh1"));
         assert_eq!(r2.unwrap().as_deref(), Some("fresh2"));
         assert_eq!(calls.load(Ordering::SeqCst), 2);
+    }
+
+    // 13. A burst of concurrent resolutions of the SAME account behind a
+    //     start barrier elects exactly ONE leader: the flight check and the
+    //     insert must happen under a single lock hold, so no task can slip
+    //     between a get and an insert and double-refresh the account (a
+    //     double rotation that can orphan one rotated refresh token).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn concurrent_burst_elects_one_leader() {
+        const TASKS: usize = 32;
+        let entries = Arc::new(StdMutex::new(HashMap::from([(
+            "github_token_acct13_oauth".to_string(),
+            bundle_json("at", Some("rt1"), Some(NOW + 60_000)),
+        )])));
+        let writes: Arc<StdMutex<Vec<(String, String)>>> = Arc::new(StdMutex::new(Vec::new()));
+        let arrived = Arc::new(tokio::sync::Notify::new());
+        let release = Arc::new(tokio::sync::Notify::new());
+        let calls = Arc::new(AtomicUsize::new(0));
+        let start = Arc::new(tokio::sync::Barrier::new(TASKS));
+
+        let mut tasks = Vec::new();
+        for _ in 0..TASKS {
+            let (entries, writes, arrived, release, calls, start) = (
+                entries.clone(),
+                writes.clone(),
+                arrived.clone(),
+                release.clone(),
+                calls.clone(),
+                start.clone(),
+            );
+            tasks.push(tokio::spawn(async move {
+                start.wait().await;
+                resolve_gated("acct13", entries, writes, arrived, release, calls).await
+            }));
+        }
+
+        // The winning leader reaches the (gated) refresh and holds the flight
+        // for the whole burst; every task has cleared the barrier by then.
+        arrived.notified().await;
+        // Give the stragglers a poll each so they all hit the registry while
+        // the flight is still up.
+        tokio::task::yield_now().await;
+        tokio::task::yield_now().await;
+
+        release.notify_waiters();
+
+        for task in tasks {
+            let result = task.await.unwrap();
+            assert_eq!(result.unwrap().as_deref(), Some("at2"));
+        }
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+    }
+
+    // 14. FlightGuard::drop removes only its OWN map entry: a racing leader
+    //     may have replaced ours in the registry, and a blind remove-by-key
+    //     would erase that survivor while it is still in flight.
+    #[test]
+    fn flight_guard_removes_only_its_own_entry() {
+        let key = "github:guard-identity-14";
+        let first = Arc::new(Flight {
+            done: tokio::sync::Notify::new(),
+            outcome: std::sync::Mutex::new(None),
+        });
+        let second = Arc::new(Flight {
+            done: tokio::sync::Notify::new(),
+            outcome: std::sync::Mutex::new(None),
+        });
+        IN_FLIGHT
+            .lock()
+            .expect("IN_FLIGHT poisoned")
+            .insert(key.to_string(), first.clone());
+        {
+            let _guard = FlightGuard {
+                key,
+                flight: first.clone(),
+            };
+            // A second registration replaces ours while the guard is live.
+            IN_FLIGHT
+                .lock()
+                .expect("IN_FLIGHT poisoned")
+                .insert(key.to_string(), second.clone());
+        }
+        let flights = IN_FLIGHT.lock().expect("IN_FLIGHT poisoned");
+        assert!(
+            Arc::ptr_eq(
+                flights.get(key).expect("surviving flight erased by a foreign guard"),
+                &second
+            ),
+            "dropping the first guard erased the entry a later leader registered"
+        );
+        drop(flights);
+        IN_FLIGHT.lock().expect("IN_FLIGHT poisoned").remove(key);
     }
 
     /// Shared resolution for the single-flight tests: gated refresh (the stub
