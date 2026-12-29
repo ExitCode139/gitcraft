@@ -11,6 +11,96 @@ use tracing::{debug, error, info};
 
 const AZURE_DEVOPS_API_VERSION: &str = "7.1";
 
+// =============================================================================
+// ADO git-credential sync (backend-side; D1b)
+// =============================================================================
+
+/// Last `${org}::${token}` written to the keyring ADO git credential (dedup,
+/// mirrors the frontend's `lastSyncedAdoGitCredKey`). Cleared on ANY
+/// `delete_keyring_token` call — conservative, and it covers the disconnect
+/// reset the frontend's `resetAdoGitCredentialSyncCache` used to do.
+static LAST_SYNCED_ADO_GIT_CRED_KEY: once_cell::sync::Lazy<std::sync::Mutex<Option<String>>> =
+    once_cell::sync::Lazy::new(|| std::sync::Mutex::new(None));
+
+/// Reset the ADO git-credential sync dedup cache (called from
+/// `delete_keyring_token`: a delete may have retired the synced token).
+pub(crate) fn reset_ado_git_credential_sync_cache() {
+    *LAST_SYNCED_ADO_GIT_CRED_KEY
+        .lock()
+        .expect("LAST_SYNCED_ADO_GIT_CRED_KEY poisoned") = None;
+}
+
+/// Write the ADO git credentials for both hosts, deduped on `${org}::${token}`.
+/// Best effort: a write failure is logged, never propagated (mirrors
+/// `storeGitCredentials` never throwing); the cache updates only when BOTH
+/// writes succeed. Returns whether the writes happened.
+fn sync_ado_git_credentials_resolved(
+    organization: &str,
+    token: &str,
+    store: &dyn Fn(&str, &str, &str) -> std::result::Result<(), String>,
+) -> bool {
+    let key = format!("{organization}::{token}");
+    if LAST_SYNCED_ADO_GIT_CRED_KEY
+        .lock()
+        .expect("LAST_SYNCED_ADO_GIT_CRED_KEY poisoned")
+        .as_deref()
+        == Some(key.as_str())
+    {
+        return false;
+    }
+
+    let first = store("https://dev.azure.com", "pat", token);
+    let second = store(&format!("https://{organization}.visualstudio.com"), "pat", token);
+
+    let mut ok = true;
+    if let Err(e) = first {
+        error!("ADO git-credential sync: dev.azure.com write failed: {e}");
+        ok = false;
+    }
+    if let Err(e) = second {
+        error!(
+            "ADO git-credential sync: {organization}.visualstudio.com write failed: {e}"
+        );
+        ok = false;
+    }
+    if ok {
+        *LAST_SYNCED_ADO_GIT_CRED_KEY
+            .lock()
+            .expect("LAST_SYNCED_ADO_GIT_CRED_KEY poisoned") = Some(key);
+    }
+    ok
+}
+
+/// Sync the Azure DevOps git credentials (dev.azure.com + {org}.visualstudio.com)
+/// into the OS keyring so external git CLI operations authenticate with the
+/// account's current token.
+///
+/// Backend-side replacement for the frontend `syncAdoGitCredentials`: the
+/// renderer no longer holds the token to hand over, so the resolver runs here
+/// (bundle-aware — the sync writes the POST-REFRESH token).
+#[command]
+pub async fn sync_ado_git_credentials(
+    organization: String,
+    account_id: Option<String>,
+) -> Result<()> {
+    let token = crate::services::account_token::resolve_account_token(
+        "azure-devops",
+        account_id.as_deref(),
+        None,
+        None,
+    )
+    .await?;
+    let Some(token) = token else {
+        debug!("ADO git-credential sync: no stored credential for the account");
+        return Ok(());
+    };
+    sync_ado_git_credentials_resolved(&organization, &token, &|url, username, password| {
+        crate::services::credentials_service::store_credentials(url, username, password)
+            .map_err(|e| e.to_string())
+    });
+    Ok(())
+}
+
 /// Helper to resolve token from parameter
 /// Returns an error if no token is provided
 fn resolve_ado_token(token: Option<String>) -> Result<String> {
@@ -2001,6 +2091,129 @@ mod tests {
     use super::*;
     use crate::services::security::test_support::no_policy;
     use base64::engine::general_purpose::STANDARD as BASE64;
+
+    // ==========================================================================
+    // Task 5: sync_ado_git_credentials — resolve-then-sync, dedup, reset
+    // ==========================================================================
+
+    // The dedup cache is process-static and `reset` is global, so these tests
+    // serialize on a shared lock (each would otherwise stomp another's state).
+    static SYNC_TEST_LOCK: once_cell::sync::Lazy<std::sync::Mutex<()>> =
+        once_cell::sync::Lazy::new(|| std::sync::Mutex::new(()));
+
+    #[test]
+    fn sync_writes_both_hosts() {
+        let _guard = SYNC_TEST_LOCK.lock().unwrap();
+        reset_ado_git_credential_sync_cache();
+        let writes: std::sync::Mutex<Vec<(String, String, String)>> =
+            std::sync::Mutex::new(Vec::new());
+        let wrote = sync_ado_git_credentials_resolved("org-a", "tok", &|url, user, pass| {
+            writes
+                .lock()
+                .unwrap()
+                .push((url.to_string(), user.to_string(), pass.to_string()));
+            Ok(())
+        });
+        assert!(wrote);
+        assert_eq!(
+            *writes.lock().unwrap(),
+            vec![
+                (
+                    "https://dev.azure.com".to_string(),
+                    "pat".to_string(),
+                    "tok".to_string()
+                ),
+                (
+                    "https://org-a.visualstudio.com".to_string(),
+                    "pat".to_string(),
+                    "tok".to_string()
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn sync_dedups_same_token() {
+        let _guard = SYNC_TEST_LOCK.lock().unwrap();
+        reset_ado_git_credential_sync_cache();
+        let writes: std::sync::Mutex<Vec<(String, String, String)>> =
+            std::sync::Mutex::new(Vec::new());
+        let store = |url: &str, user: &str, pass: &str| {
+            writes
+                .lock()
+                .unwrap()
+                .push((url.to_string(), user.to_string(), pass.to_string()));
+            Ok(())
+        };
+        assert!(sync_ado_git_credentials_resolved("org-b", "tok", &store));
+        assert!(!sync_ado_git_credentials_resolved("org-b", "tok", &store));
+        assert_eq!(writes.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn sync_writes_again_when_token_changes() {
+        let _guard = SYNC_TEST_LOCK.lock().unwrap();
+        reset_ado_git_credential_sync_cache();
+        let writes: std::sync::Mutex<Vec<(String, String, String)>> =
+            std::sync::Mutex::new(Vec::new());
+        let store = |url: &str, user: &str, pass: &str| {
+            writes
+                .lock()
+                .unwrap()
+                .push((url.to_string(), user.to_string(), pass.to_string()));
+            Ok(())
+        };
+        assert!(sync_ado_git_credentials_resolved("org-c", "tok1", &store));
+        assert!(sync_ado_git_credentials_resolved("org-c", "tok2", &store));
+        assert_eq!(writes.lock().unwrap().len(), 4);
+    }
+
+    #[test]
+    fn sync_cache_updated_only_when_both_succeed() {
+        let _guard = SYNC_TEST_LOCK.lock().unwrap();
+        reset_ado_git_credential_sync_cache();
+        let writes: std::sync::Mutex<Vec<(String, String, String)>> =
+            std::sync::Mutex::new(Vec::new());
+        let failing_store = |url: &str, user: &str, pass: &str| {
+            writes
+                .lock()
+                .unwrap()
+                .push((url.to_string(), user.to_string(), pass.to_string()));
+            if url.contains("visualstudio.com") {
+                Err("keyring write failed".to_string())
+            } else {
+                Ok(())
+            }
+        };
+        // First sync: the second write fails -> no cache update.
+        assert!(!sync_ado_git_credentials_resolved("org-d", "tok", &failing_store));
+        // Same token again: the cache was not updated, so it writes again.
+        assert!(!sync_ado_git_credentials_resolved("org-d", "tok", &failing_store));
+        assert_eq!(writes.lock().unwrap().len(), 4);
+    }
+
+    #[test]
+    fn sync_reset_clears_the_dedup_cache() {
+        let _guard = SYNC_TEST_LOCK.lock().unwrap();
+        reset_ado_git_credential_sync_cache();
+        let writes: std::sync::Mutex<Vec<(String, String, String)>> =
+            std::sync::Mutex::new(Vec::new());
+        let store = |url: &str, user: &str, pass: &str| {
+            writes
+                .lock()
+                .unwrap()
+                .push((url.to_string(), user.to_string(), pass.to_string()));
+            Ok(())
+        };
+        assert!(sync_ado_git_credentials_resolved("org-e", "tok", &store));
+        assert!(!sync_ado_git_credentials_resolved("org-e", "tok", &store));
+        reset_ado_git_credential_sync_cache();
+        // After the reset (a disconnect deletes the keyring entry) the same
+        // token writes again.
+        assert!(sync_ado_git_credentials_resolved("org-e", "tok", &store));
+        assert_eq!(writes.lock().unwrap().len(), 4);
+    }
+
     #[test]
     fn update_ado_pr_body_qualifies_the_target_ref() {
         let body = build_update_ado_pr_body(&UpdateAdoPullRequestInput {

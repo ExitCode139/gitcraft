@@ -693,6 +693,7 @@ pub fn run() {
             // Azure DevOps integration
             commands::azure_devops::check_ado_connection,
             commands::azure_devops::detect_ado_repo,
+            commands::azure_devops::sync_ado_git_credentials,
             commands::azure_devops::list_ado_pull_requests,
             commands::azure_devops::get_ado_pull_request,
             commands::azure_devops::create_ado_pull_request,

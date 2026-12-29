@@ -1285,6 +1285,10 @@ pub async fn get_keyring_token(key: String) -> Result<Option<String>> {
 #[command]
 pub async fn delete_keyring_token(key: String) -> Result<()> {
     remove_keyring_token(INTEGRATION_SERVICE, &key)?;
+    // Conservative reset: the ADO git-credential sync dedup cache may be
+    // holding a token this delete just retired (the frontend used to call
+    // resetAdoGitCredentialSyncCache on disconnect).
+    crate::commands::azure_devops::reset_ado_git_credential_sync_cache();
     tracing::debug!("Deleted keyring token for key: {}", key);
     Ok(())
 }
