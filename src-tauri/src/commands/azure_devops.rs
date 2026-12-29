@@ -4,6 +4,7 @@
 
 use crate::error::{GitCraftError, Result};
 use crate::models::{ProviderRepository, ProviderRepositoryPage, ProviderUserStatus};
+use crate::services::account_token::resolve_command_token;
 use crate::services::provider_http;
 use serde::{Deserialize, Serialize};
 use tauri::command;
@@ -325,9 +326,12 @@ fn ado_pr_query_params(status: Option<&str>, top: u32) -> String {
 pub async fn check_ado_connection(
     organization: String,
     token: Option<String>,
+    account_id: Option<String>,
 ) -> Result<AdoConnectionStatus> {
     debug!("Checking Azure DevOps connection for org: {}", organization);
 
+    let token =
+        resolve_command_token(token, account_id.as_deref(), "azure-devops", None, None).await?;
     // Use provided token - no fallback to file storage
     let token = match token {
         Some(t) if !t.is_empty() => {
@@ -472,7 +476,10 @@ pub async fn get_ado_pull_request(
     repository: String,
     pull_request_id: u32,
     token: Option<String>,
+    account_id: Option<String>,
 ) -> Result<AdoPullRequest> {
+    let token =
+        resolve_command_token(token, account_id.as_deref(), "azure-devops", None, None).await?;
     let token = resolve_ado_token(token)?;
 
     let url = build_api_url(
@@ -630,7 +637,10 @@ pub async fn list_ado_pull_requests(
     status: Option<String>,
     top: Option<u32>,
     token: Option<String>,
+    account_id: Option<String>,
 ) -> Result<Vec<AdoPullRequest>> {
+    let token =
+        resolve_command_token(token, account_id.as_deref(), "azure-devops", None, None).await?;
     let token = resolve_ado_token(token)?;
 
     let top = top.unwrap_or(PULL_REQUESTS_DEFAULT_TOP);
@@ -734,7 +744,10 @@ pub async fn create_ado_pull_request(
     repository: String,
     input: CreateAdoPullRequestInput,
     token: Option<String>,
+    account_id: Option<String>,
 ) -> Result<AdoPullRequest> {
+    let token =
+        resolve_command_token(token, account_id.as_deref(), "azure-devops", None, None).await?;
     let token = resolve_ado_token(token)?;
 
     let url = build_api_url(
@@ -994,8 +1007,11 @@ pub async fn get_ado_pr_comments(
     repository: String,
     pull_request_id: u32,
     token: Option<String>,
+    account_id: Option<String>,
 ) -> Result<Vec<AdoPrComment>> {
     let client = api_client()?;
+    let token =
+        resolve_command_token(token, account_id.as_deref(), "azure-devops", None, None).await?;
     let token = resolve_ado_token(token)?;
 
     // `parse_ado_url` retains percent-encoded segments, so follow the exact URL
@@ -1046,8 +1062,11 @@ pub async fn add_ado_pr_comment(
     file_path: Option<String>,
     line: Option<u32>,
     token: Option<String>,
+    account_id: Option<String>,
 ) -> Result<AdoPrComment> {
     let client = api_client()?;
+    let token =
+        resolve_command_token(token, account_id.as_deref(), "azure-devops", None, None).await?;
     let token = resolve_ado_token(token)?;
 
     let url = build_api_url(
@@ -1099,11 +1118,14 @@ pub async fn get_ado_work_items(
     project: String,
     ids: Vec<u32>,
     token: Option<String>,
+    account_id: Option<String>,
 ) -> Result<Vec<AdoWorkItem>> {
     if ids.is_empty() {
         return Ok(vec![]);
     }
 
+    let token =
+        resolve_command_token(token, account_id.as_deref(), "azure-devops", None, None).await?;
     let token = resolve_ado_token(token)?;
 
     let ids_str = ids
@@ -1250,7 +1272,10 @@ pub async fn query_ado_work_items(
     state: Option<String>,
     limit: Option<u32>,
     token: Option<String>,
+    account_id: Option<String>,
 ) -> Result<Vec<AdoWorkItem>> {
+    let token =
+        resolve_command_token(token, account_id.as_deref(), "azure-devops", None, None).await?;
     let token = resolve_ado_token(token)?;
 
     let wiql = build_work_items_wiql(state.as_deref());
@@ -1315,7 +1340,7 @@ pub async fn query_ado_work_items(
         return Ok(vec![]);
     }
 
-    get_ado_work_items(organization, project, ids, Some(token)).await
+    get_ado_work_items(organization, project, ids, Some(token), None).await
 }
 
 /// Build the JSON-Patch document Azure DevOps requires for work item creation.
@@ -1359,7 +1384,10 @@ pub async fn create_azure_devops_work_item(
     project: String,
     input: CreateAdoWorkItemInput,
     token: Option<String>,
+    account_id: Option<String>,
 ) -> Result<AdoWorkItem> {
+    let token =
+        resolve_command_token(token, account_id.as_deref(), "azure-devops", None, None).await?;
     let token = resolve_ado_token(token)?;
 
     let work_item_type = input
@@ -1535,7 +1563,10 @@ pub async fn list_ado_pipeline_runs(
     repository: String,
     top: Option<u32>,
     token: Option<String>,
+    account_id: Option<String>,
 ) -> Result<Vec<AdoPipelineRun>> {
+    let token =
+        resolve_command_token(token, account_id.as_deref(), "azure-devops", None, None).await?;
     let token = resolve_ado_token(token)?;
 
     let top = top.unwrap_or(20);
@@ -1851,7 +1882,10 @@ pub async fn list_ado_repositories(
     per_page: Option<u32>,
     page: Option<u32>,
     token: Option<String>,
+    account_id: Option<String>,
 ) -> Result<ProviderRepositoryPage> {
+    let token =
+        resolve_command_token(token, account_id.as_deref(), "azure-devops", None, None).await?;
     let token = resolve_ado_token(token)?;
     let page = page.unwrap_or(1).max(1);
 
@@ -1946,7 +1980,10 @@ pub async fn check_ado_user_exists(
     author_name: Option<String>,
     author_email: Option<String>,
     token: Option<String>,
+    account_id: Option<String>,
 ) -> Result<ProviderUserStatus> {
+    let token =
+        resolve_command_token(token, account_id.as_deref(), "azure-devops", None, None).await?;
     let token = resolve_ado_token(token)?;
     let client = api_client()?;
 
@@ -2062,7 +2099,10 @@ pub async fn update_ado_pull_request(
     pull_request_id: u32,
     input: UpdateAdoPullRequestInput,
     token: Option<String>,
+    account_id: Option<String>,
 ) -> Result<()> {
+    let token =
+        resolve_command_token(token, account_id.as_deref(), "azure-devops", None, None).await?;
     let token = resolve_ado_token(token)?;
     let url = build_api_url(
         &organization,
@@ -2354,7 +2394,7 @@ mod tests {
     #[tokio::test]
     async fn test_list_ado_repositories_no_token() {
         let _policy = no_policy();
-        let result = list_ado_repositories("myorg".to_string(), None, None, None).await;
+        let result = list_ado_repositories("myorg".to_string(), None, None, None, None).await;
         assert!(result.is_err());
     }
 
@@ -3052,6 +3092,7 @@ mod tests {
             "my-repo".to_string(),
             7,
             Some("ado-pat".to_string()),
+            None,
         )
         .await
         .expect_err("offline mode should block get_ado_pr_comments");
@@ -3066,6 +3107,7 @@ mod tests {
             None,
             None,
             Some("ado-pat".to_string()),
+            None,
         )
         .await
         .expect_err("offline mode should block add_ado_pr_comment");

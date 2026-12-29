@@ -3236,6 +3236,7 @@ mod tests {
                 Some(10),
                 Some(1),
                 Some("token".to_string()),
+                None,
             )
             .await,
             "list_ado_repositories",
@@ -3266,6 +3267,7 @@ mod tests {
                 Some(10),
                 Some(1),
                 Some("token".to_string()),
+                None,
             )
             .await,
             "list_ado_repositories",
