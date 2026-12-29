@@ -710,125 +710,6 @@ export async function findGitLabAccountForHost(host: string) {
 }
 
 /**
- * The stored token to clone `url` with. Provider coverage mirrors
- * `getRepoToken` (GitHub, Azure DevOps, GitLab) so the first clone
- * authenticates against the same connected account every later fetch, pull and
- * push will use — previously only GitHub resolved, so a private clone from a
- * connected GitLab or Azure DevOps account failed with no way forward (the
- * clone dialog has no token field to work around it with).
- *
- * There is no repository on disk yet, so the remote-based detection
- * `getRepoToken` relies on cannot run here; the URL's host is all we have —
- * unless the caller names the `account` the URL came from. The clone dialog's
- * account picker does: the repository was listed under a specific account, so
- * that account's token is used ahead of any host lookup. The host lookup
- * lands on the host's DEFAULT account, which is the wrong identity the moment
- * a second account for the same provider is connected, and a private clone
- * under the wrong identity fails as "not found".
- *
- * Bitbucket resolves here even though `getRepoToken` still cannot: the backend
- * clone splits a `bbapp:<user>:<app password>` credential back into the
- * username/password pair Bitbucket wants and sends an OAuth access token as
- * `x-token-auth`, so the one token slot carries either kind.
- */
-export async function getCloneToken(
-  url: string,
-  account?: IntegrationAccount | null,
-): Promise<string | undefined> {
-  const host = cloneUrlHost(url);
-  if (!host || !cloneUrlIsCredentialSafe(url)) return undefined;
-
-  try {
-    if (account) {
-      const { getFreshTokenForAccount } = await import("../credential.service.ts");
-      const token = await getFreshTokenForAccount(account);
-      if (token) return token;
-      // The picked account has no stored credential (or was disconnected in
-      // the meantime): fall through to the host lookup rather than clone
-      // unauthenticated when another account for the host could still work.
-    }
-
-    if (host === "github.com" || host.endsWith(".github.com")) {
-      const { getGitHubToken } = await import("./providers.ts");
-      const result = await getGitHubToken();
-      return result.success && result.data ? result.data : undefined;
-    }
-
-    if (
-      host === "dev.azure.com" ||
-      host === "ssh.dev.azure.com" ||
-      host.endsWith(".visualstudio.com")
-    ) {
-      const org = adoUrlOrganization(url, host);
-      const adoAccount = org ? await findAdoAccountForOrg(org) : undefined;
-      if (adoAccount) {
-        const { getFreshAccountToken } = await import("../credential.service.ts");
-        // Refreshes an expiring Entra OAuth token, so a long-lived session
-        // still clones with a valid credential.
-        const token = await getFreshAccountToken("azure-devops", adoAccount.id, "azure");
-        if (token) return token;
-      }
-      // Legacy single-token storage, for a user who never created an account.
-      // Deliberately not getAdoToken(): that falls back to the default account
-      // whatever its organization, which would hand another org's token over.
-      const { AzureDevOpsCredentials } = await import("../credential.service.ts");
-      const token = await AzureDevOpsCredentials.getToken();
-      return token ?? undefined;
-    }
-
-    const gitlabAccount = await findGitLabAccountForHost(host);
-    if (gitlabAccount) {
-      const { getFreshAccountToken } = await import("../credential.service.ts");
-      // Refresh-aware for the same reason the Azure DevOps branch is: a GitLab
-      // account connected by OAuth holds an access token that expires, and the
-      // stored one may already be dead. A PAT account has no OAuth bundle, so
-      // this returns its stored token unchanged.
-      const token = await getFreshAccountToken(
-        "gitlab",
-        gitlabAccount.id,
-        "gitlab",
-        gitlabAccount.config.type === "gitlab" ? gitlabAccount.config.instanceUrl : undefined,
-      );
-      if (token) return token;
-    }
-    if (host === "gitlab.com" || host.endsWith(".gitlab.com")) {
-      // Legacy single-token storage, for a user who never created an account.
-      // Deliberately not getGitLabToken(): that falls back to the default
-      // account whatever its instance, which would hand a self-hosted
-      // instance's token to gitlab.com.
-      const { GitLabCredentials } = await import("../credential.service.ts");
-      const token = await GitLabCredentials.getToken();
-      if (token) return token;
-    }
-
-    if (host === "bitbucket.org" || host.endsWith(".bitbucket.org")) {
-      const { selectDefaultGlobalAccount } = await import("../../stores/unified-profile.store.ts");
-      const {
-        getFreshTokenForAccount,
-        BitbucketCredentials,
-        formatBitbucketAppPasswordCredential,
-      } = await import("../credential.service.ts");
-      const bitbucketAccount = selectDefaultGlobalAccount("bitbucket");
-      if (bitbucketAccount) {
-        const token = await getFreshTokenForAccount(bitbucketAccount);
-        if (token) return token;
-      }
-      // Legacy single-credential storage: a username/app-password pair, carried
-      // in the same prefixed form the per-account slot uses.
-      const legacy = await BitbucketCredentials.getCredentials();
-      if (legacy) {
-        return formatBitbucketAppPasswordCredential(legacy.username, legacy.password);
-      }
-    }
-  } catch (err) {
-    // Same posture as getRepoToken: a credential lookup failure must not stop
-    // the clone — it just proceeds unauthenticated, as it does today.
-    console.error("Failed to auto-detect clone token:", err);
-  }
-  return undefined;
-}
-
-/**
  * Resolve which integration account's token a repository's network operations
  * should use.
  *
@@ -874,242 +755,11 @@ export async function resolvePreferredAccount(
     );
     if (account) return { account, repoSpecific: true };
   } catch (err) {
-    // Must be caught here: letting it reach getRepoToken's outer catch would
-    // skip the remaining providers and every legacy fallback below.
+    // Must be caught here: a failed profile or preferred-account lookup must
+    // not throw at the caller — the global default below is still an answer.
     console.error("Failed to resolve the repository's preferred account:", err);
   }
   return { account: selectDefaultGlobalAccount(integrationType), repoSpecific: false };
-}
-
-/**
- * The token for a repository AND the remote it was resolved against.
- *
- * The remote matters to any caller that hands the token to the git CLI: the
- * lookup below probes EVERY remote and returns a token for the first one a
- * provider claims, so the remote it settles on is routinely not `origin`. A
- * caller that assumed `origin` would scope the credential to the wrong host —
- * offering the token to a host it does not belong to, and withholding it from
- * the one it does.
- */
-export interface ResolvedRepoToken {
-  token?: string;
-  remoteName?: string;
-  credentialHost?: string;
-  refused?: boolean;
-  /**
-   * The account the token belongs to, when one resolved it. Absent for the
-   * legacy single-token fallbacks, which have no account to speak of.
-   */
-  accountId?: string;
-  integrationType?: IntegrationType;
-}
-
-/**
- * Helper to get authentication token for a repository, with the remote it came
- * from. Resolves the account the way the profile UI does — account URL
- * patterns, then the repo's assigned profile, then the global default —
- * before falling back to the legacy single-token methods.
- */
-export async function resolveRepoToken(
-  repoPath: string,
-  remoteName?: string,
-): Promise<ResolvedRepoToken> {
-  try {
-    // --- Multi-account system (preferred) ---
-    const {
-      detectGitHubRepo,
-      getGitHubToken,
-      detectAdoRepo,
-      getAdoToken,
-      syncAdoGitCredentials,
-      detectGitLabRepo,
-      getGitLabToken,
-    } = await import("./providers.ts");
-    // GitHub
-    const ghRepoResult = await detectGitHubRepo(repoPath, remoteName);
-    if (
-      ghRepoResult.success &&
-      ghRepoResult.data &&
-      (!remoteName || ghRepoResult.data.remoteName === remoteName)
-    ) {
-      const resolvedRemote = ghRepoResult.data.remoteName;
-      const { account, repoSpecific } = await resolvePreferredAccount(
-        repoPath,
-        "github",
-        resolvedRemote,
-      );
-      if (account) {
-        const { getFreshAccountToken } = await import("../credential.service.ts");
-        const token = await getFreshAccountToken("github", account.id, "github");
-        if (token) {
-          return {
-            token,
-            remoteName: resolvedRemote,
-            credentialHost: "github.com",
-            accountId: account.id,
-            integrationType: "github",
-          };
-        }
-        // This repo resolves to THIS account, but its keyring entry is gone. Every
-        // fallback below re-resolves the global default, so continuing would push
-        // as a different identity. Fail instead and let the user reconnect it.
-        if (repoSpecific) return { refused: true };
-      }
-      // Legacy fallback for GitHub
-      const tokenResult = await getGitHubToken();
-      if (tokenResult.success && tokenResult.data) {
-        return {
-          token: tokenResult.data,
-          remoteName: resolvedRemote,
-          credentialHost: "github.com",
-        };
-      }
-    }
-
-    // Azure DevOps
-    const adoRepoResult = await detectAdoRepo(repoPath, remoteName);
-    if (
-      adoRepoResult.success &&
-      adoRepoResult.data &&
-      (!remoteName || adoRepoResult.data.remoteName === remoteName)
-    ) {
-      const resolvedRemote = adoRepoResult.data.remoteName;
-      const { account, repoSpecific } = await resolvePreferredAccount(
-        repoPath,
-        "azure-devops",
-        resolvedRemote,
-      );
-      if (account) {
-        // Refresh the Entra OAuth access token if it is expiring, so push/pull/
-        // fetch (which pass this token directly) keep working past the ~1h expiry.
-        const { getFreshAccountToken } = await import("../credential.service.ts");
-        const token = await getFreshAccountToken("azure-devops", account.id, "azure");
-        if (token) {
-          // Keep the OS keyring git credential fresh too, so EXTERNAL git CLI
-          // operations (which read the keyring, not this returned token) also work
-          // after a refresh. Only sync when the resolved account actually belongs
-          // to THIS repo's org — otherwise, in a multi-account setup, a different
-          // org's token would clobber the keyring credential for the repo's org.
-          const accountOrg =
-            account.config.type === "azure-devops" ? account.config.organization : undefined;
-          if (accountOrg && accountOrg === adoRepoResult.data.organization) {
-            await syncAdoGitCredentials(adoRepoResult.data.organization, token);
-          }
-          return {
-            token,
-            remoteName: resolvedRemote,
-            accountId: account.id,
-            integrationType: "azure-devops",
-          };
-        }
-        // See the GitHub branch: a repo-specific account with no usable token
-        // must not silently borrow the global default's.
-        if (repoSpecific) return { refused: true };
-      }
-      // Legacy fallback for Azure DevOps
-      const tokenResult = await getAdoToken();
-      if (tokenResult.success && tokenResult.data) {
-        return { token: tokenResult.data, remoteName: resolvedRemote };
-      }
-    }
-
-    // GitLab
-    const gitlabRepoResult = await detectGitLabRepo(repoPath, remoteName);
-    if (
-      gitlabRepoResult.success &&
-      gitlabRepoResult.data &&
-      (!remoteName || gitlabRepoResult.data.remoteName === remoteName)
-    ) {
-      const resolvedRemote = gitlabRepoResult.data.remoteName;
-      const { account, repoSpecific } = await resolvePreferredAccount(
-        repoPath,
-        "gitlab",
-        resolvedRemote,
-      );
-      if (account) {
-        // main refreshes an expiring OAuth access token before use; this branch
-        // additionally pins the credential host, so keep both.
-        const { getFreshAccountToken } = await import("../credential.service.ts");
-        const token = await getFreshAccountToken(
-          "gitlab",
-          account.id,
-          "gitlab",
-          account.config.type === "gitlab" ? account.config.instanceUrl : undefined,
-        );
-        const credentialHost =
-          account.config.type === "gitlab"
-            ? cloneUrlHost(account.config.instanceUrl)
-            : null;
-        if (token && credentialHost) {
-          return {
-            token,
-            remoteName: resolvedRemote,
-            credentialHost,
-            accountId: account.id,
-            integrationType: "gitlab",
-          };
-        }
-        // See the GitHub branch: a repo-specific account with no usable token
-        // must not silently borrow the global default's.
-        if (repoSpecific) return { refused: true };
-      }
-      // Legacy fallback for GitLab
-      const detectedHost = cloneUrlHost(gitlabRepoResult.data.instanceUrl);
-      if (detectedHost === "gitlab.com" || detectedHost?.endsWith(".gitlab.com")) {
-        const tokenResult = await getGitLabToken();
-        if (tokenResult.success && tokenResult.data) {
-          return {
-            token: tokenResult.data,
-            remoteName: resolvedRemote,
-            credentialHost: detectedHost,
-          };
-        }
-      }
-    }
-  } catch (err) {
-    console.error("Failed to auto-detect repository token:", err);
-  }
-  return {};
-}
-
-/**
- * Helper to get authentication token for a repository.
- *
- * Callers that pass the token straight to a backend command which authenticates
- * with git2 need only the token; callers that hand it to the git CLI want
- * `resolveRepoToken`, so the credential can be scoped to the right host.
- */
-export async function getRepoToken(
-  repoPath: string,
-  remoteName?: string,
-): Promise<string | undefined> {
-  return (await resolveRepoToken(repoPath, remoteName)).token;
-}
-
-export async function getRemoteToken(
-  repoPath: string,
-  remoteName: string,
-): Promise<string | undefined> {
-  let resolved = await resolveRepoToken(repoPath, remoteName);
-  if (!resolved.token && !resolved.refused) {
-    resolved = await resolveRepoToken(repoPath);
-  }
-  if (!resolved.token || resolved.refused || !resolved.remoteName) return undefined;
-
-  const [sourceUrl, targetUrl] = await Promise.all([
-    resolveRemoteUrl(repoPath, resolved.remoteName),
-    resolveRemoteUrl(repoPath, remoteName),
-  ]);
-  const sourceHost = sourceUrl ? cloneUrlHost(sourceUrl) : null;
-  const targetHost = targetUrl ? cloneUrlHost(targetUrl) : null;
-  return sourceHost &&
-    targetHost &&
-    sourceHost === targetHost &&
-    (!resolved.credentialHost || resolved.credentialHost === targetHost) &&
-    targetUrl &&
-    cloneUrlIsCredentialSafe(targetUrl)
-    ? resolved.token
-    : undefined;
 }
 
 /**
@@ -1150,65 +800,13 @@ export async function fallbackAccountOwnsPushUrl(
   }
 }
 
-export async function getPushUrlToken(
-  repoPath: string,
-  remoteName: string,
-  pushUrl: string,
-): Promise<string | undefined> {
-  let resolved = await resolveRepoToken(repoPath, remoteName);
-  // The provider detectors report the FIRST remote they recognise, so a push to
-  // any other remote never matches the name filter and resolves nothing. Retry
-  // unfiltered so those pushes still get a credential — guarded below, because
-  // an unfiltered answer is about a different remote.
-  let unfiltered = false;
-  if (!resolved.token && !resolved.refused) {
-    resolved = await resolveRepoToken(repoPath);
-    unfiltered = true;
-  }
-  if (!resolved.token || resolved.refused || !resolved.remoteName) return undefined;
-
-  const fetchUrl = await resolveRemoteUrl(repoPath, resolved.remoteName);
-  const fetchHost = fetchUrl ? cloneUrlHost(fetchUrl) : null;
-  const pushHost = cloneUrlHost(pushUrl);
-  // The plaintext gate applies to the UNFILTERED answer only. A remote-name
-  // match resolved the token for the very remote being pushed to, which is
-  // exactly what `push`, `fetch` and `pull` do with no transport check — gating
-  // it here would break Push Tag and Delete tag on remote on a self-hosted
-  // `http://` remote while the toolbar Push kept working, with nothing telling
-  // the user why. The unfiltered fallback lends a token resolved for a
-  // DIFFERENT remote, so it stays off cleartext transports.
-  if (
-    !fetchHost ||
-    !pushHost ||
-    fetchHost !== pushHost ||
-    (unfiltered && !cloneUrlIsCredentialSafe(pushUrl))
-  ) {
-    return undefined;
-  }
-  if (
-    unfiltered &&
-    resolved.accountId &&
-    resolved.integrationType &&
-    !(await fallbackAccountOwnsPushUrl(
-      repoPath,
-      resolved.integrationType,
-      resolved.accountId,
-      pushUrl,
-    ))
-  ) {
-    return undefined;
-  }
-  return resolved.token;
-}
-
 // ============================================================================
 // Account-resolution helpers (D1b Phase B)
 //
-// The same host -> account logic the token helpers above carry, returning the
-// ACCOUNT rather than its token: the migrated commands resolve account_id at
-// the point of use (services/account_token.rs), so the renderer no longer
-// reads the keyring on these paths. The token helpers above stay until their
-// last caller migrates (the read layer dies with Phase C).
+// The same host -> account logic the token read layer used to carry, returning
+// the ACCOUNT rather than its token: the migrated commands resolve account_id
+// at the point of use (services/account_token.rs), so the renderer no longer
+// reads the keyring on these paths.
 // ============================================================================
 
 /**
@@ -1226,10 +824,10 @@ export interface ResolvedAccount {
 
 /**
  * The account to clone `url` with. Provider coverage and the credential-safety
- * gate mirror `getCloneToken` exactly; only the token read leaves — the picked
- * `account` (the clone dialog's picker) wins ahead of any host lookup, and the
- * legacy single-token legs return null: the command's resolver legacy mode
- * covers them (account_id absent + the clone URL as remote hint).
+ * gate carry over from the token read this replaced: the picked `account` (the
+ * clone dialog's picker) wins ahead of any host lookup, and the legacy
+ * single-token legs return null: the command's resolver legacy mode covers
+ * them (account_id absent + the clone URL as remote hint).
  */
 export async function getCloneAccount(
   url: string,
@@ -1293,7 +891,8 @@ export async function getCloneAccount(
         : null;
     }
   } catch (err) {
-    // Same posture as getCloneToken: a lookup failure must not stop the clone.
+    // Same posture as the token read this replaced: a lookup failure must not
+    // stop the clone.
     console.error("Failed to auto-detect clone account:", err);
   }
   return null;
@@ -1301,9 +900,9 @@ export async function getCloneAccount(
 
 /**
  * The account a repository's network operations should use, with the remote it
- * was resolved against. The account tier of `resolveRepoToken` without the
- * token read: same provider detectors, same `resolvePreferredAccount` tiers
- * (urlPatterns -> assigned profile -> global default). The no-token-usable
+ * was resolved against. The account tier of the token read this replaced,
+ * without the read: same provider detectors, same `resolvePreferredAccount`
+ * tiers (urlPatterns -> assigned profile -> global default). The no-token-usable
  * refusal and the legacy fallbacks are the backend resolver's business now:
  * account mode with a missing keyring entry resolves to None server-side.
  */
@@ -1397,9 +996,10 @@ export async function getRepoAccount(
 }
 
 /**
- * The account for one specific remote. Mirrors `getRemoteToken`: a named-remote
- * answer first, then the unfiltered lookup, and the answer only travels when
- * source and target share a host and the target is credential-safe.
+ * The account for one specific remote. Carries over the remote-scoping rules
+ * of the token read it replaced: a named-remote answer first, then the
+ * unfiltered lookup, and the answer only travels when source and target share
+ * a host and the target is credential-safe.
  */
 export async function getRemoteAccount(
   repoPath: string,
@@ -1427,9 +1027,9 @@ export async function getRemoteAccount(
 }
 
 /**
- * The account to push `pushUrl` with. Mirrors `getPushUrlToken`: the unfiltered
- * fallback only lends an answer that stays on the push host, off cleartext, and
- * owned by the push URL's own account.
+ * The account to push `pushUrl` with. Carries over the rules of the token read
+ * it replaced: the unfiltered fallback only lends an answer that stays on the
+ * push host, off cleartext, and owned by the push URL's own account.
  */
 export async function getPushUrlAccount(
   repoPath: string,

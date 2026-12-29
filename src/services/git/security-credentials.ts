@@ -588,15 +588,6 @@ export async function storeKeyringToken(
 }
 
 /**
- * Retrieve an integration token from the system keyring.
- */
-export async function getKeyringToken(
-  key: string,
-): Promise<CommandResult<string | null>> {
-  return invokeCommand<string | null>("get_keyring_token", { key });
-}
-
-/**
  * Delete an integration token from the system keyring.
  */
 export async function deleteKeyringToken(

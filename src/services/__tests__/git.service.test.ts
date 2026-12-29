@@ -2,13 +2,9 @@ import { expect } from '@open-wc/testing';
 import {
   parseIssueReferences,
   isClosingKeyword,
-  getAdoToken,
-  getGitHubToken,
-  getGitLabToken,
   fetch as gitFetch,
   pull as gitPull,
   push as gitPush,
-  resetAdoGitCredentialSyncCache,
 } from '../git.service.ts';
 import { unifiedProfileStore } from '../../stores/unified-profile.store.ts';
 import { createEmptyIntegrationAccount } from '../../types/unified-profile.types.ts';
@@ -383,118 +379,6 @@ describe('git.service - Tauri command invocations', () => {
   });
 });
 
-describe('git.service - provider token refresh wiring', () => {
-  const keyring = new Map<string, string>();
-
-  afterEach(() => {
-    unifiedProfileStore.getState().reset();
-    mockInvoke = () => Promise.resolve(null);
-  });
-
-  it('refreshes an expiring Entra OAuth token for the default azure-devops account', async () => {
-    const account: IntegrationAccount = {
-      ...createEmptyIntegrationAccount('azure-devops', 'myorg'),
-      id: 'ado-1',
-      isDefault: true,
-    };
-    unifiedProfileStore.getState().setAccounts([account]);
-
-    const key = 'azure-devops_token_ado-1';
-    keyring.clear();
-    keyring.set(key, 'old-access');
-    // Bundle within the 5-minute refresh window (expires ~1s out).
-    keyring.set(`${key}_oauth`, JSON.stringify({
-      accessToken: 'old-access',
-      refreshToken: 'r1',
-      expiresAt: Date.now() + 1000,
-    }));
-
-    let refreshCalled = false;
-    mockInvoke = async (command: string, args?: unknown) => {
-      const a = args as Record<string, unknown> | undefined;
-      if (command === 'get_keyring_token') return keyring.get(a!.key as string) ?? null;
-      if (command === 'store_keyring_token') { keyring.set(a!.key as string, a!.value as string); return null; }
-      if (command === 'oauth_refresh_token') {
-        refreshCalled = true;
-        return { accessToken: 'new-access', refreshToken: 'r2', expiresIn: 3600 };
-      }
-      return null;
-    };
-
-    const result = await getAdoToken();
-    expect(result.success).to.be.true;
-    expect(result.data, 'returns the refreshed token').to.equal('new-access');
-    expect(refreshCalled, 'refresh grant was used').to.be.true;
-  });
-
-  it('refreshes an expiring OAuth token for the default GitHub account', async () => {
-    const account: IntegrationAccount = {
-      ...createEmptyIntegrationAccount('github'),
-      id: 'gh-1',
-      isDefault: true,
-    };
-    unifiedProfileStore.getState().setAccounts([account]);
-    const key = 'github_token_gh-1';
-    keyring.clear();
-    keyring.set(key, 'old-access');
-    keyring.set(`${key}_oauth`, JSON.stringify({
-      accessToken: 'old-access',
-      refreshToken: 'r1',
-      expiresAt: Date.now() + 1000,
-    }));
-
-    mockInvoke = async (command: string, args?: unknown) => {
-      const a = args as Record<string, unknown> | undefined;
-      if (command === 'get_keyring_token') return keyring.get(a!.key as string) ?? null;
-      if (command === 'store_keyring_token') { keyring.set(a!.key as string, a!.value as string); return null; }
-      if (command === 'oauth_refresh_token') {
-        return { accessToken: 'new-access', refreshToken: 'r2', expiresIn: 3600 };
-      }
-      return null;
-    };
-
-    const result = await getGitHubToken();
-
-    expect(result.success).to.be.true;
-    expect(result.data).to.equal('new-access');
-  });
-
-  it('refreshes an expiring OAuth token for the default GitLab account', async () => {
-    const account: IntegrationAccount = {
-      ...createEmptyIntegrationAccount('gitlab', 'https://gitlab.example.com'),
-      id: 'gl-1',
-      isDefault: true,
-    };
-    unifiedProfileStore.getState().setAccounts([account]);
-    const key = 'gitlab_token_gl-1';
-    keyring.clear();
-    keyring.set(key, 'old-access');
-    keyring.set(`${key}_oauth`, JSON.stringify({
-      accessToken: 'old-access',
-      refreshToken: 'r1',
-      expiresAt: Date.now() + 1000,
-    }));
-    let refreshArgs: Record<string, unknown> | undefined;
-
-    mockInvoke = async (command: string, args?: unknown) => {
-      const a = args as Record<string, unknown> | undefined;
-      if (command === 'get_keyring_token') return keyring.get(a!.key as string) ?? null;
-      if (command === 'store_keyring_token') { keyring.set(a!.key as string, a!.value as string); return null; }
-      if (command === 'oauth_refresh_token') {
-        refreshArgs = a;
-        return { accessToken: 'new-access', refreshToken: 'r2', expiresIn: 3600 };
-      }
-      return null;
-    };
-
-    const result = await getGitLabToken();
-
-    expect(result.success).to.be.true;
-    expect(result.data).to.equal('new-access');
-    expect(refreshArgs?.instanceUrl).to.equal('https://gitlab.example.com');
-  });
-});
-
 describe('git.service - fetch hands ADO the account, not a synced credential (D1b)', () => {
   const keyring = new Map<string, string>();
   /** Args the `fetch` command was invoked with, or undefined when it never ran. */
@@ -510,8 +394,8 @@ describe('git.service - fetch hands ADO the account, not a synced credential (D1
     const key = 'azure-devops_token_ado-1';
     keyring.clear();
     keyring.set(key, 'tok');
-    // Expiry an hour out — well past the 5-minute refresh threshold, so
-    // getFreshAccountToken returns the stored token without refreshing.
+    // Expiry an hour out — well past the 5-minute refresh threshold, so the
+    // stored token is used as-is.
     keyring.set(`${key}_oauth`, JSON.stringify({
       accessToken: 'tok',
       refreshToken: 'r',
@@ -538,7 +422,6 @@ describe('git.service - fetch hands ADO the account, not a synced credential (D1
 
   afterEach(() => {
     unifiedProfileStore.getState().reset();
-    resetAdoGitCredentialSyncCache();
     fetchArgs = undefined;
     mockInvoke = () => Promise.resolve(null);
   });
@@ -560,7 +443,7 @@ describe('git.service - fetch hands ADO the account, not a synced credential (D1
   });
 });
 
-describe('git.service - getRepoToken repo-aware account resolution', () => {
+describe('git.service - repo-aware account resolution for fetch/pull/push', () => {
   const keyring = new Map<string, string>();
   /** The account id fetch/pull/push actually sent to the backend — i.e. the one that authenticates. */
   let fetchAccountId: string | undefined;
@@ -675,7 +558,6 @@ describe('git.service - getRepoToken repo-aware account resolution', () => {
 
   afterEach(() => {
     unifiedProfileStore.getState().reset();
-    resetAdoGitCredentialSyncCache();
     mockInvoke = () => Promise.resolve(null);
   });
 

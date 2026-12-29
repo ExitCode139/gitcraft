@@ -35,7 +35,6 @@ import {
   findGitLabAccountForHost,
   getRemoteAccount,
   getRepoAccount,
-  getRepoToken,
   isNetworkPolicyActive,
   resolvePreferredAccount,
   resolveRemotePushUrl,
@@ -336,13 +335,6 @@ export async function pushToMultipleRemotes(
   ) {
     return blockedResult();
   }
-  // If no token is provided, try to find one for the repository
-  if (args && !args.token) {
-    const token = await getRepoToken(args.path);
-    if (token) {
-      args.token = token;
-    }
-  }
 
   const result = await invokeCommand<MultiPushResult>(
     "push_to_multiple_remotes",
@@ -414,13 +406,6 @@ export async function fetchAllRemotes(
   }
   if (!await checkNetworkPermission(msg('fetch'), args?.path ?? null, undefined, undefined, targets)) {
     return blockedResult();
-  }
-  // If no token is provided, try to find one for the repository
-  if (args && !args.token) {
-    const token = await getRepoToken(args.path);
-    if (token) {
-      args.token = token;
-    }
   }
 
   const result = await invokeCommand<FetchAllResult>("fetch_all_remotes", args);
@@ -998,9 +983,8 @@ export async function lfsFetch(
   ) {
     return blockedResult();
   }
-  const token = await getRepoToken(repoPath);
   return surfaceBackendRefusal(
-    await invokeCommand<string>("lfs_fetch", { path: repoPath, refs, token }),
+    await invokeCommand<string>("lfs_fetch", { path: repoPath, refs }),
   );
 }
 

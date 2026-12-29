@@ -650,6 +650,7 @@ pub fn run() {
             commands::credentials::delete_git_credentials,
             commands::credentials::store_keyring_token,
             commands::credentials::get_keyring_token,
+            commands::credentials::account_has_credential,
             commands::credentials::delete_keyring_token,
             commands::credentials::detect_credential_manager,
             // GitHub integration

@@ -25,7 +25,6 @@ import type {
   ProviderUserStatus,
 } from './git.service.ts';
 import type { CommandResult } from '../types/api.types.ts';
-import * as credentialService from './credential.service.ts';
 import {
   getAccountById,
   getActiveProfilePreferredAccount,
@@ -255,58 +254,6 @@ export async function getProviderAccount(
       return account
         ? { accountId: account.id, integrationType: 'azure-devops' }
         : null;
-    }
-  }
-}
-
-/**
- * The token the sidebar should use for this provider, or null when the user
- * has not connected an account for it.
- *
- * The read-layer adapter over `getProviderAccount`: the UI callers below still
- * hand the token to provider API commands that have not migrated to resolving
- * `accountId` themselves. GitHub keeps its legacy single-account fallback
- * exactly as before, so a user who never migrated is not told they are
- * disconnected.
- */
-export async function getProviderToken(
-  target: PullRequestProviderTarget,
-): Promise<string | null> {
-  const account = await getProviderAccount(target);
-  switch (target.provider) {
-    case 'github': {
-      if (account) {
-        return credentialService.getFreshAccountToken('github', account.accountId, 'github');
-      }
-      const { GitHubCredentials } = await import('./credential.service.ts');
-      return GitHubCredentials.getToken();
-    }
-    case 'gitlab': {
-      if (!account) return null;
-      return credentialService.getFreshAccountToken(
-        'gitlab',
-        account.accountId,
-        'gitlab',
-        account.instanceUrl || undefined,
-      );
-    }
-    case 'bitbucket': {
-      if (!account) return null;
-      return credentialService.getFreshAccountToken(
-        'bitbucket',
-        account.accountId,
-        'bitbucket',
-      );
-    }
-    case 'azure-devops': {
-      const token = account
-        ? await credentialService.getFreshAccountToken(
-            'azure-devops',
-            account.accountId,
-            'azure',
-          )
-        : null;
-      return token ?? (await credentialService.AzureDevOpsCredentials.getToken());
     }
   }
 }

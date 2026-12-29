@@ -9,36 +9,6 @@ import {
   invokeProviderCommand,
   isNetworkPolicyActive,
 } from "./shared.ts";
-import { storeGitCredentials } from "./security-credentials.ts";
-
-/** Last `${org}::${token}` written to the keyring ADO git credential (dedup). */
-let lastSyncedAdoGitCredKey: string | null = null;
-
-/**
- * Reset the ADO git-credential sync dedup cache. Call this after deleting the
- * keyring credential (disconnect/delete) so a subsequent connect with the same
- * token value re-writes the (now-deleted) keyring entry instead of being skipped.
- */
-export function resetAdoGitCredentialSyncCache(): void {
-  lastSyncedAdoGitCredKey = null;
-}
-
-/**
- * Write the Azure DevOps git credentials to the OS keyring for both dev.azure.com
- * and {org}.visualstudio.com so external git CLI operations use a valid token.
- * Best-effort and deduped by (org, token); storeGitCredentials never throws.
- * Only call with a token verified to work for `org`.
- */
-export async function syncAdoGitCredentials(org: string, token: string): Promise<void> {
-  const key = `${org}::${token}`;
-  if (key === lastSyncedAdoGitCredKey) return;
-  const c1 = await storeGitCredentials("https://dev.azure.com", "pat", token);
-  const c2 = await storeGitCredentials(`https://${org}.visualstudio.com`, "pat", token);
-  if (c1.success && c2.success) {
-    lastSyncedAdoGitCredKey = key;
-  }
-}
-
 
 // ============================================================================
 // GitHub Integration
@@ -204,28 +174,6 @@ export async function storeGitHubToken(
     const { GitHubCredentials } = await import("../credential.service.ts");
     await GitHubCredentials.setToken(token);
     return { success: true, data: undefined };
-  } catch (error) {
-    return {
-      success: false,
-      error: { code: "CREDENTIAL_ERROR", message: String(error) },
-    };
-  }
-}
-
-export async function getGitHubToken(): Promise<CommandResult<string | null>> {
-  try {
-    // Try account-based keyring credentials first (new system)
-    const { selectDefaultGlobalAccount } = await import("../../stores/unified-profile.store.ts");
-    const { getFreshAccountToken } = await import("../credential.service.ts");
-    const account = selectDefaultGlobalAccount("github");
-    if (account) {
-      const token = await getFreshAccountToken("github", account.id, "github");
-      if (token) return { success: true, data: token };
-    }
-    // Fall back to legacy single-account credentials
-    const { GitHubCredentials } = await import("../credential.service.ts");
-    const token = await GitHubCredentials.getToken();
-    return { success: true, data: token };
   } catch (error) {
     return {
       success: false,
@@ -954,29 +902,6 @@ export async function storeAdoToken(
   }
 }
 
-export async function getAdoToken(): Promise<CommandResult<string | null>> {
-  try {
-    // Try account-based keyring credentials first (new system)
-    const { selectDefaultGlobalAccount } = await import("../../stores/unified-profile.store.ts");
-    const { getFreshAccountToken } = await import("../credential.service.ts");
-    const account = selectDefaultGlobalAccount("azure-devops");
-    if (account) {
-      // Refresh an expiring Entra OAuth token so callers get a valid one.
-      const token = await getFreshAccountToken("azure-devops", account.id, "azure");
-      if (token) return { success: true, data: token };
-    }
-    // Fall back to legacy single-account credentials
-    const { AzureDevOpsCredentials } = await import("../credential.service.ts");
-    const token = await AzureDevOpsCredentials.getToken();
-    return { success: true, data: token };
-  } catch (error) {
-    return {
-      success: false,
-      error: { code: "CREDENTIAL_ERROR", message: String(error) },
-    };
-  }
-}
-
 export async function deleteAdoToken(): Promise<CommandResult<void>> {
   try {
     const { AzureDevOpsCredentials } = await import("../credential.service.ts");
@@ -1310,33 +1235,6 @@ export async function storeGitLabToken(
   }
 }
 
-export async function getGitLabToken(): Promise<CommandResult<string | null>> {
-  try {
-    // Try account-based keyring credentials first (new system)
-    const { selectDefaultGlobalAccount } = await import("../../stores/unified-profile.store.ts");
-    const { getFreshAccountToken } = await import("../credential.service.ts");
-    const account = selectDefaultGlobalAccount("gitlab");
-    if (account) {
-      const token = await getFreshAccountToken(
-        "gitlab",
-        account.id,
-        "gitlab",
-        account.config.type === "gitlab" ? account.config.instanceUrl : undefined,
-      );
-      if (token) return { success: true, data: token };
-    }
-    // Fall back to legacy single-account credentials
-    const { GitLabCredentials } = await import("../credential.service.ts");
-    const token = await GitLabCredentials.getToken();
-    return { success: true, data: token };
-  } catch (error) {
-    return {
-      success: false,
-      error: { code: "CREDENTIAL_ERROR", message: String(error) },
-    };
-  }
-}
-
 export async function deleteGitLabToken(): Promise<CommandResult<void>> {
   try {
     const { GitLabCredentials } = await import("../credential.service.ts");
@@ -1627,24 +1525,6 @@ export async function storeBitbucketCredentials(
   }
 }
 
-export async function getBitbucketCredentials(): Promise<
-  CommandResult<[string, string] | null>
-> {
-  try {
-    const { BitbucketCredentials } = await import("../credential.service.ts");
-    const creds = await BitbucketCredentials.getCredentials();
-    if (creds) {
-      return { success: true, data: [creds.username, creds.password] };
-    }
-    return { success: true, data: null };
-  } catch (error) {
-    return {
-      success: false,
-      error: { code: "CREDENTIAL_ERROR", message: String(error) },
-    };
-  }
-}
-
 export async function deleteBitbucketCredentials(): Promise<
   CommandResult<void>
 > {
@@ -1662,29 +1542,11 @@ export async function deleteBitbucketCredentials(): Promise<
 
 // Bitbucket Connection
 
-export async function checkBitbucketConnection(): Promise<
-  CommandResult<BitbucketConnectionStatus>
-> {
-  // Get credentials from credential service and pass to backend
-  const credsResult = await getBitbucketCredentials();
-  let username: string | null = null;
-  let appPassword: string | null = null;
-  if (credsResult.success && credsResult.data) {
-    [username, appPassword] = credsResult.data;
-  }
-  return invokeProviderCommand<BitbucketConnectionStatus>(
-    "check_bitbucket_connection",
-    { username, appPassword },
-  );
-}
-
-/**
- * Check Bitbucket connection with a specific OAuth token
- */
 /**
  * Check Bitbucket connection with a specific token or account.
  * `token` is the INPUT-verification leg, `accountId` the courier leg the
- * backend resolves at the point of use.
+ * backend resolves at the point of use. With neither, the backend resolver's
+ * legacy chain covers a stored username/app-password pair.
  */
 export async function checkBitbucketConnectionWithToken(
   token: string | null,

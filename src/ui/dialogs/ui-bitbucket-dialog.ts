@@ -670,10 +670,12 @@ color: var(--text);
         this.connectionStatus = { connected: false, user: null };
         this.syncSharedConnectionStatus(false);
       }
-    } else if (accountId) {
-      // Courier leg: the backend resolves (and refreshes) the account's
-      // credential at the point of use.
-      const result = await gitService.checkBitbucketConnectionWithToken(null, accountId);
+    } else {
+      // Courier + legacy leg: the backend resolves (and refreshes) the
+      // account's credential at the point of use; with no account selected,
+      // its resolver legacy chain assembles the stored username/app-password
+      // pair server-side.
+      const result = await gitService.checkBitbucketConnectionWithToken(null, accountId ?? null);
       if (!isCurrent()) return;
       if (result.success && result.data?.connected) {
         this.connectionStatus = result.data;
@@ -692,16 +694,6 @@ color: var(--text);
         if (!isCurrent()) return;
         // Failed check must mark the account as disconnected so dependent UI
         // surfaces (toolbar, selector dot) don't keep a stale connected state.
-        this.connectionStatus = { connected: false, user: null };
-        this.syncSharedConnectionStatus(false);
-      }
-    } else {
-      // Fall back to legacy credential check
-      const result = await gitService.checkBitbucketConnection();
-      if (!isCurrent()) return;
-      if (result.success && result.data) {
-        this.connectionStatus = result.data;
-      } else {
         this.connectionStatus = { connected: false, user: null };
         this.syncSharedConnectionStatus(false);
       }

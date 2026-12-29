@@ -740,21 +740,16 @@ color: var(--text);
   private async checkStoredToken(): Promise<void> {
     const accountId = this.selectedAccountId;
     if (accountId) {
-      let token = await credentialService.getAccountToken('azure-devops', accountId);
+      // Presence read, not a value read: the backend answers whether the
+      // account's keyring slot holds a credential, so the PAT placeholder hint
+      // never puts a token on the IPC surface. The legacy-migration leg is
+      // gone — the backend resolver owns the legacy chain at point of use.
+      const hasCredential = await credentialService.accountHasCredential(
+        'azure-devops',
+        accountId,
+      );
       if (this.selectedAccountId !== accountId) return;
-
-      // If not found, check legacy token and migrate it
-      if (!token) {
-        const legacyToken = await credentialService.AzureDevOpsCredentials.getToken();
-        if (this.selectedAccountId !== accountId) return;
-        if (legacyToken) {
-          await credentialService.storeAccountToken('azure-devops', accountId, legacyToken);
-          if (this.selectedAccountId !== accountId) return;
-          token = legacyToken;
-        }
-      }
-
-      this.hasStoredToken = !!token;
+      this.hasStoredToken = hasCredential;
     } else {
       this.hasStoredToken = false;
     }
@@ -1896,7 +1891,6 @@ color: var(--text);
         if (orgToDelete) {
           await gitService.deleteGitCredentials(`https://${orgToDelete}.visualstudio.com`);
         }
-        gitService.resetAdoGitCredentialSyncCache();
         log.debug('Deleted git credentials from keyring');
       },
       () => {
@@ -1937,7 +1931,6 @@ color: var(--text);
         if (organization) {
           await gitService.deleteGitCredentials(`https://${organization}.visualstudio.com`);
         }
-        gitService.resetAdoGitCredentialSyncCache();
       },
       getRemainingAccounts: () => getAccountsByType('azure-devops'),
       onDeleted: async (nextAccountId) => {

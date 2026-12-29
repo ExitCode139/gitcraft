@@ -1281,6 +1281,30 @@ pub async fn get_keyring_token(key: String) -> Result<Option<String>> {
     read_keyring_token(INTEGRATION_SERVICE, &key)
 }
 
+/// Does this integration account have a stored credential?
+///
+/// The renderer's presence read after the keyring read layer died: the
+/// background validator's OIDC leg and the ADO dialog's stored-token hint ask
+/// WITHOUT fetching the value. A boolean, not plaintext, so the presence
+/// question never puts a token on the IPC surface; a locked keychain surfaces
+/// as the read error (the resolver's Q4 posture) rather than a silent "no".
+#[command]
+pub async fn account_has_credential(
+    integration_type: String,
+    account_id: String,
+) -> Result<bool> {
+    let key = account_credential_key(&integration_type, &account_id);
+    let value = read_keyring_token(INTEGRATION_SERVICE, &key)?;
+    Ok(value.is_some_and(|v| !v.trim().is_empty()))
+}
+
+/// The per-account credential key, mirroring `getAccountCredentialKey` in
+/// `credential.service.ts` — the two must agree or the presence read misses
+/// the entry the store path wrote.
+fn account_credential_key(integration_type: &str, account_id: &str) -> String {
+    format!("{integration_type}_token_{account_id}")
+}
+
 /// Delete an integration token from the system keyring.
 #[command]
 pub async fn delete_keyring_token(key: String) -> Result<()> {
@@ -1332,6 +1356,42 @@ mod tests {
             extract_helper_name("store --file ~/.git-credentials"),
             "store"
         );
+    }
+
+    /// The presence key must be spelled exactly the way the frontend's
+    /// `getAccountCredentialKey` spells it — the store path writes one, the
+    /// presence read looks for the other, and a drifted spelling would answer
+    /// "no credential" for an account that plainly has one.
+    #[test]
+    fn the_presence_key_mirrors_the_frontend_credential_key() {
+        assert_eq!(
+            account_credential_key("azure-devops", "acc-1"),
+            "azure-devops_token_acc-1"
+        );
+    }
+
+    /// The presence answer follows the stored key: written -> true, deleted
+    /// -> false. A round trip through the same keyring the resolver reads,
+    /// under a per-run key so a real credential is never in play.
+    #[tokio::test]
+    async fn account_has_credential_follows_the_stored_key() -> Result<()> {
+        let account_id = format!("presence-probe-{}", std::process::id());
+        let key = account_credential_key("github", &account_id);
+        write_keyring_token(INTEGRATION_SERVICE, &key, "probe-value")?;
+        assert!(
+            account_has_credential("github".to_string(), account_id.clone())
+                .await
+                .expect("the probe key reads back"),
+            "a stored credential must answer as present"
+        );
+        remove_keyring_token(INTEGRATION_SERVICE, &key)?;
+        assert!(
+            !account_has_credential("github".to_string(), account_id)
+                .await
+                .expect("the probe key reads back after deletion"),
+            "a deleted credential must answer as absent"
+        );
+        Ok(())
     }
 
     /// An scp-form remote whose login is not `git` is an ordinary corporate

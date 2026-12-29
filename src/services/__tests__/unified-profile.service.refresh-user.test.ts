@@ -122,6 +122,10 @@ function setupDefaultMockInvoke(): void {
       const key = params?.key as string;
       return tokenStore.get(key) ?? null;
     }
+    if (command === 'account_has_credential') {
+      const key = `${params?.integrationType}_token_${params?.accountId}`;
+      return tokenStore.has(key);
+    }
     if (command === 'store_keyring_token') {
       const key = params?.key as string;
       const value = params?.value as string;

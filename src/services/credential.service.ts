@@ -59,30 +59,6 @@ async function keyringStore(key: string, value: string): Promise<void> {
   log.debug(`Stored credential: ${key}`);
 }
 
-/**
- * Read `key` from the keyring: null when the entry is absent, an Error when
- * the keyring could not be read.
- *
- * A failed command used to come back as null too, so a locked or refusing
- * keychain was indistinguishable from "never connected": every reader told
- * the user the account had no stored credential and to reconnect it, which
- * cannot fix a keychain that refuses reads — and a freshly re-added account
- * failed the very same way. The failure is thrown with the backend's own
- * message (it names the key, the exit status and the keychain's error), the
- * same way `keyringStore` already reports a failed write.
- */
-async function keyringGet(key: string): Promise<string | null> {
-  const result = await invokeCommand<string | null>('get_keyring_token', { key });
-  if (!result.success) {
-    throw new Error(result.error?.message ?? msg(str`Failed to read credential: ${key}`));
-  }
-  if (result.data) {
-    log.debug(`Retrieved credential: ${key}`);
-    return result.data;
-  }
-  return null;
-}
-
 async function keyringDelete(key: string): Promise<void> {
   const result = await invokeCommand<void>('delete_keyring_token', { key });
   if (result.success) {
@@ -107,70 +83,33 @@ export async function storeCredential(
 }
 
 /**
- * Retrieve a credential
- */
-export async function getCredential(
-  key: CredentialKey
-): Promise<string | null> {
-  return keyringGet(key);
-}
-
-/**
  * Delete a credential
  */
 export async function deleteCredential(key: CredentialKey): Promise<void> {
   return keyringDelete(key);
 }
 
-/**
- * Check if a credential exists
- */
-export async function hasCredential(key: CredentialKey): Promise<boolean> {
-  const value = await getCredential(key);
-  return value !== null && value.length > 0;
-}
-
 // Convenience functions for specific integrations
 
 export const GitHubCredentials = {
-  async getToken(): Promise<string | null> {
-    return getCredential(CredentialKeys.GITHUB_TOKEN);
-  },
   async setToken(token: string): Promise<void> {
     return storeCredential(CredentialKeys.GITHUB_TOKEN, token);
   },
   async deleteToken(): Promise<void> {
     return deleteCredential(CredentialKeys.GITHUB_TOKEN);
   },
-  async hasToken(): Promise<boolean> {
-    return hasCredential(CredentialKeys.GITHUB_TOKEN);
-  },
 };
 
 export const GitLabCredentials = {
-  async getToken(): Promise<string | null> {
-    return getCredential(CredentialKeys.GITLAB_TOKEN);
-  },
   async setToken(token: string): Promise<void> {
     return storeCredential(CredentialKeys.GITLAB_TOKEN, token);
   },
   async deleteToken(): Promise<void> {
     return deleteCredential(CredentialKeys.GITLAB_TOKEN);
   },
-  async hasToken(): Promise<boolean> {
-    return hasCredential(CredentialKeys.GITLAB_TOKEN);
-  },
 };
 
 export const BitbucketCredentials = {
-  async getCredentials(): Promise<{ username: string; password: string } | null> {
-    const username = await getCredential(CredentialKeys.BITBUCKET_USERNAME);
-    const password = await getCredential(CredentialKeys.BITBUCKET_PASSWORD);
-    if (username && password) {
-      return { username, password };
-    }
-    return null;
-  },
   async setCredentials(username: string, password: string): Promise<void> {
     await storeCredential(CredentialKeys.BITBUCKET_USERNAME, username);
     await storeCredential(CredentialKeys.BITBUCKET_PASSWORD, password);
@@ -179,26 +118,14 @@ export const BitbucketCredentials = {
     await deleteCredential(CredentialKeys.BITBUCKET_USERNAME);
     await deleteCredential(CredentialKeys.BITBUCKET_PASSWORD);
   },
-  async hasCredentials(): Promise<boolean> {
-    return (
-      (await hasCredential(CredentialKeys.BITBUCKET_USERNAME)) &&
-      (await hasCredential(CredentialKeys.BITBUCKET_PASSWORD))
-    );
-  },
 };
 
 export const AzureDevOpsCredentials = {
-  async getToken(): Promise<string | null> {
-    return getCredential(CredentialKeys.AZURE_DEVOPS_TOKEN);
-  },
   async setToken(token: string): Promise<void> {
     return storeCredential(CredentialKeys.AZURE_DEVOPS_TOKEN, token);
   },
   async deleteToken(): Promise<void> {
     return deleteCredential(CredentialKeys.AZURE_DEVOPS_TOKEN);
-  },
-  async hasToken(): Promise<boolean> {
-    return hasCredential(CredentialKeys.AZURE_DEVOPS_TOKEN);
   },
 };
 
@@ -206,11 +133,7 @@ export const AzureDevOpsCredentials = {
 // Multi-Account Credential Support
 // =============================================================================
 
-import type {
-  IntegrationAccount,
-  IntegrationType,
-} from '../types/integration-accounts.types.ts';
-import type { OAuthProvider } from '../types/oauth.types.ts';
+import type { IntegrationType } from '../types/integration-accounts.types.ts';
 import type { GitHubConnectionStatus } from './git.service.ts';
 
 /**
@@ -229,21 +152,13 @@ export function getAccountCredentialKey(
  */
 export const AccountCredentials = {
   /**
-   * Get a token for a specific account
-   */
-  async getToken(integrationType: IntegrationType, accountId: string): Promise<string | null> {
-    const key = getAccountCredentialKey(integrationType, accountId);
-    return keyringGet(key);
-  },
-
-  /**
    * Store a token for a specific account.
    *
    * Also removes the `${key}_oauth` companion blob written by
    * storeAccountOAuthToken: this token supersedes any earlier OAuth sign-in for
    * the account (e.g. the user switched it to a PAT / app password), and a
-   * leftover bundle would make getFreshAccountToken keep handing back the
-   * superseded access token.
+   * leftover bundle would keep a superseded OAuth credential alive next to the
+   * new token.
    */
   async setToken(
     integrationType: IntegrationType,
@@ -268,65 +183,11 @@ export const AccountCredentials = {
     await keyringDelete(key);
     await keyringDelete(`${key}_oauth`);
   },
-
-  /**
-   * Check if a token exists for a specific account
-   */
-  async hasToken(integrationType: IntegrationType, accountId: string): Promise<boolean> {
-    const key = getAccountCredentialKey(integrationType, accountId);
-    const value = await keyringGet(key);
-    return value !== null && value.length > 0;
-  },
-
-  /**
-   * Migrate a legacy token to an account
-   * Copies the legacy token to the new namespaced key
-   */
-  async migrateLegacyToken(
-    integrationType: IntegrationType,
-    accountId: string
-  ): Promise<boolean> {
-    // Map integration type to legacy credential key
-    let legacyKey: CredentialKey;
-    switch (integrationType) {
-      case 'github':
-        legacyKey = CredentialKeys.GITHUB_TOKEN;
-        break;
-      case 'gitlab':
-        legacyKey = CredentialKeys.GITLAB_TOKEN;
-        break;
-      case 'azure-devops':
-        legacyKey = CredentialKeys.AZURE_DEVOPS_TOKEN;
-        break;
-      default:
-        return false;
-    }
-
-    const legacyToken = await getCredential(legacyKey);
-    if (!legacyToken) {
-      return false;
-    }
-
-    // Store the token with the new namespaced key
-    await this.setToken(integrationType, accountId, legacyToken);
-    log.debug(` Migrated legacy ${integrationType} token to account ${accountId}`);
-    return true;
-  },
 };
 
 // =============================================================================
 // Convenience Exports for Account Tokens
 // =============================================================================
-
-/**
- * Get a token for a specific integration account
- */
-export async function getAccountToken(
-  integrationType: IntegrationType,
-  accountId: string
-): Promise<string | null> {
-  return AccountCredentials.getToken(integrationType, accountId);
-}
 
 /**
  * Store a token for a specific integration account
@@ -350,13 +211,26 @@ export async function deleteAccountToken(
 }
 
 /**
- * Check if a token exists for a specific integration account
+ * Does this integration account have a stored credential?
+ *
+ * The renderer's presence read after the keyring read layer died: the
+ * background validator's OIDC leg and the ADO dialog's stored-token hint ask
+ * WITHOUT fetching the value. The backend reads the keyring and answers a
+ * boolean, so the presence question never puts a token on the IPC surface; a
+ * locked keychain surfaces as the read error rather than a silent "no".
  */
-export async function hasAccountToken(
+export async function accountHasCredential(
   integrationType: IntegrationType,
   accountId: string
 ): Promise<boolean> {
-  return AccountCredentials.hasToken(integrationType, accountId);
+  const result = await invokeCommand<boolean>('account_has_credential', {
+    integrationType,
+    accountId,
+  });
+  if (!result.success) {
+    throw new Error(result.error?.message ?? msg('Failed to check stored credential'));
+  }
+  return result.data === true;
 }
 
 // =============================================================================
@@ -400,166 +274,6 @@ export async function storeAccountOAuthToken(
   await keyringStore(oauthKey, JSON.stringify(tokenData));
 
   log.debug(` Stored OAuth token for ${integrationType} account ${accountId}`);
-}
-
-/**
- * Get the full OAuth token data for an account (including refresh token and expiry)
- */
-export async function getAccountOAuthToken(
-  integrationType: IntegrationType,
-  accountId: string
-): Promise<OAuthTokenData | null> {
-  const key = getAccountCredentialKey(integrationType, accountId);
-  const oauthKey = `${key}_oauth`;
-
-  const data = await keyringGet(oauthKey);
-  if (!data) {
-    // Fall back to just the access token if no OAuth data exists
-    const accessToken = await keyringGet(key);
-    if (accessToken) {
-      return { accessToken };
-    }
-    return null;
-  }
-
-  try {
-    return JSON.parse(data) as OAuthTokenData;
-  } catch {
-    log.warn(` Failed to parse OAuth token data for ${integrationType} account ${accountId}`);
-    return null;
-  }
-}
-
-/**
- * Check if an OAuth token needs refresh (within 5 minutes of expiry)
- */
-export async function isOAuthTokenExpiring(
-  integrationType: IntegrationType,
-  accountId: string
-): Promise<boolean> {
-  const tokenData = await getAccountOAuthToken(integrationType, accountId);
-  if (!tokenData?.expiresAt) {
-    return false; // No expiry data, assume token is valid
-  }
-
-  // Check if token expires within 5 minutes
-  const fiveMinutes = 5 * 60 * 1000;
-  return Date.now() > tokenData.expiresAt - fiveMinutes;
-}
-
-/**
- * Get a valid access token for an account, transparently refreshing it first if
- * it is an OAuth token within 5 minutes of expiry. The rotated bundle (access +
- * refresh + expiry) is persisted so subsequent calls reuse it.
- *
- * Falls back to the stored access token when there is no refresh token or the
- * refresh fails, so callers still get something to try. Non-OAuth (PAT) accounts
- * return their stored token unchanged.
- *
- * @param provider OAuth provider used for the refresh grant (e.g. 'azure').
- * @param instanceUrl Optional instance/tenant forwarded to the refresh endpoint.
- */
-export async function getFreshAccountToken(
-  integrationType: IntegrationType,
-  accountId: string,
-  provider: OAuthProvider,
-  instanceUrl?: string
-): Promise<string | null> {
-  const bundle = await getAccountOAuthToken(integrationType, accountId);
-  // No OAuth bundle (PAT / legacy) — return the plain stored token.
-  if (!bundle) {
-    return getAccountToken(integrationType, accountId);
-  }
-  // Compute expiry inline from the bundle we already have (avoid a second read).
-  const fiveMinutes = 5 * 60 * 1000;
-  const expiring = bundle.expiresAt ? Date.now() > bundle.expiresAt - fiveMinutes : false;
-  // Fresh enough, or nothing to refresh with — use the stored access token.
-  if (!bundle.refreshToken || !expiring) {
-    return bundle.accessToken;
-  }
-
-  // Single-flight per account: concurrent callers (e.g. a git push and the
-  // background token validator) share one refresh so rotated refresh tokens
-  // aren't lost to an overwrite.
-  const inFlightKey = `${integrationType}:${accountId}`;
-  const existing = inFlightTokenRefreshes.get(inFlightKey);
-  if (existing) return existing;
-
-  const refreshTokenValue = bundle.refreshToken;
-  const fallbackToken = bundle.accessToken;
-  const refreshPromise = (async (): Promise<string | null> => {
-    try {
-      const { refreshToken: refreshOAuthToken } = await import('./oauth.service.ts');
-      const refreshed = await refreshOAuthToken(provider, refreshTokenValue, instanceUrl);
-      // The stored credential may have changed while the refresh was in flight:
-      // setToken (a PAT / app password saved over this account) retires the OAuth
-      // bundle, and deleteToken removes it outright. Persisting the rotated bundle
-      // now would recreate the blob and overwrite the main key, resurrecting the
-      // OAuth credential the user just superseded or deleted. Only write back when
-      // the bundle we refreshed from is still the one on disk.
-      const current = await getAccountOAuthToken(integrationType, accountId);
-      if (current?.refreshToken !== refreshTokenValue) {
-        log.debug(
-          ` Discarding refreshed OAuth token for ${integrationType} account ${accountId}; the stored credential changed mid-refresh`
-        );
-        return getAccountToken(integrationType, accountId);
-      }
-      await storeAccountOAuthToken(
-        integrationType,
-        accountId,
-        refreshed.accessToken,
-        // Entra rotates refresh tokens; keep the previous one if none was returned.
-        refreshed.refreshToken ?? refreshTokenValue,
-        refreshed.expiresIn
-      );
-      log.debug(` Refreshed OAuth token for ${integrationType} account ${accountId}`);
-      return refreshed.accessToken;
-    } catch (err) {
-      log.warn(
-        ` OAuth token refresh failed for ${integrationType} account ${accountId}; using existing token`,
-        err
-      );
-      return fallbackToken;
-    } finally {
-      inFlightTokenRefreshes.delete(inFlightKey);
-    }
-  })();
-  inFlightTokenRefreshes.set(inFlightKey, refreshPromise);
-  return refreshPromise;
-}
-
-/** In-flight OAuth refreshes keyed by `${integrationType}:${accountId}` (single-flight). */
-const inFlightTokenRefreshes = new Map<string, Promise<string | null>>();
-
-/**
- * `getFreshAccountToken` for an account object: picks the OAuth provider and
- * the GitLab instance URL the refresh needs from the account itself, so every
- * caller that holds an `IntegrationAccount` (the clone dialog's account picker,
- * the clone that follows it) resolves the credential the same way and none of
- * them can pair an account with the wrong provider by hand.
- *
- * Returns null for an account type that has no git-hosting token (OIDC).
- */
-export async function getFreshTokenForAccount(
-  account: IntegrationAccount
-): Promise<string | null> {
-  switch (account.integrationType) {
-    case 'github':
-      return getFreshAccountToken('github', account.id, 'github');
-    case 'gitlab':
-      return getFreshAccountToken(
-        'gitlab',
-        account.id,
-        'gitlab',
-        account.config.type === 'gitlab' ? account.config.instanceUrl : undefined
-      );
-    case 'bitbucket':
-      return getFreshAccountToken('bitbucket', account.id, 'bitbucket');
-    case 'azure-devops':
-      return getFreshAccountToken('azure-devops', account.id, 'azure');
-    default:
-      return null;
-  }
 }
 
 // ========================================================================

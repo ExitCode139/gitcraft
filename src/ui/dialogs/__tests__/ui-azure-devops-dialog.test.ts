@@ -454,7 +454,7 @@ describe('ui-azure-devops-dialog', () => {
 
       const readable = mockInvoke;
       mockInvoke = (command, args) => {
-        if (command === 'get_keyring_token') {
+        if (command === 'account_has_credential') {
           return Promise.reject({
             code: 'OPERATION_FAILED',
             message: 'Keychain read failed for azure-devops_token_ado-acc-2 (security exited with 36): User interaction is not allowed.',

@@ -525,53 +525,6 @@ export async function exchangeCode(
 }
 
 /**
- * Refresh an OAuth token
- */
-export async function refreshToken(
-  provider: OAuthProvider,
-  refreshTokenValue: string,
-  instanceUrl?: string
-): Promise<OAuthTokenResponse> {
-  const blocked = await oauthBlockedReason(provider, instanceUrl);
-  if (blocked) throw new Error(blocked);
-
-  const clientId = getClientId(provider);
-  // Bitbucket (like GitHub) authenticates the refresh grant with the client
-  // secret, same as the code exchange; PKCE public clients (GitLab, Entra) have
-  // none and send only the client id.
-  const clientSecret = getClientSecret(provider);
-
-  const result = await invokeCommand<OAuthTokenResponse>('oauth_refresh_token', {
-    provider,
-    refreshToken: refreshTokenValue,
-    clientId,
-    clientSecret,
-    instanceUrl,
-  });
-  if (!result.success || !result.data) {
-    throw new Error(result.error?.message ?? msg('Failed to refresh OAuth token'));
-  }
-
-  // Normalize snake_case/camelCase like exchangeCode (serde edge case),
-  // so callers reliably read accessToken/refreshToken/expiresIn.
-  const raw = result.data as OAuthTokenResponse & {
-    access_token?: string;
-    refresh_token?: string;
-    expires_in?: number;
-    token_type?: string;
-    id_token?: string;
-  };
-  return {
-    accessToken: raw.accessToken || raw.access_token || '',
-    refreshToken: raw.refreshToken || raw.refresh_token,
-    expiresIn: raw.expiresIn || raw.expires_in,
-    tokenType: raw.tokenType || raw.token_type || 'bearer',
-    scope: raw.scope,
-    idToken: raw.idToken || raw.id_token,
-  };
-}
-
-/**
  * Release the backend loopback server for an abandoned flow.
  *
  * The backend's callback wait owns the socket until it times out (5 minutes),

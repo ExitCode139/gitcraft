@@ -10,8 +10,6 @@ import { expect } from '@open-wc/testing';
 const credentialStorage = new Map<string, string>();
 const invokeCallArgs: Array<{ command: string; args: Record<string, unknown> }> = [];
 let storeFailure = false;
-/** Set to make `get_keyring_token` fail with this message (a keychain error, not an absent key). */
-let getFailure: string | null = null;
 
 const mockInvoke = async (command: string, args?: unknown): Promise<unknown> => {
   const params = args as Record<string, unknown> | undefined;
@@ -25,10 +23,12 @@ const mockInvoke = async (command: string, args?: unknown): Promise<unknown> => 
     return null;
   }
 
-  if (command === 'get_keyring_token') {
-    if (getFailure) return Promise.reject({ code: 'OPERATION_FAILED', message: getFailure });
-    const key = params?.key as string;
-    return credentialStorage.get(key) ?? null;
+  if (command === 'account_has_credential') {
+    // Mirrors the backend: the per-account key is `{type}_token_{id}` and a
+    // present, non-empty entry answers true.
+    const key = `${params?.integrationType}_token_${params?.accountId}`;
+    const value = credentialStorage.get(key);
+    return value !== undefined && value.trim().length > 0;
   }
 
   if (command === 'delete_keyring_token') {
@@ -66,9 +66,8 @@ const mockInvoke = async (command: string, args?: unknown): Promise<unknown> => 
 
 import {
   storeCredential,
-  getCredential,
   deleteCredential,
-  hasCredential,
+  accountHasCredential,
   CredentialKeys,
   configureGitHubApp,
   getGitHubAppConfig,
@@ -112,40 +111,6 @@ describe('credential.service - Keyring Operations via invokeCommand', () => {
     });
   });
 
-  describe('getCredential', () => {
-    it('should return stored credential', async () => {
-      credentialStorage.set('github_token', 'stored-token');
-
-      const result = await getCredential(CredentialKeys.GITHUB_TOKEN);
-      expect(result).to.equal('stored-token');
-    });
-
-    it('throws with the keychain error when the read itself fails', async () => {
-      // A failed read used to come back as null, indistinguishable from "never
-      // stored" — so a locked or refusing keychain told the user to reconnect
-      // an account whose token was sitting right there.
-      getFailure = 'Keychain read failed for github_token (security exited with 36): User interaction is not allowed.';
-      try {
-        let thrown: unknown = null;
-        try {
-          await getCredential(CredentialKeys.GITHUB_TOKEN);
-        } catch (err) {
-          thrown = err;
-        }
-        expect(thrown, 'the failure is thrown, not swallowed').to.be.instanceOf(Error);
-        expect((thrown as Error).message).to.contain('User interaction is not allowed');
-        expect((thrown as Error).message).to.contain('github_token');
-      } finally {
-        getFailure = null;
-      }
-    });
-
-    it('should return null for missing credential', async () => {
-      const result = await getCredential(CredentialKeys.GITHUB_TOKEN);
-      expect(result).to.be.null;
-    });
-  });
-
   describe('deleteCredential', () => {
     it('should delete stored credential', async () => {
       credentialStorage.set('github_token', 'to-delete');
@@ -161,17 +126,16 @@ describe('credential.service - Keyring Operations via invokeCommand', () => {
     });
   });
 
-  describe('hasCredential', () => {
-    it('should return true when credential exists', async () => {
-      credentialStorage.set('github_token', 'exists');
-
-      const result = await hasCredential(CredentialKeys.GITHUB_TOKEN);
-      expect(result).to.be.true;
+  describe('accountHasCredential', () => {
+    it('answers true when the account slot holds a credential', async () => {
+      credentialStorage.set('github_token_acc-1', 'tok');
+      expect(await accountHasCredential('github', 'acc-1')).to.be.true;
     });
 
-    it('should return false when credential missing', async () => {
-      const result = await hasCredential(CredentialKeys.GITHUB_TOKEN);
-      expect(result).to.be.false;
+    it('answers false when the slot is absent or blank', async () => {
+      expect(await accountHasCredential('github', 'acc-1')).to.be.false;
+      credentialStorage.set('github_token_acc-1', '   ');
+      expect(await accountHasCredential('github', 'acc-1')).to.be.false;
     });
   });
 

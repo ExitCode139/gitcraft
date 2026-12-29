@@ -243,6 +243,7 @@ const LOCAL_COMMANDS = new Set([
   // machine. Gating any of these would make offline mode hide the controls
   // that turn offline mode off.
   'get_keyring_token', 'store_keyring_token', 'delete_keyring_token',
+  'account_has_credential',
   'get_github_app_config', 'remove_github_app_config',
   'detect_credential_manager',
   'get_jira_config', 'save_jira_config', 'delete_jira_config',
@@ -1060,14 +1061,6 @@ describe('network gate coverage', () => {
     }
     expect(discoveryError).to.contain('auth.example.test');
     expect(discoveryError).to.contain('offline mode');
-
-    let refreshError: string | null = null;
-    try {
-      await oauthService.refreshToken('gitlab', 'refresh-token', 'https://gitlab.example.test');
-    } catch (err) {
-      refreshError = (err as Error).message;
-    }
-    expect(refreshError).to.contain('gitlab.example.test');
   });
 
   /**
@@ -1242,12 +1235,13 @@ describe('network gate coverage', () => {
       'check_bitbucket_connection_with_token',
       // ai.service and oauth.service, the two modules the sweep claimed to
       // cover and did not. `plugin:shell|open` is the browser handoff that
-      // made the OAuth dead end possible.
+      // made the OAuth dead end possible. (oauth_refresh_token used to sit
+      // here; the refresh port moved to the backend resolver in D1b, so no
+      // frontend export drives it any more.)
       'generate_commit_message',
       'test_ai_provider',
       'is_ai_available',
       'oauth_exchange_code',
-      'oauth_refresh_token',
       'discover_oidc_provider',
       'plugin:shell|open',
     ]) {

@@ -10,7 +10,7 @@
 import { msg } from '@lit/localize';
 import { invokeCommand } from './tauri-api.ts';
 import { unifiedProfileStore } from '../stores/unified-profile.store.ts';
-import { AccountCredentials } from './credential.service.ts';
+import { accountHasCredential } from './credential.service.ts';
 import {
   checkAdoConnectionWithToken,
   checkBitbucketConnectionWithToken,
@@ -693,9 +693,9 @@ export async function refreshAccountCachedUser(
       account.integrationType === 'gitlab' ||
       account.integrationType === 'bitbucket';
     if (!isCourierProvider) {
-      const token = await AccountCredentials.getToken(account.integrationType, account.id);
-      if (!token) {
-        log.debug(` No token for account ${account.id}, skipping refresh`);
+      const hasCredential = await accountHasCredential(account.integrationType, account.id);
+      if (!hasCredential) {
+        log.debug(` No stored credential for account ${account.id}, skipping refresh`);
         store.setAccountConnectionStatus(account.id, 'disconnected');
         return null;
       }

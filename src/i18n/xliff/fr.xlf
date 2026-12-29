@@ -1077,9 +1077,9 @@ Cette branche pointera vers <x id="2" equiv-text="${target.shortId}"/>. Tout com
   <source>Failed to store credential</source>
   <target>Échec de l’enregistrement de l’identifiant</target>
 </trans-unit>
-<trans-unit id="s9c258f256a7790e8">
-  <source>Failed to read credential: <x id="0" equiv-text="${key}"/></source>
-  <target>Échec de la lecture de l’identifiant : <x id="0" equiv-text="${key}"/></target>
+<trans-unit id="sb26a0416c5782009">
+<source>Failed to check stored credential</source>
+<target>Échec de la vérification de l'identifiant stocké</target>
 </trans-unit>
 <trans-unit id="s70ec64360a2e2b59">
   <source><x id="0" equiv-text="${operation}"/> needs api.github.com, which is not in your remote allowlist. Add it in Settings &gt; Security.</source>
@@ -1624,10 +1624,6 @@ Amend quand même ?</target>
 <trans-unit id="s012feb13f3fc9f7a">
   <source>Failed to exchange OAuth code</source>
   <target>Échec de l’échange du code OAuth</target>
-</trans-unit>
-<trans-unit id="s5da7708fc8665494">
-  <source>Failed to refresh OAuth token</source>
-  <target>Échec de l’actualisation du jeton OAuth</target>
 </trans-unit>
 <trans-unit id="sae855e61a71de15e">
   <source>Failed to discover OIDC provider</source>
