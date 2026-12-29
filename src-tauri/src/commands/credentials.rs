@@ -971,7 +971,7 @@ pub async fn erase_credentials(path: String, host: String, protocol: String) -> 
     Ok(())
 }
 
-const INTEGRATION_SERVICE: &str = "gitcraft-integrations";
+pub(crate) const INTEGRATION_SERVICE: &str = "gitcraft-integrations";
 
 /// Build the macOS `security add-generic-password` argument list (M3).
 ///
