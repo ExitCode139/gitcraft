@@ -259,6 +259,124 @@ pub struct OAuthTokenResponse {
     pub id_token: Option<String>,
 }
 
+/// Build the Azure (Entra ID) token endpoint for a given tenant. Defaults to
+/// `organizations` so the code is redeemed at the SAME authority segment the
+/// authorize URL was built with (see `OAuthConfig::azure`) — redeeming under a
+/// different segment (e.g. `common`) can be rejected by Entra.
+pub(crate) fn azure_token_url(instance_url: Option<&str>) -> String {
+    let tenant = instance_url.unwrap_or("organizations");
+    format!(
+        "https://login.microsoftonline.com/{}/oauth2/v2.0/token",
+        tenant
+    )
+}
+
+/// Build the form body for a `refresh_token` grant. Bitbucket (and GitHub)
+/// authenticate the refresh with the client secret, exactly as they do the code
+/// exchange; public PKCE clients (GitLab, Entra) send only the client id.
+fn refresh_token_params<'a>(
+    refresh_token: &'a str,
+    client_id: &'a str,
+    client_secret: Option<&'a str>,
+) -> Vec<(&'static str, &'a str)> {
+    let mut params = vec![
+        ("grant_type", "refresh_token"),
+        ("refresh_token", refresh_token),
+        ("client_id", client_id),
+    ];
+    if let Some(secret) = client_secret {
+        params.push(("client_secret", secret));
+    }
+    params
+}
+
+/// Refresh an OAuth access token over HTTP.
+///
+/// Extracted from the `oauth_refresh_token` command so the account-token
+/// resolver can refresh without an IPC round trip. Behavior is identical to
+/// the original: same token-URL mapping, network gate, redirect refusal, and
+/// 4xx body discard.
+pub(crate) async fn refresh_oauth_token_http(
+    provider: OAuthProvider,
+    refresh_token: &str,
+    client_id: &str,
+    client_secret: Option<&str>,
+    instance_url: Option<&str>,
+) -> crate::error::Result<OAuthTokenResponse> {
+    // Build token URL based on provider
+    let token_url = match provider {
+        OAuthProvider::GitHub => "https://github.com/login/oauth/access_token".to_string(),
+        OAuthProvider::GitLab => {
+            let base = instance_url.unwrap_or("https://gitlab.com");
+            format!("{}/oauth/token", base)
+        }
+        OAuthProvider::Azure => azure_token_url(instance_url),
+        OAuthProvider::Bitbucket => "https://bitbucket.org/site/oauth2/access_token".to_string(),
+        OAuthProvider::Oidc => {
+            let issuer = instance_url.ok_or_else(|| {
+                crate::error::GitCraftError::OAuth("OIDC requires issuer URL".to_string())
+            })?;
+            let discovery = discover_oidc_config(issuer)
+                .await
+                .map_err(crate::error::GitCraftError::OAuth)?;
+            discovery.token_endpoint
+        }
+    };
+
+    // Build request body
+    let params = refresh_token_params(refresh_token, client_id, client_secret);
+
+    // Make token request
+    // Offline mode / remote allowlist. An OAuth exchange is an outbound
+    // request like any other.
+    crate::services::security::guard_url(&token_url)?;
+    let client = crate::services::provider_http::build_plain_http_client();
+    let response = client
+        .post(&token_url)
+        .header("Accept", "application/json")
+        .form(&params)
+        .send()
+        .await
+        .map_err(|e| {
+            crate::error::GitCraftError::OAuth(format!("Refresh request failed: {}", e))
+        })?;
+
+    // A redirect is not a valid refresh response, and a 3xx body may echo the
+    // submitted refresh_token. Refuse before reading anything.
+    if response.status().is_redirection() {
+        return Err(crate::error::GitCraftError::OAuth(format!(
+            "Refresh request refused a redirect ({})",
+            response.status()
+        )));
+    }
+
+    if !response.status().is_success() {
+        let status = response.status();
+        // Some IdPs echo the submitted refresh_token back inside 4xx error
+        // bodies. Discard the body so it doesn't propagate to user-visible
+        // error toasts or logs.
+        let body_len = response.text().await.unwrap_or_default().len();
+        tracing::debug!(
+            "OAuth refresh failed with status {} ({} body bytes discarded)",
+            status,
+            body_len
+        );
+        return Err(crate::error::GitCraftError::OAuth(format!(
+            "Refresh request failed with status {}",
+            status
+        )));
+    }
+
+    let tokens: OAuthTokenResponse = response
+        .json()
+        .await
+        .map_err(|e| {
+            crate::error::GitCraftError::OAuth(format!("Failed to parse token response: {}", e))
+        })?;
+
+    Ok(tokens)
+}
+
 /// OIDC provider discovery response
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -636,6 +754,48 @@ pub fn generate_state() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // ==========================================================================
+    // refresh_token_params Tests
+    // ==========================================================================
+
+    #[test]
+    fn test_refresh_token_params_includes_client_secret() {
+        let params = refresh_token_params("r1", "cid", Some("sek"));
+        assert!(params.contains(&("grant_type", "refresh_token")));
+        assert!(params.contains(&("refresh_token", "r1")));
+        assert!(params.contains(&("client_id", "cid")));
+        // Bitbucket rejects a refresh grant without the client secret.
+        assert!(params.contains(&("client_secret", "sek")));
+    }
+
+    #[test]
+    fn test_refresh_token_params_omits_client_secret_when_none() {
+        let params = refresh_token_params("r1", "cid", None);
+        assert_eq!(params.len(), 3);
+        assert!(!params.iter().any(|(k, _)| *k == "client_secret"));
+    }
+
+    #[test]
+    fn test_azure_token_url_default_tenant_matches_authorize() {
+        // The exchange/refresh token endpoint must default to the SAME tenant
+        // segment (`organizations`) the authorize URL is built with, or Entra can
+        // reject redeeming the code under a mismatched authority.
+        let authorize = OAuthConfig::azure("cid", None, 8080).authorize_url;
+        assert!(authorize.contains("/organizations/"));
+        assert_eq!(
+            azure_token_url(None),
+            "https://login.microsoftonline.com/organizations/oauth2/v2.0/token"
+        );
+    }
+
+    #[test]
+    fn test_azure_token_url_specific_tenant() {
+        assert_eq!(
+            azure_token_url(Some("my-tenant-id")),
+            "https://login.microsoftonline.com/my-tenant-id/oauth2/v2.0/token"
+        );
+    }
 
     // ==========================================================================
     // PKCE Tests
