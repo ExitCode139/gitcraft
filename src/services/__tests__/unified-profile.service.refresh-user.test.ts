@@ -96,9 +96,6 @@ const bitbucketConnectionResponse = {
   },
 };
 
-/** Raw result of `oauth_refresh_token`; null → the refresh fails. */
-let refreshResponse: unknown = null;
-
 /** Seed an OAuth bundle whose access token is inside the 5-minute expiry window. */
 function setExpiringOAuthToken(
   integrationType: string,
@@ -118,10 +115,6 @@ function setupDefaultMockInvoke(): void {
     const params = args as Record<string, unknown> | undefined;
 
     // Credential service (OS keyring)
-    if (command === 'get_keyring_token') {
-      const key = params?.key as string;
-      return tokenStore.get(key) ?? null;
-    }
     if (command === 'account_has_credential') {
       const key = `${params?.integrationType}_token_${params?.accountId}`;
       return tokenStore.has(key);
@@ -152,10 +145,6 @@ function setupDefaultMockInvoke(): void {
       return bitbucketConnectionResponse;
     }
 
-    if (command === 'oauth_refresh_token') {
-      return refreshResponse;
-    }
-
     // Update cached user and config reload
     if (command === 'update_global_account_cached_user') {
       return null;
@@ -178,7 +167,6 @@ describe('unified-profile.service - refreshAccountCachedUser', () => {
     unifiedProfileStore.getState().reset();
     invokeHistory.length = 0;
     tokenStore.clear();
-    refreshResponse = null;
     setupDefaultMockInvoke();
   });
 
@@ -253,7 +241,6 @@ describe('unified-profile.service - refreshAccountCachedUser', () => {
     });
     unifiedProfileStore.getState().setAccounts([account]);
     setExpiringOAuthToken('gitlab', 'gl-oauth-1', 'stale-access');
-    refreshResponse = { accessToken: 'fresh-access', refreshToken: 'r2', expiresIn: 3600 };
 
     const result = await refreshAccountCachedUser(account);
 
@@ -276,7 +263,6 @@ describe('unified-profile.service - refreshAccountCachedUser', () => {
     });
     unifiedProfileStore.getState().setAccounts([account]);
     setExpiringOAuthToken('github', 'gh-oauth-1', 'stale-access');
-    refreshResponse = { accessToken: 'fresh-access', refreshToken: 'r2', expiresIn: 3600 };
 
     const result = await refreshAccountCachedUser(account);
 
@@ -299,7 +285,6 @@ describe('unified-profile.service - refreshAccountCachedUser', () => {
     });
     unifiedProfileStore.getState().setAccounts([account]);
     setExpiringOAuthToken('bitbucket', 'bb-oauth-1', 'stale-access');
-    refreshResponse = { accessToken: 'fresh-access', refreshToken: 'r2', expiresIn: 3600 };
 
     const result = await refreshAccountCachedUser(account);
 
@@ -473,7 +458,6 @@ describe('unified-profile.service - validateAllAccountTokens', () => {
     unifiedProfileStore.getState().reset();
     invokeHistory.length = 0;
     tokenStore.clear();
-    refreshResponse = null;
     setupDefaultMockInvoke();
   });
 

@@ -74,8 +74,6 @@ function setupMocks(options: MockOptions = {}): void {
       case 'detect_gitlab_repo':
       case 'detect_bitbucket_repo':
         return null;
-      case 'get_keyring_token':
-        return 'gh-token';
       case 'get_pull_request':
         if (bodyError) throw new Error(bodyError);
         return { body, number: 42, state: 'open' };

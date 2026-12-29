@@ -1,10 +1,15 @@
 import { test, expect, type Page } from '@playwright/test';
-import { setupTauriMocks, initializeRepositoryStore } from '../fixtures/tauri-mock';
+import {
+  setupTauriMocks,
+  initializeRepositoryStore,
+  initializeUnifiedProfileStore,
+  type MockIntegrationAccount,
+  type MockUnifiedProfile,
+} from '../fixtures/tauri-mock';
 import {
   autoConfirmDialogs,
   findCommand,
   injectCommandError,
-  injectCommandMock,
   startCommandCaptureWithMocks,
   waitForCommand,
 } from '../fixtures/test-helpers';
@@ -33,13 +38,40 @@ const pr = (number: number, headRef: string, baseRef: string) => ({
   htmlUrl: `https://github.com/octo/gitcraft/pull/${number}`, additions: 0, deletions: 0, changedFiles: 0,
 });
 
-async function openStackOnGitHub(page: Page, overrides: Record<string, unknown> = {}): Promise<void> {
+/** The connected GitHub account the store seeds — the D1b courier gate. */
+const GH_ACCOUNT: MockIntegrationAccount = {
+  id: 'gh-acc-1',
+  name: 'GitHub',
+  integrationType: 'github',
+  config: { type: 'token' },
+  color: null,
+  cachedUser: { username: 'octocat', displayName: 'Octo Cat', avatarUrl: '' },
+  urlPatterns: [],
+  isDefault: true,
+};
+
+const GH_PROFILE: MockUnifiedProfile = {
+  id: 'profile-gh',
+  name: 'Default',
+  gitName: 'Octo Cat',
+  gitEmail: 'octo@example.com',
+  signingKey: null,
+  urlPatterns: [],
+  isDefault: true,
+  color: '#4f46e5',
+  defaultAccounts: { github: 'gh-acc-1' },
+};
+
+async function openStackOnGitHub(
+  page: Page,
+  overrides: Record<string, unknown> = {},
+  withAccount = true,
+): Promise<void> {
   await setupTauriMocks(page, { branches: BRANCHES });
   await page.goto('/');
   await page.waitForLoadState('domcontentloaded');
   await startCommandCaptureWithMocks(page, {
     detect_github_repo: { owner: 'octo', repo: 'gitcraft', remoteName: 'origin' },
-    get_keyring_token: 'gh-token',
     get_stacks: STACKS,
     get_commit: { summary: 'Add feature B' },
     list_pull_requests: [pr(11, 'feat-a', 'main')],
@@ -50,6 +82,13 @@ async function openStackOnGitHub(page: Page, overrides: Record<string, unknown> 
   });
   await autoConfirmDialogs(page);
   await initializeRepositoryStore(page, { branches: BRANCHES });
+  if (withAccount) {
+    await initializeUnifiedProfileStore(page, {
+      profiles: [GH_PROFILE],
+      accounts: [GH_ACCOUNT],
+      connectedAccounts: ['gh-acc-1'],
+    });
+  }
 }
 
 const syncButton = (page: Page) => page.locator('ui-branch-list .sync-prs-btn');
@@ -100,11 +139,10 @@ test.describe('Stacked pull requests', () => {
   });
 
   test('asks for an account when none is connected', async ({ page }) => {
-    await openStackOnGitHub(page);
-    await injectCommandMock(page, { get_keyring_token: null });
+    await openStackOnGitHub(page, {}, false);
     await syncButton(page).click();
     await expect(page.locator('.toast', { hasText: 'Connect a GitHub account to sync pull requests' })).toBeVisible();
-    await waitForCommand(page, 'get_keyring_token');
+    await waitForCommand(page, 'get_unified_profiles_config');
     expect(await findCommand(page, 'list_pull_requests')).toHaveLength(0);
   });
 });

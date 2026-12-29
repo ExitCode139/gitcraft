@@ -81,10 +81,6 @@ function setupMockInvoke(): void {
   mockInvoke = async (command: string, args?: unknown) => {
     const params = args as Record<string, unknown> | undefined;
 
-    if (command === 'get_keyring_token') {
-      const key = (params as Record<string, string>)?.key;
-      return keyringStore.get(key) ?? null;
-    }
     if (command === 'store_keyring_token') {
       const { key, value } = params as Record<string, string>;
       keyringStore.set(key, value);

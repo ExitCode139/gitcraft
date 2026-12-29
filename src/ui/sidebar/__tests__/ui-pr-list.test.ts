@@ -81,8 +81,6 @@ function setupMocks(options: MockOptions = {}): void {
         return null;
       case 'detect_github_repo_visibility':
         return visibility;
-      case 'get_keyring_token':
-        return token;
       case 'list_pull_requests':
         if (listError) throw new Error(listError);
         return pullRequests;

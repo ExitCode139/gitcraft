@@ -150,8 +150,6 @@ const mockAccount = createTestAccount({
 
 let connectionResponse: unknown = mockDisconnectedStatus;
 let detectedRepoResponse: unknown = mockDetectedRepo;
-/** Raw result of `oauth_refresh_token`; null → the refresh fails. */
-let refreshResponse: unknown = null;
 /** Accounts returned by `get_unified_profiles_config`. */
 let accountsResponse: IntegrationAccount[] = [];
 
@@ -163,10 +161,6 @@ function setupMockInvoke(): void {
     const params = args as Record<string, unknown> | undefined;
 
     // Credential service (OS keyring)
-    if (command === 'get_keyring_token') {
-      const key = (params as Record<string, string>)?.key;
-      return keyringStore.get(key) ?? null;
-    }
     if (command === 'store_keyring_token') {
       const { key, value } = params as Record<string, string>;
       keyringStore.set(key, value);
@@ -204,7 +198,6 @@ function setupMockInvoke(): void {
 
     // OAuth
     if (command === 'get_oauth_client_id') return null;
-    if (command === 'oauth_refresh_token') return refreshResponse;
 
     return null;
   };
@@ -215,7 +208,6 @@ describe('ui-gitlab-dialog', () => {
     invokeHistory.length = 0;
     connectionResponse = mockDisconnectedStatus;
     detectedRepoResponse = mockDetectedRepo;
-    refreshResponse = null;
     accountsResponse = [mockAccount];
     unifiedProfileStore.getState().reset();
     setupMockInvoke();
@@ -1603,7 +1595,6 @@ describe('ui-gitlab-dialog', () => {
 
     it('still reports disconnected from a failed check without dead-ending', async () => {
       seedExpiringOAuthToken();
-      refreshResponse = null; // invokeCommand treats null as a failed command
       connectionResponse = mockDisconnectedStatus;
       unifiedProfileStore.getState().setAccounts([mockAccount]);
 

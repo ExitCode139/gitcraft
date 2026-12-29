@@ -760,7 +760,6 @@ test.describe('Cross-component propagation - dialog actions reach the shared sto
         }
         if (cmd === 'get_migration_backup_info') return { hasBackup: false };
         if (cmd === 'get_assigned_unified_profile') return null;
-        if (cmd === 'get_keyring_token') return null;
         if (cmd === 'store_keyring_token') return null;
         if (cmd === 'update_global_account_cached_user') return null;
         if (cmd === 'check_github_connection') {
@@ -989,7 +988,6 @@ test.describe('Workflow - Profile Manager ↔ Integration dialogs', () => {
         }
         if (cmd === 'get_migration_backup_info') return { hasBackup: false };
         if (cmd === 'get_assigned_unified_profile') return null;
-        if (cmd === 'get_keyring_token') return null;
         if (cmd === 'store_keyring_token') return null;
         if (cmd === 'update_global_account_cached_user') return null;
         if (cmd === 'save_global_account') {
@@ -1197,7 +1195,6 @@ test.describe('Workflow - Profile Manager ↔ Integration dialogs', () => {
         }
         if (cmd === 'get_migration_backup_info') return { hasBackup: false };
         if (cmd === 'get_assigned_unified_profile') return profile;
-        if (cmd === 'get_keyring_token') return null;
         if (cmd === 'store_keyring_token') return null;
         if (cmd === 'update_global_account_cached_user') return null;
         if (cmd === 'save_global_account') {
@@ -1649,7 +1646,6 @@ test.describe('Integration dialog - disconnect & token management', () => {
       },
       get_migration_backup_info: { hasBackup: false },
       get_assigned_unified_profile: workProfile,
-      get_keyring_token: 'gho_existingtoken',
       delete_keyring_token: null,
       check_github_connection: {
         connected: true,
@@ -1697,7 +1693,6 @@ test.describe('Integration dialog - disconnect & token management', () => {
       },
       get_migration_backup_info: { hasBackup: false },
       get_assigned_unified_profile: workProfile,
-      get_keyring_token: 'gho_existingtoken',
       delete_keyring_token: null,
       check_github_connection: {
         connected: true,
@@ -1740,7 +1735,6 @@ test.describe('Integration dialog - disconnect & token management', () => {
       },
       get_migration_backup_info: { hasBackup: false },
       get_assigned_unified_profile: workProfile,
-      get_keyring_token: 'gho_existingtoken',
       delete_keyring_token: null,
       delete_global_account: null,
       check_github_connection: {
@@ -1807,7 +1801,6 @@ test.describe('Integration dialog - disconnect & token management', () => {
       },
       get_migration_backup_info: { hasBackup: false },
       get_assigned_unified_profile: workProfile,
-      get_keyring_token: 'gho_existingtoken',
       delete_keyring_token: null,
       delete_global_account: null,
       check_github_connection: {
@@ -1865,7 +1858,6 @@ test.describe('Integration dialog - disconnect & token management', () => {
       },
       get_migration_backup_info: { hasBackup: false },
       get_assigned_unified_profile: workProfile,
-      get_keyring_token: 'gho_existingtoken',
       check_github_connection: {
         connected: true,
         user: { login: 'johndoe-work', name: 'John Doe', email: 'jd@c.com', avatarUrl: null },
@@ -1908,8 +1900,8 @@ test.describe('Connection statuses', () => {
   test('toolbar shows checking status while refreshConnectionStatuses is in flight', async ({ page }) => {
     // Real production path: opening the Profile Manager fires refreshAccountCachedUser
     // for every global account, which sets status='checking' before the IPC returns.
-    // refreshAccountCachedUser short-circuits to 'disconnected' if get_keyring_token
-    // returns null, so we must mock both: a stored token AND a hanging connection check.
+    // The courier leg goes straight to the connection check, so a hanging check
+    // is what keeps the account in 'checking' for the assertion.
     await setupProfilesAndAccounts(page, {
       profiles: [workProfile],
       accounts: [githubWork],
@@ -1948,7 +1940,6 @@ test.describe('Connection statuses', () => {
         }
         if (cmd === 'get_migration_backup_info') return { hasBackup: false };
         if (cmd === 'get_assigned_unified_profile') return profile;
-        if (cmd === 'get_keyring_token') return 'gho_stored_token';
         if (cmd === 'check_github_connection') {
           // Never resolve — keep 'checking' state alive for the assertion.
           return new Promise(() => {});
@@ -2090,21 +2081,17 @@ test.describe('Keyboard & a11y', () => {
       get_migration_backup_info: { hasBackup: false },
     });
 
-    // Make the check return based on the keyring token (which differs per account):
-    // work account has a token; personal does not.
+    // Make the check return based on the account being checked: the work
+    // account has a credential, the personal one does not.
     await page.evaluate(() => {
       const internals = (window as unknown as {
         __TAURI_INTERNALS__: { invoke: (cmd: string, args?: unknown) => Promise<unknown> };
       }).__TAURI_INTERNALS__;
       const orig = internals.invoke;
       internals.invoke = async (cmd: string, args?: unknown) => {
-        if (cmd === 'get_keyring_token') {
-          const key = (args as { key?: string })?.key ?? '';
-          return key.includes('account-github-work') ? 'gho_token_work' : null;
-        }
         if (cmd === 'check_github_connection') {
-          const token = (args as { token?: string })?.token;
-          if (token === 'gho_token_work') {
+          const accountId = (args as { accountId?: string })?.accountId;
+          if (accountId === 'account-github-work') {
             return { connected: true, user: { login: 'johndoe-work', name: 'John', email: null, avatarUrl: null }, scopes: ['repo'] };
           }
           return { connected: false, user: null, scopes: [] };
@@ -2295,7 +2282,6 @@ test.describe('Parity - GitLab dialog', () => {
       },
       get_migration_backup_info: { hasBackup: false },
       get_assigned_unified_profile: gitlabProfile,
-      get_keyring_token: 'glpat_existing',
       check_gitlab_connection: { connected: true, user: { username: 'gitlabA', name: 'A', avatarUrl: null }, instanceUrl: 'https://gitlab.com' },
       'plugin:dialog|confirm': false,
       'plugin:dialog|ask': false,
@@ -2341,7 +2327,6 @@ test.describe('Parity - GitLab dialog', () => {
         }
         if (cmd === 'get_migration_backup_info') return { hasBackup: false };
         if (cmd === 'get_assigned_unified_profile') return profile;
-        if (cmd === 'get_keyring_token') return null;
         if (cmd === 'store_keyring_token') return null;
         if (cmd === 'update_global_account_cached_user') return null;
         if (cmd === 'save_global_account') { saved = true; return fresh; }
@@ -2400,7 +2385,6 @@ test.describe('Parity - GitLab dialog', () => {
       },
       get_migration_backup_info: { hasBackup: false },
       get_assigned_unified_profile: gitlabProfile,
-      get_keyring_token: 'glpat_existing',
       delete_keyring_token: null,
       check_gitlab_connection: { connected: true, user: { username: 'gitlabA', name: 'A', avatarUrl: null }, instanceUrl: 'https://gitlab.com' },
     });
@@ -2454,7 +2438,6 @@ test.describe('Parity - Bitbucket dialog', () => {
       },
       get_migration_backup_info: { hasBackup: false },
       get_assigned_unified_profile: bitbucketProfile,
-      get_keyring_token: 'bbp_stored',
       check_bitbucket_connection_with_token: { connected: true, user: { username: 'bbuser', displayName: 'BB' } },
     });
 
@@ -2463,7 +2446,6 @@ test.describe('Parity - Bitbucket dialog', () => {
     await expect(page.locator('ui-bitbucket-dialog ui-modal[open]')).toBeVisible();
 
     await startCommandCaptureWithMocks(page, {
-      get_keyring_token: 'bbp_stored',
       check_bitbucket_connection_with_token: { connected: true, user: { username: 'bbuser2', displayName: 'BB2' } },
     });
 
@@ -2492,7 +2474,6 @@ test.describe('Parity - Bitbucket dialog', () => {
       },
       get_migration_backup_info: { hasBackup: false },
       get_assigned_unified_profile: bitbucketProfile,
-      get_keyring_token: 'bbp_existing',
       check_bitbucket_connection_with_token: { connected: true, user: { username: 'bbuser', displayName: 'BB' } },
       'plugin:dialog|confirm': false,
       'plugin:dialog|ask': false,
@@ -2539,7 +2520,6 @@ test.describe('Parity - Bitbucket dialog', () => {
         }
         if (cmd === 'get_migration_backup_info') return { hasBackup: false };
         if (cmd === 'get_assigned_unified_profile') return profile;
-        if (cmd === 'get_keyring_token') return null;
         if (cmd === 'store_keyring_token') return null;
         if (cmd === 'update_global_account_cached_user') return null;
         if (cmd === 'save_global_account') { saved = true; return fresh; }
@@ -2596,7 +2576,6 @@ test.describe('Parity - Bitbucket dialog', () => {
       },
       get_migration_backup_info: { hasBackup: false },
       get_assigned_unified_profile: bitbucketProfile,
-      get_keyring_token: 'bbp_existing',
       delete_keyring_token: null,
       check_bitbucket_connection_with_token: { connected: true, user: { username: 'bbuser', displayName: 'BB' } },
     });
@@ -2686,7 +2665,6 @@ test.describe('Parity - Azure DevOps dialog', () => {
       },
       get_migration_backup_info: { hasBackup: false },
       get_assigned_unified_profile: adoProfile,
-      get_keyring_token: 'adopat_existing',
       check_ado_connection: { connected: true, user: { displayName: 'ADO', imageUrl: null }, organization: 'acme' },
       'plugin:dialog|confirm': false,
       'plugin:dialog|ask': false,
@@ -2733,7 +2711,6 @@ test.describe('Parity - Azure DevOps dialog', () => {
         }
         if (cmd === 'get_migration_backup_info') return { hasBackup: false };
         if (cmd === 'get_assigned_unified_profile') return profile;
-        if (cmd === 'get_keyring_token') return null;
         if (cmd === 'store_keyring_token') return null;
         if (cmd === 'update_global_account_cached_user') return null;
         if (cmd === 'store_git_credentials') return null;
@@ -2783,7 +2760,6 @@ test.describe('Parity - Azure DevOps dialog', () => {
       },
       get_migration_backup_info: { hasBackup: false },
       get_assigned_unified_profile: adoProfile,
-      get_keyring_token: 'adopat_existing',
       delete_keyring_token: null,
       check_ado_connection: { connected: true, user: { displayName: 'ADO', imageUrl: null }, organization: 'acme' },
     });

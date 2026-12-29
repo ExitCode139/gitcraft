@@ -73,7 +73,6 @@ function installMock(opts: MockOptions) {
     if (command === 'get_repository_preferred_account') {
       return opts.accountForUrl?.((a?.repoUrl as string | null) ?? null) ?? null;
     }
-    if (command === 'get_keyring_token') return keyring.get(a!.key as string) ?? null;
     if (command === 'push_tag') {
       pushTagCalled = true;
       pushTagAccount = a?.accountId as string | undefined;

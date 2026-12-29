@@ -649,7 +649,6 @@ pub fn run() {
             commands::credentials::store_git_credentials,
             commands::credentials::delete_git_credentials,
             commands::credentials::store_keyring_token,
-            commands::credentials::get_keyring_token,
             commands::credentials::account_has_credential,
             commands::credentials::delete_keyring_token,
             commands::credentials::detect_credential_manager,
@@ -828,7 +827,6 @@ pub fn run() {
             // OAuth authentication
             commands::oauth::oauth_get_authorize_url,
             commands::oauth::oauth_exchange_code,
-            commands::oauth::oauth_refresh_token,
             commands::oauth::oauth_wait_for_callback,
             commands::oauth::oauth_cancel_flow,
             commands::oauth::discover_oidc_provider,

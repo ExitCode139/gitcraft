@@ -64,11 +64,6 @@ const responses: Record<string, unknown> = {};
     // Shapes permissive enough that callers which post-process a result don't
     // throw before reaching their invoke.
     if (command === 'get_remotes') return Promise.resolve([]);
-    // A stored credential. `refreshAccountCachedUser` returns before any
-    // provider check when the account has no token, so with a null keyring the
-    // whole of unified-profile.service would be swept without ever reaching an
-    // invoke — a sweep that proves nothing is worse than no sweep.
-    if (command === 'get_keyring_token') return Promise.resolve('sweep-token');
     // A real authorize response, so the sweep reaches what `startOAuth` does
     // NEXT — hand the URL to the system browser. With a null reply it threw
     // first and the browser handoff was never exercised. No `loopbackPort`, so
@@ -201,8 +196,11 @@ const NETWORK_COMMANDS = new Set([
   'explain_git_target', 'explain_git_target_stream', 'suggest_branch_name', 'suggest_stash_message',
   'review_branch_diff', 'suggest_comment_resolution_patch', 'explain_ci_failure',
   // oauth.service: the token endpoint (github.com, gitlab, Entra, bitbucket)
-  // and the OIDC issuer's `.well-known` document.
+  // and the OIDC issuer's `.well-known` document. `sync_ado_git_credentials`
+  // rides here too: the backend resolver may refresh an expiring OAuth token
+  // before writing the credential, so it can leave the machine.
   'oauth_exchange_code', 'oauth_refresh_token', 'discover_oidc_provider',
+  'sync_ado_git_credentials',
   // Not a Tauri command of ours but the shell plugin's: it hands a URL to the
   // system browser, which then fetches it. It is in this set because that is
   // the step `startOAuth` takes BEFORE any of the gated commands — with
@@ -239,10 +237,12 @@ const LOCAL_COMMANDS = new Set([
   'get_pending_mcp_consents', 'respond_mcp_consent',
   'list_mcp_clients', 'create_mcp_client', 'revoke_mcp_client',
   'get_mcp_stdio_command',
-  // keyring reads/writes and the GitHub App config that only touch this
+  // keyring writes and the GitHub App config that only touch this
   // machine. Gating any of these would make offline mode hide the controls
-  // that turn offline mode off.
-  'get_keyring_token', 'store_keyring_token', 'delete_keyring_token',
+  // that turn offline mode off. (get_keyring_token left the set when the
+  // read layer died and the command left generate_handler!; the presence
+  // read is account_has_credential below.)
+  'store_keyring_token', 'delete_keyring_token',
   'account_has_credential',
   'get_github_app_config', 'remove_github_app_config',
   'detect_credential_manager',

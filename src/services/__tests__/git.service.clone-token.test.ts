@@ -16,9 +16,6 @@ type MockInvoke = (command: string, args?: unknown) => Promise<unknown>;
 const keyring = new Map<string, string>();
 const invokedCommands: string[] = [];
 let cloneArgs: Record<string, unknown> | null = null;
-let keyringFails = false;
-/** Set to make `oauth_refresh_token` succeed with this access token. */
-let refreshedAccessToken: string | null = null;
 
 const repositoryStub = {
   path: '/dest/repo',
@@ -30,17 +27,9 @@ const repositoryStub = {
 
 const mockInvoke: MockInvoke = async (command: string, args?: unknown) => {
   const a = args as Record<string, unknown> | undefined;
-  if (command === 'get_keyring_token') {
-    if (keyringFails) throw new Error('keyring unavailable');
-    return keyring.get(a!.key as string) ?? null;
-  }
   if (command === 'store_keyring_token') {
     keyring.set(a!.key as string, a!.value as string);
     return null;
-  }
-  if (command === 'oauth_refresh_token') {
-    if (!refreshedAccessToken) throw new Error('refresh rejected');
-    return { accessToken: refreshedAccessToken, refreshToken: 'r2', expiresIn: 7200 };
   }
   if (command === 'clone_repository') return repositoryStub;
   return null;
@@ -107,8 +96,6 @@ describe('git.service - cloneRepository account lookup', () => {
     keyring.clear();
     invokedCommands.length = 0;
     cloneArgs = null;
-    keyringFails = false;
-    refreshedAccessToken = null;
   });
 
   afterEach(() => {
@@ -242,7 +229,6 @@ describe('git.service - cloneRepository account lookup', () => {
       'gitlab_token_gl-1_oauth',
       JSON.stringify({ accessToken: 'stale-tok', refreshToken: 'r', expiresAt: Date.now() - 1000 }),
     );
-    refreshedAccessToken = 'fresh-tok';
 
     const args = await cloneAndReadArgs('https://git.acme.dev/group/proj.git');
 
@@ -261,7 +247,6 @@ describe('git.service - cloneRepository account lookup', () => {
       'gitlab_token_gl-1_oauth',
       JSON.stringify({ accessToken: 'stale-tok', refreshToken: 'r', expiresAt: Date.now() - 1000 }),
     );
-    refreshedAccessToken = null; // the grant would be rejected
 
     const args = await cloneAndReadArgs('https://gitlab.com/group/proj.git');
 
@@ -350,7 +335,6 @@ describe('git.service - cloneRepository account lookup', () => {
       'gitlab_token_gl-1_oauth',
       JSON.stringify({ accessToken: 'old-tok', refreshToken: 'r', expiresAt: Date.now() - 1 }),
     );
-    refreshedAccessToken = 'fresh-tok';
 
     const args = await cloneAndReadArgs('https://gitlab.com/g/p.git', {}, { account: gl });
 
@@ -463,16 +447,5 @@ describe('git.service - cloneRepository account lookup', () => {
     const args = await cloneAndReadArgs('https://bitbucket.org.evil.test/team/repo.git');
 
     expect(args.token).to.equal(undefined);
-  });
-
-  it('clones without a token when the credential lookup fails', async () => {
-    unifiedProfileStore.getState().setAccounts([account('gitlab', 'gl-1', 'https://gitlab.com')]);
-    seedAccountToken('gitlab', 'gl-1', 'gl-tok');
-    keyringFails = true;
-
-    const args = await cloneAndReadArgs('https://gitlab.com/group/proj.git');
-
-    expect(invokedCommands, 'the clone still ran').to.include('clone_repository');
-    expect(args.token, 'unauthenticated rather than blocked').to.be.undefined;
   });
 });

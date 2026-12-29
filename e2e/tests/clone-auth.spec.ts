@@ -61,7 +61,6 @@ test.describe('Clone Dialog - account token', () => {
       connectedAccounts: ['gl-acc-1'],
     });
     await injectCommandMock(page, {
-      get_keyring_token: 'gl-e2e-tok',
       clone_repository: {
         path: '/home/user/projects/proj',
         name: 'proj',
@@ -73,7 +72,7 @@ test.describe('Clone Dialog - account token', () => {
     await dialogs.clone.waitForOpen();
   });
 
-  test('passes the connected GitLab account token to clone_repository', async ({ page }) => {
+  test('passes the connected GitLab account to clone_repository', async ({ page }) => {
     await dialogs.clone.fillUrl('https://gitlab.com/group/proj.git');
     await dialogs.clone.fillPath('/home/user/projects');
 
@@ -83,9 +82,11 @@ test.describe('Clone Dialog - account token', () => {
 
     const cloneCmds = await findCommand(page, 'clone_repository');
     expect(cloneCmds.length).toBeGreaterThanOrEqual(1);
-    const args = cloneCmds[0].args as { url?: string; token?: string };
+    const args = cloneCmds[0].args as { url?: string; token?: string; accountId?: string };
     expect(args.url).toBe('https://gitlab.com/group/proj.git');
-    expect(args.token).toBe('gl-e2e-tok');
+    // D1b: the renderer names the account; the backend resolves the token.
+    expect(args.accountId).toBe('gl-acc-1');
+    expect(args.token).toBeUndefined();
   });
 
   test('sends no token when no account matches the clone host', async ({ page }) => {

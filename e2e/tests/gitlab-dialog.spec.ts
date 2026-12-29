@@ -248,7 +248,7 @@ test.describe('GitLab Dialog - OAuth token refresh', () => {
     isDefault: true,
   };
 
-  test('refreshes an expiring OAuth token when the dialog opens', async ({ page }) => {
+  test('hands the account over on open instead of a cached token', async ({ page }) => {
     await setupProfilesAndAccounts(page, {
       profiles: [oauthProfile],
       accounts: [oauthAccount],
@@ -262,15 +262,6 @@ test.describe('GitLab Dialog - OAuth token refresh', () => {
         accounts: [oauthAccount],
         repositoryAssignments: {},
       },
-      // The stored credential is an OAuth bundle whose access token is inside
-      // the 5-minute refresh window.
-      get_keyring_token: JSON.stringify({
-        accessToken: 'stale-access',
-        refreshToken: 'r1',
-        expiresAt: Date.now() + 60000,
-      }),
-      store_keyring_token: null,
-      oauth_refresh_token: { accessToken: 'fresh-access', refreshToken: 'r2', expiresIn: 3600 },
       check_gitlab_connection: {
         connected: true,
         user: { username: 'gluser', name: 'GL User', avatarUrl: '' },
@@ -282,12 +273,13 @@ test.describe('GitLab Dialog - OAuth token refresh', () => {
     await app2.executeCommand('GitLab');
     await expect(dialogs2.gitlab.dialog).toBeVisible();
 
-    // The expiring token is refreshed and the FRESH token is what gets verified.
-    await waitForCommand(page, 'oauth_refresh_token');
+    // D1b: the renderer hands over the account and the backend resolver
+    // renews the expiring bundle at the point of use — no keyring read, no
+    // refresh grant on this side of the IPC boundary.
     await waitForCommand(page, 'check_gitlab_connection');
     const checks = await findCommand(page, 'check_gitlab_connection');
     expect(checks.length).toBeGreaterThan(0);
-    expect((checks[0].args as { token: string }).token).toBe('fresh-access');
+    expect((checks[0].args as { accountId: string }).accountId).toBe('gl-oauth-1');
 
     // The user sees the connected account, not the connect form.
     await expect(dialogs2.gitlab.connectionStatus).toBeVisible({ timeout: 10000 });

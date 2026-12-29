@@ -87,11 +87,6 @@ function withStoredToken(
   handler: (command: string, args?: unknown) => Promise<unknown> | unknown,
 ): void {
   mockInvoke = (command, args) => {
-    if (command === 'get_keyring_token') {
-      const key = (args as { key?: string })?.key ?? '';
-      // The OAuth bundle slot is empty; the plain token slot holds the PAT.
-      return Promise.resolve(key.endsWith('_oauth') ? null : 'tok-123');
-    }
     return Promise.resolve(handler(command, args));
   };
 }

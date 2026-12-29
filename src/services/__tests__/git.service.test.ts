@@ -412,7 +412,6 @@ describe('git.service - fetch hands ADO the account, not a synced credential (D1
       if (command === 'detect_ado_repo') {
         return { organization: repoOrg, project: 'p', repository: 'repo', remoteName: 'origin' };
       }
-      if (command === 'get_keyring_token') return keyring.get(a!.key as string) ?? null;
       if (command === 'store_keyring_token') { keyring.set(a!.key as string, a!.value as string); return null; }
       if (command === 'store_git_credentials') { credWrites.push(a!.url as string); return null; }
       if (command === 'fetch') { fetchArgs = a; return null; }
@@ -487,11 +486,6 @@ describe('git.service - repo-aware account resolution for fetch/pull/push', () =
     /** The remote `pull` / `push` resolve when the caller names none. */
     pullRemote?: string;
     pushRemote?: string;
-    oauthRefresh?: {
-      accessToken: string;
-      refreshToken?: string;
-      expiresIn?: number;
-    };
   }
 
   function installMock(opts: MockOptions) {
@@ -519,9 +513,7 @@ describe('git.service - repo-aware account resolution for fetch/pull/push', () =
         if (opts.preferredAccount === 'throw') throw new Error('resolver unavailable');
         return opts.preferredAccount ?? null;
       }
-      if (command === 'get_keyring_token') return keyring.get(a!.key as string) ?? null;
       if (command === 'store_keyring_token') { keyring.set(a!.key as string, a!.value as string); return null; }
-      if (command === 'oauth_refresh_token') return opts.oauthRefresh ?? null;
       if (command === 'store_git_credentials') { credWrites.push(a!.url as string); return null; }
       if (command === 'fetch' || command === 'pull' || command === 'push') {
         fetchAccountId = a?.accountId as string | undefined;
@@ -840,21 +832,10 @@ describe('git.service - repo-aware account resolution for fetch/pull/push', () =
     // before the fetch; the backend resolver owns that now (same 5-minute
     // window, same rotated-bundle write-back).
     const { work } = setupGitHubAccounts();
-    const key = 'github_token_gh-work';
-    keyring.set(`${key}_oauth`, JSON.stringify({
-      accessToken: 'expired-gh-token',
-      refreshToken: 'gh-refresh',
-      expiresAt: Date.now() + 1000,
-    }));
     installMock({
       detectGitHub: GH_REPO,
       assignedProfile: { id: 'profile-work' },
       preferredAccount: work,
-      oauthRefresh: {
-        accessToken: 'fresh-gh-token',
-        refreshToken: 'rotated-gh-refresh',
-        expiresIn: 3600,
-      },
     });
 
     await gitFetch({ path: '/repo', silent: true });
@@ -872,23 +853,10 @@ describe('git.service - repo-aware account resolution for fetch/pull/push', () =
       isDefault: true,
     };
     unifiedProfileStore.getState().setAccounts([work]);
-    keyring.clear();
-    const key = 'gitlab_token_gl-work';
-    keyring.set(key, 'expired-gl-token');
-    keyring.set(`${key}_oauth`, JSON.stringify({
-      accessToken: 'expired-gl-token',
-      refreshToken: 'gl-refresh',
-      expiresAt: Date.now() + 1000,
-    }));
     installMock({
       detectGitLab: { projectId: '1', projectPath: 'acme/app', remoteName: 'origin' },
       remoteUrl: 'https://gitlab.example.com/acme/app.git',
       preferredAccount: work,
-      oauthRefresh: {
-        accessToken: 'fresh-gl-token',
-        refreshToken: 'rotated-gl-refresh',
-        expiresIn: 3600,
-      },
     });
 
     await gitFetch({ path: '/repo', silent: true });

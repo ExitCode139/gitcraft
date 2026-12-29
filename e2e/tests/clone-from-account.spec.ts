@@ -97,7 +97,6 @@ async function installPagedRepositories(
       const namesByPage: Record<number, string> = { 1: 'alpha', 2: 'beta', 3: 'gamma' };
       let failed = false;
       internals.invoke = async (command: string, args?: unknown) => {
-        if (command === 'get_keyring_token') return 'gh-e2e-tok';
         if (command === 'list_github_repositories') {
           const requested = (args as { page?: number }).page ?? 1;
           if (failPage !== undefined && requested === failPage && !failed) {
@@ -154,7 +153,6 @@ test.describe('Clone Dialog - from a connected account', () => {
         connectedAccounts: ['gh-acc-1'],
       });
       await injectCommandMock(page, {
-        get_keyring_token: 'gh-e2e-tok',
         list_github_repositories: {
           repositories: [
             repository('gitcraft', {
@@ -238,11 +236,12 @@ test.describe('Clone Dialog - from a connected account', () => {
       await waitForCommand(page, 'clone_repository');
 
       const cloneCommands = await findCommand(page, 'clone_repository');
-      const args = cloneCommands[0].args as { url?: string; path?: string; token?: string };
+      const args = cloneCommands[0].args as { url?: string; path?: string; accountId?: string };
       expect(args.url).toBe('https://github.com/octocat/gitcraft.git');
       expect(args.path).toBe('/home/user/projects/gitcraft');
-      // The clone still picks up the account's token, unchanged by this flow.
-      expect(args.token).toBe('gh-e2e-tok');
+      // D1b: the clone still runs as the account it was picked from, by id —
+      // the backend resolves the credential at the point of use.
+      expect(args.accountId).toBe('gh-acc-1');
     });
 
     test('exposes each repository as a real button whose selection is announced', async ({
@@ -325,10 +324,10 @@ test.describe('Clone Dialog - from a connected account', () => {
       await repoItems(page).first().click();
       await dialogs.clone.fillPath('/home/user/projects');
 
-      // The clone looks its token up in the keyring before it sends the
+      // The dialog registers its clone-progress listener before it sends the
       // command, and the footer already reads "Cancel Clone" while it waits.
-      // Park the FIRST such lookup (the listing above has already had its
-      // token; the lookups that follow the parked one go through untouched)
+      // Park the FIRST such listener registration (the listing above has
+      // already settled; anything after the parked one goes through untouched)
       // and hand the test a way to let it through once Cancel has been pressed.
       await page.evaluate(() => {
         const internals = (
@@ -339,7 +338,7 @@ test.describe('Clone Dialog - from a connected account', () => {
         const original = internals.invoke;
         let parked = false;
         internals.invoke = (command: string, args?: unknown) => {
-          if (command === 'get_keyring_token' && !parked) {
+          if (command === 'plugin:event|listen' && !parked) {
             parked = true;
             return new Promise((resolve) => {
               (window as unknown as { __releaseKeyring: (v: unknown) => void }).__releaseKeyring =
@@ -521,8 +520,9 @@ test.describe('Clone Dialog - from a connected account', () => {
         accounts: [githubAccount, personalAccount],
         connectedAccounts: ['gh-acc-1', 'gh-acc-2'],
       });
-      // A token per account, and a listing that depends on which token asked,
-      // so both the listing's and the clone's choice of identity is visible.
+      // One identity per account, and a listing that depends on which account
+      // asked, so both the listing's and the clone's choice of identity is
+      // visible.
       await page.evaluate(() => {
         const internals = (
           window as unknown as {
@@ -530,10 +530,6 @@ test.describe('Clone Dialog - from a connected account', () => {
           }
         ).__TAURI_INTERNALS__;
         const original = internals.invoke;
-        const tokens: Record<string, string> = {
-          'github_token_gh-acc-1': 'work-tok',
-          'github_token_gh-acc-2': 'personal-tok',
-        };
         const entry = (name: string, owner: string) => ({
           id: name,
           name,
@@ -547,14 +543,11 @@ test.describe('Clone Dialog - from a connected account', () => {
           lastPushedAt: null,
         });
         internals.invoke = async (command: string, args?: unknown) => {
-          if (command === 'get_keyring_token') {
-            return tokens[(args as { key?: string }).key ?? ''] ?? null;
-          }
           if (command === 'list_github_repositories') {
-            const token = (args as { token?: string }).token;
+            const accountId = (args as { accountId?: string }).accountId;
             return {
               repositories: [
-                token === 'personal-tok'
+                accountId === 'gh-acc-2'
                   ? entry('side-project', 'octodev')
                   : entry('work-service', 'octocat'),
               ],
@@ -602,10 +595,10 @@ test.describe('Clone Dialog - from a connected account', () => {
 
       const args = (await findCommand(page, 'clone_repository'))[0].args as {
         url?: string;
-        token?: string;
+        accountId?: string;
       };
       expect(args.url).toBe('https://github.com/octodev/side-project.git');
-      expect(args.token).toBe('personal-tok');
+      expect(args.accountId).toBe('gh-acc-2');
     });
 
     test('a URL typed over the picked one clones with the host default account again', async ({
@@ -619,7 +612,7 @@ test.describe('Clone Dialog - from a connected account', () => {
       await repoItems(page).first().click();
       await dialogs.clone.fillPath('/home/user/projects');
 
-      // The typed URL may belong to anyone: the personal token must not
+      // The typed URL may belong to anyone: the personal account must not
       // follow it, and the confirmation line must stop naming the pick.
       await dialogs.clone.urlInput.fill('https://github.com/octocat/other.git');
       await expect(page.getByText('Selected: octodev/side-project')).toHaveCount(0);
@@ -628,8 +621,8 @@ test.describe('Clone Dialog - from a connected account', () => {
       await dialogs.clone.clone();
       await waitForCommand(page, 'clone_repository');
 
-      const args = (await findCommand(page, 'clone_repository'))[0].args as { token?: string };
-      expect(args.token).toBe('work-tok');
+      const args = (await findCommand(page, 'clone_repository'))[0].args as { accountId?: string };
+      expect(args.accountId).toBe('gh-acc-1');
     });
   });
 
@@ -650,7 +643,6 @@ test.describe('Clone Dialog - from a connected account', () => {
           __TAURI_INTERNALS__: { invoke: (cmd: string, args?: unknown) => Promise<unknown> };
         }
       ).__TAURI_INTERNALS__.invoke = async (command: string, args?: unknown) => {
-        if (command === 'get_keyring_token') return 'gh-e2e-tok';
         if (command === 'list_github_repositories') {
           const page1 = ((args as { page?: number }).page ?? 1) === 1;
           return page1
@@ -835,7 +827,6 @@ test.describe('Clone Dialog - from a connected account', () => {
     // in FIRST: the picker subscribes to the profile store, so adding the
     // account is itself what triggers the fetch.
     await injectCommandMock(page, {
-      get_keyring_token: 'gh-e2e-tok',
       list_github_repositories: {
         repositories: [repository('alpha')],
         nextPage: null,
@@ -906,7 +897,6 @@ test.describe('Clone Dialog - from a connected account', () => {
       accounts: [githubAccount],
       connectedAccounts: ['gh-acc-1'],
     });
-    await injectCommandMock(page, { get_keyring_token: 'stale-token' });
     await injectCommandError(
       page,
       'list_github_repositories',
@@ -927,7 +917,6 @@ test.describe('Clone Dialog - from a connected account', () => {
       profiles: [defaultProfile],
       accounts: [githubAccount],
     });
-    await injectCommandMock(page, { get_keyring_token: null });
     // With no per-account token the backend still tries a configured GitHub
     // App; this is what it answers when there is none either.
     await injectCommandError(
@@ -947,7 +936,6 @@ test.describe('Clone Dialog - from a connected account', () => {
       accounts: [githubAccount],
       connectedAccounts: ['gh-acc-1'],
     });
-    await injectCommandMock(page, { get_keyring_token: 'gh-e2e-tok' });
     await page.evaluate(() => {
       const stores = (window as unknown as Record<string, unknown>).__GITCRAFT_STORES__ as {
         settingsStore: { setState: (state: Record<string, unknown>) => void };

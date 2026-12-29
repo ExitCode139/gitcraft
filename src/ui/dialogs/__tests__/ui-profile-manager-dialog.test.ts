@@ -1358,8 +1358,6 @@ describe('ui-profile-manager-dialog', () => {
             return { version: 3, profiles: [profile], accounts: [gh], repositoryAssignments: {} };
           case 'get_migration_backup_info':
             return { hasBackup: false, backupDate: null, profilesCount: null, accountsCount: null };
-          case 'get_keyring_token':
-            return 'tok-123';
           case 'check_github_connection':
             return { connected: true, user: { login: 'me', name: 'Me', avatarUrl: null, email: null } };
           case 'update_global_account_cached_user':
@@ -1398,8 +1396,6 @@ describe('ui-profile-manager-dialog', () => {
             return { version: 3, profiles: [profile], accounts: [gh], repositoryAssignments: {} };
           case 'get_migration_backup_info':
             return { hasBackup: false, backupDate: null, profilesCount: null, accountsCount: null };
-          case 'get_keyring_token':
-            return null; // no token → disconnected
           default:
             return null;
         }

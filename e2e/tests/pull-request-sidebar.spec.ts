@@ -1,5 +1,11 @@
 import { test, expect, type Page } from '@playwright/test';
-import { setupTauriMocks, initializeRepositoryStore } from '../fixtures/tauri-mock';
+import {
+  setupTauriMocks,
+  initializeRepositoryStore,
+  initializeUnifiedProfileStore,
+  type MockIntegrationAccount,
+  type MockUnifiedProfile,
+} from '../fixtures/tauri-mock';
 import { DialogsPage } from '../pages/dialogs.page';
 import {
   findCommand,
@@ -45,19 +51,54 @@ const PR_FIXTURE = {
   changedFiles: 1,
 };
 
-/** Open the app with GitHub detected and the given extra command mocks. */
+/** The connected GitHub account the "authenticated" tests seed into the store. */
+const GH_ACCOUNT: MockIntegrationAccount = {
+  id: 'gh-acc-1',
+  name: 'GitHub',
+  integrationType: 'github',
+  config: { type: 'token' },
+  color: null,
+  cachedUser: { username: 'octocat', displayName: 'Octo Cat', avatarUrl: '' },
+  urlPatterns: [],
+  isDefault: true,
+};
+
+const GH_PROFILE: MockUnifiedProfile = {
+  id: 'profile-gh',
+  name: 'Default',
+  gitName: 'Octo Cat',
+  gitEmail: 'octo@example.com',
+  signingKey: null,
+  urlPatterns: [],
+  isDefault: true,
+  color: '#4f46e5',
+  defaultAccounts: { github: 'gh-acc-1' },
+};
+
+/**
+ * Open the app with GitHub detected. `account` seeds a connected GitHub
+ * account into the unified-profile store — the D1b courier gate the PR list
+ * asks before it fetches; without it the section offers to connect.
+ */
 async function openWithGitHub(
   page: Page,
-  overrides: Record<string, unknown> = {},
+  opts: { account?: boolean; mocks?: Record<string, unknown> } = {},
 ): Promise<void> {
   await setupTauriMocks(page);
   await page.goto('/');
   await page.waitForLoadState('domcontentloaded');
   await startCommandCaptureWithMocks(page, {
     detect_github_repo: { owner: 'octo', repo: 'gitcraft', remoteName: 'origin' },
-    ...overrides,
+    ...(opts.mocks ?? {}),
   });
   await initializeRepositoryStore(page);
+  if (opts.account) {
+    await initializeUnifiedProfileStore(page, {
+      profiles: [GH_PROFILE],
+      accounts: [GH_ACCOUNT],
+      connectedAccounts: ['gh-acc-1'],
+    });
+  }
 }
 
 /** Enter the center's Pull Requests mode (the tower's PR surface). */
@@ -86,8 +127,8 @@ test.describe('Pull Requests center mode', () => {
 
   test('does not call the provider API until the mode is opened', async ({ page }) => {
     await openWithGitHub(page, {
-      get_keyring_token: 'gh-token',
-      list_pull_requests: [PR_FIXTURE],
+      account: true,
+      mocks: { list_pull_requests: [PR_FIXTURE] },
     });
 
     // The default center mode is the working copy, so the PR list is not
@@ -105,8 +146,8 @@ test.describe('Pull Requests center mode', () => {
 
   test('lists open pull requests with number, title and author', async ({ page }) => {
     await openWithGitHub(page, {
-      get_keyring_token: 'gh-token',
-      list_pull_requests: [PR_FIXTURE],
+      account: true,
+      mocks: { list_pull_requests: [PR_FIXTURE] },
     });
 
     await enterPullRequestsMode(page);
@@ -130,8 +171,8 @@ test.describe('Pull Requests center mode', () => {
 
   test('shows an empty state rather than a blank section', async ({ page }) => {
     await openWithGitHub(page, {
-      get_keyring_token: 'gh-token',
-      list_pull_requests: [],
+      account: true,
+      mocks: { list_pull_requests: [] },
     });
 
     await enterPullRequestsMode(page);
@@ -141,8 +182,12 @@ test.describe('Pull Requests center mode', () => {
   test('offers to connect when the provider is detected but not authenticated', async ({
     page,
   }) => {
-    // No keyring token: the default mock returns null for get_keyring_token.
-    await openWithGitHub(page);
+    // No account in the store: the default mock reports no profiles, so the
+    // list has nothing to authenticate with. The visibility probe then keeps
+    // the connect gate (a public repo would load anonymously instead).
+    await openWithGitHub(page, {
+      mocks: { detect_github_repo_visibility: 'private_or_missing' },
+    });
 
     await enterPullRequestsMode(page);
 
@@ -162,14 +207,31 @@ test.describe('Pull Requests center mode', () => {
   }) => {
     // The connect dialog never reports back to the list, so "Not connected"
     // must not be a dead end once the user has actually connected.
-    await openWithGitHub(page);
+    await openWithGitHub(page, {
+      mocks: { detect_github_repo_visibility: 'private_or_missing' },
+    });
+
+    // The account id exists in the store but GitHub has nothing to resolve
+    // for it yet — the profile map is empty and the global fallback finds no
+    // GitHub account (this one is not GitHub's). The account signature the
+    // store subscription watches (active profile, account ids, verified ids)
+    // has not moved either, so only the notice's own action can re-check.
+    await initializeUnifiedProfileStore(page, {
+      profiles: [{ ...GH_PROFILE, defaultAccounts: {} }],
+      accounts: [{ ...GH_ACCOUNT, integrationType: 'gitlab', isDefault: false }],
+    });
 
     await enterPullRequestsMode(page);
     await expect(prList(page)).toContainText('Not connected to GitHub');
 
-    // The sign-in lands: the credential now exists for the same account.
+    // The sign-in lands: the profile now prefers the account. Same ids all
+    // round, so the subscription stays quiet — the notice's own action is
+    // what re-checks.
+    await initializeUnifiedProfileStore(page, {
+      profiles: [GH_PROFILE],
+      accounts: [GH_ACCOUNT],
+    });
     await injectCommandMock(page, {
-      get_keyring_token: 'gh-token',
       list_pull_requests: [PR_FIXTURE],
     });
 
@@ -181,13 +243,19 @@ test.describe('Pull Requests center mode', () => {
   test('re-checks the credential when the mode is re-opened', async ({
     page,
   }) => {
-    await openWithGitHub(page);
+    await openWithGitHub(page, {
+      mocks: { detect_github_repo_visibility: 'private_or_missing' },
+    });
 
     await enterPullRequestsMode(page);
     await expect(prList(page)).toContainText('Not connected to GitHub');
 
+    await initializeUnifiedProfileStore(page, {
+      profiles: [GH_PROFILE],
+      accounts: [GH_ACCOUNT],
+      connectedAccounts: ['gh-acc-1'],
+    });
     await injectCommandMock(page, {
-      get_keyring_token: 'gh-token',
       list_pull_requests: [PR_FIXTURE],
     });
 
@@ -203,8 +271,8 @@ test.describe('Pull Requests center mode', () => {
 
   test('explains a failed load and recovers on retry', async ({ page }) => {
     await openWithGitHub(page, {
-      get_keyring_token: 'gh-token',
-      list_pull_requests: [PR_FIXTURE],
+      account: true,
+      mocks: { list_pull_requests: [PR_FIXTURE] },
     });
 
     // Fail the first call, succeed afterwards.
@@ -232,8 +300,8 @@ test.describe('Pull Requests center mode', () => {
 
   test('says why the list is unavailable in offline mode', async ({ page }) => {
     await openWithGitHub(page, {
-      get_keyring_token: 'gh-token',
-      list_pull_requests: [PR_FIXTURE],
+      account: true,
+      mocks: { list_pull_requests: [PR_FIXTURE] },
     });
 
     await page.evaluate(() => {
@@ -250,8 +318,8 @@ test.describe('Pull Requests center mode', () => {
 
   test('re-checks offline mode when the mode is re-opened', async ({ page }) => {
     await openWithGitHub(page, {
-      get_keyring_token: 'gh-token',
-      list_pull_requests: [PR_FIXTURE],
+      account: true,
+      mocks: { list_pull_requests: [PR_FIXTURE] },
     });
 
     const setOffline = (value: boolean): Promise<void> =>
@@ -280,8 +348,8 @@ test.describe('Pull Requests center mode', () => {
 
   test('names the allowlist as the reason and recovers once it is widened', async ({ page }) => {
     await openWithGitHub(page, {
-      get_keyring_token: 'gh-token',
-      list_pull_requests: [PR_FIXTURE],
+      account: true,
+      mocks: { list_pull_requests: [PR_FIXTURE] },
     });
 
     // An allowlist that does not contain api.github.com makes the shared
@@ -332,7 +400,7 @@ test.describe('Pull Requests center mode', () => {
 
 test.describe('Branch context menu - Create pull request', () => {
   test('opens the GitHub create form prefilled with the branch', async ({ page }) => {
-    await openWithGitHub(page, { get_keyring_token: 'gh-token' });
+    await openWithGitHub(page, { account: true });
 
     // "main" is the default mock's checked-out branch and has an upstream.
     const branchRow = page.locator('ui-branch-list .branch-item').first();

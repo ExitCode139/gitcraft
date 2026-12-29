@@ -24,11 +24,6 @@ const mockInvoke: MockInvoke = async (command: string, args?: unknown) => {
     return null;
   }
 
-  if (command === 'get_keyring_token') {
-    const key = params?.key as string;
-    return credentialStorage.get(key) ?? null;
-  }
-
   if (command === 'delete_keyring_token') {
     const key = params?.key as string;
     credentialStorage.delete(key);

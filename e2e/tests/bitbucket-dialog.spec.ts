@@ -122,7 +122,6 @@ test.describe('Bitbucket Dialog - Connection Flow', () => {
         user: { username: 'testuser', displayName: 'Test User', avatarUrl: '' },
       },
       store_keyring_token: null,
-      get_keyring_token: null,
       delete_keyring_token: null,
     });
 
@@ -197,7 +196,7 @@ test.describe('Bitbucket Dialog - Extended Scenarios', () => {
   test('should show connected user info when already connected', async ({ page }) => {
     // Set up mocks before opening dialog so connection check returns connected
     await startCommandCaptureWithMocks(page, {
-      check_bitbucket_connection: {
+      check_bitbucket_connection_with_token: {
         connected: true,
         user: { username: 'testuser', displayName: 'Test User', avatarUrl: '' },
       },
@@ -215,7 +214,7 @@ test.describe('Bitbucket Dialog - Extended Scenarios', () => {
     await expect(dialogs.bitbucket.dialog).toBeVisible();
 
     // Inject invalid credentials error for connection check
-    await injectCommandError(page, 'check_bitbucket_connection', 'Invalid credentials: authentication failed');
+    await injectCommandError(page, 'check_bitbucket_connection_with_token', 'Invalid credentials: authentication failed');
 
     // Switch to App Password mode and try to connect with bad credentials
     await dialogs.bitbucket.selectAppPasswordMethod();

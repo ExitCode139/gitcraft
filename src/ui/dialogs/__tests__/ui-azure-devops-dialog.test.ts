@@ -167,10 +167,6 @@ function setupMockInvoke(): void {
     const params = args as Record<string, unknown> | undefined;
 
     // Credential service (OS keyring)
-    if (command === 'get_keyring_token') {
-      const key = (params as Record<string, string>)?.key;
-      return keyringStore.get(key) ?? null;
-    }
     if (command === 'store_keyring_token') {
       const { key, value } = params as Record<string, string>;
       keyringStore.set(key, value);

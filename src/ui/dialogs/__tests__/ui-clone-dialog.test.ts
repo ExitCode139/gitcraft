@@ -717,13 +717,6 @@ describe('ui-clone-dialog', () => {
     function mockTwoAccountKeyring(calls: { command: string; args?: unknown }[]): void {
       mockInvoke = (command: string, args?: unknown) => {
         calls.push({ command, args });
-        if (command === 'get_keyring_token') {
-          const key = (args as { key?: string })?.key ?? '';
-          if (key.endsWith('_oauth')) return Promise.resolve(null);
-          if (key === 'github_token_gh-work') return Promise.resolve('work-tok');
-          if (key === 'github_token_gh-personal') return Promise.resolve('personal-tok');
-          return Promise.resolve(null);
-        }
         if (command === 'clone_repository') {
           return Promise.resolve({ path: '/home/user/projects/my-repo', name: 'my-repo' });
         }

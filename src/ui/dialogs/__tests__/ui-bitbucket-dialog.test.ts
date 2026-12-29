@@ -143,8 +143,6 @@ const mockAccount = createTestAccount({
 
 let connectionResponse: unknown = mockDisconnectedStatus;
 let detectedRepoResponse: unknown = mockDetectedRepo;
-/** Raw result of `oauth_refresh_token`; null → the refresh fails. */
-let refreshResponse: unknown = null;
 
 function setupMockInvoke(): void {
   keyringStore.clear();
@@ -154,10 +152,6 @@ function setupMockInvoke(): void {
     const params = args as Record<string, unknown> | undefined;
 
     // Credential service (OS keyring)
-    if (command === 'get_keyring_token') {
-      const key = (params as Record<string, string>)?.key;
-      return keyringStore.get(key) ?? null;
-    }
     if (command === 'store_keyring_token') {
       const { key, value } = params as Record<string, string>;
       keyringStore.set(key, value);
@@ -195,7 +189,6 @@ function setupMockInvoke(): void {
 
     // OAuth
     if (command === 'get_oauth_client_id') return null;
-    if (command === 'oauth_refresh_token') return refreshResponse;
 
     return null;
   };
@@ -206,7 +199,6 @@ describe('ui-bitbucket-dialog', () => {
     invokeHistory.length = 0;
     connectionResponse = mockDisconnectedStatus;
     detectedRepoResponse = mockDetectedRepo;
-    refreshResponse = null;
     unifiedProfileStore.getState().reset();
     setupMockInvoke();
   });
@@ -1218,7 +1210,6 @@ describe('ui-bitbucket-dialog', () => {
       // Raw token fails; only the prefixed credential connects.
       mockInvoke = async (command: string, args?: unknown) => {
         const params = args as Record<string, string> | undefined;
-        if (command === 'get_keyring_token') return keyringStore.get(params!.key) ?? null;
         if (command === 'store_keyring_token') {
           keyringStore.set(params!.key, params!.value);
           return null;
@@ -1264,7 +1255,6 @@ describe('ui-bitbucket-dialog', () => {
       // Any token connects (simulates a valid OAuth bearer) — no migration needed.
       mockInvoke = async (command: string, args?: unknown) => {
         const params = args as Record<string, string> | undefined;
-        if (command === 'get_keyring_token') return keyringStore.get(params!.key) ?? null;
         if (command === 'store_keyring_token') { keyringStore.set(params!.key, params!.value); return null; }
         if (command === 'delete_keyring_token') { keyringStore.delete(params!.key); return null; }
         if (command === 'get_unified_profiles_config') {
@@ -1306,7 +1296,6 @@ describe('ui-bitbucket-dialog', () => {
       // Both raw and prefixed fail (e.g. genuinely revoked credential).
       mockInvoke = async (command: string, args?: unknown) => {
         const params = args as Record<string, string> | undefined;
-        if (command === 'get_keyring_token') return keyringStore.get(params!.key) ?? null;
         if (command === 'store_keyring_token') { keyringStore.set(params!.key, params!.value); return null; }
         if (command === 'delete_keyring_token') { keyringStore.delete(params!.key); return null; }
         if (command === 'get_unified_profiles_config') {
@@ -1736,7 +1725,6 @@ describe('ui-bitbucket-dialog', () => {
 
     it('hands the account over on open instead of a cached token', async () => {
       seedExpiringOAuthToken();
-      refreshResponse = { accessToken: 'fresh-access', refreshToken: 'r2', expiresIn: 3600 };
       connectionResponse = mockConnectedStatus;
       unifiedProfileStore.getState().setAccounts([mockAccount]);
 

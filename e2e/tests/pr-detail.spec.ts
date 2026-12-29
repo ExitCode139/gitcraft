@@ -1,5 +1,11 @@
 import { test, expect, type Page } from '@playwright/test';
-import { setupTauriMocks, initializeRepositoryStore } from '../fixtures/tauri-mock';
+import {
+  setupTauriMocks,
+  initializeRepositoryStore,
+  initializeUnifiedProfileStore,
+  type MockIntegrationAccount,
+  type MockUnifiedProfile,
+} from '../fixtures/tauri-mock';
 import {
   findCommand,
   startCommandCaptureWithMocks,
@@ -51,6 +57,30 @@ const DETAIL_COMMENTS = [
   },
 ];
 
+/** The connected GitHub account the store seeds — the D1b courier gate. */
+const GH_ACCOUNT: MockIntegrationAccount = {
+  id: 'gh-acc-1',
+  name: 'GitHub',
+  integrationType: 'github',
+  config: { type: 'token' },
+  color: null,
+  cachedUser: { username: 'octocat', displayName: 'Octo Cat', avatarUrl: '' },
+  urlPatterns: [],
+  isDefault: true,
+};
+
+const GH_PROFILE: MockUnifiedProfile = {
+  id: 'profile-gh',
+  name: 'Default',
+  gitName: 'Octo Cat',
+  gitEmail: 'octo@example.com',
+  signingKey: null,
+  urlPatterns: [],
+  isDefault: true,
+  color: '#4f46e5',
+  defaultAccounts: { github: 'gh-acc-1' },
+};
+
 async function openWithGitHub(
   page: Page,
   overrides: Record<string, unknown> = {},
@@ -60,13 +90,17 @@ async function openWithGitHub(
   await page.waitForLoadState('domcontentloaded');
   await startCommandCaptureWithMocks(page, {
     detect_github_repo: { owner: 'octo', repo: 'gitcraft', remoteName: 'origin' },
-    get_keyring_token: 'gh-token',
     list_pull_requests: [PR_FIXTURE],
     get_pull_request: DETAIL_BODY,
     get_github_pr_comments: DETAIL_COMMENTS,
     ...overrides,
   });
   await initializeRepositoryStore(page);
+  await initializeUnifiedProfileStore(page, {
+    profiles: [GH_PROFILE],
+    accounts: [GH_ACCOUNT],
+    connectedAccounts: ['gh-acc-1'],
+  });
 }
 
 async function enterPullRequestsMode(page: Page): Promise<void> {

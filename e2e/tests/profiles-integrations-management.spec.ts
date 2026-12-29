@@ -566,7 +566,6 @@ test.describe('GitLab delete error surfaced', () => {
       },
       get_migration_backup_info: { hasBackup: false },
       get_assigned_unified_profile: gitlabProfile,
-      get_keyring_token: 'glpat_existing',
       check_gitlab_connection: {
         connected: true,
         user: { username: 'jdoe', name: 'John Doe', avatarUrl: null },

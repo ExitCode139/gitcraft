@@ -230,6 +230,25 @@ test('no command is registered twice in generate_handler!', () => {
   );
 });
 
+test('the keyring read and the refresh port are off the IPC surface', () => {
+  // D1b: the renderer resolves tokens by account_id at point of use and the
+  // backend owns the refresh orchestration, so neither command has a frontend
+  // caller left. Both still compile in Rust (in-process callers for
+  // get_keyring_token, the resolver's own tests for oauth_refresh_token);
+  // they leave generate_handler! so a reintroduced read path cannot ride
+  // them silently.
+  for (const command of ['get_keyring_token', 'oauth_refresh_token']) {
+    assert.ok(
+      !frontend.commands.has(command),
+      `${command} is still invoked from the frontend — the keyring read layer is not fully dead`
+    );
+    assert.ok(
+      !backend.includes(command),
+      `${command} is still registered in generate_handler! — drop the entry from src-tauri/src/lib.rs`
+    );
+  }
+});
+
 test('every computed command name is covered by the dynamic allowlist', () => {
   const unexpected = frontend.dynamic.filter(
     (site) =>
