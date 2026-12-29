@@ -2928,9 +2928,10 @@ mod tests {
             "check_gitlab_connection",
         );
         expect_blocked(
-            crate::commands::bitbucket::check_bitbucket_connection_with_token(Some(
-                "token".to_string(),
-            ))
+            crate::commands::bitbucket::check_bitbucket_connection_with_token(
+                Some("token".to_string()),
+                None,
+            )
             .await,
             "check_bitbucket_connection_with_token",
         );
@@ -3226,6 +3227,7 @@ mod tests {
                 Some("token".to_string()),
                 None,
                 None,
+                None,
             )
             .await,
             "list_bitbucket_repositories",
@@ -3255,6 +3257,7 @@ mod tests {
                 Some(10),
                 Some(1),
                 Some("token".to_string()),
+                None,
                 None,
                 None,
             )
