@@ -8,6 +8,8 @@ use tokio::sync::Notify;
 use tokio::sync::RwLock;
 use tokio::task::JoinHandle;
 
+use crate::services::account_token::resolve_transport_token;
+
 const FETCH_REMOTE_CHANGED: &str = "FETCH_REMOTE_CHANGED";
 
 /// Auto-fetch state for a single repository
@@ -35,6 +37,7 @@ impl AutoFetchService {
     }
 
     /// Start auto-fetching for a repository
+    #[allow(clippy::too_many_arguments)]
     pub fn start(
         &mut self,
         repo_path: String,
@@ -42,6 +45,7 @@ impl AutoFetchService {
         remote: String,
         remote_url: String,
         token: Option<String>,
+        account_id: Option<String>,
         app_handle: tauri::AppHandle,
     ) {
         // Stop any existing task for this repo
@@ -65,7 +69,15 @@ impl AutoFetchService {
                 // Perform fetch
                 tracing::info!("Auto-fetching repository: {}", path);
 
-                match perform_fetch(&path, &remote, &remote_url, token.clone()).await {
+                match perform_fetch(
+                    &path,
+                    &remote,
+                    &remote_url,
+                    token.clone(),
+                    account_id.clone(),
+                )
+                .await
+                {
                     Ok(status) => {
                         tracing::info!("Auto-fetch complete for {}: {:?}", path, status);
 
@@ -194,12 +206,33 @@ fn stagger_offset(repo_path: &str, interval: Duration) -> Duration {
     Duration::from_secs(hasher.finish() % half)
 }
 
+/// Resolve the auto-fetch token for one tick.
+///
+/// The tick resolves (never freezes) the credential: the caller token when
+/// one was captured, `account_id` through the resolver, else the legacy chain
+/// host-gated on the remote URL. An Err skips the tick (the timer survives).
+pub(crate) async fn resolve_tick_token(
+    token: Option<String>,
+    account_id: Option<&str>,
+    remote_url: &str,
+) -> Result<Option<String>, String> {
+    resolve_transport_token(
+        token,
+        account_id,
+        Some(remote_url),
+        Some(remote_url),
+    )
+    .await
+    .map_err(|e| e.to_string())
+}
+
 /// Perform a fetch operation
 async fn perform_fetch(
     repo_path: &str,
     remote_name: &str,
     expected_remote_url: &str,
     token: Option<String>,
+    account_id: Option<String>,
 ) -> Result<RemoteStatus, String> {
     let path = repo_path.to_string();
     let remote_name = remote_name.to_string();
@@ -211,6 +244,13 @@ async fn perform_fetch(
     if let Err(e) = crate::services::security::guard_remote_url(&expected_remote_url) {
         return Err(e.to_string());
     }
+
+    // Resolved EVERY tick (frozen-token oddity #4): the credential is
+    // refreshed per cycle, and a resolver failure skips the tick (the timer
+    // survives).
+    let token = resolve_tick_token(token, account_id.as_deref(), &expected_remote_url)
+        .await
+        .map_err(|e| format!("Token resolution failed: {e}"))?;
 
     tokio::task::spawn_blocking(move || {
         let repo =
@@ -367,6 +407,7 @@ mod tests {
             "upstream",
             &upstream.path.to_string_lossy(),
             None,
+            None,
         )
         .await;
 
@@ -390,6 +431,7 @@ mod tests {
             "origin",
             "https://example.com/repo.git",
             None,
+            None,
         )
         .await
         .unwrap_err();
@@ -410,6 +452,7 @@ mod tests {
             "origin",
             "https://github.com/example/repo.git",
             Some("secret".to_string()),
+            None,
         )
         .await
         .unwrap_err();

@@ -9,11 +9,38 @@ use super::{
 };
 use crate::error::{GitCraftError, Result};
 use crate::models::{MultiPushResult, RemoteOperationResult, RemotePushResult};
+use crate::services::account_token::resolve_transport_token;
 use crate::services::cancellation::CancellationRegistry;
 use crate::services::credentials_service;
 use crate::services::remote_ops::{self, RemoteOp, RemoteOpRegistry};
 use crate::services::transfer_monitor::TransferMonitor;
 use crate::utils::{create_command, reject_flag_like};
+
+/// Resolve the push token for one remote, scoped to that remote's URL.
+/// Same precedence as fetch: caller token wins, account resolves, else the
+/// legacy chain host-gated on the URL.
+pub(crate) async fn resolve_push_token(
+    token: Option<String>,
+    account_id: Option<&str>,
+    path: &str,
+    remote_name: &str,
+) -> Result<Option<String>> {
+    let repo = git2::Repository::open(Path::new(path))?;
+    let remote_url = repo.find_remote(remote_name).ok().and_then(|r| {
+        r.pushurl()
+            .ok()
+            .flatten()
+            .or_else(|| r.url().ok())
+            .map(str::to_string)
+    });
+    resolve_transport_token(
+        token,
+        account_id,
+        remote_url.as_deref(),
+        remote_url.as_deref(),
+    )
+    .await
+}
 
 /// The remote a push would target, without performing it.
 #[tauri::command]
@@ -283,6 +310,7 @@ pub async fn push(
     push_tags: Option<bool>,
     set_upstream: Option<bool>,
     token: Option<String>,
+    account_id: Option<String>,
     timeout_secs: Option<u64>,
     operation_id: Option<String>,
 ) -> Result<()> {
@@ -331,6 +359,10 @@ pub async fn push(
 
     // git2/git-CLI push is blocking network I/O; offload so the runtime
     // stays responsive during slow remotes.
+    let repo = git2::Repository::open(Path::new(&path_for_task))?;
+    let remote_for_task = super::fetch_pull::resolve_fetch_remote(&repo, requested_remote.clone());
+    let token = resolve_push_token(token, account_id.as_deref(), &path_for_task, &remote_for_task)
+        .await?;
     let handle = remote_ops::spawn_holding(Some(slot), move || {
         let _op_guard = op_guard;
         push_branch(
@@ -760,6 +792,7 @@ pub async fn push_to_multiple_remotes(
     force_with_lease: bool,
     push_tags: bool,
     token: Option<String>,
+    account_id: Option<String>,
 ) -> Result<MultiPushResult> {
     // Reject branch and remote names that could be parsed as flags.
     if let Some(ref b) = branch {
@@ -770,13 +803,27 @@ pub async fn push_to_multiple_remotes(
     }
     guard_push_destinations(&path, &remotes)?;
 
+    // Resolve each remote's token up front (each remote's URL scopes its own
+    // credential).
+    let mut resolved_tokens: Vec<Option<String>> = Vec::new();
+    for remote_name in &remotes {
+        resolved_tokens.push(
+            resolve_push_token(
+                token.clone(),
+                account_id.as_deref(),
+                &path,
+                remote_name,
+            )
+            .await?,
+        );
+    }
+
     // Each push is blocking network I/O for potentially seconds; running them
     // sequentially on the async executor blocks a Tokio worker for the full
     // duration of all pushes combined. Offload to a blocking thread.
     let path_for_task = path.clone();
     let remotes_for_task = remotes.clone();
     let branch_for_task = branch.clone();
-    let token_for_task = token.clone();
 
     let (results, total_success, total_failed) =
         tokio::task::spawn_blocking(move || -> Result<(Vec<RemotePushResult>, u32, u32)> {
@@ -799,15 +846,17 @@ pub async fn push_to_multiple_remotes(
             let mut total_success: u32 = 0;
             let mut total_failed: u32 = 0;
 
-            for remote_name in &remotes_for_task {
+            for (remote_name, resolved_token) in
+                remotes_for_task.iter().cloned().zip(resolved_tokens.iter().cloned())
+            {
                 match push_single_remote(
                     &path_for_task,
-                    remote_name,
+                    &remote_name,
                     &branch_name,
                     force,
                     force_with_lease,
                     push_tags,
-                    token_for_task.clone(),
+                    resolved_token,
                 ) {
                     Ok(()) => {
                         let mut message = format!("Pushed to {}/{}", remote_name, branch_name);

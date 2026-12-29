@@ -640,6 +640,7 @@ pub async fn clone_repository(
     bare: Option<bool>,
     branch: Option<String>,
     token: Option<String>,
+    account_id: Option<String>,
     depth: Option<u32>,
     filter: Option<String>,
     single_branch: Option<bool>,
@@ -676,7 +677,16 @@ pub async fn clone_repository(
         let url_clone = url.clone();
         let bare = bare.unwrap_or(false);
         let app_for_progress = app.clone();
-        let token_clone = token.clone();
+
+        // Resolved up front: account -> resolver, else the legacy chain
+        // host-gated on the clone URL (its own host family).
+        let token_clone = crate::services::account_token::resolve_transport_token(
+            token,
+            account_id.as_deref(),
+            Some(&url),
+            Some(&url),
+        )
+        .await?;
 
         // Use git CLI when features unsupported by git2 are requested
         let single_branch = single_branch.unwrap_or(false);

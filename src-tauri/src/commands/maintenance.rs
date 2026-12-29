@@ -9,6 +9,7 @@ use std::path::Path;
 use tauri::command;
 
 use crate::error::{GitCraftError, Result};
+use crate::services::account_token::{resolve_prune_token, resolve_transport_token};
 use crate::utils::{apply_token_credential_helper, create_command};
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -215,6 +216,7 @@ pub async fn prune_remote_tracking_branches(
     path: String,
     remotes: Vec<String>,
     tokens: Option<HashMap<String, String>>,
+    accounts: Option<HashMap<String, String>>,
 ) -> Result<PruneResult> {
     let repo_path = Path::new(&path);
 
@@ -233,7 +235,21 @@ pub async fn prune_remote_tracking_branches(
 
     for remote_name in remotes {
         let remote_url = remote_url(&git2::Repository::open(&path)?, &remote_name);
-        let token = token_for(&tokens, &remote_name);
+        // Staged precedence: an account for this remote resolves through the
+        // resolver (None account -> the resolver's legacy chain, host-gated
+        // on this remote's URL); else the tokens map; else no credential.
+        let account = resolve_prune_token(&accounts, &remote_name, remote_url.as_deref());
+        let mut resolved = resolve_transport_token(
+            None,
+            account,
+            remote_url.as_deref(),
+            remote_url.as_deref(),
+        )
+        .await?;
+        if resolved.is_none() {
+            resolved = token_for(&tokens, &remote_name).map(str::to_string);
+        }
+        let token = resolved.as_deref();
 
         // First, do a dry-run to see what would be pruned
         let dry_run_output = prune_command(&path, &remote_name, remote_url.as_deref(), token, true)
@@ -633,7 +649,8 @@ mod tests {
         let repo = TestRepo::with_initial_commit();
 
         // A repo without remotes should succeed but prune nothing
-        let result = prune_remote_tracking_branches(repo.path_str(), vec![], None).await;
+        let result =
+            prune_remote_tracking_branches(repo.path_str(), vec![], None, None).await;
 
         assert!(result.is_ok());
         let prune_result = result.unwrap();
@@ -651,7 +668,13 @@ mod tests {
 
         // Pruning a specific remote should work (though there's nothing to prune)
         let result =
-            prune_remote_tracking_branches(repo.path_str(), vec!["origin".to_string()], None).await;
+            prune_remote_tracking_branches(
+            repo.path_str(),
+            vec!["origin".to_string()],
+            None,
+            None,
+        )
+        .await;
 
         assert!(result.is_ok());
         let prune_result = result.unwrap();
@@ -673,6 +696,7 @@ mod tests {
             repo.path_str(),
             vec!["origin".to_string()],
             Some(tokens),
+            None,
         )
         .await;
 
@@ -710,6 +734,7 @@ mod tests {
             repo.path_str(),
             vec!["origin".to_string()],
             Some(tokens),
+            None,
         )
         .await;
 
@@ -863,7 +888,8 @@ mod tests {
     async fn test_prune_remote_tracking_branches_invalid_path() {
         let _policy = no_policy();
         let result =
-            prune_remote_tracking_branches("/nonexistent/path".to_string(), vec![], None).await;
+            prune_remote_tracking_branches("/nonexistent/path".to_string(), vec![], None, None)
+            .await;
 
         assert!(result.is_err());
     }

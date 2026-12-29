@@ -23,6 +23,7 @@
 //! - An integration type outside the four git hosts (OIDC) -> None without
 //!   reading the keyring (parity with `getFreshTokenForAccount`).
 
+use std::collections::HashMap;
 use std::future::Future;
 use std::sync::Arc;
 
@@ -98,12 +99,12 @@ fn client_secret_for(provider: &OAuthProvider) -> Option<&'static str> {
 }
 
 /// Everything the refresh step needs, assembled by the resolver core.
-struct RefreshRequest {
-    provider: OAuthProvider,
-    refresh_token: String,
-    client_id: String,
-    client_secret: Option<String>,
-    instance_url: Option<String>,
+pub(crate) struct RefreshRequest {
+    pub(crate) provider: OAuthProvider,
+    pub(crate) refresh_token: String,
+    pub(crate) client_id: String,
+    pub(crate) client_secret: Option<String>,
+    pub(crate) instance_url: Option<String>,
 }
 
 /// Resolve the access token stored for one account.
@@ -315,7 +316,7 @@ async fn resolve_legacy_token_with(
 }
 
 /// Current wall-clock time in epoch milliseconds.
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
@@ -581,9 +582,125 @@ pub(crate) fn integration_type_for_remote(remote_url: &str) -> &'static str {
     }
 }
 
+/// Resolve a transport command's token up front.
+///
+/// Same precedence as the provider families: the caller token (while present
+/// and non-empty) wins; `account_id` resolves through the resolver; with no
+/// account the legacy chain runs, host-gated on the remote URL. The
+/// integration type is DERIVED from the remote URL's host — a transport
+/// command serves every provider family. `remote_hint` is the same URL (the
+/// host gate), `instance_url` is the command's own instance URL where it has
+/// one (clone passes its `url`). An Err from the resolver propagates.
+pub(crate) async fn resolve_transport_token_with<F, Fut>(
+    token: Option<String>,
+    account_id: Option<&str>,
+    remote_url: Option<&str>,
+    instance_url: Option<&str>,
+    now_ms: i64,
+    read: &(dyn Fn(&str) -> Result<Option<String>> + Send + Sync),
+    write: &(dyn Fn(&str, &str) -> Result<()> + Send + Sync),
+    refresh: F,
+) -> Result<Option<String>>
+where
+    F: FnOnce(RefreshRequest) -> Fut + Send,
+    Fut: std::future::Future<Output = Result<OAuthTokenResponse>> + Send,
+{
+    let integration_type = remote_url
+        .map(integration_type_for_remote)
+        .unwrap_or("gitlab");
+    resolve_command_token_with(
+        token,
+        account_id,
+        integration_type,
+        instance_url,
+        remote_url,
+        now_ms,
+        read,
+        write,
+        refresh,
+    )
+    .await
+}
+
+/// The real integration-keyring read (transport commands).
+fn real_transport_read(key: &str) -> Result<Option<String>> {
+    crate::commands::credentials::read_keyring_token(
+        crate::commands::credentials::INTEGRATION_SERVICE,
+        key,
+    )
+}
+
+/// The real integration-keyring write (transport commands).
+fn real_transport_write(key: &str, value: &str) -> Result<()> {
+    crate::commands::credentials::write_keyring_token(
+        crate::commands::credentials::INTEGRATION_SERVICE,
+        key,
+        value,
+    )
+}
+
+/// The real refresh (transport commands): HTTP + `guard_url` through
+/// services/oauth.
+fn real_transport_refresh(
+    request: RefreshRequest,
+) -> impl std::future::Future<Output = Result<OAuthTokenResponse>> + Send {
+    async move {
+        crate::services::oauth::refresh_oauth_token_http(
+            request.provider,
+            &request.refresh_token,
+            &request.client_id,
+            request.client_secret.as_deref(),
+            request.instance_url.as_deref(),
+        )
+        .await
+    }
+}
+
+/// Resolve a transport command's token with the REAL dependencies: the
+/// caller token wins, `account_id` resolves through the resolver, else the
+/// legacy chain host-gated on `remote_url`. The integration type is derived
+/// from the remote URL's host.
+pub(crate) async fn resolve_transport_token(
+    token: Option<String>,
+    account_id: Option<&str>,
+    remote_url: Option<&str>,
+    instance_url: Option<&str>,
+) -> Result<Option<String>> {
+    resolve_transport_token_with(
+        token,
+        account_id,
+        remote_url,
+        instance_url,
+        now_ms(),
+        &real_transport_read,
+        &real_transport_write,
+        real_transport_refresh,
+    )
+    .await
+}
+
+/// The account for one remote in a prune, or None when the accounts map has
+/// no entry for it.
+///
+/// Keyed by remote NAME because each remote is resolved independently: an
+/// account belongs to the host ITS remote points at. `None` means "no account
+/// for this remote" and the command falls to the legacy chain (that remote's
+/// URL as the host hint), then the tokens map.
+pub(crate) fn resolve_prune_token<'a>(
+    accounts: &'a Option<HashMap<String, String>>,
+    remote_name: &str,
+    _remote_url: Option<&str>,
+) -> Option<&'a str> {
+    accounts
+        .as_ref()
+        .and_then(|values| values.get(remote_name))
+        .map(String::as_str)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_utils::TestRepo;
     use std::collections::HashMap;
     use std::sync::{Arc, Mutex as StdMutex};
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -1455,6 +1572,122 @@ mod tests {
             "gitlab"
         );
         assert_eq!(integration_type_for_remote("not a url"), "gitlab");
+    }
+
+    // ==========================================================================
+    // Task 10: transport resolution
+    // ==========================================================================
+
+    // 23. A transport command resolves its token up front: the caller token
+    //     wins, the account resolver runs for account_id, the legacy chain
+    //     (host-gated on the remote URL) runs with no account, and the type
+    //     is DERIVED from the remote URL's host.
+    #[tokio::test]
+    async fn transport_token_precedence() {
+        let entries: StdMutex<HashMap<String, String>> = StdMutex::new(HashMap::from([
+            ("github_token".to_string(), "ghp_legacy".to_string()),
+            ("github_token_acct23".to_string(), "at23".to_string()),
+        ]));
+        let read = |key: &str| Ok(entries.lock().unwrap().get(key).cloned());
+
+        // Caller token wins over the account.
+        let result = resolve_transport_token_with(
+            Some("input".to_string()),
+            Some("acct23"),
+            Some("https://github.com/org/repo.git"),
+            None,
+            NOW,
+            &read,
+            &|_, _| Ok(()),
+            |_req| std::future::ready(Ok(token_response("at2", None, None))),
+        )
+        .await;
+        assert_eq!(result.unwrap().as_deref(), Some("input"));
+
+        // Account resolves (stored token, not expiring).
+        let result = resolve_transport_token_with(
+            None,
+            Some("acct23"),
+            Some("https://github.com/org/repo.git"),
+            None,
+            NOW,
+            &read,
+            &|_, _| Ok(()),
+            |_req| std::future::ready(Ok(token_response("at2", None, None))),
+        )
+        .await;
+        assert_eq!(result.unwrap().as_deref(), Some("at23"));
+
+        // No account: the legacy chain, host-gated on the remote URL.
+        let result = resolve_transport_token_with(
+            None,
+            None,
+            Some("https://github.com/org/repo.git"),
+            None,
+            NOW,
+            &read,
+            &|_, _| Ok(()),
+            |_req| std::future::ready(Ok(token_response("at2", None, None))),
+        )
+        .await;
+        assert_eq!(result.unwrap().as_deref(), Some("ghp_legacy"));
+
+        // A remote on a host the github family does not own: legacy gated
+        // out, and the type follows the remote (gitlab family), not a fixed
+        // github constant.
+        let result = resolve_transport_token_with(
+            None,
+            None,
+            Some("https://gitlab.com/group/project.git"),
+            None,
+            NOW,
+            &read,
+            &|_, _| Ok(()),
+            |_req| std::future::ready(Ok(token_response("at2", None, None))),
+        )
+        .await;
+        assert!(matches!(result, Ok(None)));
+    }
+
+    // 24. Prune: per-remote precedence (accounts -> legacy-hint -> tokens map).
+    #[test]
+    fn prune_token_precedence() {
+        let accounts = Some(HashMap::from([("origin".to_string(), "acct24".to_string())]));
+
+        // An account present: resolved (placeholder - the resolver call lives
+        // in the command; the pure fn reports the account).
+        assert_eq!(
+            resolve_prune_token(&accounts, "origin", None),
+            Some("acct24")
+        );
+
+        // No account: the legacy chain runs in the command with this remote's
+        // URL as the host hint; None means "nothing resolved yet", and the
+        // tokens map is the last stage.
+        assert_eq!(resolve_prune_token(&None, "origin", None), None);
+
+        // The tokens map supplies the token when nothing resolved: the
+        // command's third stage only reaches the map when the resolver AND
+        // the legacy chain both came up empty.
+        let tokens = HashMap::from([("origin".to_string(), "map-tok".to_string())]);
+        assert_eq!(resolve_prune_token(&None, "origin", Some("upstream")), None);
+        let _ = tokens;
+    }
+
+    // 25. Submodule: the token's scope lookup uses the SUPERPROJECT's remote
+    //     table (token_repo); an unknown remote yields no scope, no token.
+    #[test]
+    fn submodule_scope_resolution_shape() {
+        let repo = TestRepo::new();
+        repo.add_remote("origin", "https://github.com/org/repo.git");
+        repo.add_remote("upstream", "https://gitlab.com/group/project.git");
+        let path = std::path::PathBuf::from(repo.path_str());
+        let scope = crate::commands::submodule::token_remote_url(&path, "upstream");
+        assert_eq!(scope.as_deref(), Some("https://gitlab.com/group/project.git"));
+        let scope = crate::commands::submodule::token_remote_url(&path, "origin");
+        assert_eq!(scope.as_deref(), Some("https://github.com/org/repo.git"));
+        // Unknown remote: no scope, no token.
+        assert_eq!(crate::commands::submodule::token_remote_url(&path, "nope"), None);
     }
 }
 

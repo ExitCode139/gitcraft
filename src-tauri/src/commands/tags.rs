@@ -6,6 +6,7 @@ use tauri::command;
 
 use crate::error::{GitCraftError, Result};
 use crate::models::{Signature, Tag};
+use crate::services::account_token::resolve_transport_token;
 use crate::services::credentials_service;
 
 /// Detailed tag information
@@ -250,11 +251,28 @@ pub async fn push_tag(
     remote: Option<String>,
     force: Option<bool>,
     token: Option<String>,
+    account_id: Option<String>,
 ) -> Result<()> {
+    // Resolved BEFORE the blocking closure: account -> resolver, else the
+    // legacy chain host-gated on the push remote's URL. The resolved remote
+    // name rides into the closure so the guard and the push target the same
+    // remote the credential was resolved against.
+    let (token, remote_name) = {
+        let repo = git2::Repository::open(Path::new(&path))?;
+        let remote_name = crate::commands::remote::resolve_push_remote(&repo, remote);
+        let remote_url = repo
+            .find_remote(&remote_name)
+            .ok()
+            .and_then(|r| r.url().ok().map(str::to_string));
+        let token =
+            resolve_transport_token(token, account_id.as_deref(), remote_url.as_deref(), None)
+                .await?;
+        (token, remote_name)
+    };
+
     crate::utils::blocking_git(move || {
         let repo = git2::Repository::open(Path::new(&path))?;
 
-        let remote_name = crate::commands::remote::resolve_push_remote(&repo, remote);
         crate::services::security::guard_push_remote(&path, Some(&remote_name))?;
         crate::commands::lfs::guard_lfs_upload(&path, Some(&remote_name))?;
         let mut remote_obj = repo
@@ -285,7 +303,20 @@ pub async fn delete_remote_tag(
     name: String,
     remote: Option<String>,
     token: Option<String>,
+    account_id: Option<String>,
 ) -> Result<()> {
+    // Resolved BEFORE the blocking closure: account -> resolver, else the
+    // legacy chain host-gated on the remote's URL.
+    let token = {
+        let repo = git2::Repository::open(Path::new(&path))?;
+        let remote_name = remote.as_deref().unwrap_or("origin");
+        let remote_url = repo
+            .find_remote(remote_name)
+            .ok()
+            .and_then(|r| r.url().ok().map(str::to_string));
+        resolve_transport_token(token, account_id.as_deref(), remote_url.as_deref(), None).await?
+    };
+
     crate::utils::blocking_git(move || {
         let repo = git2::Repository::open(Path::new(&path))?;
 
@@ -420,6 +451,7 @@ mod tests {
                 Some("origin".to_string()),
                 None,
                 None,
+                None,
             )
             .await,
         );
@@ -430,6 +462,7 @@ mod tests {
                 repo.path_str(),
                 "v1".to_string(),
                 Some("origin".to_string()),
+                None,
                 None,
             )
             .await,
@@ -471,6 +504,7 @@ mod tests {
                 Some("origin".to_string()),
                 None,
                 None,
+                None,
             )
             .await,
         );
@@ -493,12 +527,14 @@ mod tests {
                 Some("origin".to_string()),
                 None,
                 None,
+                None,
             )
             .await,
             delete_remote_tag(
                 repo.path_str(),
                 "v1".to_string(),
                 Some("origin".to_string()),
+                None,
                 None,
             )
             .await,
@@ -523,7 +559,15 @@ mod tests {
         repo.add_remote("upstream", &bare.path().to_string_lossy());
         repo.create_lightweight_tag("v1");
 
-        let result = push_tag(repo.path_str(), "v1".to_string(), None, None, None).await;
+        let result = push_tag(
+            repo.path_str(),
+            "v1".to_string(),
+            None,
+            None,
+            None,
+            None,
+        )
+        .await;
 
         assert!(
             result.is_ok(),
@@ -552,7 +596,15 @@ mod tests {
         }
         repo.create_lightweight_tag("v1");
 
-        let result = push_tag(repo.path_str(), "v1".to_string(), None, None, None).await;
+        let result = push_tag(
+            repo.path_str(),
+            "v1".to_string(),
+            None,
+            None,
+            None,
+            None,
+        )
+        .await;
         assert!(result.is_ok(), "{:?}", result.err().map(|e| e.to_string()));
 
         let pushed_to = git2::Repository::open(bare_b.path()).unwrap();
@@ -581,6 +633,7 @@ mod tests {
             repo.path_str(),
             "v1".to_string(),
             Some("nope".to_string()),
+            None,
             None,
             None,
         )
@@ -615,6 +668,7 @@ mod tests {
             Some("origin".to_string()),
             None,
             None,
+            None,
         )
         .await;
         assert!(result.is_err(), "pre-push exit 1 must abort the tag push");
@@ -640,6 +694,7 @@ mod tests {
             Some("origin".to_string()),
             None,
             None,
+            None,
         )
         .await
         .unwrap();
@@ -655,6 +710,7 @@ mod tests {
             repo.path_str(),
             "v1".to_string(),
             Some("origin".to_string()),
+            None,
             None,
         )
         .await
@@ -687,6 +743,7 @@ mod tests {
             "v1".to_string(),
             Some("nope".to_string()),
             None,
+            None,
         )
         .await
         .unwrap_err();
@@ -714,6 +771,7 @@ mod tests {
             Some("origin".to_string()),
             None,
             None,
+            None,
         )
         .await
         .unwrap();
@@ -727,6 +785,7 @@ mod tests {
             repo.path_str(),
             "v1".to_string(),
             Some("origin".to_string()),
+            None,
             None,
         )
         .await;
@@ -763,6 +822,7 @@ mod tests {
             Some("origin".to_string()),
             None,
             None,
+            None,
         )
         .await
         .unwrap();
@@ -784,6 +844,7 @@ mod tests {
             repo.path_str(),
             "v1".to_string(),
             Some("origin".to_string()),
+            None,
             None,
         )
         .await

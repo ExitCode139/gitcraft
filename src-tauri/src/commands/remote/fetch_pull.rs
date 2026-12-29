@@ -9,10 +9,38 @@ use super::{
 };
 use crate::error::{GitCraftError, Result};
 use crate::models::{FetchAllResult, RemoteFetchResult, RemoteFetchStatus, RemoteOperationResult};
+use crate::services::account_token::resolve_transport_token;
 use crate::services::cancellation::CancellationRegistry;
 use crate::services::credentials_service;
 use crate::services::remote_ops::{self, RemoteOp, RemoteOpRegistry};
 use crate::services::transfer_monitor::TransferMonitor;
+
+/// Resolve a transport command's token for the remote it is about to contact.
+///
+/// The remote URL is read from the repo (the same value the operation and the
+/// permission gate use), then the resolver runs: the caller token wins, the
+/// account resolves, else the legacy chain host-gated on the URL. `remote`
+/// None means "the resolved fetch remote" (upstream, else origin).
+pub(crate) async fn resolve_fetch_token(
+    token: Option<String>,
+    account_id: Option<&str>,
+    path: &str,
+    remote: Option<&str>,
+) -> Result<Option<String>> {
+    let repo = git2::Repository::open(Path::new(path))?;
+    let remote_name = resolve_fetch_remote(&repo, remote.map(str::to_string));
+    let remote_url = repo
+        .find_remote(&remote_name)
+        .ok()
+        .and_then(|r| r.url().ok().map(str::to_string));
+    resolve_transport_token(
+        token,
+        account_id,
+        remote_url.as_deref(),
+        remote_url.as_deref(),
+    )
+    .await
+}
 
 /// Fetch from remote
 #[allow(clippy::too_many_arguments)]
@@ -25,6 +53,7 @@ pub async fn fetch(
     remote: Option<String>,
     prune: Option<bool>,
     token: Option<String>,
+    account_id: Option<String>,
     timeout_secs: Option<u64>,
     quiet: Option<bool>,
     operation_id: Option<String>,
@@ -80,6 +109,17 @@ pub async fn fetch(
         format!("Fetching from {}", remote_name_owned),
         op_guard.token(),
     );
+
+    // Resolve the credential up front (account -> resolver; no account ->
+    // the legacy chain, host-gated on this remote's URL). The resolved token
+    // rides the existing callback chain.
+    let token = resolve_fetch_token(
+        token,
+        account_id.as_deref(),
+        &path,
+        Some(remote_name_owned.as_str()),
+    )
+    .await?;
 
     // git2 fetch is blocking network I/O; offload to a blocking thread so
     // it doesn't starve the Tokio runtime. spawn_holding carries the slot into
@@ -673,6 +713,7 @@ pub async fn pull(
     branch: Option<String>,
     rebase: Option<bool>,
     token: Option<String>,
+    account_id: Option<String>,
     timeout_secs: Option<u64>,
     operation_id: Option<String>,
 ) -> Result<()> {
@@ -707,6 +748,8 @@ pub async fn pull(
     // Whole pull is git2 / blocking network I/O. Run it on a blocking
     // thread so the Tokio runtime stays responsive; the slot rides into that
     // thread so it is released when the pull really ends.
+    let token =
+        resolve_fetch_token(token, account_id.as_deref(), &path_for_task, None).await?;
     let handle = remote_ops::spawn_holding(Some(slot), move || {
         let _op_guard = op_guard;
         pull_branch(

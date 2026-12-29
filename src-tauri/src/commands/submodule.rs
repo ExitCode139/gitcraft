@@ -5,8 +5,31 @@ use std::path::Path;
 use tauri::command;
 
 use crate::error::{GitCraftError, Result};
+use crate::services::account_token::resolve_transport_token;
 use crate::utils::cli_safety::reject_flag_like;
 use crate::utils::{apply_token_credential_helper, create_command, GitCommand};
+
+/// Resolve the submodule token for the remote the caller named.
+///
+/// Same precedence as every other transport command: the caller token wins,
+/// `account_id` resolves, else the legacy chain host-gated on the SUPERPROJECT
+/// remote's URL (the scope `token_remote` names — children ask for credentials
+/// against their own hosts, but the token belongs to the superproject's).
+pub(crate) async fn resolve_submodule_token(
+    token: Option<String>,
+    account_id: Option<&str>,
+    repo_path: &Path,
+    remote_name: Option<&str>,
+) -> Result<Option<String>> {
+    let remote_url = remote_name.and_then(|name| token_remote_url(repo_path, name));
+    resolve_transport_token(
+        token,
+        account_id,
+        remote_url.as_deref(),
+        remote_url.as_deref(),
+    )
+    .await
+}
 
 /// Information about a submodule
 #[derive(Debug, Clone, serde::Serialize)]
@@ -54,7 +77,7 @@ pub enum SubmoduleStatus {
 /// both offer the GitHub token to the GitLab host and withhold it from the
 /// host it actually belongs to. When the name is absent or matches no remote,
 /// the host is unknown and nothing is injected.
-fn token_remote_url(repo_path: &Path, remote_name: &str) -> Option<String> {
+pub(crate) fn token_remote_url(repo_path: &Path, remote_name: &str) -> Option<String> {
     let repo = git2::Repository::open(repo_path).ok()?;
     let remote = repo.find_remote(remote_name).ok()?;
     remote.url().ok().map(|u| u.to_string())
@@ -624,8 +647,20 @@ pub async fn update_submodules(
     recursive: Option<bool>,
     remote: Option<bool>,
     token: Option<String>,
-    token_remote: Option<String>,
+    account_id_remote: Option<String>,
 ) -> Result<()> {
+    // Resolved BEFORE the blocking closure: account -> resolver, else the
+    // legacy chain, host-gated on the superproject's `account_id_remote`
+    // remote (the scope the credential helper applies to); nested levels
+    // inherit the resolved token and the same remote name.
+    let token = resolve_submodule_token(
+        token,
+        account_id_remote.as_deref(),
+        Path::new(&path),
+        account_id_remote.as_deref(),
+    )
+    .await?;
+
     crate::utils::blocking_git(move || {
         let repo_path = Path::new(&path);
         let selected = guard_submodule_urls(
@@ -665,7 +700,12 @@ pub async fn update_submodules(
             }
         }
 
-        run_git_command_with_token(repo_path, &args, token.as_deref(), token_remote.as_deref())?;
+        run_git_command_with_token(
+            repo_path,
+            &args,
+            token.as_deref(),
+            account_id_remote.as_deref(),
+        )?;
 
         if let (true, Some(top_level)) = (guarded_recursion, selected) {
             update_nested_submodules(
@@ -674,7 +714,7 @@ pub async fn update_submodules(
                 &top_level,
                 &nested_args,
                 token.as_deref(),
-                token_remote.as_deref(),
+                account_id_remote.as_deref(),
                 1,
             )?;
         }

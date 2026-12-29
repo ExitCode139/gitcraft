@@ -14,6 +14,7 @@ pub async fn start_auto_fetch(
     remote: String,
     remote_url: String,
     token: Option<String>,
+    account_id: Option<String>,
 ) -> Result<()> {
     if interval_minutes == 0 {
         return Err(GitCraftError::OperationFailed(
@@ -27,7 +28,15 @@ pub async fn start_auto_fetch(
     crate::services::security::guard_remote_url(&remote_url)?;
 
     let mut service = state.write().await;
-    service.start(path, interval_minutes, remote, remote_url, token, app);
+    service.start(
+        path,
+        interval_minutes,
+        remote,
+        remote_url,
+        token,
+        account_id,
+        app,
+    );
     Ok(())
 }
 

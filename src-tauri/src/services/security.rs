@@ -2861,7 +2861,7 @@ mod tests {
             "unshallow_repository",
         );
         expect_blocked(
-            crate::commands::lfs::lfs_pull(repo.path_str(), None).await,
+            crate::commands::lfs::lfs_pull(repo.path_str(), None, None).await,
             "lfs_pull",
         );
         expect_blocked(
@@ -2892,6 +2892,7 @@ mod tests {
                 repo.path_str(),
                 vec!["origin".to_string()],
                 None,
+                None,
             )
             .await,
             "prune_remote_tracking_branches",
@@ -2901,6 +2902,7 @@ mod tests {
                 repo.path_str(),
                 "v1".to_string(),
                 Some("origin".to_string()),
+                None,
                 None,
                 None,
             )

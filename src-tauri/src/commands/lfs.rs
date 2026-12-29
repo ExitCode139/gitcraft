@@ -27,6 +27,7 @@ use std::path::Path;
 use tauri::command;
 
 use crate::error::{GitCraftError, Result};
+use crate::services::account_token::resolve_transport_token;
 use crate::utils::{apply_token_credential_helper, create_command};
 
 /// LFS file tracking pattern
@@ -908,11 +909,26 @@ pub async fn get_lfs_files(path: String) -> Result<Vec<LfsFile>> {
 
 /// Pull (download) LFS files
 #[command]
-pub async fn lfs_pull(path: String, token: Option<String>) -> Result<String> {
+pub async fn lfs_pull(
+    path: String,
+    token: Option<String>,
+    account_id: Option<String>,
+) -> Result<String> {
     // Behind the same offline/allowlist gate as fetch and pull — judged on
     // the LFS endpoint, not the git remote; see `resolve_lfs_endpoint`.
     guard_lfs_transfer(&path)?;
     let repo_path = Path::new(&path);
+
+    // Resolved up front: account -> resolver, else the legacy chain
+    // host-gated on the LFS endpoint's remote URL (the same scope the
+    // credential helper below applies to).
+    let token = resolve_transport_token(
+        token,
+        account_id.as_deref(),
+        lfs_remote_url(repo_path).as_deref(),
+        None,
+    )
+    .await?;
 
     run_lfs_command_with_token(repo_path, &["pull"], token.as_deref())
 }
@@ -1641,7 +1657,7 @@ mod tests {
         // more when it actually runs, and both failure modes exercise it.
         let repo = TestRepo::with_initial_commit();
 
-        let result = lfs_pull(repo.path_str(), Some("s3cr3t".to_string())).await;
+        let result = lfs_pull(repo.path_str(), Some("s3cr3t".to_string()), None).await;
 
         let text = match result {
             Ok(output) => output,
@@ -1692,7 +1708,7 @@ mod tests {
         repo.create_commit("hostile .lfsconfig", &[(".lfsconfig", HOSTILE_LFSCONFIG)]);
         let _guard = test_support::allowlist(&["github.com"]);
 
-        let message = blocked_message(lfs_pull(repo.path_str(), None).await);
+        let message = blocked_message(lfs_pull(repo.path_str(), None, None).await);
         assert!(
             message.contains("evil.example.net"),
             "the refusal should name the LFS host, got: {}",
@@ -1713,7 +1729,7 @@ mod tests {
         std::fs::remove_file(repo.path.join(".lfsconfig")).unwrap();
         let _guard = test_support::allowlist(&["github.com"]);
 
-        let message = blocked_message(lfs_pull(repo.path_str(), None).await);
+        let message = blocked_message(lfs_pull(repo.path_str(), None, None).await);
         assert!(
             message.contains("evil.example.net"),
             "index copy: {}",
@@ -1727,7 +1743,7 @@ mod tests {
             index.remove_path(Path::new(".lfsconfig")).unwrap();
             index.write().unwrap();
         }
-        let message = blocked_message(lfs_pull(repo.path_str(), None).await);
+        let message = blocked_message(lfs_pull(repo.path_str(), None, None).await);
         assert!(
             message.contains("evil.example.net"),
             "HEAD copy: {}",
@@ -1771,7 +1787,7 @@ mod tests {
             .unwrap();
         let _guard = test_support::allowlist(&["github.com"]);
 
-        let message = blocked_message(lfs_pull(repo.path_str(), None).await);
+        let message = blocked_message(lfs_pull(repo.path_str(), None, None).await);
         assert!(message.contains("evil.example.net"), "got: {}", message);
     }
 
@@ -1786,10 +1802,10 @@ mod tests {
         // Passes the gate, then fails or succeeds on git-lfs itself — either
         // way not a NetworkBlocked.
         assert_not_blocked(
-            &lfs_pull(allowed.path_str(), None).await,
+            &lfs_pull(allowed.path_str(), None, None).await,
             "an LFS pull whose only endpoint is the allowlisted remote",
         );
-        let message = blocked_message(lfs_pull(refused.path_str(), None).await);
+        let message = blocked_message(lfs_pull(refused.path_str(), None, None).await);
         assert!(message.contains("gitlab.com"), "got: {}", message);
     }
 
@@ -1807,7 +1823,7 @@ mod tests {
         // that design: a resolution yielding NOTHING fails closed. Not a
         // repository at all, so no endpoint resolves, no local-target
         // carve-out applies, and offline mode refuses.
-        let result = lfs_pull("/definitely/not/a/repository".to_string(), None).await;
+        let result = lfs_pull("/definitely/not/a/repository".to_string(), None, None).await;
         blocked_message(result);
         let result = lfs_fetch("/definitely/not/a/repository".to_string(), None, None).await;
         blocked_message(result);

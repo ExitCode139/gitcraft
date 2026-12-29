@@ -5,6 +5,7 @@ use tauri::command;
 
 use crate::error::{GitCraftError, Result};
 use crate::models::{AheadBehind, Branch, BranchTrackingInfo};
+use crate::services::account_token::resolve_transport_token;
 
 /// Default stale threshold in days
 const STALE_THRESHOLD_DAYS: i64 = 90;
@@ -273,10 +274,27 @@ pub async fn delete_remote_branch(
     name: String,
     remote: Option<String>,
     token: Option<String>,
+    account_id: Option<String>,
 ) -> Result<()> {
-    crate::utils::blocking_git(move || {
+    // Resolved BEFORE the blocking closure: account -> resolver, else the
+    // legacy chain host-gated on the remote's URL. The resolved remote name
+    // rides into the closure so the guard and the delete target the same
+    // remote the credential was resolved against.
+    let (token, remote_name) = {
         let repo = git2::Repository::open(Path::new(&path))?;
         let remote_name = crate::commands::remote::resolve_push_remote(&repo, remote);
+        let remote_url = repo
+            .find_remote(&remote_name)
+            .ok()
+            .and_then(|r| r.url().ok().map(str::to_string));
+        let token =
+            resolve_transport_token(token, account_id.as_deref(), remote_url.as_deref(), None)
+                .await?;
+        (token, remote_name)
+    };
+
+    crate::utils::blocking_git(move || {
+        let repo = git2::Repository::open(Path::new(&path))?;
         crate::services::security::guard_push_remote(&path, Some(&remote_name))?;
 
         // Normalize `name`: if caller passed "origin/feature/x" alongside remote "origin",
