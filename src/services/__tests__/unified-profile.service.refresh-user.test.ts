@@ -237,8 +237,10 @@ describe('unified-profile.service - refreshAccountCachedUser', () => {
   // Regression: this background validator is what marks an account disconnected
   // app-wide. It only refreshed Azure DevOps tokens, so GitLab/Bitbucket OAuth
   // accounts were reported disconnected on startup once their ~2h access token
-  // lapsed, despite a valid stored refresh token.
-  it('refreshes an expiring GitLab OAuth token before validating the account', async () => {
+  // lapsed, despite a valid stored refresh token. D1b Phase B moved the
+  // refresh backend-side: the check commands resolve (and refresh) the account
+  // at the point of use, so the validator hands over the account id.
+  it('validates an expiring GitLab OAuth account through the backend', async () => {
     const account = createTestAccount({
       id: 'gl-oauth-1',
       name: 'OAuth GitLab',
@@ -253,14 +255,16 @@ describe('unified-profile.service - refreshAccountCachedUser', () => {
 
     const check = invokeHistory.find((h) => h.command === 'check_gitlab_connection');
     expect(check, 'the account was validated').to.not.be.undefined;
-    expect((check!.args as { token: string }).token).to.equal('fresh-access');
+    expect((check!.args as { token: string | null }).token, 'no plaintext token rides along').to
+      .be.null;
+    expect((check!.args as { accountId: string }).accountId).to.equal('gl-oauth-1');
     expect(result).to.not.be.null;
     expect(
       unifiedProfileStore.getState().accountConnectionStatus['gl-oauth-1']?.status
     ).to.equal('connected');
   });
 
-  it('refreshes an expiring GitHub OAuth token before validating the account', async () => {
+  it('validates an expiring GitHub OAuth account through the backend', async () => {
     const account = createTestAccount({
       id: 'gh-oauth-1',
       name: 'OAuth GitHub',
@@ -274,14 +278,15 @@ describe('unified-profile.service - refreshAccountCachedUser', () => {
 
     const check = invokeHistory.find((h) => h.command === 'check_github_connection');
     expect(check, 'the account was validated').to.not.be.undefined;
-    expect((check!.args as { token: string }).token).to.equal('fresh-access');
+    expect((check!.args as { token: string | null }).token).to.be.null;
+    expect((check!.args as { accountId: string }).accountId).to.equal('gh-oauth-1');
     expect(result).to.not.be.null;
     expect(
       unifiedProfileStore.getState().accountConnectionStatus['gh-oauth-1']?.status
     ).to.equal('connected');
   });
 
-  it('refreshes an expiring Bitbucket OAuth token before validating the account', async () => {
+  it('validates an expiring Bitbucket OAuth account through the backend', async () => {
     const account = createTestAccount({
       id: 'bb-oauth-1',
       name: 'OAuth Bitbucket',
@@ -298,7 +303,8 @@ describe('unified-profile.service - refreshAccountCachedUser', () => {
       (h) => h.command === 'check_bitbucket_connection_with_token'
     );
     expect(check, 'the account was validated').to.not.be.undefined;
-    expect((check!.args as { token: string }).token).to.equal('fresh-access');
+    expect((check!.args as { token: string | null }).token).to.be.null;
+    expect((check!.args as { accountId: string }).accountId).to.equal('bb-oauth-1');
     expect(result).to.not.be.null;
     expect(
       unifiedProfileStore.getState().accountConnectionStatus['bb-oauth-1']?.status
@@ -385,21 +391,30 @@ describe('unified-profile.service - refreshAccountCachedUser', () => {
     expect(status.status).to.equal('disconnected');
   });
 
-  it('returns null and sets disconnected when no token exists', async () => {
+  it('validates a courier account through the backend even with nothing stored', async () => {
     const account = createTestAccount({
       id: 'gh-notoken-1',
       name: 'No Token GitHub',
       integrationType: 'github',
     });
     unifiedProfileStore.getState().setAccounts([account]);
-    // Do NOT set a token in the mock store
+    // Do NOT set a token in the mock store.
 
     const result = await refreshAccountCachedUser(account);
-    expect(result).to.be.null;
+
+    // The four courier providers no longer short-circuit on a frontend keyring
+    // read: whether a usable credential exists is the backend resolver's call,
+    // so the check runs with the account id and whatever the backend answers
+    // decides the status. (OIDC and friends keep the presence check.)
+    const check = invokeHistory.find((h) => h.command === 'check_github_connection');
+    expect(check, 'the check ran without a frontend token read').to.not.be.undefined;
+    expect((check!.args as { token: string | null }).token).to.be.null;
+    expect((check!.args as { accountId: string }).accountId).to.equal('gh-notoken-1');
+    expect(result).to.not.be.null;
 
     const status = unifiedProfileStore.getState().accountConnectionStatus['gh-notoken-1'];
     expect(status).to.not.be.undefined;
-    expect(status.status).to.equal('disconnected');
+    expect(status.status).to.equal('connected');
   });
 
   it('marks an OIDC account with a stored token as connected and keeps cachedUser', async () => {
@@ -496,8 +511,16 @@ describe('unified-profile.service - validateAllAccountTokens', () => {
     });
     unifiedProfileStore.getState().setAccounts([ghAccount, glAccount]);
 
-    // Only set token for GitHub, GitLab has no token -> will be invalid
-    setMockToken('github', 'gh-mixed-1', 'ghp_valid');
+    // The GitLab account's backend check answers disconnected — what the
+    // resolver reports when the account has no usable credential (the frontend
+    // no longer reads the keyring to decide this).
+    const originalMock = mockInvoke;
+    mockInvoke = async (command: string, args?: unknown) => {
+      if (command === 'check_gitlab_connection') {
+        return { connected: false, user: null, instanceUrl: 'https://gitlab.com' };
+      }
+      return originalMock(command, args);
+    };
 
     const result = await validateAllAccountTokens();
 
@@ -519,7 +542,18 @@ describe('unified-profile.service - validateAllAccountTokens', () => {
     });
     unifiedProfileStore.getState().setAccounts([ghAccount, glAccount]);
 
-    // No tokens set -> both invalid
+    // Neither account has a usable credential: the backend checks answer
+    // disconnected (the frontend no longer pre-reads the keyring to decide).
+    const originalMock = mockInvoke;
+    mockInvoke = async (command: string, args?: unknown) => {
+      if (command === 'check_github_connection') {
+        return { connected: false, user: null, scopes: [] };
+      }
+      if (command === 'check_gitlab_connection') {
+        return { connected: false, user: null, instanceUrl: 'https://gitlab.com' };
+      }
+      return originalMock(command, args);
+    };
 
     const result = await validateAllAccountTokens();
 

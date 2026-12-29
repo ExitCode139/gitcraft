@@ -495,8 +495,10 @@ describe('git.service - provider token refresh wiring', () => {
   });
 });
 
-describe('git.service - getRepoToken keyring sync (via fetch)', () => {
+describe('git.service - fetch hands ADO the account, not a synced credential (D1b)', () => {
   const keyring = new Map<string, string>();
+  /** Args the `fetch` command was invoked with, or undefined when it never ran. */
+  let fetchArgs: Record<string, unknown> | undefined;
 
   function setupAdoAccount(accountOrg: string) {
     const account: IntegrationAccount = {
@@ -529,7 +531,7 @@ describe('git.service - getRepoToken keyring sync (via fetch)', () => {
       if (command === 'get_keyring_token') return keyring.get(a!.key as string) ?? null;
       if (command === 'store_keyring_token') { keyring.set(a!.key as string, a!.value as string); return null; }
       if (command === 'store_git_credentials') { credWrites.push(a!.url as string); return null; }
-      if (command === 'fetch') return null;
+      if (command === 'fetch') { fetchArgs = a; return null; }
       return null;
     };
   }
@@ -537,53 +539,31 @@ describe('git.service - getRepoToken keyring sync (via fetch)', () => {
   afterEach(() => {
     unifiedProfileStore.getState().reset();
     resetAdoGitCredentialSyncCache();
+    fetchArgs = undefined;
     mockInvoke = () => Promise.resolve(null);
   });
 
-  it('syncs keyring git credentials when the default account org matches the repo org', async () => {
+  it('sends the resolved account id and no longer writes the keyring git credentials', async () => {
     setupAdoAccount('myorg');
     const credWrites: string[] = [];
     installMock('myorg', credWrites);
 
     await gitFetch({ path: '/repo', silent: true });
 
-    expect(credWrites).to.include('https://dev.azure.com');
-    expect(credWrites).to.include('https://myorg.visualstudio.com');
-  });
-
-  it('does NOT sync when the default account org differs from the repo org', async () => {
-    setupAdoAccount('myorg');
-    const credWrites: string[] = [];
-    installMock('otherorg', credWrites); // repo is in a different org than the account
-
-    await gitFetch({ path: '/repo', silent: true });
-
-    expect(credWrites, 'no keyring write for a mismatched org').to.have.length(0);
-  });
-
-  it('dedupes repeat syncs and re-syncs after resetAdoGitCredentialSyncCache', async () => {
-    setupAdoAccount('myorg');
-    const credWrites: string[] = [];
-    installMock('myorg', credWrites);
-
-    await gitFetch({ path: '/repo', silent: true });
-    expect(credWrites).to.have.length(2);
-
-    // Same (org, token) → deduped, no new writes.
-    await gitFetch({ path: '/repo', silent: true });
-    expect(credWrites, 'deduped repeat').to.have.length(2);
-
-    // After a reset (mirrors disconnect/delete), the next call re-writes.
-    resetAdoGitCredentialSyncCache();
-    await gitFetch({ path: '/repo', silent: true });
-    expect(credWrites, 're-synced after reset').to.have.length(4);
+    // The fetch path used to read the keyring, refresh, and write
+    // `store_git_credentials` for both dev.azure.com hosts whenever the
+    // account's org matched the repo's. The sync is the backend's job now (it
+    // syncs after an OAuth rotation and dedupes on the resolved value); the
+    // renderer only names the account.
+    expect(fetchArgs?.accountId, 'the resolved ADO account rides along').to.equal('ado-1');
+    expect(credWrites, 'the renderer no longer writes git credentials').to.have.length(0);
   });
 });
 
 describe('git.service - getRepoToken repo-aware account resolution', () => {
   const keyring = new Map<string, string>();
-  /** The token fetch/pull/push actually sent to the backend — i.e. the one that authenticates. */
-  let fetchToken: string | undefined;
+  /** The account id fetch/pull/push actually sent to the backend — i.e. the one that authenticates. */
+  let fetchAccountId: string | undefined;
   /** Args the backend resolver was invoked with, or null when it was never called. */
   let resolverArgs: Record<string, unknown> | null;
   let credWrites: string[];
@@ -661,7 +641,7 @@ describe('git.service - getRepoToken repo-aware account resolution', () => {
       if (command === 'oauth_refresh_token') return opts.oauthRefresh ?? null;
       if (command === 'store_git_credentials') { credWrites.push(a!.url as string); return null; }
       if (command === 'fetch' || command === 'pull' || command === 'push') {
-        fetchToken = a?.token as string | undefined;
+        fetchAccountId = a?.accountId as string | undefined;
         return null;
       }
       return null;
@@ -688,7 +668,7 @@ describe('git.service - getRepoToken repo-aware account resolution', () => {
   }
 
   beforeEach(() => {
-    fetchToken = undefined;
+    fetchAccountId = undefined;
     resolverArgs = null;
     credWrites = [];
   });
@@ -709,7 +689,10 @@ describe('git.service - getRepoToken repo-aware account resolution', () => {
 
     await gitFetch({ path: '/repo', silent: true });
 
-    expect(fetchToken, "the work repo's own account authenticates").to.equal('work-tok');
+    expect(
+      fetchAccountId,
+      "the work repo's own account authenticates",
+    ).to.equal('gh-work');
   });
 
   it("passes the assigned profile id and the repo's remote URL to the resolver", async () => {
@@ -759,7 +742,7 @@ describe('git.service - getRepoToken repo-aware account resolution', () => {
       integrationType: 'github',
       repoUrl: upstreamUrl,
     });
-    expect(fetchToken).to.equal('work-tok');
+    expect(fetchAccountId).to.equal('gh-work');
   });
 
   it("withholds the token when the fetch remote is on a different host from the account's", async () => {
@@ -780,10 +763,13 @@ describe('git.service - getRepoToken repo-aware account resolution', () => {
 
     await gitFetch({ path: '/repo', remote: 'upstream', silent: true });
 
-    expect(fetchToken, "origin's token must not authenticate to another host").to.be.undefined;
+    expect(
+      fetchAccountId,
+      "origin's account must not authenticate to another host",
+    ).to.be.undefined;
   });
 
-  it('withholds a host-agnostic token too when the fetch remote host differs', async () => {
+  it('withholds a host-agnostic account too when the fetch remote host differs', async () => {
     // The Azure DevOps branch resolves no credential host, so only the
     // source-host === target-host comparison stands between an ADO token and
     // an unrelated remote.
@@ -807,7 +793,7 @@ describe('git.service - getRepoToken repo-aware account resolution', () => {
 
     await gitFetch({ path: '/repo', remote: 'upstream', silent: true });
 
-    expect(fetchToken, 'an ADO token must not be offered to github.com').to.be.undefined;
+    expect(fetchAccountId, 'an ADO account must not be offered to github.com').to.be.undefined;
   });
 
   /**
@@ -833,7 +819,10 @@ describe('git.service - getRepoToken repo-aware account resolution', () => {
 
     await gitPull({ path: '/repo', silent: true });
 
-    expect(fetchToken, "a GitHub PAT must not be sent to git.other.test").to.be.undefined;
+    expect(
+      fetchAccountId,
+      "a GitHub account must not be sent to git.other.test",
+    ).to.be.undefined;
   });
 
   it("withholds origin's token from a push aimed at another host", async () => {
@@ -848,7 +837,10 @@ describe('git.service - getRepoToken repo-aware account resolution', () => {
 
     await gitPush({ path: '/repo', silent: true });
 
-    expect(fetchToken, "a GitHub PAT must not be sent to git.other.test").to.be.undefined;
+    expect(
+      fetchAccountId,
+      "a GitHub account must not be sent to git.other.test",
+    ).to.be.undefined;
   });
 
   it('still authenticates a pull to the resolved remote on the same host', async () => {
@@ -866,9 +858,10 @@ describe('git.service - getRepoToken repo-aware account resolution', () => {
 
     await gitPull({ path: '/repo', silent: true });
 
-    expect(fetchToken, 'scoping must not cost the credential its legitimate use').to.equal(
-      'work-tok',
-    );
+    expect(
+      fetchAccountId,
+      'scoping must not cost the credential its legitimate use',
+    ).to.equal('gh-work');
   });
 
   it('still resolves by account URL patterns when the profile lookup fails', async () => {
@@ -882,7 +875,7 @@ describe('git.service - getRepoToken repo-aware account resolution', () => {
     await gitFetch({ path: '/repo', silent: true });
 
     expect(resolverArgs!.profileId, 'resolves with no profile rather than aborting').to.equal('');
-    expect(fetchToken).to.equal('work-tok');
+    expect(fetchAccountId).to.equal('gh-work');
   });
 
   it('falls back to the global default when the resolver command fails', async () => {
@@ -895,10 +888,11 @@ describe('git.service - getRepoToken repo-aware account resolution', () => {
 
     await gitFetch({ path: '/repo', silent: true });
 
-    expect(fetchToken, 'a resolver hiccup must not cost the user their token').to.equal(
-      'personal-tok',
-    );
-    expect(fetchToken).to.not.be.undefined;
+    expect(
+      fetchAccountId,
+      'a resolver hiccup must not cost the user their account',
+    ).to.equal('gh-personal');
+    expect(fetchAccountId).to.not.be.undefined;
   });
 
   it("syncs keyring credentials for the resolved non-default account's org", async () => {
@@ -925,10 +919,11 @@ describe('git.service - getRepoToken repo-aware account resolution', () => {
 
     await gitFetch({ path: '/repo', silent: true });
 
-    expect(fetchToken).to.equal('work-tok');
-    // The org guard only lets the sync through when the resolved account's org
-    // is the repo's org — which it now is.
-    expect(credWrites).to.include('https://workorg.visualstudio.com');
+    expect(fetchAccountId).to.equal('ado-work');
+    // The frontend sync that used to write `store_git_credentials` for both
+    // dev.azure.com hosts is the backend's job now (it syncs after an OAuth
+    // rotation); the renderer only names the account.
+    expect(credWrites, 'the renderer no longer writes git credentials').to.have.length(0);
   });
 
   it('applies repo-aware resolution on the GitLab branch too', async () => {
@@ -955,10 +950,13 @@ describe('git.service - getRepoToken repo-aware account resolution', () => {
 
     await gitFetch({ path: '/repo', silent: true });
 
-    expect(fetchToken).to.equal('gl-work-tok');
+    expect(fetchAccountId).to.equal('gl-work');
   });
 
-  it('refreshes an expiring GitHub OAuth token before a repository fetch', async () => {
+  it('hands the account to the backend, which refreshes an expiring GitHub OAuth token', async () => {
+    // The frontend used to read the keyring, notice the expiry, and refresh
+    // before the fetch; the backend resolver owns that now (same 5-minute
+    // window, same rotated-bundle write-back).
     const { work } = setupGitHubAccounts();
     const key = 'github_token_gh-work';
     keyring.set(`${key}_oauth`, JSON.stringify({
@@ -979,10 +977,10 @@ describe('git.service - getRepoToken repo-aware account resolution', () => {
 
     await gitFetch({ path: '/repo', silent: true });
 
-    expect(fetchToken).to.equal('fresh-gh-token');
+    expect(fetchAccountId).to.equal('gh-work');
   });
 
-  it('refreshes an expiring GitLab OAuth token before a repository fetch', async () => {
+  it('hands the account to the backend, which refreshes an expiring GitLab OAuth token', async () => {
     const work: IntegrationAccount = {
       // The account must name the instance the remote below actually lives on:
       // a GitLab token is pinned to its instance host, so a gitlab.com account
@@ -1013,7 +1011,7 @@ describe('git.service - getRepoToken repo-aware account resolution', () => {
 
     await gitFetch({ path: '/repo', silent: true });
 
-    expect(fetchToken).to.equal('fresh-gl-token');
+    expect(fetchAccountId).to.equal('gl-work');
   });
 
   it('keeps using the global default when nothing repo-specific matches', async () => {
@@ -1026,14 +1024,16 @@ describe('git.service - getRepoToken repo-aware account resolution', () => {
 
     await gitFetch({ path: '/repo', silent: true });
 
-    expect(fetchToken, 'single-account setups are unaffected').to.equal('personal-tok');
+    expect(fetchAccountId, 'single-account setups are unaffected').to.equal('gh-personal');
   });
 
-  it("sends no token when the repo's resolved GitHub account has no keyring entry", async () => {
+  it("sends the account even when its keyring entry is gone (backend account-mode resolves to None)", async () => {
     const { work } = setupGitHubAccounts();
     clearToken('github', 'gh-work');
     // A legacy single-token credential is present too — it is just as wrong an
-    // identity for this repo as the global default account.
+    // identity for this repo as the global default account. The renderer no
+    // longer reads either: it names the resolved account, and account-mode
+    // resolution with no stored credential answers None backend-side.
     keyring.set('github_token', 'legacy-tok');
     installMock({
       detectGitHub: GH_REPO,
@@ -1043,7 +1043,7 @@ describe('git.service - getRepoToken repo-aware account resolution', () => {
 
     await gitFetch({ path: '/repo', silent: true });
 
-    expect(fetchToken, 'must not authenticate as the personal account').to.be.undefined;
+    expect(fetchAccountId, 'must not send the personal account instead').to.equal('gh-work');
   });
 
   it("sends no token when the repo's resolved Azure DevOps account has no keyring entry", async () => {
@@ -1070,8 +1070,8 @@ describe('git.service - getRepoToken repo-aware account resolution', () => {
 
     await gitFetch({ path: '/repo', silent: true });
 
-    expect(fetchToken, 'must not authenticate as the personal org').to.be.undefined;
-    expect(credWrites, 'and must not clobber the keyring credential either').to.have.length(0);
+    expect(fetchAccountId, 'must not send the personal org instead').to.equal('ado-work');
+    expect(credWrites, 'the renderer no longer writes git credentials either').to.have.length(0);
   });
 
   it("sends no token when the repo's resolved GitLab account has no keyring entry", async () => {
@@ -1098,21 +1098,24 @@ describe('git.service - getRepoToken repo-aware account resolution', () => {
 
     await gitFetch({ path: '/repo', silent: true });
 
-    expect(fetchToken, 'must not authenticate as the personal account').to.be.undefined;
+    expect(fetchAccountId, 'must not send the personal account instead').to.equal('gl-work');
   });
 
-  it('still uses the legacy single token when the global default has none', async () => {
+  it('still names the global default account when its keyring entry is gone', async () => {
     setupGitHubAccounts();
     clearToken('github', 'gh-personal');
     keyring.set('github_token', 'legacy-tok');
     installMock({
       detectGitHub: GH_REPO,
       assignedProfile: null,
-      preferredAccount: null, // nothing repo-specific → the legacy path still applies
+      preferredAccount: null, // nothing repo-specific → the global default answers
     });
 
     await gitFetch({ path: '/repo', silent: true });
 
-    expect(fetchToken, 'legacy setups keep working').to.equal('legacy-tok');
+    expect(
+      fetchAccountId,
+      'the default account is still named; whether a credential exists is the backend’s call',
+    ).to.equal('gh-personal');
   });
 });

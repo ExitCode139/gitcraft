@@ -663,23 +663,13 @@ describe('git.service - Remote operations', () => {
   });
 
   describe('pruneRemoteTrackingBranches', () => {
-    const keyring = new Map<string, string>();
     let preferredAccount: IntegrationAccount | null = null;
 
-    /** Keyring-backed invoke mock: only the seeded keys answer. */
+    /** Repo-backed invoke mock: remotes answer from the seeded list. */
     function mockRepo(remotes: Array<{ name: string; url: string }>): void {
-      mockInvoke = async (command, args) => {
-        const a = args as Record<string, unknown> | undefined;
+      mockInvoke = async (command) => {
         if (command === 'get_remotes') {
           return remotes.map((r) => ({ ...r, pushUrl: null }));
-        }
-        if (command === 'get_keyring_token') return keyring.get(a!.key as string) ?? null;
-        if (command === 'store_keyring_token') {
-          keyring.set(a!.key as string, a!.value as string);
-          return null;
-        }
-        if (command === 'oauth_refresh_token') {
-          return { accessToken: 'gl-refreshed', refreshToken: 'r2', expiresIn: 7200 };
         }
         if (command === 'get_repository_preferred_account') return preferredAccount;
         if (command === 'prune_remote_tracking_branches') {
@@ -704,7 +694,6 @@ describe('git.service - Remote operations', () => {
     }
 
     beforeEach(() => {
-      keyring.clear();
       preferredAccount = null;
     });
 
@@ -712,20 +701,22 @@ describe('git.service - Remote operations', () => {
       unifiedProfileStore.getState().reset();
     });
 
-    it('forwards the app-managed token for the selected remote', async () => {
-      keyring.set('github_token', 'ghp_test');
+    it('forwards the resolved account for the selected remote', async () => {
+      // D1b Phase B: the renderer names the ACCOUNT; the backend resolves the
+      // credential at prune time (refreshing expiring OAuth bundles itself).
+      unifiedProfileStore.getState().setAccounts([account('github', 'gh-1')]);
       mockRepo([{ name: 'origin', url: 'https://github.com/acme/repo.git' }]);
 
       await pruneRemoteTrackingBranches('/test/repo', 'origin');
 
       expect(lastInvokedCommand).to.equal('prune_remote_tracking_branches');
-      expect((lastInvokedArgs as { tokens: Record<string, string> }).tokens.origin).to.equal(
-        'ghp_test',
+      expect((lastInvokedArgs as { accounts: Record<string, string> }).accounts.origin).to.equal(
+        'gh-1',
       );
     });
 
     it('prunes EVERY remote when none is named, reading the list once', async () => {
-      keyring.set('github_token', 'ghp_test');
+      unifiedProfileStore.getState().setAccounts([account('github', 'gh-1')]);
       mockRepo([
         { name: 'origin', url: 'https://github.com/acme/repo.git' },
         { name: 'upstream', url: 'https://github.com/upstream/repo.git' },
@@ -733,13 +724,13 @@ describe('git.service - Remote operations', () => {
 
       await pruneRemoteTrackingBranches('/test/repo');
 
-      const args = lastInvokedArgs as { remotes: string[]; tokens: Record<string, string> };
+      const args = lastInvokedArgs as { remotes: string[]; accounts: Record<string, string> };
       expect(args.remotes, 'a dropped remote leaves its stale refs behind').to.deep.equal([
         'origin',
         'upstream',
       ]);
-      // Both remotes are on github.com, so both carry the token.
-      expect(args.tokens).to.deep.equal({ origin: 'ghp_test', upstream: 'ghp_test' });
+      // Both remotes are on github.com, so both name the same account.
+      expect(args.accounts).to.deep.equal({ origin: 'gh-1', upstream: 'gh-1' });
       // The listed remotes already carry their URLs, so re-resolving each one is
       // a round trip per remote for a value already in hand.
       expect(
@@ -748,78 +739,67 @@ describe('git.service - Remote operations', () => {
       ).to.equal(1);
     });
 
-    it("uses a self-hosted GitLab account's refreshed token", async () => {
-      // The repo is pinned to this account, so there is no legacy fallback to
-      // paper over the account branch: the token can only come from there. Its
-      // OAuth bundle has already expired, so the stored access token is dead
-      // and the prune must carry the refreshed one.
+    it('names the account whose instance serves a self-hosted remote', async () => {
+      // The refresh used to happen here (the frontend read the keyring and
+      // refreshed the expiring bundle before invoking); the backend resolver
+      // owns that now. What stays renderer-side is the host gate: only the
+      // account whose instance matches this remote may answer for it.
       const gitlab = account('gitlab', 'gl-1', 'https://git.acme.dev');
       unifiedProfileStore.getState().setAccounts([gitlab]);
       preferredAccount = gitlab;
-      keyring.set('gitlab_token_gl-1', 'gl-stale');
-      keyring.set(
-        'gitlab_token_gl-1_oauth',
-        JSON.stringify({
-          accessToken: 'gl-stale',
-          refreshToken: 'r1',
-          expiresAt: Date.now() - 1000,
-        }),
-      );
       mockRepo([{ name: 'origin', url: 'https://git.acme.dev/group/proj.git' }]);
 
       await pruneRemoteTrackingBranches('/test/repo');
 
-      expect((lastInvokedArgs as { tokens: Record<string, string> }).tokens.origin).to.equal(
-        'gl-refreshed',
+      expect((lastInvokedArgs as { accounts: Record<string, string> }).accounts.origin).to.equal(
+        'gl-1',
       );
     });
 
-    it('sends no token for a plaintext http remote, account or not', async () => {
+    it('sends no account for a plaintext http remote, account or not', async () => {
       // A self-hosted GitLab account reached over http:// resolves through the
-      // account tier, which used to hand the token straight over — and the
+      // account tier, which used to hand the credential over itself — and the
       // backend scopes a credential helper to `http://` just as happily as to
       // `https://`, so the OAuth token would go out as a Basic password in
-      // clear. The tokenless fallback tier already refused this URL; both tiers
+      // clear. The no-entry fallback tier already refused this URL; both tiers
       // must agree.
       const gitlab = account('gitlab', 'gl-1', 'http://gitlab.internal');
       unifiedProfileStore.getState().setAccounts([gitlab]);
       preferredAccount = gitlab;
-      keyring.set('gitlab_token_gl-1', 'gl-secret');
       mockRepo([{ name: 'origin', url: 'http://gitlab.internal/group/proj.git' }]);
 
       await pruneRemoteTrackingBranches('/test/repo');
 
-      const args = lastInvokedArgs as { remotes: string[]; tokens: Record<string, string> };
+      const args = lastInvokedArgs as { remotes: string[]; accounts: Record<string, string> };
       expect(args.remotes, 'the prune itself still runs, just unauthenticated').to.deep.equal([
         'origin',
       ]);
-      expect(args.tokens, 'a token must never ride a plaintext transport').to.deep.equal({});
+      expect(args.accounts, 'a credential must never ride a plaintext transport').to.deep.equal({});
     });
 
-    it('still sends the token for an https remote on the same self-hosted host', async () => {
+    it('still names the account for an https remote on the same self-hosted host', async () => {
       // The guard is about the transport, not the host: the very same account
       // over https:// must keep authenticating, or the fix would break every
       // self-hosted prune it is meant to leave alone.
       const gitlab = account('gitlab', 'gl-1', 'https://gitlab.internal');
       unifiedProfileStore.getState().setAccounts([gitlab]);
       preferredAccount = gitlab;
-      keyring.set('gitlab_token_gl-1', 'gl-secret');
       mockRepo([{ name: 'origin', url: 'https://gitlab.internal/group/proj.git' }]);
 
       await pruneRemoteTrackingBranches('/test/repo');
 
-      expect((lastInvokedArgs as { tokens: Record<string, string> }).tokens).to.deep.equal({
-        origin: 'gl-secret',
+      expect((lastInvokedArgs as { accounts: Record<string, string> }).accounts).to.deep.equal({
+        origin: 'gl-1',
       });
     });
 
     it("ignores a preferred GitLab account from a DIFFERENT instance", async () => {
       // Two GitLab accounts, neither pinned to this repo by a url pattern or a
-      // profile default. The backend resolver's last tier is the GLOBAL default
-      // — the gitlab.com account — and it reports that as a match, so trusting
-      // it would ship a gitlab.com PAT to an unrelated self-hosted host (which
-      // could replay it against gitlab.com) AND still fail to authenticate
-      // there, which is the very failure this path exists to fix.
+      // profile default. The resolver's last tier is the GLOBAL default — the
+      // gitlab.com account — and it reports that as a match, so trusting it
+      // would scope a gitlab.com credential to an unrelated self-hosted host
+      // (which could replay it against gitlab.com). No entry: the backend's
+      // legacy chain takes its turn with this remote's URL as the host hint.
       const dotCom = { ...account('gitlab', 'gl-com', 'https://gitlab.com'), isDefault: true };
       const selfHosted = {
         ...account('gitlab', 'gl-self', 'https://git.acme.dev'),
@@ -827,24 +807,23 @@ describe('git.service - Remote operations', () => {
       };
       unifiedProfileStore.getState().setAccounts([dotCom, selfHosted]);
       preferredAccount = dotCom;
-      keyring.set('gitlab_token_gl-com', 'gl-com-pat');
-      keyring.set('gitlab_token_gl-self', 'gl-self-pat');
       mockRepo([{ name: 'origin', url: 'https://git.acme.dev/group/proj.git' }]);
 
       await pruneRemoteTrackingBranches('/test/repo');
 
-      const { tokens } = lastInvokedArgs as { tokens: Record<string, string> };
-      expect(tokens.origin, "the host's own account must answer for it").to.equal('gl-self-pat');
+      const { accounts } = lastInvokedArgs as { accounts: Record<string, string> };
       expect(
-        Object.values(tokens),
-        "another instance's credential must never reach this host",
-      ).to.not.contain('gl-com-pat');
+        accounts.origin,
+        "another instance's credential must not be scoped to this host",
+      ).to.equal(undefined);
     });
 
-    it("sends no token when no GitLab account serves the remote's host", async () => {
-      // Same host mismatch, but the self-hosted account has nothing stored.
-      // Falling through to the global default's token would be exactly the leak
-      // above; an unauthenticated prune is the correct outcome.
+    it("sends no account when the host's own GitLab account has nothing stored", async () => {
+      // Same host mismatch, but the self-hosted account is the only one the
+      // renderer can name... and it names nothing: the preferred account is
+      // the dotcom one, whose instance does not serve this host. Falling
+      // through to it would be exactly the leak above; an unauthenticated
+      // prune is the correct outcome.
       const dotCom = { ...account('gitlab', 'gl-com', 'https://gitlab.com'), isDefault: true };
       const selfHosted = {
         ...account('gitlab', 'gl-self', 'https://git.acme.dev'),
@@ -852,48 +831,50 @@ describe('git.service - Remote operations', () => {
       };
       unifiedProfileStore.getState().setAccounts([dotCom, selfHosted]);
       preferredAccount = dotCom;
-      keyring.set('gitlab_token_gl-com', 'gl-com-pat');
       mockRepo([{ name: 'origin', url: 'https://git.acme.dev/group/proj.git' }]);
 
       await pruneRemoteTrackingBranches('/test/repo');
 
-      const args = lastInvokedArgs as { remotes: string[]; tokens: Record<string, string> };
+      const args = lastInvokedArgs as { remotes: string[]; accounts: Record<string, string> };
       expect(args.remotes, 'the prune still runs, just unauthenticated').to.deep.equal(['origin']);
-      expect(args.tokens, "the default account's token must not stand in").to.deep.equal({});
+      expect(args.accounts, "the default account must not stand in").to.deep.equal({});
     });
 
-    it('still prunes, unauthenticated, when the keyring cannot be read', async () => {
-      // A keyring read failure now throws instead of reading as "no token".
+    it('still prunes, authenticated with the global default, when the account lookup fails', async () => {
       // The branch-cleanup dialog calls this while holding the repository's
       // ref-op lock and reads the outcome off the result, so a throw here left
-      // that lock held for the life of the app. The lookup failure is logged
-      // and the prune goes ahead without a token, as fetch and clone do.
+      // that lock held for the life of the app. The lookup failure is caught
+      // (inside `resolvePreferredAccount`, which falls back to the global
+      // default) and the prune goes ahead with whatever the default answers.
       const gh = account('github', 'gh-1');
       unifiedProfileStore.getState().setAccounts([gh]);
-      preferredAccount = gh;
       mockRepo([{ name: 'origin', url: 'https://github.com/acme/repo.git' }]);
-      const readable = mockInvoke;
-      mockInvoke = async (command, args) => {
-        if (command === 'get_keyring_token') {
-          throw { code: 'OPERATION_FAILED', message: 'Keychain read failed: locked' };
+      mockInvoke = async (command) => {
+        if (command === 'get_remotes') {
+          return [{ name: 'origin', url: 'https://github.com/acme/repo.git', pushUrl: null }];
         }
-        return readable(command, args);
+        if (command === 'get_repository_preferred_account') {
+          throw { code: 'OPERATION_FAILED', message: 'profile store unavailable' };
+        }
+        if (command === 'prune_remote_tracking_branches') {
+          return { success: true, branchesPruned: [] };
+        }
+        return null;
       };
 
       await pruneRemoteTrackingBranches('/test/repo');
 
       expect(lastInvokedCommand).to.equal('prune_remote_tracking_branches');
-      const args = lastInvokedArgs as { remotes: string[]; tokens: Record<string, string> };
+      const args = lastInvokedArgs as { remotes: string[]; accounts: Record<string, string> };
       expect(args.remotes).to.deep.equal(['origin']);
-      expect(args.tokens).to.deep.equal({});
+      expect(args.accounts).to.deep.equal({ origin: 'gh-1' });
     });
 
     it("ignores a preferred Azure DevOps account from a DIFFERENT organization", async () => {
       // Every ADO account is scoped to one organization, and a
       // `{org}.visualstudio.com` host is per organization — so the resolver's
       // global-default last tier can hand back `contoso` for a `fabrikam`
-      // remote. Trusting it would scope contoso's PAT to fabrikam's host and
-      // still fail to authenticate there.
+      // remote. No entry: the backend's legacy chain takes its turn.
       const contoso = { ...account('azure-devops', 'ado-contoso', 'contoso'), isDefault: true };
       const fabrikam = {
         ...account('azure-devops', 'ado-fabrikam', 'fabrikam'),
@@ -901,54 +882,47 @@ describe('git.service - Remote operations', () => {
       };
       unifiedProfileStore.getState().setAccounts([contoso, fabrikam]);
       preferredAccount = contoso;
-      keyring.set('azure-devops_token_ado-contoso', 'contoso-pat');
-      keyring.set('azure-devops_token_ado-fabrikam', 'fabrikam-pat');
       mockRepo([{ name: 'origin', url: 'https://fabrikam.visualstudio.com/proj/_git/repo' }]);
 
       await pruneRemoteTrackingBranches('/test/repo');
 
-      const { tokens } = lastInvokedArgs as { tokens: Record<string, string> };
-      expect(tokens.origin, "the organization's own account must answer for it").to.equal(
-        'fabrikam-pat',
-      );
+      const { accounts } = lastInvokedArgs as { accounts: Record<string, string> };
       expect(
-        Object.values(tokens),
-        "another organization's credential must never reach this host",
-      ).to.not.contain('contoso-pat');
+        accounts.origin,
+        "another organization's credential must not be scoped to this host",
+      ).to.equal(undefined);
     });
 
-    it('still sends the token when the preferred ADO account owns the organization', async () => {
+    it('still names the account when the preferred ADO account owns the organization', async () => {
       // The guard is about the organization, not about ADO: the matching
       // account must keep authenticating, or every ADO prune would go out
       // unauthenticated. `dev.azure.com` names the org in the path.
       const contoso = account('azure-devops', 'ado-contoso', 'Contoso');
       unifiedProfileStore.getState().setAccounts([contoso]);
       preferredAccount = contoso;
-      keyring.set('azure-devops_token_ado-contoso', 'contoso-pat');
       mockRepo([{ name: 'origin', url: 'https://dev.azure.com/contoso/proj/_git/repo' }]);
 
       await pruneRemoteTrackingBranches('/test/repo');
 
-      expect((lastInvokedArgs as { tokens: Record<string, string> }).tokens).to.deep.equal({
-        origin: 'contoso-pat',
+      expect((lastInvokedArgs as { accounts: Record<string, string> }).accounts).to.deep.equal({
+        origin: 'ado-contoso',
       });
     });
 
-    it("sends no token when no ADO account owns the remote's organization", async () => {
+    it("sends no account when no ADO account owns the remote's organization", async () => {
       // Same organization mismatch, but nothing else serves fabrikam. Falling
-      // through to the default account's token would be exactly the leak above;
-      // an unauthenticated prune is the correct outcome.
+      // through to the default account would be exactly the leak above; an
+      // unauthenticated prune is the correct outcome.
       const contoso = { ...account('azure-devops', 'ado-contoso', 'contoso'), isDefault: true };
       unifiedProfileStore.getState().setAccounts([contoso]);
       preferredAccount = contoso;
-      keyring.set('azure-devops_token_ado-contoso', 'contoso-pat');
       mockRepo([{ name: 'origin', url: 'https://dev.azure.com/fabrikam/proj/_git/repo' }]);
 
       await pruneRemoteTrackingBranches('/test/repo');
 
-      const args = lastInvokedArgs as { remotes: string[]; tokens: Record<string, string> };
+      const args = lastInvokedArgs as { remotes: string[]; accounts: Record<string, string> };
       expect(args.remotes, 'the prune still runs, just unauthenticated').to.deep.equal(['origin']);
-      expect(args.tokens, "the default account's token must not stand in").to.deep.equal({});
+      expect(args.accounts, "the default account must not stand in").to.deep.equal({});
     });
 
     it('propagates a failure to list the remotes', async () => {
@@ -978,19 +952,21 @@ describe('git.service - Remote operations', () => {
         .false;
     });
 
-    it('sends no token when the repo-specific account has none stored', async () => {
+    it('sends the repo-specific account even when it may have nothing stored', async () => {
       // A repo pinned to an account means THAT account or nothing — falling
       // back to the global default would authenticate as the wrong identity.
+      // The renderer no longer reads the keyring to check, so the account
+      // rides along either way; an account-mode resolve with no stored
+      // credential answers None backend-side.
       preferredAccount = account('github', 'gh-repo');
-      keyring.set('github_token', 'ghp_default');
       mockRepo([{ name: 'origin', url: 'https://github.com/acme/repo.git' }]);
 
       await pruneRemoteTrackingBranches('/test/repo');
 
       expect(
-        (lastInvokedArgs as { tokens: Record<string, string> }).tokens,
-        "the default account's token must not stand in",
-      ).to.deep.equal({});
+        (lastInvokedArgs as { accounts: Record<string, string> }).accounts,
+        "the default account must not stand in",
+      ).to.deep.equal({ origin: 'gh-repo' });
     });
   });
 

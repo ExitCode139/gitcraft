@@ -844,7 +844,7 @@ export async function getCloneToken(
  * default. Callers need the distinction because a repo-specific match rules out
  * authenticating with any other account's credentials.
  */
-export async function resolveRepoAccount(
+export async function resolvePreferredAccount(
   repoPath: string,
   integrationType: IntegrationType,
   remoteName: string | undefined,
@@ -933,7 +933,7 @@ export async function resolveRepoToken(
       (!remoteName || ghRepoResult.data.remoteName === remoteName)
     ) {
       const resolvedRemote = ghRepoResult.data.remoteName;
-      const { account, repoSpecific } = await resolveRepoAccount(
+      const { account, repoSpecific } = await resolvePreferredAccount(
         repoPath,
         "github",
         resolvedRemote,
@@ -974,7 +974,7 @@ export async function resolveRepoToken(
       (!remoteName || adoRepoResult.data.remoteName === remoteName)
     ) {
       const resolvedRemote = adoRepoResult.data.remoteName;
-      const { account, repoSpecific } = await resolveRepoAccount(
+      const { account, repoSpecific } = await resolvePreferredAccount(
         repoPath,
         "azure-devops",
         resolvedRemote,
@@ -1021,7 +1021,7 @@ export async function resolveRepoToken(
       (!remoteName || gitlabRepoResult.data.remoteName === remoteName)
     ) {
       const resolvedRemote = gitlabRepoResult.data.remoteName;
-      const { account, repoSpecific } = await resolveRepoAccount(
+      const { account, repoSpecific } = await resolvePreferredAccount(
         repoPath,
         "gitlab",
         resolvedRemote,
@@ -1199,4 +1199,272 @@ export async function getPushUrlToken(
     return undefined;
   }
   return resolved.token;
+}
+
+// ============================================================================
+// Account-resolution helpers (D1b Phase B)
+//
+// The same host -> account logic the token helpers above carry, returning the
+// ACCOUNT rather than its token: the migrated commands resolve account_id at
+// the point of use (services/account_token.rs), so the renderer no longer
+// reads the keyring on these paths. The token helpers above stay until their
+// last caller migrates (the read layer dies with Phase C).
+// ============================================================================
+
+/**
+ * The integration account a network operation should authenticate with.
+ * `instanceUrl` rides along for the providers whose commands take one
+ * (GitLab); `remoteName` is the remote the account was resolved against —
+ * the scope the credential applies to.
+ */
+export interface ResolvedAccount {
+  accountId: string;
+  integrationType: IntegrationType;
+  instanceUrl?: string;
+  remoteName?: string;
+}
+
+/**
+ * The account to clone `url` with. Provider coverage and the credential-safety
+ * gate mirror `getCloneToken` exactly; only the token read leaves — the picked
+ * `account` (the clone dialog's picker) wins ahead of any host lookup, and the
+ * legacy single-token legs return null: the command's resolver legacy mode
+ * covers them (account_id absent + the clone URL as remote hint).
+ */
+export async function getCloneAccount(
+  url: string,
+  account?: IntegrationAccount | null,
+): Promise<ResolvedAccount | null> {
+  const host = cloneUrlHost(url);
+  if (!host || !cloneUrlIsCredentialSafe(url)) return null;
+
+  try {
+    if (account) {
+      return {
+        accountId: account.id,
+        integrationType: account.integrationType,
+        ...(account.config.type === "gitlab"
+          ? { instanceUrl: account.config.instanceUrl }
+          : {}),
+      };
+    }
+
+    if (host === "github.com" || host.endsWith(".github.com")) {
+      const { selectDefaultGlobalAccount } = await import(
+        "../../stores/unified-profile.store.ts"
+      );
+      const ghAccount = selectDefaultGlobalAccount("github");
+      return ghAccount
+        ? { accountId: ghAccount.id, integrationType: "github" }
+        : null;
+    }
+
+    if (
+      host === "dev.azure.com" ||
+      host === "ssh.dev.azure.com" ||
+      host.endsWith(".visualstudio.com")
+    ) {
+      const org = adoUrlOrganization(url, host);
+      const adoAccount = org ? await findAdoAccountForOrg(org) : undefined;
+      return adoAccount
+        ? { accountId: adoAccount.id, integrationType: "azure-devops" }
+        : null;
+    }
+
+    const gitlabAccount = await findGitLabAccountForHost(host);
+    if (gitlabAccount) {
+      return {
+        accountId: gitlabAccount.id,
+        integrationType: "gitlab",
+        instanceUrl:
+          gitlabAccount.config.type === "gitlab"
+            ? gitlabAccount.config.instanceUrl
+            : undefined,
+      };
+    }
+
+    if (host === "bitbucket.org" || host.endsWith(".bitbucket.org")) {
+      const { selectDefaultGlobalAccount } = await import(
+        "../../stores/unified-profile.store.ts"
+      );
+      const bbAccount = selectDefaultGlobalAccount("bitbucket");
+      return bbAccount
+        ? { accountId: bbAccount.id, integrationType: "bitbucket" }
+        : null;
+    }
+  } catch (err) {
+    // Same posture as getCloneToken: a lookup failure must not stop the clone.
+    console.error("Failed to auto-detect clone account:", err);
+  }
+  return null;
+}
+
+/**
+ * The account a repository's network operations should use, with the remote it
+ * was resolved against. The account tier of `resolveRepoToken` without the
+ * token read: same provider detectors, same `resolvePreferredAccount` tiers
+ * (urlPatterns -> assigned profile -> global default). The no-token-usable
+ * refusal and the legacy fallbacks are the backend resolver's business now:
+ * account mode with a missing keyring entry resolves to None server-side.
+ */
+export async function resolveRepoAccount(
+  repoPath: string,
+  remoteName?: string,
+): Promise<ResolvedAccount | null> {
+  try {
+    const { detectGitHubRepo, detectAdoRepo, detectGitLabRepo } = await import(
+      "./providers.ts"
+    );
+
+    // GitHub
+    const ghRepoResult = await detectGitHubRepo(repoPath, remoteName);
+    if (
+      ghRepoResult.success &&
+      ghRepoResult.data &&
+      (!remoteName || ghRepoResult.data.remoteName === remoteName)
+    ) {
+      const { account } = await resolvePreferredAccount(
+        repoPath,
+        "github",
+        ghRepoResult.data.remoteName,
+      );
+      if (account) {
+        return {
+          accountId: account.id,
+          integrationType: "github",
+          remoteName: ghRepoResult.data.remoteName,
+        };
+      }
+    }
+
+    // Azure DevOps
+    const adoRepoResult = await detectAdoRepo(repoPath, remoteName);
+    if (
+      adoRepoResult.success &&
+      adoRepoResult.data &&
+      (!remoteName || adoRepoResult.data.remoteName === remoteName)
+    ) {
+      const { account } = await resolvePreferredAccount(
+        repoPath,
+        "azure-devops",
+        adoRepoResult.data.remoteName,
+      );
+      if (account) {
+        return {
+          accountId: account.id,
+          integrationType: "azure-devops",
+          remoteName: adoRepoResult.data.remoteName,
+        };
+      }
+    }
+
+    // GitLab
+    const gitlabRepoResult = await detectGitLabRepo(repoPath, remoteName);
+    if (
+      gitlabRepoResult.success &&
+      gitlabRepoResult.data &&
+      (!remoteName || gitlabRepoResult.data.remoteName === remoteName)
+    ) {
+      const { account } = await resolvePreferredAccount(
+        repoPath,
+        "gitlab",
+        gitlabRepoResult.data.remoteName,
+      );
+      if (account) {
+        return {
+          accountId: account.id,
+          integrationType: "gitlab",
+          instanceUrl:
+            account.config.type === "gitlab"
+              ? account.config.instanceUrl
+              : undefined,
+          remoteName: gitlabRepoResult.data.remoteName,
+        };
+      }
+    }
+  } catch (err) {
+    console.error("Failed to auto-detect repository account:", err);
+  }
+  return null;
+}
+
+/** The account for a repository, with the remote it was resolved against. */
+export async function getRepoAccount(
+  repoPath: string,
+  remoteName?: string,
+): Promise<ResolvedAccount | null> {
+  return resolveRepoAccount(repoPath, remoteName);
+}
+
+/**
+ * The account for one specific remote. Mirrors `getRemoteToken`: a named-remote
+ * answer first, then the unfiltered lookup, and the answer only travels when
+ * source and target share a host and the target is credential-safe.
+ */
+export async function getRemoteAccount(
+  repoPath: string,
+  remoteName: string,
+): Promise<ResolvedAccount | null> {
+  let resolved = await resolveRepoAccount(repoPath, remoteName);
+  if (!resolved) {
+    resolved = await resolveRepoAccount(repoPath);
+  }
+  if (!resolved?.remoteName) return null;
+
+  const [sourceUrl, targetUrl] = await Promise.all([
+    resolveRemoteUrl(repoPath, resolved.remoteName),
+    resolveRemoteUrl(repoPath, remoteName),
+  ]);
+  const sourceHost = sourceUrl ? cloneUrlHost(sourceUrl) : null;
+  const targetHost = targetUrl ? cloneUrlHost(targetUrl) : null;
+  return sourceHost &&
+    targetHost &&
+    sourceHost === targetHost &&
+    targetUrl &&
+    cloneUrlIsCredentialSafe(targetUrl)
+    ? resolved
+    : null;
+}
+
+/**
+ * The account to push `pushUrl` with. Mirrors `getPushUrlToken`: the unfiltered
+ * fallback only lends an answer that stays on the push host, off cleartext, and
+ * owned by the push URL's own account.
+ */
+export async function getPushUrlAccount(
+  repoPath: string,
+  remoteName: string,
+  pushUrl: string,
+): Promise<ResolvedAccount | null> {
+  let resolved = await resolveRepoAccount(repoPath, remoteName);
+  let unfiltered = false;
+  if (!resolved) {
+    resolved = await resolveRepoAccount(repoPath);
+    unfiltered = true;
+  }
+  if (!resolved?.remoteName) return null;
+
+  const fetchUrl = await resolveRemoteUrl(repoPath, resolved.remoteName);
+  const fetchHost = fetchUrl ? cloneUrlHost(fetchUrl) : null;
+  const pushHost = cloneUrlHost(pushUrl);
+  if (
+    !fetchHost ||
+    !pushHost ||
+    fetchHost !== pushHost ||
+    (unfiltered && !cloneUrlIsCredentialSafe(pushUrl))
+  ) {
+    return null;
+  }
+  if (
+    unfiltered &&
+    !(await fallbackAccountOwnsPushUrl(
+      repoPath,
+      resolved.integrationType,
+      resolved.accountId,
+      pushUrl,
+    ))
+  ) {
+    return null;
+  }
+  return resolved;
 }

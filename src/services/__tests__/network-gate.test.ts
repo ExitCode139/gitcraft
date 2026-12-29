@@ -1246,7 +1246,7 @@ describe('network security gate', () => {
       expect(Object.prototype.hasOwnProperty.call(call!.args as object, 'name')).to.equal(true);
     });
 
-    it('startAutoFetch forwards a token so the background loop can authenticate', async () => {
+    it('startAutoFetch forwards an account so the background loop can resolve its credential', async () => {
       mockInvoke = (command: string) => {
         if (command === 'get_fetch_remote') return Promise.resolve('upstream');
         if (command === 'get_remotes') {
@@ -1254,7 +1254,9 @@ describe('network security gate', () => {
             { name: 'upstream', url: 'https://github.com/acme/repo.git', pushUrl: null },
           ]);
         }
-        if (command === 'get_repo_token') return Promise.resolve('tok_abc');
+        if (command === 'detect_github_repo') {
+          return Promise.resolve({ owner: 'acme', repo: 'repo', remoteName: 'upstream' });
+        }
         return Promise.resolve(null);
       };
 
@@ -1263,8 +1265,8 @@ describe('network security gate', () => {
       const call = invokeHistory.find((c) => c.command === 'start_auto_fetch');
       expect(call, 'start_auto_fetch invoked').to.not.be.undefined;
       expect(
-        Object.prototype.hasOwnProperty.call(call!.args as object, 'token'),
-        'a token slot is sent (hard-coded None meant every cycle failed on HTTPS remotes)',
+        Object.prototype.hasOwnProperty.call(call!.args as object, 'accountId'),
+        'an account slot is sent (the backend resolves the credential per tick)',
       ).to.equal(true);
       expect((call!.args as Record<string, unknown>).remote).to.equal('upstream');
     });

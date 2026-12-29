@@ -247,26 +247,19 @@ export async function deleteGitHubToken(): Promise<CommandResult<void>> {
   }
 }
 
-export async function checkGitHubConnection(): Promise<
-  CommandResult<GitHubConnectionStatus>
-> {
-  // Get token from credential service and pass to backend
-  const tokenResult = await getGitHubToken();
-  const token = tokenResult.success ? tokenResult.data : null;
-  return invokeProviderCommand<GitHubConnectionStatus>("check_github_connection", {
-    token,
-  });
-}
-
 /**
- * Check GitHub connection with a specific token
- * Used for multi-account support where token is retrieved from account-specific storage
+ * Check GitHub connection with a specific token or account.
+ * Used for multi-account support: `token` is the INPUT-verification leg (a
+ * freshly entered PAT), `accountId` the courier leg the backend resolves at
+ * the point of use.
  */
 export async function checkGitHubConnectionWithToken(
   token: string | null,
+  accountId?: string | null,
 ): Promise<CommandResult<GitHubConnectionStatus>> {
   return invokeProviderCommand<GitHubConnectionStatus>("check_github_connection", {
     token,
+    accountId,
   });
 }
 
@@ -275,21 +268,22 @@ export async function checkGitHubConnectionWithToken(
 // ============================================================================
 
 /**
- * The token the fork-sync commands authenticate with: the default GitHub
- * account's fresh keyring token, resolved TS-side exactly like
- * `checkGitHubConnection` does (the backend only falls back to a GitHub App
- * installation token when no token is passed, and never reads the user's
- * account keyring itself).
+ * The account the fork-sync commands authenticate with: the default GitHub
+ * account's id, resolved backend-side at the point of use (the backend still
+ * falls back to a GitHub App installation token when the account has no
+ * usable credential, exactly as the token path did).
  */
-async function currentGithubToken(): Promise<string | null> {
-  const tokenResult = await getGitHubToken();
-  return tokenResult.success ? (tokenResult.data ?? null) : null;
+async function currentGithubAccountId(): Promise<string | null> {
+  const { selectDefaultGlobalAccount } = await import(
+    "../../stores/unified-profile.store.ts"
+  );
+  return selectDefaultGlobalAccount("github")?.id ?? null;
 }
 
 /** List the forks the authenticated account owns (one backend walk). */
 export async function listGithubForks(): Promise<CommandResult<ForkPage>> {
-  const token = await currentGithubToken();
-  return invokeProviderCommand<ForkPage>("list_github_forks", { token });
+  const accountId = await currentGithubAccountId();
+  return invokeProviderCommand<ForkPage>("list_github_forks", { accountId });
 }
 
 /** How far one fork's default branch sits from its parent's (two backend calls). */
@@ -297,11 +291,11 @@ export async function getForkSyncStatus(
   owner: string,
   repo: string,
 ): Promise<CommandResult<ForkSyncStatus>> {
-  const token = await currentGithubToken();
+  const accountId = await currentGithubAccountId();
   return invokeProviderCommand<ForkSyncStatus>("get_fork_sync_status", {
     owner,
     repo,
-    token,
+    accountId,
   });
 }
 
@@ -315,12 +309,12 @@ export async function syncForkBranch(
   repo: string,
   branch: string,
 ): Promise<CommandResult<ForkSyncResult>> {
-  const token = await currentGithubToken();
+  const accountId = await currentGithubAccountId();
   return invokeProviderCommand<ForkSyncResult>("sync_fork_branch", {
     owner,
     repo,
     branch,
-    token,
+    accountId,
   });
 }
 
@@ -998,29 +992,20 @@ export async function deleteAdoToken(): Promise<CommandResult<void>> {
 
 // Azure DevOps Connection
 
-export async function checkAdoConnection(
-  organization: string,
-): Promise<CommandResult<AdoConnectionStatus>> {
-  // Get token from credential service and pass to backend
-  const tokenResult = await getAdoToken();
-  const token = tokenResult.success ? tokenResult.data : null;
-  return invokeProviderCommand<AdoConnectionStatus>("check_ado_connection", {
-    organization,
-    token,
-  });
-}
-
 /**
- * Check Azure DevOps connection with a specific token
- * Used for multi-account support where token is retrieved from account-specific storage
+ * Check Azure DevOps connection with a specific token or account.
+ * `token` is the INPUT-verification leg, `accountId` the courier leg the
+ * backend resolves at the point of use.
  */
 export async function checkAdoConnectionWithToken(
   organization: string,
   token: string | null,
+  accountId?: string | null,
 ): Promise<CommandResult<AdoConnectionStatus>> {
   return invokeProviderCommand<AdoConnectionStatus>("check_ado_connection", {
     organization,
     token,
+    accountId,
   });
 }
 
@@ -1367,29 +1352,20 @@ export async function deleteGitLabToken(): Promise<CommandResult<void>> {
 
 // GitLab Connection
 
-export async function checkGitLabConnection(
-  instanceUrl: string,
-): Promise<CommandResult<GitLabConnectionStatus>> {
-  // Get token from credential service and pass to backend
-  const tokenResult = await getGitLabToken();
-  const token = tokenResult.success ? tokenResult.data : null;
-  return invokeProviderCommand<GitLabConnectionStatus>("check_gitlab_connection", {
-    instanceUrl,
-    token,
-  });
-}
-
 /**
- * Check GitLab connection with a specific token
- * Used for multi-account support where token is retrieved from account-specific storage
+ * Check GitLab connection with a specific token or account.
+ * `token` is the INPUT-verification leg, `accountId` the courier leg the
+ * backend resolves at the point of use.
  */
 export async function checkGitLabConnectionWithToken(
   instanceUrl: string,
   token: string | null,
+  accountId?: string | null,
 ): Promise<CommandResult<GitLabConnectionStatus>> {
   return invokeProviderCommand<GitLabConnectionStatus>("check_gitlab_connection", {
     instanceUrl,
     token,
+    accountId,
   });
 }
 
@@ -1705,12 +1681,18 @@ export async function checkBitbucketConnection(): Promise<
 /**
  * Check Bitbucket connection with a specific OAuth token
  */
+/**
+ * Check Bitbucket connection with a specific token or account.
+ * `token` is the INPUT-verification leg, `accountId` the courier leg the
+ * backend resolves at the point of use.
+ */
 export async function checkBitbucketConnectionWithToken(
-  token: string,
+  token: string | null,
+  accountId?: string | null,
 ): Promise<CommandResult<BitbucketConnectionStatus>> {
   return invokeProviderCommand<BitbucketConnectionStatus>(
     "check_bitbucket_connection_with_token",
-    { token },
+    { token, accountId },
   );
 }
 

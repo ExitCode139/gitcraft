@@ -9,26 +9,50 @@ use crate::services::account_token::resolve_transport_token;
 use crate::utils::cli_safety::reject_flag_like;
 use crate::utils::{apply_token_credential_helper, create_command, GitCommand};
 
-/// Resolve the submodule token for the remote the caller named.
+/// Resolve the submodule token, returning it WITH the superproject remote
+/// that scoped it.
 ///
 /// Same precedence as every other transport command: the caller token wins,
-/// `account_id` resolves, else the legacy chain host-gated on the SUPERPROJECT
-/// remote's URL (the scope `token_remote` names — children ask for credentials
-/// against their own hosts, but the token belongs to the superproject's).
+/// `account_id` resolves, else the legacy chain host-gated on the probe's URL.
+/// `account_id_remote` carries the ACCOUNT ID (design rev 2 §2: the renderer
+/// resolves host→account and passes the account id), so the credential-helper
+/// scope is derived by probing the superproject's remotes in order: each
+/// remote's URL is the resolver's hint and instance, and the first hit wins.
+/// Children ask for credentials against their own hosts, but the token belongs
+/// to the superproject's. A repo with no remotes gets one unscoped probe.
 pub(crate) async fn resolve_submodule_token(
     token: Option<String>,
     account_id: Option<&str>,
     repo_path: &Path,
-    remote_name: Option<&str>,
-) -> Result<Option<String>> {
-    let remote_url = remote_name.and_then(|name| token_remote_url(repo_path, name));
-    resolve_transport_token(
-        token,
-        account_id,
-        remote_url.as_deref(),
-        remote_url.as_deref(),
-    )
-    .await
+) -> Result<Option<(String, Option<String>)>> {
+    let repo = git2::Repository::open(repo_path)?;
+    // Materialized BEFORE the loop: the remote iterator borrows `repo`, and
+    // the resolver is awaited inside the loop — a live borrow across an await
+    // would pin the (non-Send) `Repository` into the command's future.
+    let names: Vec<String> = repo
+        .remotes()?
+        .iter()
+        .filter_map(|s| s.ok().flatten().map(String::from))
+        .collect();
+    drop(repo);
+    let mut probed = false;
+    for name in &names {
+        let Some(url) = token_remote_url(repo_path, name) else {
+            continue;
+        };
+        probed = true;
+        if let Some(resolved) =
+            resolve_transport_token(token.clone(), account_id, Some(&url), Some(&url)).await?
+        {
+            return Ok(Some((resolved, Some(name.to_string()))));
+        }
+    }
+    if !probed {
+        return resolve_transport_token(token, account_id, None, None)
+            .await
+            .map(|resolved| resolved.map(|token| (token, None)));
+    }
+    Ok(None)
 }
 
 /// Information about a submodule
@@ -650,16 +674,16 @@ pub async fn update_submodules(
     account_id_remote: Option<String>,
 ) -> Result<()> {
     // Resolved BEFORE the blocking closure: account -> resolver, else the
-    // legacy chain, host-gated on the superproject's `account_id_remote`
-    // remote (the scope the credential helper applies to); nested levels
-    // inherit the resolved token and the same remote name.
-    let token = resolve_submodule_token(
-        token,
-        account_id_remote.as_deref(),
-        Path::new(&path),
-        account_id_remote.as_deref(),
-    )
-    .await?;
+    // legacy chain, probed per superproject remote (the credential-helper
+    // scope); nested levels inherit the resolved token and the scope's remote
+    // name.
+    let (token, scope_remote) =
+        match resolve_submodule_token(token, account_id_remote.as_deref(), Path::new(&path))
+            .await?
+        {
+            Some((token, scope)) => (Some(token), scope),
+            None => (None, None),
+        };
 
     crate::utils::blocking_git(move || {
         let repo_path = Path::new(&path);
@@ -704,7 +728,7 @@ pub async fn update_submodules(
             repo_path,
             &args,
             token.as_deref(),
-            account_id_remote.as_deref(),
+            scope_remote.as_deref(),
         )?;
 
         if let (true, Some(top_level)) = (guarded_recursion, selected) {
@@ -714,7 +738,7 @@ pub async fn update_submodules(
                 &top_level,
                 &nested_args,
                 token.as_deref(),
-                account_id_remote.as_deref(),
+                scope_remote.as_deref(),
                 1,
             )?;
         }

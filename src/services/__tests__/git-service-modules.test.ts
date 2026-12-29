@@ -34,6 +34,12 @@ describe("git service domain modules", () => {
       "getRepoToken",
       "getRemoteToken",
       "getPushUrlToken",
+      "getCloneAccount",
+      "resolvePreferredAccount",
+      "resolveRepoAccount",
+      "getRepoAccount",
+      "getRemoteAccount",
+      "getPushUrlAccount",
     ] as const;
 
     for (const name of keyExports) {
@@ -319,7 +325,6 @@ describe("git service domain modules", () => {
       "storeGitHubToken",
       "getGitHubToken",
       "deleteGitHubToken",
-      "checkGitHubConnection",
       "detectGitHubRepo",
       "listPullRequests",
       "createPullRequest",
@@ -328,12 +333,10 @@ describe("git service domain modules", () => {
       "listReleases",
       "storeAdoToken",
       "getAdoToken",
-      "checkAdoConnection",
       "detectAdoRepo",
       "listAdoPullRequests",
       "storeGitLabToken",
       "getGitLabToken",
-      "checkGitLabConnection",
       "detectGitLabRepo",
       "listGitLabMergeRequests",
       "storeBitbucketCredentials",

@@ -192,6 +192,9 @@ export interface FetchCommand {
   remote?: string;
   prune?: boolean;
   token?: string;
+  /** The account the backend resolves the credential for at the point of use
+   *  (D1b Phase B). Supersedes `token` on every courier site. */
+  accountId?: string;
   timeoutSecs?: number;
   /** Suppress the success event a user-initiated fetch emits. Set by the
    *  window-focus background fetch, which must not toast. */
@@ -210,6 +213,8 @@ export interface PullCommand {
   branch?: string;
   rebase?: boolean;
   token?: string;
+  /** See `FetchCommand.accountId`. */
+  accountId?: string;
   timeoutSecs?: number;
   /** See `FetchCommand.operationId`. A pull can only be cancelled during its
    *  fetch phase — once the merge or rebase starts it runs to completion. */
@@ -225,6 +230,8 @@ export interface PushCommand {
   pushTags?: boolean;
   setUpstream?: boolean;
   token?: string;
+  /** See `FetchCommand.accountId`. */
+  accountId?: string;
   timeoutSecs?: number;
   /** See `FetchCommand.operationId`. */
   operationId?: string;

@@ -33,14 +33,14 @@ import {
   cloneUrlHost,
   cloneUrlIsCredentialSafe,
   findGitLabAccountForHost,
-  getCloneToken,
-  getRemoteToken,
+  getRemoteAccount,
+  getRepoAccount,
   getRepoToken,
   isNetworkPolicyActive,
+  resolvePreferredAccount,
   resolveRemotePushUrl,
   resolveRemoteUrl,
   resolveRepoAccount,
-  resolveRepoToken,
   surfaceBackendRefusal,
 } from "./shared.ts";
 import type {
@@ -65,7 +65,7 @@ export async function fetchInBackground(
   if (await checkNetworkAllowed(repoPath, remote, true)) {
     return blockedResult();
   }
-  const token = await getRemoteToken(repoPath, remote);
+  const account = await getRemoteAccount(repoPath, remote);
 
   // Same timeout its sibling `fetch` applies. Without it the backend's
   // `timeout_secs: None` branch awaits forever, so a hung remote left one
@@ -75,7 +75,7 @@ export async function fetchInBackground(
   return invokeCommand<void>("fetch", {
     path: repoPath,
     remote,
-    token,
+    accountId: account?.accountId,
     // Suppresses the backend's success event, which
     // setupRemoteOperationListeners toasts. Without it this "silent" fetch
     // popped "Fetched from origin" every time the user alt-tabbed back in.
@@ -148,13 +148,14 @@ export async function fetch(
     return blockedResult();
   }
 
-  // If no token is provided, try to find one for the repository
-  if (args && !args.token) {
-    const token = args.remote
-      ? await getRemoteToken(args.path, args.remote)
-      : await getRepoToken(args.path);
-    if (token) {
-      args.token = token;
+  // If no account was provided, resolve the one the repository's remotes
+  // point at; the backend resolves the credential at the point of use.
+  if (args && !args.accountId) {
+    const account = args.remote
+      ? await getRemoteAccount(args.path, args.remote)
+      : await getRepoAccount(args.path);
+    if (account) {
+      args.accountId = account.accountId;
     }
   }
 
@@ -198,13 +199,14 @@ export async function pull(
     return blockedResult();
   }
 
-  // If no token is provided, try to find one for the repository
-  if (args && !args.token) {
-    const token = args.remote
-      ? await getRemoteToken(args.path, args.remote)
-      : await getRepoToken(args.path);
-    if (token) {
-      args.token = token;
+  // If no account was provided, resolve the one the repository's remotes
+  // point at; the backend resolves the credential at the point of use.
+  if (args && !args.accountId) {
+    const account = args.remote
+      ? await getRemoteAccount(args.path, args.remote)
+      : await getRepoAccount(args.path);
+    if (account) {
+      args.accountId = account.accountId;
     }
   }
 
@@ -257,13 +259,14 @@ export async function push(
     return blockedResult();
   }
 
-  // If no token is provided, try to find one for the repository
-  if (args && !args.token) {
-    const token = args.remote
-      ? await getRemoteToken(args.path, args.remote)
-      : await getRepoToken(args.path);
-    if (token) {
-      args.token = token;
+  // If no account was provided, resolve the one the repository's remotes
+  // point at; the backend resolves the credential at the point of use.
+  if (args && !args.accountId) {
+    const account = args.remote
+      ? await getRemoteAccount(args.path, args.remote)
+      : await getRepoAccount(args.path);
+    if (account) {
+      args.accountId = account.accountId;
     }
   }
 
@@ -660,9 +663,15 @@ export async function updateSubmodules(
     remote?: boolean;
     token?: string;
     /**
-     * The remote `token` belongs to. Required alongside an explicitly supplied
-     * `token`: the backend scopes the credential it hands the git CLI to this
-     * remote's host, and injects nothing when it cannot tell which host that is.
+     * The account `token` belongs to (D1b Phase B). The backend resolves the
+     * account at the point of use and probes the superproject's remotes to
+     * scope the credential-helper host.
+     */
+    accountIdRemote?: string;
+    /**
+     * @deprecated The remote `token` was resolved against — the backend now
+     * derives the scope by probing the remotes itself. Kept so callers still
+     * on the token leg compile until they migrate.
      */
     tokenRemote?: string;
   },
@@ -681,18 +690,16 @@ export async function updateSubmodules(
     return blockedResult();
   }
 
-  // Try to find a token if not provided. The remote it was resolved against
-  // travels with it: the backend feeds it to the git CLI as a host-scoped
-  // credential helper, and the lookup does NOT always settle on `origin` — a
-  // repo whose origin is GitLab and whose upstream is GitHub yields a GitHub
-  // token, which scoped to origin would leak to the GitLab host and never
-  // reach the one it authenticates.
-  let token = options?.token;
-  let tokenRemote = options?.tokenRemote;
-  if (!token) {
-    const resolved = await resolveRepoToken(repoPath);
-    token = resolved.token;
-    tokenRemote = resolved.remoteName;
+  // Resolve the account if not provided. The remote it was resolved against
+  // rides with it: the backend probes the superproject's remotes to scope the
+  // credential-helper host, and the lookup does NOT always settle on `origin`
+  // — a repo whose origin is GitLab and whose upstream is GitHub yields a
+  // GitHub credential, which scoped to origin would leak to the GitLab host
+  // and never reach the one it authenticates.
+  let accountIdRemote = options?.accountIdRemote;
+  if (!accountIdRemote) {
+    const account = await resolveRepoAccount(repoPath);
+    accountIdRemote = account?.accountId;
   }
 
   return surfaceBackendRefusal(await invokeCommand<void>("update_submodules", {
@@ -701,8 +708,8 @@ export async function updateSubmodules(
     init: options?.init,
     recursive: options?.recursive,
     remote: options?.remote,
-    token,
-    tokenRemote,
+    token: options?.token,
+    accountIdRemote,
   }));
 }
 
@@ -966,8 +973,10 @@ export async function lfsPull(
   ) {
     return blockedResult();
   }
-  const token = await getRepoToken(repoPath);
-  return surfaceBackendRefusal(await invokeCommand<string>("lfs_pull", { path: repoPath, token }));
+  const account = await getRepoAccount(repoPath);
+  return surfaceBackendRefusal(
+    await invokeCommand<string>("lfs_pull", { path: repoPath, accountId: account?.accountId }),
+  );
 }
 
 export async function lfsFetch(
@@ -1045,17 +1054,18 @@ export async function startAutoFetch(
     return blockedResult();
   }
 
-  // The background loop authenticates with whatever token we hand it; without
-  // one it could only ever use SSH or an OS-keyring credential, so auto-fetch
+  // The background loop authenticates with whatever account we hand it (the
+  // backend resolves per tick, refreshing expiring credentials); without one
+  // it could only ever use SSH or an OS-keyring credential, so auto-fetch
   // failed silently on token-authenticated HTTPS remotes.
-  const token = await getRemoteToken(repoPath, remote);
+  const account = await getRemoteAccount(repoPath, remote);
 
   return invokeCommand<void>("start_auto_fetch", {
     path: repoPath,
     intervalMinutes,
     remote,
     remoteUrl,
-    token,
+    accountId: account?.accountId,
   });
 }
 
@@ -1387,7 +1397,10 @@ export async function pruneRemoteTrackingBranches(
   )) {
     return blockedResult();
   }
-  const tokens: Record<string, string> = {};
+  // Remote name -> account id. The backend resolves each entry at prune time;
+  // a remote with no entry falls through to the resolver's legacy chain (this
+  // remote's URL as the host hint) and then the backend's tokens-map fallback.
+  const accounts: Record<string, string> = {};
   for (const target of targets) {
     const remoteUrl = urlByName.get(target) ?? await resolveRemoteUrl(repoPath, target);
     const host = remoteUrl ? cloneUrlHost(remoteUrl) : null;
@@ -1411,88 +1424,64 @@ export async function pruneRemoteTrackingBranches(
       integrationType = 'gitlab';
     }
 
-    let token: string | undefined;
-    // Set when the resolver named an account scoped to some OTHER GitLab
-    // instance, or some OTHER Azure DevOps organization, than this remote's —
-    // see the two arms below. Such an answer is no answer at all for this
-    // remote, so the host-matching fallback must still get its turn.
-    let wrongInstance = false;
-    // A token must never ride a plaintext transport: the backend scopes it with
-    // an `http://` credential helper just as readily as an `https://` one, so
-    // an `http://` remote would put it on the wire in clear. `getCloneToken`
-    // already refuses those URLs; the account tier hands the token over itself,
-    // so it has to make the same check rather than inherit it.
+    // A credential must never ride a plaintext transport: the backend scopes it
+    // with an `http://` credential helper just as readily as an `https://` one,
+    // so an `http://` remote would put it on the wire in clear.
     if (remoteUrl && cloneUrlIsCredentialSafe(remoteUrl) && integrationType) {
-      const { account, repoSpecific } = await resolveRepoAccount(
+      const { account } = await resolvePreferredAccount(
         repoPath,
         integrationType,
         target,
         remoteUrl,
       );
-      // A keyring that cannot be read must not fail the prune: the same
-      // posture as `getCloneToken` and `resolveRepoToken`, which proceed
+      // A resolver that cannot answer must not fail the prune: the same
+      // posture as `getCloneAccount` and `resolveRepoAccount`, which proceed
       // unauthenticated and log. This loop's callers read the outcome off the
       // result and one of them holds the repository's ref-op lock across the
       // call, so a throw here left that lock held for the life of the app.
       try {
         if (account) {
-          const { AccountCredentials, getFreshAccountToken } = await import(
-            '../credential.service.ts'
-          );
           if (integrationType === 'azure-devops') {
             // Every ADO account is scoped to exactly one organization, and a
             // `{org}.visualstudio.com` host varies per organization just as a
             // GitLab instance host varies per account — so the same hazard as
             // the gitlab arm below applies. The resolver's last tier is the
             // GLOBAL default, reported as a match like any other; trusting it
-            // would scope one org's PAT to another org's host and still fail to
-            // authenticate there. Only the account for THIS organization may
-            // answer; otherwise leave the token unset and let `getCloneToken`
-            // below pick by organization.
+            // would scope one org's credential to another org's host and still
+            // fail to authenticate there. Only the account for THIS
+            // organization may answer; otherwise no entry, and the backend's
+            // legacy chain takes its turn.
             const accountOrg =
               account.config.type === 'azure-devops' ? account.config.organization : undefined;
             if (accountOrg && adoOrg && accountOrg.toLowerCase() === adoOrg.toLowerCase()) {
-              token =
-                await getFreshAccountToken('azure-devops', account.id, 'azure') ?? undefined;
-            } else {
-              wrongInstance = true;
+              accounts[target] = account.id;
             }
           } else if (integrationType === 'gitlab') {
             // GitLab is the one provider whose host varies per account, and the
             // resolver's last tier is the GLOBAL default — reported as a match
-            // like any other. Trusting it here would hand, say, a gitlab.com PAT
-            // to an unrelated self-hosted server that has never seen it, and the
-            // prune would still fail to authenticate there. Only the account that
-            // serves THIS host may answer; otherwise leave the token unset and
-            // let `getCloneToken` below pick by host.
+            // like any other. Trusting it here would hand, say, a gitlab.com
+            // credential to an unrelated self-hosted server that has never seen
+            // it, and the prune would still fail to authenticate there. Only
+            // the account that serves THIS host may answer.
             const instanceUrl =
               account.config.type === 'gitlab' ? account.config.instanceUrl : undefined;
             if (instanceUrl && cloneUrlHost(instanceUrl) === host) {
-              token =
-                await getFreshAccountToken('gitlab', account.id, 'gitlab', instanceUrl) ?? undefined;
-            } else {
-              wrongInstance = true;
+              accounts[target] = account.id;
             }
           } else {
-            token = await AccountCredentials.getToken('github', account.id) ?? undefined;
+            accounts[target] = account.id;
           }
         }
       } catch (err) {
-        console.error(`Failed to read the stored token for remote '${target}':`, err);
+        console.error(`Failed to resolve the account for remote '${target}':`, err);
       }
-      if (!token && (!repoSpecific || wrongInstance)) {
-        token = await getCloneToken(remoteUrl);
-      }
-    } else if (remoteUrl && cloneUrlIsCredentialSafe(remoteUrl)) {
-      token = await getCloneToken(remoteUrl);
     }
-    if (token) tokens[target] = token;
   }
 
   return invokeCommand<PruneResult>("prune_remote_tracking_branches", {
     path: repoPath,
     remotes: targets,
-    tokens,
+    accounts,
   });
 }
 

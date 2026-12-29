@@ -681,38 +681,24 @@ export async function refreshAccountCachedUser(
   const store = unifiedProfileStore.getState();
 
   try {
-    // Get the token for this account. For OAuth accounts, refresh an expiring
-    // access token first — otherwise the short expiry (~1h Entra, ~2h GitLab /
-    // Bitbucket) makes this path (periodic validation, "Refresh account", the
-    // profile manager) mark the account disconnected even though a valid
-    // refresh token exists.
-    let token: string | null;
-    const { getFreshAccountToken } = await import('./credential.service.ts');
-    switch (account.integrationType) {
-      case 'github':
-        token = await getFreshAccountToken('github', account.id, 'github');
-        break;
-      case 'azure-devops':
-        token = await getFreshAccountToken('azure-devops', account.id, 'azure');
-        break;
-      case 'gitlab':
-        token = await getFreshAccountToken(
-          'gitlab',
-          account.id,
-          'gitlab',
-          account.config.type === 'gitlab' ? account.config.instanceUrl : undefined
-        );
-        break;
-      case 'bitbucket':
-        token = await getFreshAccountToken('bitbucket', account.id, 'bitbucket');
-        break;
-      default:
-        token = await AccountCredentials.getToken(account.integrationType, account.id);
-    }
-    if (!token) {
-      log.debug(` No token for account ${account.id}, skipping refresh`);
-      store.setAccountConnectionStatus(account.id, 'disconnected');
-      return null;
+    // D1b Phase B: the four provider legs pass the ACCOUNT ID — the check
+    // commands resolve (and refresh expiring OAuth tokens) at the point of
+    // use, so the frontend pre-refresh read leaves. OIDC and any other type
+    // have no courier command to ping, so their stored-credential presence
+    // check stays.
+    const accountId = account.id;
+    const isCourierProvider =
+      account.integrationType === 'github' ||
+      account.integrationType === 'azure-devops' ||
+      account.integrationType === 'gitlab' ||
+      account.integrationType === 'bitbucket';
+    if (!isCourierProvider) {
+      const token = await AccountCredentials.getToken(account.integrationType, account.id);
+      if (!token) {
+        log.debug(` No token for account ${account.id}, skipping refresh`);
+        store.setAccountConnectionStatus(account.id, 'disconnected');
+        return null;
+      }
     }
 
     // Mark as checking
@@ -723,7 +709,7 @@ export async function refreshAccountCachedUser(
 
     switch (account.integrationType) {
       case 'github': {
-        const result = await checkGitHubConnectionWithToken(token);
+        const result = await checkGitHubConnectionWithToken(null, accountId);
         if (result.success && result.data?.connected && result.data.user) {
           isConnected = true;
           cachedUser = {
@@ -742,7 +728,7 @@ export async function refreshAccountCachedUser(
         // Rust backstop as the only thing between a background timer and the
         // network.
         const instanceUrl = account.config.type === 'gitlab' ? account.config.instanceUrl : 'https://gitlab.com';
-        const result = await checkGitLabConnectionWithToken(instanceUrl, token);
+        const result = await checkGitLabConnectionWithToken(instanceUrl, null, accountId);
         if (result.success && result.data?.connected && result.data.user) {
           isConnected = true;
           cachedUser = {
@@ -760,7 +746,7 @@ export async function refreshAccountCachedUser(
       case 'azure-devops': {
         const organization = account.config.type === 'azure-devops' ? account.config.organization : '';
         if (organization) {
-          const result = await checkAdoConnectionWithToken(organization, token);
+          const result = await checkAdoConnectionWithToken(organization, null, accountId);
           if (result.success && result.data?.connected && result.data.user) {
             isConnected = true;
             cachedUser = {
@@ -769,17 +755,21 @@ export async function refreshAccountCachedUser(
               avatarUrl: null,
               email: result.data.user.uniqueName || null,
             };
-            // Token verified for this org — keep the keyring git credential fresh
-            // too, so external git push/pull work after a background refresh even
-            // without an in-app git operation. (token is non-null here.)
-            const { syncAdoGitCredentials } = await import('./git.service.ts');
-            await syncAdoGitCredentials(organization, token);
+            // Credential verified for this org — keep the keyring git
+            // credential fresh too, so external git push/pull work after a
+            // background refresh even without an in-app git operation. The
+            // backend resolves the account (bundle-aware, so it syncs the
+            // POST-refresh token) and dedupes on the resolved value.
+            await invokeCommand<void>('sync_ado_git_credentials', {
+              organization,
+              accountId,
+            });
           }
         }
         break;
       }
       case 'bitbucket': {
-        const result = await checkBitbucketConnectionWithToken(token);
+        const result = await checkBitbucketConnectionWithToken(null, accountId);
         if (result.success && result.data?.connected && result.data.user) {
           isConnected = true;
           cachedUser = {

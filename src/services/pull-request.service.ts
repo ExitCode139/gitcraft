@@ -198,18 +198,25 @@ export async function detectPullRequestProvider(
 }
 
 /**
- * The token the sidebar should use for this provider, or null when the user
- * has not connected an account for it.
+ * The account the sidebar should use for this provider, or null when the user
+ * has not connected one for it (D1b Phase B).
  *
- * Mirrors each dialog's own `getSelectedAccountToken()`: the profile's
- * preferred account first (falling back to the global default), refreshed when
- * an OAuth access token is near expiry. GitHub and Azure DevOps additionally
- * fall back to their legacy single-account credential, exactly as their dialogs
- * do, so a user who never migrated is not told they are disconnected.
+ * Mirrors each dialog's own account selection: the profile's preferred account
+ * first (falling back to the global default). The courier sites pass
+ * `accountId` and the backend resolves — and refreshes — at the point of use;
+ * the legacy single-credential fallbacks are the backend resolver's business
+ * from here on.
  */
-export async function getProviderToken(
+export interface ProviderAccount {
+  accountId: string;
+  integrationType: PullRequestProviderId;
+  /** The account's instance URL when it carries one (GitLab). */
+  instanceUrl?: string;
+}
+
+export async function getProviderAccount(
   target: PullRequestProviderTarget,
-): Promise<string | null> {
+): Promise<ProviderAccount | null> {
   // Every provider dialog loads the unified profiles before reading accounts.
   // The sidebar can ask earlier than that -- before the app's own
   // initialisation has finished, or while a profile migration is pending -- and
@@ -220,34 +227,84 @@ export async function getProviderToken(
 
   switch (target.provider) {
     case 'github': {
-      // getGitHubToken() already resolves account-then-legacy for GitHub.
-      const result = await gitService.getGitHubToken();
-      return result.success ? (result.data ?? null) : null;
+      const account = getActiveProfilePreferredAccount('github');
+      return account ? { accountId: account.id, integrationType: 'github' } : null;
     }
     case 'gitlab': {
       const account = getActiveProfilePreferredAccount('gitlab');
       if (!account) return null;
-      // Refresh against the instance the ACCOUNT was created on, never the
-      // detected repo's instance — same guard as ui-gitlab-dialog.
+      // Refresh happens backend-side now, but the instance URL still rides
+      // along: a self-hosted instance's credential only authenticates there.
       const stored = getAccountById(account.id);
       const instanceUrl =
         stored?.config.type === 'gitlab' ? stored.config.instanceUrl : undefined;
-      return credentialService.getFreshAccountToken(
-        'gitlab',
-        account.id,
-        'gitlab',
-        instanceUrl || undefined,
-      );
+      return {
+        accountId: account.id,
+        integrationType: 'gitlab',
+        instanceUrl: instanceUrl || undefined,
+      };
     }
     case 'bitbucket': {
       const account = getActiveProfilePreferredAccount('bitbucket');
-      if (!account) return null;
-      return credentialService.getFreshAccountToken('bitbucket', account.id, 'bitbucket');
+      return account
+        ? { accountId: account.id, integrationType: 'bitbucket' }
+        : null;
     }
     case 'azure-devops': {
       const account = getActiveProfilePreferredAccount('azure-devops');
+      return account
+        ? { accountId: account.id, integrationType: 'azure-devops' }
+        : null;
+    }
+  }
+}
+
+/**
+ * The token the sidebar should use for this provider, or null when the user
+ * has not connected an account for it.
+ *
+ * The read-layer adapter over `getProviderAccount`: the UI callers below still
+ * hand the token to provider API commands that have not migrated to resolving
+ * `accountId` themselves. GitHub keeps its legacy single-account fallback
+ * exactly as before, so a user who never migrated is not told they are
+ * disconnected.
+ */
+export async function getProviderToken(
+  target: PullRequestProviderTarget,
+): Promise<string | null> {
+  const account = await getProviderAccount(target);
+  switch (target.provider) {
+    case 'github': {
+      if (account) {
+        return credentialService.getFreshAccountToken('github', account.accountId, 'github');
+      }
+      const { GitHubCredentials } = await import('./credential.service.ts');
+      return GitHubCredentials.getToken();
+    }
+    case 'gitlab': {
+      if (!account) return null;
+      return credentialService.getFreshAccountToken(
+        'gitlab',
+        account.accountId,
+        'gitlab',
+        account.instanceUrl || undefined,
+      );
+    }
+    case 'bitbucket': {
+      if (!account) return null;
+      return credentialService.getFreshAccountToken(
+        'bitbucket',
+        account.accountId,
+        'bitbucket',
+      );
+    }
+    case 'azure-devops': {
       const token = account
-        ? await credentialService.getFreshAccountToken('azure-devops', account.id, 'azure')
+        ? await credentialService.getFreshAccountToken(
+            'azure-devops',
+            account.accountId,
+            'azure',
+          )
         : null;
       return token ?? (await credentialService.AzureDevOpsCredentials.getToken());
     }
