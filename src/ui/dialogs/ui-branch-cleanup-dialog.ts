@@ -934,11 +934,11 @@ export class UiBranchCleanupDialog extends LitElement {
       }
       if (!target) return;
 
-      const token = await pullRequestService.getProviderToken(target);
+      const account = await pullRequestService.getProviderAccount(target);
       if (gen !== this.loadGeneration || !this.isOpen || this.pinnedRepoPath !== repoPath) {
         return;
       }
-      if (!token) return;
+      if (!account) return;
 
       this.prProviderTarget = target;
 
@@ -948,7 +948,7 @@ export class UiBranchCleanupDialog extends LitElement {
         target.provider === 'gitlab'
           ? msg('Checking open merge requests...')
           : msg('Checking open pull requests...');
-      const prRes = await pullRequestService.listOpenPullRequests(target, token, 100);
+      const prRes = await pullRequestService.listOpenPullRequests(target, account.accountId, 100);
       if (gen !== this.loadGeneration || !this.isOpen || this.pinnedRepoPath !== repoPath) {
         return;
       }
@@ -988,7 +988,7 @@ export class UiBranchCleanupDialog extends LitElement {
           target,
           author.name,
           author.email,
-          token,
+          account.accountId,
         );
         if (gen !== this.loadGeneration || !this.isOpen || this.pinnedRepoPath !== repoPath) {
           return;

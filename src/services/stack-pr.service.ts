@@ -49,9 +49,9 @@ export async function planStackPullRequests(
   stack: Stack,
   branches: Map<string, Branch>,
   target: PullRequestProviderTarget,
-  token: string | null,
+  accountId: string | null,
 ): Promise<CommandResult<StackPrStep[]>> {
-  const open = await listOpenPullRequests(target, token);
+  const open = await listOpenPullRequests(target, accountId);
   if (!open.success) return { success: false, error: open.error };
   const requests = open.data ?? [];
 
@@ -89,7 +89,7 @@ export async function syncStackPullRequests(
   branches: Map<string, Branch>,
   steps: StackPrStep[],
   target: PullRequestProviderTarget,
-  token: string | null,
+  accountId: string | null,
 ): Promise<StackPrOutcome[]> {
   const refPrefix = target.provider === 'gitlab' ? '!' : '#';
   const known = new Map<string, StackPrRef & { title: string }>();
@@ -106,7 +106,7 @@ export async function syncStackPullRequests(
     }
     if (s.action !== 'create') continue;
     const title = await titleFor(repoPath, branches.get(s.branch), s.branch);
-    const created = await createPullRequestFor(target, token, {
+    const created = await createPullRequestFor(target, accountId, {
       head: s.branch,
       base: s.base,
       title,
@@ -127,7 +127,7 @@ export async function syncStackPullRequests(
     if (!pr || s.action === 'skip') continue;
     const prior = outcomes.get(s.branch);
     if (prior && !prior.ok) continue;
-    const current = await getPullRequestBody(target, token, pr.number);
+    const current = await getPullRequestBody(target, accountId, pr.number);
     const fail = (message: string) =>
       outcomes.set(s.branch, { branch: s.branch, action: s.action, ok: false, number: pr.number, url: pr.url, error: message });
     if (!current.success) {
@@ -135,7 +135,7 @@ export async function syncStackPullRequests(
       continue;
     }
     const body = spliceStackSection(current.data, renderStackSection(stack, known, s.branch, refPrefix));
-    const updated = await updatePullRequestFor(target, token, pr, {
+    const updated = await updatePullRequestFor(target, accountId, pr, {
       body,
       base: s.action === 'retarget' ? s.base : undefined,
     });

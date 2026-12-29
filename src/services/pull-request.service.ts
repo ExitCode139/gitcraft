@@ -320,7 +320,7 @@ export async function getProviderToken(
  */
 export async function listOpenPullRequests(
   target: PullRequestProviderTarget,
-  token: string | null,
+  accountId: string | null,
   pageSize: number = SIDEBAR_PAGE_SIZE,
 ): Promise<CommandResult<SidebarPullRequest[]>> {
   switch (target.provider) {
@@ -332,7 +332,8 @@ export async function listOpenPullRequests(
         'open',
         pageSize,
         1,
-        token,
+        undefined,
+        accountId,
       );
       if (!result.success) return { success: false, error: result.error };
       return {
@@ -360,7 +361,8 @@ export async function listOpenPullRequests(
         repo.repository,
         'active',
         pageSize,
-        token,
+        undefined,
+        accountId,
       );
       if (!result.success) return { success: false, error: result.error };
       return {
@@ -385,7 +387,8 @@ export async function listOpenPullRequests(
         repo.projectPath,
         'opened',
         pageSize,
-        token,
+        undefined,
+        accountId,
       );
       if (!result.success) return { success: false, error: result.error };
       return {
@@ -410,7 +413,8 @@ export async function listOpenPullRequests(
         repo.repoSlug,
         'OPEN',
         pageSize,
-        token,
+        undefined,
+        accountId,
       );
       if (!result.success) return { success: false, error: result.error };
       return {
@@ -438,31 +442,34 @@ export async function checkProviderUserStatus(
   target: PullRequestProviderTarget,
   authorName: string | null | undefined,
   authorEmail: string | null | undefined,
-  token: string | null,
+  accountId: string | null,
 ): Promise<CommandResult<ProviderUserStatus>> {
   switch (target.provider) {
     case 'github':
-      return gitService.checkGitHubUserExists(authorName, authorEmail, token);
+      return gitService.checkGitHubUserExists(authorName, authorEmail, undefined, accountId);
     case 'azure-devops':
       return gitService.checkAdoUserExists(
         target.ado!.organization,
         authorName,
         authorEmail,
-        token,
+        undefined,
+        accountId,
       );
     case 'gitlab':
       return gitService.checkGitLabUserExists(
         target.gitlab!.instanceUrl,
         authorName,
         authorEmail,
-        token,
+        undefined,
+        accountId,
       );
     case 'bitbucket':
       return gitService.checkBitbucketUserExists(
         target.bitbucket!.workspace,
         authorName,
         authorEmail,
-        token,
+        undefined,
+        accountId,
       );
   }
 }
@@ -485,7 +492,7 @@ export interface CreatedPullRequest {
 /** Open a request on the detected provider. */
 export async function createPullRequestFor(
   target: PullRequestProviderTarget,
-  token: string | null,
+  accountId: string | null,
   input: NewPullRequest,
 ): Promise<CommandResult<CreatedPullRequest>> {
   switch (target.provider) {
@@ -494,7 +501,8 @@ export async function createPullRequestFor(
         target.github!.owner,
         target.github!.repo,
         { title: input.title, body: input.body, head: input.head, base: input.base, draft: input.draft },
-        token,
+        undefined,
+        accountId,
       );
       return r.success ? { success: true, data: { number: r.data!.number, url: r.data!.htmlUrl } } : { success: false, error: r.error };
     }
@@ -503,7 +511,8 @@ export async function createPullRequestFor(
         target.gitlab!.instanceUrl,
         target.gitlab!.projectPath,
         { title: input.title, description: input.body, sourceBranch: input.head, targetBranch: input.base, draft: input.draft },
-        token,
+        undefined,
+        accountId,
       );
       return r.success ? { success: true, data: { number: r.data!.iid, url: r.data!.webUrl } } : { success: false, error: r.error };
     }
@@ -512,7 +521,8 @@ export async function createPullRequestFor(
         target.bitbucket!.workspace,
         target.bitbucket!.repoSlug,
         { title: input.title, description: input.body, sourceBranch: input.head, destinationBranch: input.base },
-        token,
+        undefined,
+        accountId,
       );
       return r.success ? { success: true, data: { number: r.data!.id, url: r.data!.url } } : { success: false, error: r.error };
     }
@@ -522,7 +532,8 @@ export async function createPullRequestFor(
         target.ado!.project,
         target.ado!.repository,
         { title: input.title, description: input.body, sourceRefName: input.head, targetRefName: input.base, isDraft: input.draft },
-        token,
+        undefined,
+        accountId,
       );
       return r.success ? { success: true, data: { number: r.data!.pullRequestId, url: r.data!.url } } : { success: false, error: r.error };
     }
@@ -532,26 +543,26 @@ export async function createPullRequestFor(
 /** A request's current description ('' when it has none). */
 export async function getPullRequestBody(
   target: PullRequestProviderTarget,
-  token: string | null,
+  accountId: string | null,
   number: number,
 ): Promise<CommandResult<string>> {
   const done = (r: CommandResult<unknown>, text: string | null | undefined): CommandResult<string> =>
     r.success ? { success: true, data: text ?? '' } : { success: false, error: r.error };
   switch (target.provider) {
     case 'github': {
-      const r = await gitService.getPullRequest(target.github!.owner, target.github!.repo, number, token);
+      const r = await gitService.getPullRequest(target.github!.owner, target.github!.repo, number, undefined, accountId);
       return done(r, r.data?.body);
     }
     case 'gitlab': {
-      const r = await gitService.getGitLabMergeRequest(target.gitlab!.instanceUrl, target.gitlab!.projectPath, number, token);
+      const r = await gitService.getGitLabMergeRequest(target.gitlab!.instanceUrl, target.gitlab!.projectPath, number, undefined, accountId);
       return done(r, r.data?.description);
     }
     case 'bitbucket': {
-      const r = await gitService.getBitbucketPullRequest(target.bitbucket!.workspace, target.bitbucket!.repoSlug, number, token);
+      const r = await gitService.getBitbucketPullRequest(target.bitbucket!.workspace, target.bitbucket!.repoSlug, number, undefined, accountId);
       return done(r, r.data?.description);
     }
     case 'azure-devops': {
-      const r = await gitService.getAdoPullRequest(target.ado!.organization, target.ado!.project, target.ado!.repository, number, token);
+      const r = await gitService.getAdoPullRequest(target.ado!.organization, target.ado!.project, target.ado!.repository, number, undefined, accountId);
       return done(r, r.data?.description);
     }
   }
@@ -560,19 +571,19 @@ export async function getPullRequestBody(
 /** Retarget a request and/or replace its description. */
 export async function updatePullRequestFor(
   target: PullRequestProviderTarget,
-  token: string | null,
+  accountId: string | null,
   pr: { number: number; title: string },
   change: { base?: string; body?: string },
 ): Promise<CommandResult<void>> {
   switch (target.provider) {
     case 'github':
-      return gitService.updatePullRequest(target.github!.owner, target.github!.repo, pr.number, { body: change.body, base: change.base }, token);
+      return gitService.updatePullRequest(target.github!.owner, target.github!.repo, pr.number, { body: change.body, base: change.base }, undefined, accountId);
     case 'gitlab':
-      return gitService.updateGitLabMergeRequest(target.gitlab!.instanceUrl, target.gitlab!.projectPath, pr.number, { description: change.body, targetBranch: change.base }, token);
+      return gitService.updateGitLabMergeRequest(target.gitlab!.instanceUrl, target.gitlab!.projectPath, pr.number, { description: change.body, targetBranch: change.base }, undefined, accountId);
     case 'bitbucket':
-      return gitService.updateBitbucketPullRequest(target.bitbucket!.workspace, target.bitbucket!.repoSlug, pr.number, { title: pr.title, description: change.body, destinationBranch: change.base }, token);
+      return gitService.updateBitbucketPullRequest(target.bitbucket!.workspace, target.bitbucket!.repoSlug, pr.number, { title: pr.title, description: change.body, destinationBranch: change.base }, undefined, accountId);
     case 'azure-devops':
-      return gitService.updateAdoPullRequest(target.ado!.organization, target.ado!.project, target.ado!.repository, pr.number, { description: change.body, targetRefName: change.base }, token);
+      return gitService.updateAdoPullRequest(target.ado!.organization, target.ado!.project, target.ado!.repository, pr.number, { description: change.body, targetRefName: change.base }, undefined, accountId);
   }
 }
 
@@ -581,24 +592,24 @@ export async function updatePullRequestFor(
  *
  * All four providers' comment commands already return the shared
  * `PrReviewComment` shape, so this is pure routing — the same
- * `(target, token, ...)` contract as the rest of this module (the caller
- * resolves the token via `getProviderToken`). No threading model: the drawer
+ * `(target, accountId, ...)` contract as the rest of this module (the caller
+ * resolves the account via `getProviderAccount`). No threading model: the drawer
  * this mirrors is a flat list on purpose.
  */
 export async function getPrCommentsFor(
   target: PullRequestProviderTarget,
-  token: string | null,
+  accountId: string | null,
   number: number,
 ): Promise<CommandResult<import('./git.service.ts').PrReviewComment[]>> {
   switch (target.provider) {
     case 'github':
-      return gitService.getGitHubPrComments(target.github!.owner, target.github!.repo, number, token);
+      return gitService.getGitHubPrComments(target.github!.owner, target.github!.repo, number, undefined, accountId);
     case 'gitlab':
-      return gitService.getGitLabMrComments(target.gitlab!.instanceUrl, target.gitlab!.projectPath, number, token);
+      return gitService.getGitLabMrComments(target.gitlab!.instanceUrl, target.gitlab!.projectPath, number, undefined, accountId);
     case 'bitbucket':
-      return gitService.getBitbucketPrComments(target.bitbucket!.workspace, target.bitbucket!.repoSlug, number, token);
+      return gitService.getBitbucketPrComments(target.bitbucket!.workspace, target.bitbucket!.repoSlug, number, undefined, accountId);
     case 'azure-devops':
-      return gitService.getAdoPrComments(target.ado!.organization, target.ado!.project, target.ado!.repository, number, token);
+      return gitService.getAdoPrComments(target.ado!.organization, target.ado!.project, target.ado!.repository, number, undefined, accountId);
   }
 }
 
@@ -610,18 +621,18 @@ export async function getPrCommentsFor(
  */
 export async function postPrCommentFor(
   target: PullRequestProviderTarget,
-  token: string | null,
+  accountId: string | null,
   number: number,
   comment: { body: string; filePath?: string; line?: number },
 ): Promise<CommandResult<import('./git.service.ts').PrReviewComment>> {
   switch (target.provider) {
     case 'github':
-      return gitService.addGitHubPrComment(target.github!.owner, target.github!.repo, number, comment.body, comment.filePath, comment.line, undefined, token);
+      return gitService.addGitHubPrComment(target.github!.owner, target.github!.repo, number, comment.body, comment.filePath, comment.line, undefined, undefined, accountId);
     case 'gitlab':
-      return gitService.addGitLabMrComment(target.gitlab!.instanceUrl, target.gitlab!.projectPath, number, comment.body, token);
+      return gitService.addGitLabMrComment(target.gitlab!.instanceUrl, target.gitlab!.projectPath, number, comment.body, undefined, accountId);
     case 'bitbucket':
-      return gitService.addBitbucketPrComment(target.bitbucket!.workspace, target.bitbucket!.repoSlug, number, comment.body, comment.filePath, comment.line, token);
+      return gitService.addBitbucketPrComment(target.bitbucket!.workspace, target.bitbucket!.repoSlug, number, comment.body, comment.filePath, comment.line, undefined, accountId);
     case 'azure-devops':
-      return gitService.addAdoPrComment(target.ado!.organization, target.ado!.project, target.ado!.repository, number, comment.body, comment.filePath, comment.line, token);
+      return gitService.addAdoPrComment(target.ado!.organization, target.ado!.project, target.ado!.repository, number, comment.body, comment.filePath, comment.line, undefined, accountId);
   }
 }

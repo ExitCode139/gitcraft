@@ -22,7 +22,7 @@ import { settingsStore } from '../../stores/settings.store.ts';
 import { unifiedProfileStore } from '../../stores/unified-profile.store.ts';
 import {
   detectPullRequestProvider,
-  getProviderToken,
+  getProviderAccount,
   invalidateProviderDetection,
   listOpenPullRequests,
   type PullRequestProviderTarget,
@@ -403,9 +403,9 @@ export class UiPullRequestList extends LitElement {
     if (entry.state !== 'ready' || !entry.anonymous || !entry.target) return;
     const target = entry.target;
     const path = this.repositoryPath;
-    void getProviderToken(target).then((token) => {
+    void getProviderAccount(target).then((account) => {
       if (
-        token &&
+        account &&
         this.repositoryPath === path &&
         this.listState === 'ready' &&
         this.anonymous
@@ -481,7 +481,7 @@ export class UiPullRequestList extends LitElement {
         return;
       }
 
-      const token = await getProviderToken(target);
+      const account = await getProviderAccount(target);
       if (!isFresh()) return;
 
       // No account: a PUBLIC GitHub repository is still readable — GitHub
@@ -493,8 +493,8 @@ export class UiPullRequestList extends LitElement {
       // Only GitHub has an anonymous read path (the probe is a GitHub
       // endpoint); the other providers keep the pre-batch gate untouched.
       let anonymous = false;
-      let listToken: string | null = token;
-      if (!token) {
+      let listAccountId: string | null = account?.accountId ?? null;
+      if (!account) {
         if (target.provider !== 'github') {
           settle({ state: 'unauthenticated', target, pullRequests: [], errorMessage: null });
           return;
@@ -503,7 +503,7 @@ export class UiPullRequestList extends LitElement {
         if (!isFresh()) return;
         if (visibility === 'public') {
           anonymous = true;
-          listToken = null;
+          listAccountId = null;
         } else if (visibility === null) {
           settle({
             state: 'error',
@@ -518,7 +518,7 @@ export class UiPullRequestList extends LitElement {
         }
       }
 
-      const result = await listOpenPullRequests(target, listToken);
+      const result = await listOpenPullRequests(target, listAccountId);
       if (!isFresh()) return;
 
       if (result.success) {

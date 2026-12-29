@@ -755,7 +755,7 @@ describe('ui-clone-dialog', () => {
 
         const clone = calls.find((c) => c.command === 'clone_repository');
         expect(clone, 'the clone command runs').to.exist;
-        expect((clone!.args as { token?: string }).token).to.equal('personal-tok');
+        expect((clone!.args as { accountId?: string }).accountId).to.equal('gh-personal');
       } finally {
         unifiedProfileStore.getState().reset();
       }
@@ -778,8 +778,8 @@ describe('ui-clone-dialog', () => {
         );
         await el.updateComplete;
 
-        // The typed URL may belong to anyone; the picked account's token must
-        // not follow it. The host lookup (default account) applies again.
+        // The typed URL may belong to anyone; the picked account's credential
+        // must not follow it. The host lookup (default account) applies again.
         const urlInput = el.shadowRoot!.querySelector('#url') as HTMLInputElement;
         urlInput.value = 'https://github.com/someone/else.git';
         urlInput.dispatchEvent(new Event('input'));
@@ -789,7 +789,7 @@ describe('ui-clone-dialog', () => {
 
         const clone = calls.find((c) => c.command === 'clone_repository');
         expect(clone, 'the clone command runs').to.exist;
-        expect((clone!.args as { token?: string }).token).to.equal('work-tok');
+        expect((clone!.args as { accountId?: string }).accountId).to.equal('gh-work');
       } finally {
         unifiedProfileStore.getState().reset();
       }
@@ -827,7 +827,7 @@ describe('ui-clone-dialog', () => {
 
         const clone = calls.find((c) => c.command === 'clone_repository');
         expect(clone, 'the clone command runs').to.exist;
-        expect((clone!.args as { token?: string }).token).to.equal('work-tok');
+        expect((clone!.args as { accountId?: string }).accountId).to.equal('gh-work');
       } finally {
         unifiedProfileStore.getState().reset();
       }

@@ -265,18 +265,20 @@ describe('ui-clone-dialog cancellation', () => {
   });
 
   // `handleClone` shows "Cancel Clone" from the moment it starts, but the
-  // service still awaits the network gate and the keyring token lookup before
+  // dialog still awaits the progress listener (and the network gate) before
   // it sends `clone_repository` — and the backend resets its cancellation
   // flag when the clone starts. A Cancel pressed in that window used to be
-  // acknowledged by `cancel_clone`, then ignored: the clone ran anyway with the
-  // footer stuck on a disabled "Cancelling…" and every dismissal routed back
-  // into the same refused cancel.
-  it('stops a clone cancelled while the token lookup is still pending', async () => {
-    let releaseKeyring: ((value: unknown) => void) | null = null;
+  // acknowledged by `cancel_clone`, then ignored: the clone ran anyway with
+  // the footer stuck on a disabled "Cancelling…" and every dismissal routed
+  // back into the same refused cancel. (The window used to be opened by a
+  // keyring token read before the command; the account handoff made that a
+  // local lookup, so the listener registration is the pending step now.)
+  it('stops a clone cancelled while the pre-send handshake is still pending', async () => {
+    let releaseListen: ((value: unknown) => void) | null = null;
     mockInvoke = (command) => {
-      if (command === 'get_keyring_token') {
+      if (command === 'plugin:event|listen') {
         return new Promise((resolve) => {
-          releaseKeyring = resolve;
+          releaseListen = resolve;
         });
       }
       if (command === 'clone_repository') {
@@ -287,9 +289,8 @@ describe('ui-clone-dialog cancellation', () => {
       return Promise.resolve(null);
     };
 
-    // A github.com URL is what sends the clone through the stored-token lookup.
     await startClone(el, { url: 'https://github.com/hung/repo.git' });
-    await waitUntil(() => releaseKeyring !== null, 'the clone is waiting on the keyring');
+    await waitUntil(() => releaseListen !== null, 'the clone is waiting on the listener');
     expect(cancelButton(el).textContent!.trim()).to.equal('Cancel Clone');
     expect(
       invoked.some((c) => c.command === 'clone_repository'),
@@ -301,7 +302,7 @@ describe('ui-clone-dialog cancellation', () => {
     await el.updateComplete;
     expect(invoked.some((c) => c.command === 'cancel_clone')).to.be.true;
 
-    releaseKeyring!(null);
+    releaseListen!(null);
     await waitUntil(
       async () => {
         await el.updateComplete;

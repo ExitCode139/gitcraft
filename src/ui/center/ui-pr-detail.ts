@@ -23,7 +23,7 @@ import { openExternalUrl } from '../../utils/external-link.ts';
 import { showToast } from '../../services/notification.service.ts';
 import {
   detectPullRequestProvider,
-  getProviderToken,
+  getProviderAccount,
   getPullRequestBody,
   getPrCommentsFor,
   postPrCommentFor,
@@ -222,12 +222,13 @@ export class UiPrDetail extends LitElement {
     }
     this.targetName = target.providerName;
 
-    const token = await getProviderToken(target);
+    const account = await getProviderAccount(target);
     if (seq !== this.loadSeq) return;
+    const accountId = account?.accountId ?? null;
 
     const [bodyResult, commentsResult] = await Promise.all([
-      getPullRequestBody(target, token, pr.number),
-      getPrCommentsFor(target, token, pr.number),
+      getPullRequestBody(target, accountId, pr.number),
+      getPrCommentsFor(target, accountId, pr.number),
     ]);
     if (seq !== this.loadSeq) return;
 
@@ -242,8 +243,8 @@ export class UiPrDetail extends LitElement {
   private async retryBody(): Promise<void> {
     const target = await detectPullRequestProvider(this.repositoryPath);
     if (!target) return;
-    const token = await getProviderToken(target);
-    const result = await getPullRequestBody(target, token, this.pullRequest!.number);
+    const account = await getProviderAccount(target);
+    const result = await getPullRequestBody(target, account?.accountId ?? null, this.pullRequest!.number);
     this.bodyError = result.success ? null : result.error?.message ?? msg('Failed to load the description');
     this.body = result.success ? result.data ?? '' : null;
   }
@@ -254,11 +255,12 @@ export class UiPrDetail extends LitElement {
     if (!bodyText) return;
     const target = await detectPullRequestProvider(this.repositoryPath);
     if (!target) return;
-    const token = await getProviderToken(target);
+    const account = await getProviderAccount(target);
+    const accountId = account?.accountId ?? null;
 
     this.posting = true;
     try {
-      const result = await postPrCommentFor(target, token, this.pullRequest!.number, {
+      const result = await postPrCommentFor(target, accountId, this.pullRequest!.number, {
         body: bodyText,
       });
       if (!result.success) {
@@ -268,7 +270,7 @@ export class UiPrDetail extends LitElement {
       // Success: clear the form and refetch so the server's copy (id,
       // timestamps) is the one on screen.
       this.commentBody = '';
-      const refreshed = await getPrCommentsFor(target, token, this.pullRequest!.number);
+      const refreshed = await getPrCommentsFor(target, accountId, this.pullRequest!.number);
       if (refreshed.success) {
         this.comments = refreshed.data ?? [];
         this.commentsLoaded = true;

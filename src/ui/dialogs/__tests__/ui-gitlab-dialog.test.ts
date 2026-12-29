@@ -1524,7 +1524,13 @@ describe('ui-gitlab-dialog', () => {
   // the raw stored access token, so a signed-in account read as disconnected on
   // the next open (and was marked disconnected app-wide) despite a valid stored
   // refresh token. The token read must be refresh-aware, like Azure DevOps'.
-  describe('OAuth token refresh (regression)', () => {
+  // the next open (and was marked disconnected app-wide) despite a valid stored
+  // refresh token. The refresh now happens backend-side: the renderer hands
+  // the ACCOUNT over and the backend resolves (and renews) the credential at
+  // the point of use. What stays renderer-side is the handoff itself, the
+  // instance selection, and the guard that keeps a credential from being sent
+  // to a foreign host.
+  describe('OAuth account handoff (regression)', () => {
     /** Seed an OAuth bundle whose access token expires within the 5-min window. */
     function seedExpiringOAuthToken(accountId = 'gl-acc-1'): void {
       keyringStore.set(`gitlab_token_${accountId}`, 'stale-access');
@@ -1542,9 +1548,8 @@ describe('ui-gitlab-dialog', () => {
       return invokeHistory.find((h) => h.command === command);
     }
 
-    it('refreshes an expiring OAuth access token before checking the connection', async () => {
+    it('hands the selected account to the backend when checking the connection', async () => {
       seedExpiringOAuthToken();
-      refreshResponse = { accessToken: 'fresh-access', refreshToken: 'r2', expiresIn: 3600 };
       connectionResponse = mockConnectedStatus;
       unifiedProfileStore.getState().setAccounts([mockAccount]);
 
@@ -1555,13 +1560,17 @@ describe('ui-gitlab-dialog', () => {
 
       const check = findInvoke('check_gitlab_connection');
       expect(check, 'connection was checked').to.not.be.undefined;
-      expect((check!.args as { token: string }).token).to.equal('fresh-access');
+      expect((check!.args as { accountId: string }).accountId).to.equal('gl-acc-1');
+      expect(
+        (check!.args as { token: unknown }).token,
+        'the renderer holds no access token to hand over',
+      ).to.equal(null);
       expect(
         unifiedProfileStore.getState().accountConnectionStatus['gl-acc-1']?.status
       ).to.equal('connected');
     });
 
-    it("refreshes against the account's instance, not the detected repo's", async () => {
+    it("checks against the account's instance, not the typed URL", async () => {
       const selfHosted = createTestAccount({
         id: 'gl-acc-1',
         name: 'Self-hosted GitLab',
@@ -1571,7 +1580,6 @@ describe('ui-gitlab-dialog', () => {
       });
       accountsResponse = [selfHosted];
       seedExpiringOAuthToken();
-      refreshResponse = { accessToken: 'fresh-access', refreshToken: 'r2', expiresIn: 3600 };
       connectionResponse = mockConnectedStatus;
       unifiedProfileStore.getState().setAccounts([selfHosted]);
 
@@ -1580,27 +1588,20 @@ describe('ui-gitlab-dialog', () => {
       `);
       await waitForLoad(el);
 
-      // A detected repo (or a typed-in URL) on gitlab.com must not redirect the
-      // refresh grant away from the instance the account belongs to.
-      const priv = el as unknown as {
-        instanceUrlInput: string;
-        checkConnection: () => Promise<void>;
-      };
+      // A URL typed in the form must not redirect the check (and the backend's
+      // refresh grant) away from the instance the account belongs to.
+      const priv = el as unknown as { instanceUrlInput: string };
       priv.instanceUrlInput = 'https://gitlab.com';
-      // The open-load already rotated the bundle; make it expiring again so this
-      // check has to refresh.
-      seedExpiringOAuthToken();
-      invokeHistory.length = 0;
-      await priv.checkConnection();
 
-      const refresh = findInvoke('oauth_refresh_token');
-      expect(refresh, 'a refresh was attempted').to.not.be.undefined;
-      expect((refresh!.args as { instanceUrl?: string }).instanceUrl).to.equal(
+      const check = findInvoke('check_gitlab_connection');
+      expect(check, 'connection was checked').to.not.be.undefined;
+      expect((check!.args as { instanceUrl: string }).instanceUrl).to.equal(
         'https://gitlab.example.com'
       );
+      expect((check!.args as { accountId: string }).accountId).to.equal('gl-acc-1');
     });
 
-    it('falls back to the stored token and reports disconnected when the refresh fails', async () => {
+    it('still reports disconnected from a failed check without dead-ending', async () => {
       seedExpiringOAuthToken();
       refreshResponse = null; // invokeCommand treats null as a failed command
       connectionResponse = mockDisconnectedStatus;
@@ -1611,12 +1612,11 @@ describe('ui-gitlab-dialog', () => {
       `);
       await waitForLoad(el);
 
-      expect(findInvoke('oauth_refresh_token'), 'a refresh was attempted').to.not.be.undefined;
       const check = findInvoke('check_gitlab_connection');
       expect(
-        (check!.args as { token: string }).token,
-        'falls back to the stored token rather than dead-ending'
-      ).to.equal('stale-access');
+        (check!.args as { accountId: string }).accountId,
+        'the account is handed over whatever the backend resolves',
+      ).to.equal('gl-acc-1');
       expect(
         unifiedProfileStore.getState().accountConnectionStatus['gl-acc-1']?.status
       ).to.equal('disconnected');
@@ -1624,7 +1624,7 @@ describe('ui-gitlab-dialog', () => {
       expect(el.shadowRoot!.querySelector('input[type="password"]')).to.not.be.null;
     });
 
-    it('does not attempt a refresh for a personal access token account', async () => {
+    it('never refreshes a credential from the renderer, PAT or not', async () => {
       keyringStore.set('gitlab_token_gl-acc-1', 'glpat-plain');
       keyringStore.delete('gitlab_token_gl-acc-1_oauth');
       connectionResponse = mockConnectedStatus;
@@ -1635,9 +1635,12 @@ describe('ui-gitlab-dialog', () => {
       `);
       await waitForLoad(el);
 
-      expect(findInvoke('oauth_refresh_token'), 'PATs are never refreshed').to.be.undefined;
       const check = findInvoke('check_gitlab_connection');
-      expect((check!.args as { token: string }).token).to.equal('glpat-plain');
+      expect((check!.args as { accountId: string }).accountId).to.equal('gl-acc-1');
+      expect(
+        findInvoke('oauth_refresh_token'),
+        'refreshing is the backend resolver\'s job',
+      ).to.be.undefined;
     });
   });
 

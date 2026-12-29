@@ -5,9 +5,10 @@ import { createEmptyIntegrationAccount } from '../../types/unified-profile.types
 import type { IntegrationAccount } from '../../types/unified-profile.types.ts';
 
 /**
- * Clone happens before a repository exists on disk, so the remote-based token
- * detection fetch/pull/push use cannot run. These cover the URL-host lookup
- * that stands in for it.
+ * Clone happens before a repository exists on disk, so the remote-based
+ * account detection fetch/pull/push use cannot run. These cover the URL-host
+ * account lookup that stands in for it: the renderer names the account and
+ * the backend resolves the credential at the point of use.
  */
 
 type MockInvoke = (command: string, args?: unknown) => Promise<unknown>;
@@ -18,7 +19,6 @@ let cloneArgs: Record<string, unknown> | null = null;
 let keyringFails = false;
 /** Set to make `oauth_refresh_token` succeed with this access token. */
 let refreshedAccessToken: string | null = null;
-let refreshArgs: Record<string, unknown> | null = null;
 
 const repositoryStub = {
   path: '/dest/repo',
@@ -39,7 +39,6 @@ const mockInvoke: MockInvoke = async (command: string, args?: unknown) => {
     return null;
   }
   if (command === 'oauth_refresh_token') {
-    refreshArgs = { ...(a ?? {}) };
     if (!refreshedAccessToken) throw new Error('refresh rejected');
     return { accessToken: refreshedAccessToken, refreshToken: 'r2', expiresIn: 7200 };
   }
@@ -100,33 +99,32 @@ async function cloneAndReadArgs(
 ) {
   const result = await cloneRepository({ url, path: '/dest/repo', ...extra }, options);
   expect(result.success, 'clone resolved').to.be.true;
-  return (cloneArgs ?? {}) as { token?: string };
+  return (cloneArgs ?? {}) as { token?: string; accountId?: string };
 }
 
-describe('git.service - cloneRepository token lookup', () => {
+describe('git.service - cloneRepository account lookup', () => {
   beforeEach(() => {
     keyring.clear();
     invokedCommands.length = 0;
     cloneArgs = null;
     keyringFails = false;
     refreshedAccessToken = null;
-    refreshArgs = null;
   });
 
   afterEach(() => {
     unifiedProfileStore.getState().reset();
   });
 
-  it("attaches the connected GitLab account's token when cloning from gitlab.com", async () => {
+  it("names the connected GitLab account when cloning from gitlab.com", async () => {
     unifiedProfileStore.getState().setAccounts([account('gitlab', 'gl-1', 'https://gitlab.com')]);
     seedAccountToken('gitlab', 'gl-1', 'gl-tok');
 
     const args = await cloneAndReadArgs('https://gitlab.com/group/proj.git');
 
-    expect(args.token, "the connected GitLab account's token").to.equal('gl-tok');
+    expect(args.accountId, "the connected GitLab account").to.equal('gl-1');
   });
 
-  it('uses the token of the GitLab account matching a self-hosted instance host', async () => {
+  it('uses the GitLab account matching a self-hosted instance host', async () => {
     unifiedProfileStore.getState().setAccounts([
       account('gitlab', 'gl-dotcom', 'https://gitlab.com', true),
       account('gitlab', 'gl-self', 'https://git.acme.dev', false),
@@ -136,26 +134,26 @@ describe('git.service - cloneRepository token lookup', () => {
 
     const args = await cloneAndReadArgs('https://git.acme.dev/group/proj.git');
 
-    expect(args.token, "the self-hosted instance's own token, not the default account's")
-      .to.equal('selfhosted-tok');
+    expect(args.accountId, "the self-hosted instance's own account, not the default account's")
+      .to.equal('gl-self');
   });
 
-  it('attaches the Azure DevOps token for a dev.azure.com clone', async () => {
+  it('names the Azure DevOps account for a dev.azure.com clone', async () => {
     unifiedProfileStore.getState().setAccounts([account('azure-devops', 'ado-1', 'myorg')]);
     seedAccountToken('azure-devops', 'ado-1', 'ado-tok', true);
 
     const args = await cloneAndReadArgs('https://dev.azure.com/myorg/proj/_git/repo');
 
-    expect(args.token, 'the connected Azure DevOps token').to.equal('ado-tok');
+    expect(args.accountId, 'the connected Azure DevOps account').to.equal('ado-1');
   });
 
-  it('attaches the Azure DevOps token for an {org}.visualstudio.com clone', async () => {
+  it('names the Azure DevOps account for an {org}.visualstudio.com clone', async () => {
     unifiedProfileStore.getState().setAccounts([account('azure-devops', 'ado-1', 'myorg')]);
     seedAccountToken('azure-devops', 'ado-1', 'ado-tok', true);
 
     const args = await cloneAndReadArgs('https://myorg.visualstudio.com/proj/_git/repo');
 
-    expect(args.token, 'the connected Azure DevOps token').to.equal('ado-tok');
+    expect(args.accountId, 'the connected Azure DevOps account').to.equal('ado-1');
   });
 
   it('does not attach the GitHub token to a look-alike host', async () => {
@@ -167,13 +165,13 @@ describe('git.service - cloneRepository token lookup', () => {
     expect(args.token, 'no token for a look-alike host').to.be.undefined;
   });
 
-  it('still attaches the GitHub token for a github.com clone', async () => {
+  it('still names the GitHub account for a github.com clone', async () => {
     unifiedProfileStore.getState().setAccounts([account('github', 'gh-1')]);
     seedAccountToken('github', 'gh-1', 'gh-tok');
 
     const args = await cloneAndReadArgs('https://github.com/o/r.git');
 
-    expect(args.token, 'the connected GitHub token').to.equal('gh-tok');
+    expect(args.accountId, 'the connected GitHub account').to.equal('gh-1');
   });
 
   it('attaches no token for a host with no connected account', async () => {
@@ -217,11 +215,11 @@ describe('git.service - cloneRepository token lookup', () => {
     seedAccountToken('azure-devops', 'ado-target', 'target-tok', true);
 
     const https = await cloneAndReadArgs('https://dev.azure.com/myorg/proj/_git/repo');
-    expect(https.token, "the org's own token, not the default account's").to.equal('target-tok');
+    expect(https.accountId, "the org's own account, not the default account's").to.equal('ado-target');
 
     cloneArgs = null;
     const ssh = await cloneAndReadArgs('git@ssh.dev.azure.com:v3/myorg/proj/repo');
-    expect(ssh.token, 'the v3-prefixed ssh path names the same org').to.equal('target-tok');
+    expect(ssh.accountId, 'the v3-prefixed ssh path names the same org').to.equal('ado-target');
   });
 
   it('attaches no Azure DevOps token when no account owns the URL organization', async () => {
@@ -235,7 +233,7 @@ describe('git.service - cloneRepository token lookup', () => {
     expect(args.token, "another org's token must not be handed over").to.be.undefined;
   });
 
-  it('refreshes an expiring GitLab OAuth token before cloning', async () => {
+  it('names the account of an expiring OAuth bundle instead of refreshing it here', async () => {
     unifiedProfileStore
       .getState()
       .setAccounts([account('gitlab', 'gl-1', 'https://git.acme.dev')]);
@@ -248,23 +246,26 @@ describe('git.service - cloneRepository token lookup', () => {
 
     const args = await cloneAndReadArgs('https://git.acme.dev/group/proj.git');
 
-    expect(args.token, 'the refreshed access token, not the expired one').to.equal('fresh-tok');
-    expect(refreshArgs?.provider, 'refreshed against GitLab').to.equal('gitlab');
-    expect(refreshArgs?.instanceUrl, "the account's own instance").to.equal('https://git.acme.dev');
+    expect(args.accountId, 'the account is handed over; the backend resolves and renews').to.equal(
+      'gl-1',
+    );
+    expect(invokedCommands, 'the renderer no longer runs the refresh grant').to.not.include(
+      'oauth_refresh_token',
+    );
   });
 
-  it('falls back to the stored GitLab token when the refresh grant fails', async () => {
+  it('still names the account when its stored bundle is expiring and the grant would fail', async () => {
     unifiedProfileStore.getState().setAccounts([account('gitlab', 'gl-1', 'https://gitlab.com')]);
     keyring.set('gitlab_token_gl-1', 'stale-tok');
     keyring.set(
       'gitlab_token_gl-1_oauth',
       JSON.stringify({ accessToken: 'stale-tok', refreshToken: 'r', expiresAt: Date.now() - 1000 }),
     );
-    refreshedAccessToken = null; // the grant is rejected
+    refreshedAccessToken = null; // the grant would be rejected
 
     const args = await cloneAndReadArgs('https://gitlab.com/group/proj.git');
 
-    expect(args.token, 'still something to try rather than nothing').to.equal('stale-tok');
+    expect(args.accountId, 'still an account to resolve rather than nothing').to.equal('gl-1');
   });
 
   it('does not overwrite a token the caller supplied', async () => {
@@ -302,7 +303,7 @@ describe('git.service - cloneRepository token lookup', () => {
 
   // ── The account the URL was picked from (clone dialog's account picker) ──
 
-  it("uses the picked account's token ahead of the host's default account", async () => {
+  it("uses the picked account ahead of the host's default account", async () => {
     // Two GitHub accounts: the host lookup lands on the default (work) one,
     // which is the wrong identity for a repository picked from the personal
     // account — a private clone under it fails as "not found".
@@ -316,23 +317,32 @@ describe('git.service - cloneRepository token lookup', () => {
       account: personal,
     });
 
-    expect(args.token).to.equal('personal-tok');
+    expect(args.accountId).to.equal('gh-personal');
   });
 
-  it('falls back to the host lookup when the picked account has no stored token', async () => {
+  it('names the picked account without reading the keyring', async () => {
+    // The renderer cannot tell whether the picked account has a usable
+    // credential without a keyring read — and must not make one. It names the
+    // picked account; a missing credential is the backend resolver's business
+    // (account mode with an absent token falls through its legacy chain).
     const work = account('github', 'gh-work');
     const personal = account('github', 'gh-personal', undefined, false);
     unifiedProfileStore.getState().setAccounts([work, personal]);
-    seedAccountToken('github', 'gh-work', 'work-tok');
 
     const args = await cloneAndReadArgs('https://github.com/me/private.git', {}, {
       account: personal,
     });
 
-    expect(args.token, 'another account for the host can still work').to.equal('work-tok');
+    expect(
+      args.accountId,
+      "the picker wins; the backend decides what the account can authenticate with",
+    ).to.equal('gh-personal');
+    expect(invokedCommands, 'no keyring read decides the clone identity').to.not.include(
+      'get_keyring_token',
+    );
   });
 
-  it("refreshes the picked account's expiring OAuth token", async () => {
+  it("names the picked account whose OAuth bundle is expiring", async () => {
     const gl = account('gitlab', 'gl-1', 'https://gitlab.com');
     unifiedProfileStore.getState().setAccounts([gl]);
     keyring.set('gitlab_token_gl-1', 'old-tok');
@@ -344,10 +354,13 @@ describe('git.service - cloneRepository token lookup', () => {
 
     const args = await cloneAndReadArgs('https://gitlab.com/g/p.git', {}, { account: gl });
 
-    expect(args.token).to.equal('fresh-tok');
+    expect(args.accountId).to.equal('gl-1');
+    expect(invokedCommands, 'the backend refreshes, not the renderer').to.not.include(
+      'oauth_refresh_token',
+    );
   });
 
-  it("uses the picked self-hosted GitLab account's token", async () => {
+  it("names the picked self-hosted GitLab account", async () => {
     const hosted = account('gitlab', 'gl-acme', 'https://git.acme.dev', false);
     unifiedProfileStore.getState().setAccounts([
       account('gitlab', 'gl-com', 'https://gitlab.com'),
@@ -358,10 +371,10 @@ describe('git.service - cloneRepository token lookup', () => {
 
     const args = await cloneAndReadArgs('https://git.acme.dev/g/p.git', {}, { account: hosted });
 
-    expect(args.token).to.equal('acme-tok');
+    expect(args.accountId).to.equal('gl-acme');
   });
 
-  it("uses the picked Azure DevOps account's token", async () => {
+  it("names the picked Azure DevOps account", async () => {
     const ado = account('azure-devops', 'ado-1', 'contoso');
     unifiedProfileStore.getState().setAccounts([ado]);
     seedAccountToken('azure-devops', 'ado-1', 'ado-tok');
@@ -372,14 +385,14 @@ describe('git.service - cloneRepository token lookup', () => {
       { account: ado },
     );
 
-    expect(args.token).to.equal('ado-tok');
+    expect(args.accountId).to.equal('ado-1');
   });
 
-  it("uses the picked Bitbucket account's credential", async () => {
-    // Bitbucket had no clone-token resolution at all, so a private repository
+  it("names the picked Bitbucket account", async () => {
+    // Bitbucket had no clone-account resolution at all, so a private repository
     // picked from a Bitbucket account cloned unauthenticated and failed. The
     // one token slot carries either an OAuth access token or the prefixed
-    // app-password credential; the backend tells them apart.
+    // app-password credential; the backend resolver tells them apart.
     const bb = account('bitbucket', 'bb-1', 'team');
     unifiedProfileStore.getState().setAccounts([bb]);
     seedAccountToken('bitbucket', 'bb-1', 'bbapp:alice:app-pass');
@@ -388,7 +401,7 @@ describe('git.service - cloneRepository token lookup', () => {
       account: bb,
     });
 
-    expect(args.token).to.equal('bbapp:alice:app-pass');
+    expect(args.accountId).to.equal('bb-1');
   });
 
   it('does not attach the picked account token to a plaintext clone URL', async () => {
@@ -420,24 +433,27 @@ describe('git.service - cloneRepository token lookup', () => {
 
   // ── Bitbucket by host ────────────────────────────────────────────────────
 
-  it("attaches the default Bitbucket account's credential for a bitbucket.org clone", async () => {
+  it("names the default Bitbucket account for a bitbucket.org clone", async () => {
     unifiedProfileStore.getState().setAccounts([account('bitbucket', 'bb-1', 'team')]);
     seedAccountToken('bitbucket', 'bb-1', 'bb-oauth-tok');
 
     const args = await cloneAndReadArgs('https://bitbucket.org/team/repo.git');
 
-    expect(args.token).to.equal('bb-oauth-tok');
+    expect(args.accountId).to.equal('bb-1');
   });
 
-  it('falls back to the legacy Bitbucket username and app password', async () => {
+  it('leaves the legacy Bitbucket credential to the backend resolver', async () => {
     keyring.set('bitbucket_username', 'alice');
     keyring.set('bitbucket_password', 'app-pass');
 
     const args = await cloneAndReadArgs('https://bitbucket.org/team/repo.git');
 
-    expect(args.token, 'carried in the prefixed form the backend splits').to.equal(
-      'bbapp:alice:app-pass',
-    );
+    // No connected account: the renderer names nobody, and the command's
+    // resolver legacy mode (account_id absent + the clone URL as remote hint)
+    // assembles the prefixed credential backend-side.
+    expect(args.accountId, 'no account for the renderer to name').to.equal(undefined);
+    expect(args.token, 'no credential rides along from the renderer').to.equal(undefined);
+    expect(invokedCommands, 'the clone still runs').to.include('clone_repository');
   });
 
   it('attaches no Bitbucket credential to a look-alike host', async () => {

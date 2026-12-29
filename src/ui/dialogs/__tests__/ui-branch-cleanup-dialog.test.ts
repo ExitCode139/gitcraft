@@ -30,6 +30,7 @@ import {
 } from '../../../services/cleanup-scan.service.ts';
 import { settingsStore } from '../../../stores/settings.store.ts';
 import { uiStore } from '../../../stores/ui.store.ts';
+import { unifiedProfileStore } from '../../../stores/unified-profile.store.ts';
 import type { CleanupCandidate } from '../../../types/git.types.ts';
 
 // Import the actual component — registers <ui-branch-cleanup-dialog>
@@ -199,6 +200,9 @@ describe('ui-branch-cleanup-dialog (fixture)', () => {
     uiStore.setState({ toasts: [] });
     // Ensure settings store has staleBranchDays set
     settingsStore.setState({ staleBranchDays: 90 });
+    // The enrichment tests seed a connected account; keep the store clean
+    // for every other test in the file.
+    unifiedProfileStore.getState().reset();
   });
 
   // ── Rendering ──────────────────────────────────────────────────────────
@@ -1665,6 +1669,20 @@ describe('ui-branch-cleanup-dialog (fixture)', () => {
 
     it('renders PR status and stale branch author existence badges when provider is connected', async () => {
       pullRequestService.invalidateProviderDetection();
+      // Enrichment names the connected account; the backend resolves the
+      // credential at the point of use.
+      unifiedProfileStore.getState().setAccounts([
+        {
+          id: 'ado-1',
+          name: 'Azure DevOps',
+          integrationType: 'azure-devops',
+          config: { type: 'pat', organization: 'sefe' },
+          color: null,
+          cachedUser: null,
+          urlPatterns: [],
+          isDefault: true,
+        },
+      ] as never);
       const staleFormerUser: CleanupCandidate = {
         ...createCandidate('origin/feature/former-employee', 'stale', {
           aheadBehind: { ahead: 2, behind: 10 },
@@ -1699,9 +1717,6 @@ describe('ui-branch-cleanup-dialog (fixture)', () => {
             repository: 'repo',
             remoteName: 'origin',
           };
-        }
-        if (command === 'get_keyring_token') {
-          return 'ado-pat-token';
         }
         if (command === 'list_ado_pull_requests') {
           return [
@@ -1774,6 +1789,18 @@ describe('ui-branch-cleanup-dialog (fixture)', () => {
 
     it('shows provider enrichment status banner while PR and author checks are in flight', async () => {
       pullRequestService.invalidateProviderDetection();
+      unifiedProfileStore.getState().setAccounts([
+        {
+          id: 'ado-1',
+          name: 'Azure DevOps',
+          integrationType: 'azure-devops',
+          config: { type: 'pat', organization: 'sefe' },
+          color: null,
+          cachedUser: null,
+          urlPatterns: [],
+          isDefault: true,
+        },
+      ] as never);
       let resolvePrs!: (value: unknown[]) => void;
       const prPromise = new Promise<unknown[]>((r) => {
         resolvePrs = r;
@@ -1799,9 +1826,6 @@ describe('ui-branch-cleanup-dialog (fixture)', () => {
             repository: 'repo',
             remoteName: 'origin',
           };
-        }
-        if (command === 'get_keyring_token') {
-          return 'ado-pat-token';
         }
         if (command === 'list_ado_pull_requests') {
           return prPromise;

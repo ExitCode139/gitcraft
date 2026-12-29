@@ -41,7 +41,11 @@ interface MockOptions {
   githubRepo?: { owner: string; repo: string; remoteName: string } | null;
   /** Detected GitLab repo, for the other-provider gate tests. */
   gitlabRepo?: { instanceUrl: string; projectPath: string; remoteName: string } | null;
-  /** Keyring answer for the legacy GitHub token. */
+  /**
+   * A stored GitHub account. Truthy seeds a connected account into the
+   * unified profile store: the renderer holds no token, the backend resolves
+   * the account at the point of use. Falsy means "no account anywhere".
+   */
   token?: string | null;
   /** Pull requests list_pull_requests resolves with. */
   pullRequests?: unknown[];
@@ -86,6 +90,13 @@ function setupMocks(options: MockOptions = {}): void {
         return null;
     }
   };
+
+  // "Connected" is now the presence of an account in the shared store — the
+  // section asks the store, not the keyring. A falsy token must ALSO clear
+  // any account the beforeEach default seeded.
+  unifiedProfileStore.getState().setAccounts(
+    (token ? [makeAccount()] : []) as never[],
+  );
 }
 
 function makePr(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -347,7 +358,7 @@ describe('ui-pr-list', () => {
       expect(text(el)).to.contain('Anonymous read-only');
       const listCall = invokeCalls.find((c) => c.command === 'list_pull_requests');
       expect(
-        (listCall?.args as { token?: unknown } | undefined)?.token,
+        (listCall?.args as { accountId?: unknown } | undefined)?.accountId,
         'the list request went out anonymously',
       ).to.equal(null);
     });
@@ -421,7 +432,7 @@ describe('ui-pr-list', () => {
 
       // A credential arrives while the section keeps its cached anonymous
       // result; the sticky account signature cannot see a reconnect of an
-      // already-verified account, so the element re-checks the token itself.
+      // already-verified account, so the element re-checks the store itself.
       setupMocks({ token: 'gh-token', pullRequests: [] });
       el.expanded = false;
       await settle(el);
@@ -436,9 +447,9 @@ describe('ui-pr-list', () => {
         .reverse()
         .find((c) => c.command === 'list_pull_requests');
       expect(
-        (lastListCall?.args as { token?: unknown } | undefined)?.token,
-        'the reload went out with the credential, not anonymously',
-      ).to.equal('gh-token');
+        (lastListCall?.args as { accountId?: unknown } | undefined)?.accountId,
+        'the reload went out with the account, not anonymously',
+      ).to.equal('gh-1');
     });
   });
 
@@ -518,16 +529,16 @@ describe('ui-pr-list', () => {
     });
 
     it('reloads when a credential lands on an account that already existed', async () => {
-      // The dead end this covers: the account is there but its stored token is
-      // gone, so the section says "Not connected". Reconnecting it pastes a
-      // token onto the SAME account — the id list never changes, so nothing
-      // about the account set can be the signal.
+      // The dead end this covers: the account is there but the backend cannot
+      // resolve a credential for it yet, so the list call fails. Reconnecting
+      // it stores a working credential on the SAME account — the id list never
+      // changes, so nothing about the account set can be the signal.
       unifiedProfileStore.getState().setAccounts([makeAccount()] as never);
-      setupMocks({ token: null });
+      setupMocks({ listError: 'token not configured' });
       const el = await renderList();
-      expect(text(el)).to.contain('Not connected to GitHub');
+      expect(text(el)).to.contain('token not configured');
 
-      setupMocks({ token: 'gh-token', pullRequests: [makePr()] });
+      setupMocks({ pullRequests: [makePr()] });
       unifiedProfileStore.getState().setAccountConnectionStatus('gh-1', 'connected');
       await settle(el);
 
@@ -537,14 +548,14 @@ describe('ui-pr-list', () => {
     it('reloads when the active profile changes', async () => {
       // The profile decides which account each provider resolves to, so
       // switching to a profile that prefers a connected account changes the
-      // answer with an identical account id list.
-      unifiedProfileStore.getState().setAccounts([makeAccount()] as never);
+      // answer.
       setupMocks({ token: null });
       const el = await renderList();
       expect(text(el)).to.contain('Not connected to GitHub');
 
-      setupMocks({ token: 'gh-token', pullRequests: [makePr()] });
+      setupMocks({ pullRequests: [makePr()] });
       unifiedProfileStore.getState().setActiveProfile({ id: 'profile-2' } as never);
+      unifiedProfileStore.getState().setAccounts([makeAccount()] as never);
       await settle(el);
 
       expect(el.shadowRoot!.querySelectorAll('.pr-item').length).to.equal(1);
@@ -552,16 +563,16 @@ describe('ui-pr-list', () => {
 
     it('re-checks the credential when a "not connected" section is re-expanded', async () => {
       // "Not connected" costs no provider API call to recompute (detection is
-      // cached separately and the token is a local lookup), so it must not be
-      // cached: re-opening the section has to see a credential added since.
-      unifiedProfileStore.getState().setAccounts([makeAccount()] as never);
+      // cached separately and the account lookup is a local read), so it must
+      // not be cached: re-opening the section has to see an account added
+      // since.
       setupMocks({ token: null });
       const el = await renderList();
       expect(text(el)).to.contain('Not connected to GitHub');
 
       el.expanded = false;
       await settle(el);
-      setupMocks({ token: 'gh-token', pullRequests: [makePr()] });
+      setupMocks({ pullRequests: [makePr()] });
       el.expanded = true;
       await settle(el);
 
@@ -590,7 +601,6 @@ describe('ui-pr-list', () => {
     });
 
     it('offers Try again beside Connect so a finished sign-in can be picked up', async () => {
-      unifiedProfileStore.getState().setAccounts([makeAccount()] as never);
       setupMocks({ token: null });
       const el = await renderList();
 

@@ -2138,30 +2138,38 @@ describe('ui-azure-devops-dialog', () => {
   });
 
   describe('git credential sync', () => {
-    it('writes credentials once per (org, token) and dedupes repeats; re-syncs on change', async () => {
+    it('hands the account to the backend, which resolves, writes and dedupes the credentials', async () => {
       const el = await fixture<UiAzureDevOpsDialog>(html`
         <ui-azure-devops-dialog .open=${true}></ui-azure-devops-dialog>
       `);
       await waitForLoad(el);
-      const api = el as unknown as { syncGitCredentials: (org: string, token: string) => Promise<void> };
+      const api = el as unknown as {
+        syncGitCredentials: (org: string, accountId: string | null) => Promise<boolean>;
+      };
 
-      const stores = () => invokeHistory.filter((h) => h.command === 'store_git_credentials').length;
+      const syncs = () => invokeHistory.filter((h) => h.command === 'sync_ado_git_credentials');
 
       invokeHistory.length = 0;
-      await api.syncGitCredentials('testorg', 'tok-1');
-      expect(stores(), 'writes both dev.azure.com and {org}.visualstudio.com').to.equal(2);
+      expect(await api.syncGitCredentials('testorg', 'ado-acc-1'), 'sync reports success').to.be.true;
+      expect(syncs().length).to.equal(1);
+      expect((syncs()[0].args as { organization: string }).organization).to.equal('testorg');
+      expect((syncs()[0].args as { accountId: string }).accountId).to.equal('ado-acc-1');
+      expect(
+        (syncs()[0].args as { token: unknown }).token,
+        'no credential rides along — the backend resolves the account',
+      ).to.equal(undefined);
 
-      // Same (org, token) → deduped, no new writes.
-      await api.syncGitCredentials('testorg', 'tok-1');
-      expect(stores(), 'deduped repeat').to.equal(2);
+      // The renderer no longer dedupes on (org, token): repeats go to the
+      // backend, which dedupes on the resolved value.
+      await api.syncGitCredentials('testorg', 'ado-acc-1');
+      expect(syncs().length, 'repeats go to the backend').to.equal(2);
 
-      // A refreshed token re-syncs.
-      await api.syncGitCredentials('testorg', 'tok-2');
-      expect(stores(), 'new token re-syncs').to.equal(4);
-
-      // A different org re-syncs even with the same token.
-      await api.syncGitCredentials('otherorg', 'tok-2');
-      expect(stores(), 'new org re-syncs').to.equal(6);
+      // A different org is a different sync; a missing account is the only
+      // local short-circuit.
+      await api.syncGitCredentials('otherorg', 'ado-acc-1');
+      expect(syncs().length, 'new org re-syncs').to.equal(3);
+      expect(await api.syncGitCredentials('testorg', null), 'no account, no sync').to.be.false;
+      expect(syncs().length, 'a null account never reaches the backend').to.equal(3);
     });
   });
 
@@ -2183,7 +2191,7 @@ describe('ui-azure-devops-dialog', () => {
         return null;
       };
 
-      await dialog.loadWorkItems('tok');
+      await dialog.loadWorkItems();
 
       expect(dialog.error, 'a failed work-items load is surfaced').to.contain('unauthorized');
     });
@@ -2193,15 +2201,13 @@ describe('ui-azure-devops-dialog', () => {
   // discarding it left the dialog showing "Connected" while push/pull would still
   // prompt for credentials.
   describe('PAT connect surfaces keyring credential-write failures', () => {
-    // Fail every store_git_credentials call (invokeCommand turns the rejection
-    // into { success: false }), or only the ones matching `urlMatch`.
-    function failKeyringWrites(urlMatch?: string): void {
+    // Fail the backend's git-credential sync (invokeCommand turns the rejection
+    // into { success: false }) — that is how the dialog learns a write failed,
+    // since the backend now performs both host writes itself.
+    function failKeyringWrites(): void {
       const origMock = mockInvoke;
       mockInvoke = async (command: string, args?: unknown) => {
-        if (command === 'store_git_credentials') {
-          const url = (args as { url?: string } | undefined)?.url ?? '';
-          if (!urlMatch || url.includes(urlMatch)) throw new Error('keyring locked');
-        }
+        if (command === 'sync_ado_git_credentials') throw new Error('keyring locked');
         return origMock(command, args);
       };
     }
@@ -2213,7 +2219,7 @@ describe('ui-azure-devops-dialog', () => {
         .length;
 
     // Load while DISCONNECTED so the load-time checkConnection does not
-    // pre-populate lastSyncedGitCredKey, then flip to connected for the handler.
+    // already run the credential sync, then flip to connected for the handler.
     async function mountDisconnected(): Promise<UiAzureDevOpsDialog> {
       unifiedProfileStore.getState().setAccounts([mockAccount]);
       const el = await fixture<UiAzureDevOpsDialog>(html`
@@ -2234,7 +2240,7 @@ describe('ui-azure-devops-dialog', () => {
       return el;
     }
 
-    it('happy path: handleSaveToken writes both credentials, records the sync key, and shows no warning', async () => {
+    it('happy path: handleSaveToken syncs the account credentials and shows no warning', async () => {
       const el = await mountDisconnected();
       (el as unknown as { tokenInput: string }).tokenInput = 'new-rotated-pat';
       await el.updateComplete;
@@ -2242,17 +2248,12 @@ describe('ui-azure-devops-dialog', () => {
       await (el as unknown as { handleSaveToken: () => Promise<void> }).handleSaveToken();
       await el.updateComplete;
 
-      const writes = invokeHistory.filter((h) => h.command === 'store_git_credentials');
-      expect(writes.length, 'both credential URL formats written').to.equal(2);
-      const urls = writes.map((w) => (w.args as { url: string }).url);
-      expect(urls).to.include('https://dev.azure.com');
-      expect(urls).to.include('https://testorg.visualstudio.com');
+      const syncs = invokeHistory.filter((h) => h.command === 'sync_ado_git_credentials');
+      expect(syncs.length, 'the backend is asked to write the credentials').to.equal(1);
+      expect((syncs[0].args as { organization: string }).organization).to.equal('testorg');
+      expect((syncs[0].args as { accountId: string }).accountId).to.equal('ado-acc-1');
 
       expect(credFailureToasts(), 'no warning on success').to.equal(0);
-      expect(
-        (el as unknown as { lastSyncedGitCredKey: string | null }).lastSyncedGitCredKey,
-        'successful write is recorded so checkConnection does not re-write it'
-      ).to.equal('testorg::new-rotated-pat');
     });
 
     it('error path: handleSaveToken warns the user when the keyring write fails, without failing the connect', async () => {
@@ -2268,18 +2269,16 @@ describe('ui-azure-devops-dialog', () => {
       const api = el as unknown as {
         connectionStatus: { connected: boolean } | null;
         error: string | null;
-        lastSyncedGitCredKey: string | null;
       };
       expect(api.connectionStatus?.connected, 'connection itself still succeeded').to.equal(true);
       expect(api.error, 'keyring failure is non-fatal — no inline error banner').to.equal(null);
-      expect(api.lastSyncedGitCredKey, 'failed write is not marked synced').to.equal(null);
     });
 
-    it('edge: a partial failure (only {org}.visualstudio.com fails) is still surfaced on the stored-token path', async () => {
+    it('edge: a failed sync is also surfaced on the stored-token path', async () => {
       const el = await mountDisconnected();
       (el as unknown as { tokenInput: string }).tokenInput = '';
       await el.updateComplete;
-      failKeyringWrites('visualstudio.com');
+      failKeyringWrites();
 
       await (
         el as unknown as { handleConnectWithStoredToken: () => Promise<void> }
@@ -2300,7 +2299,6 @@ describe('ui-azure-devops-dialog', () => {
       const api = el as unknown as {
         tokenInput: string;
         handleSaveToken: () => Promise<void>;
-        lastSyncedGitCredKey: string | null;
       };
       const workingMock = mockInvoke;
 
@@ -2320,11 +2318,10 @@ describe('ui-azure-devops-dialog', () => {
       await el.updateComplete;
 
       expect(
-        invokeHistory.filter((h) => h.command === 'store_git_credentials').length,
-        'retry re-writes both credentials'
-      ).to.equal(2);
+        invokeHistory.filter((h) => h.command === 'sync_ado_git_credentials').length,
+        'retry re-syncs the account',
+      ).to.equal(1);
       expect(credFailureToasts(), 'no second warning once it succeeds').to.equal(1);
-      expect(api.lastSyncedGitCredKey).to.equal('testorg::new-rotated-pat');
     });
 
     it('clears detectedRepo and repo lists when switching to a non-Azure-DevOps repository', async () => {

@@ -1132,7 +1132,7 @@ describe('ui-bitbucket-dialog', () => {
     // Bearer token (Bitbucket rejects app passwords as Bearer). App-password
     // credentials must be stored prefixed (`bbapp:<user>:<pass>`) so the backend
     // routes them through Basic auth on the connection check AND every API call.
-    it('reopen: passes the prefixed app-password credential to the connection check', async () => {
+    it('reopen: hands the account over to the connection check', async () => {
       unifiedProfileStore.getState().setAccounts([mockAccount]);
       connectionResponse = mockConnectedStatus;
       // Simulate a previously-saved app-password account: the stored token slot
@@ -1145,12 +1145,14 @@ describe('ui-bitbucket-dialog', () => {
       await waitForLoad(el);
 
       const check = invokeHistory.find((c) => c.command === 'check_bitbucket_connection_with_token');
-      expect(check, 'connection check ran with token').to.not.be.undefined;
-      // The prefixed credential is what the backend detects to build Basic auth.
-      expect((check!.args as Record<string, unknown>).token).to.equal('bbapp:bbuser:app-secret-123');
+      expect(check, 'connection check ran').to.not.be.undefined;
+      // The backend resolves the account's credential (prefixed, so it routes
+      // through Basic auth) at the point of use; the renderer holds nothing.
+      expect((check!.args as Record<string, unknown>).token).to.equal(null);
+      expect((check!.args as Record<string, unknown>).accountId).to.equal('bb-acc-1');
     });
 
-    it('reopen: passes the prefixed credential to loadPullRequests (Basic auth for API calls)', async () => {
+    it('reopen: API calls carry the account, not a credential', async () => {
       unifiedProfileStore.getState().setAccounts([mockAccount]);
       connectionResponse = mockConnectedStatus;
       detectedRepoResponse = mockDetectedRepo;
@@ -1163,7 +1165,11 @@ describe('ui-bitbucket-dialog', () => {
 
       const prCall = invokeHistory.find((c) => c.command === 'list_bitbucket_pull_requests');
       expect(prCall, 'PRs were loaded').to.not.be.undefined;
-      expect((prCall!.args as Record<string, unknown>).token).to.equal('bbapp:bbuser:app-secret-123');
+      expect((prCall!.args as Record<string, unknown>).accountId).to.equal('bb-acc-1');
+      expect(
+        (prCall!.args as Record<string, unknown>).token,
+        'no credential rides along from the renderer',
+      ).to.equal(undefined);
     });
 
     it('save: stores the app password with the bbapp: prefix (not the raw password)', async () => {
@@ -1237,13 +1243,16 @@ describe('ui-bitbucket-dialog', () => {
       `);
       await waitForLoad(el);
 
-      // Now reports connected via the migrated credential.
+      // The migration retry lives on the INPUT leg: a credential in hand that
+      // the raw form of fails drives the prefixed retry. (Reopen now hands the
+      // account to the backend, which reads the stored value itself.)
+      await (el as unknown as { checkConnection: (token?: string | null) => Promise<void> })
+        .checkConnection('raw-legacy-pass');
+
+      // Now reports connected via the migrated credential...
       expect((el as unknown as { connectionStatus: { connected: boolean } | null }).connectionStatus?.connected)
         .to.be.true;
-      // The prefixed credential is adopted for subsequent API calls.
-      expect((el as unknown as { oauthToken: string | null }).oauthToken)
-        .to.equal('bbapp:bbuser:raw-legacy-pass');
-      // And it was persisted back to the account token slot.
+      // ...and it was persisted back to the account token slot.
       expect(keyringStore.get('bitbucket_token_bb-acc-1')).to.equal('bbapp:bbuser:raw-legacy-pass');
     });
 
@@ -1273,10 +1282,12 @@ describe('ui-bitbucket-dialog', () => {
       `);
       await waitForLoad(el);
 
+      await (el as unknown as { checkConnection: (token?: string | null) => Promise<void> })
+        .checkConnection('oauth-bearer-token');
+
       expect((el as unknown as { connectionStatus: { connected: boolean } | null }).connectionStatus?.connected)
         .to.be.true;
       // The OAuth token is untouched — never rewritten to a bbapp: credential.
-      expect((el as unknown as { oauthToken: string | null }).oauthToken).to.equal('oauth-bearer-token');
       expect(keyringStore.get('bitbucket_token_bb-acc-1')).to.equal('oauth-bearer-token');
       // No re-store to a prefixed credential happened.
       const bbappWrite = invokeHistory.find(
@@ -1703,8 +1714,10 @@ describe('ui-bitbucket-dialog', () => {
   // Regression: Bitbucket OAuth access tokens expire in ~2h. The dialog read the
   // raw stored access token once at open and reused that cached value for every
   // API call, so a signed-in account read as disconnected on the next open and a
-  // long-open dialog kept using a token that had since expired.
-  describe('OAuth token refresh (regression)', () => {
+  // long-open dialog kept using a token that had since expired. The refresh now
+  // happens backend-side: the renderer names the account and the backend
+  // resolves (and renews) the credential at the point of use.
+  describe('OAuth account handoff (regression)', () => {
     function seedExpiringOAuthToken(): void {
       keyringStore.set('bitbucket_token_bb-acc-1', 'stale-access');
       keyringStore.set(
@@ -1721,7 +1734,7 @@ describe('ui-bitbucket-dialog', () => {
       return invokeHistory.find((h) => h.command === command);
     }
 
-    it('refreshes an expiring OAuth access token on open', async () => {
+    it('hands the account over on open instead of a cached token', async () => {
       seedExpiringOAuthToken();
       refreshResponse = { accessToken: 'fresh-access', refreshToken: 'r2', expiresIn: 3600 };
       connectionResponse = mockConnectedStatus;
@@ -1733,14 +1746,18 @@ describe('ui-bitbucket-dialog', () => {
       await waitForLoad(el);
 
       const check = findInvoke('check_bitbucket_connection_with_token');
-      expect(check, 'connection was checked with a token').to.not.be.undefined;
-      expect((check!.args as { token: string }).token).to.equal('fresh-access');
+      expect(check, 'connection was checked').to.not.be.undefined;
+      expect((check!.args as { accountId: string }).accountId).to.equal('bb-acc-1');
+      expect(
+        (check!.args as { token: unknown }).token,
+        'the renderer holds no access token to hand over',
+      ).to.equal(null);
       expect(
         unifiedProfileStore.getState().accountConnectionStatus['bb-acc-1']?.status
       ).to.equal('connected');
     });
 
-    it('re-reads the token for each API call instead of reusing the cached one', async () => {
+    it('names the account on each API call; the backend resolves the current credential', async () => {
       keyringStore.set('bitbucket_token_bb-acc-1', 'tok-1');
       connectionResponse = mockConnectedStatus;
       unifiedProfileStore.getState().setAccounts([mockAccount]);
@@ -1751,7 +1768,8 @@ describe('ui-bitbucket-dialog', () => {
       await waitForLoad(el);
 
       // Another caller (e.g. a background refresh, or a push) rotated the stored
-      // credential while the dialog stayed open.
+      // credential while the dialog stayed open: the next call names the
+      // account and picks up the new value automatically.
       keyringStore.set('bitbucket_token_bb-acc-1', 'tok-2');
       invokeHistory.length = 0;
 
@@ -1760,7 +1778,11 @@ describe('ui-bitbucket-dialog', () => {
 
       const list = findInvoke('list_bitbucket_pull_requests');
       expect(list, 'pull requests were requested').to.not.be.undefined;
-      expect((list!.args as { token: string }).token).to.equal('tok-2');
+      expect((list!.args as { accountId: string }).accountId).to.equal('bb-acc-1');
+      expect(
+        (list!.args as { token: unknown }).token,
+        'no cached token rides along',
+      ).to.equal(undefined);
     });
 
     it('verifies the newly entered app password, not the stored credential', async () => {

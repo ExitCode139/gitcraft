@@ -201,9 +201,10 @@ describe('ui-account-repo-picker', () => {
       const rows = el.shadowRoot!.querySelectorAll('.repo-item');
       expect(rows[0].textContent).to.contain('alpha');
       expect(rows[1].textContent).to.contain('beta');
-      // The account's token is what the listing is made with.
+      // The account's id is what the listing is made with — the backend
+      // resolves the credential at the point of use.
       const call = invoked.find((i) => i.command === 'list_github_repositories');
-      expect((call!.args as { token?: string }).token).to.equal('tok-123');
+      expect((call!.args as { accountId?: string }).accountId).to.equal('gh-1');
     });
 
     it('shows visibility and last push when the provider reports them', async () => {
@@ -490,16 +491,25 @@ describe('ui-account-repo-picker', () => {
 
   describe('failures', () => {
     it('offers to reconnect when a non-GitHub account has no stored credential', async () => {
-      // No GitHub App equivalent for these providers, so there is nothing to
-      // try and the request is never made.
+      // The renderer no longer probes the keyring for a credential: the
+      // backend resolves the account and reports the missing credential as a
+      // `token not configured` refusal, which maps to this state.
       unifiedProfileStore.getState().setAccounts([gitlabAccount]);
-      mockInvoke = () => Promise.resolve(null); // keyring has nothing
+      mockInvoke = (command) => {
+        if (command === 'list_gitlab_projects') {
+          return Promise.reject({
+            code: 'OPERATION_FAILED',
+            message: 'Operation failed: GitLab token not configured',
+          });
+        }
+        return Promise.resolve(null);
+      };
 
       const el = await mount();
       const message = await waitForState(el, 'no-credential');
       expect(message.textContent).to.contain('no stored credential');
       expect(message.querySelector('button')!.textContent).to.contain('Reconnect');
-      expect(invoked.map((i) => i.command)).to.not.contain('list_gitlab_projects');
+      expect(invoked.map((i) => i.command)).to.contain('list_gitlab_projects');
     });
 
     it('lets the GitHub App mint a token before reporting a missing credential', async () => {
@@ -513,13 +523,14 @@ describe('ui-account-repo-picker', () => {
             message: 'Operation failed: GitHub token not configured',
           });
         }
-        return Promise.resolve(null); // keyring has nothing
+        return Promise.resolve(null);
       };
 
       const el = await mount();
       const message = await waitForState(el, 'no-credential');
       expect(message.textContent).to.contain('no stored credential');
-      // The App fallback was given its chance rather than being pre-empted.
+      // The App fallback was given its chance: the listing call itself is how
+      // the backend tries to mint one.
       expect(invoked.map((i) => i.command)).to.contain('list_github_repositories');
     });
 
@@ -540,11 +551,12 @@ describe('ui-account-repo-picker', () => {
     it('shows the keychain error when the stored token cannot be read', async () => {
       // A keychain that refuses to be read is not "no credential": saying so
       // sent the user to reconnect an account whose token was sitting right
-      // there, and a re-added account failed the same way. The keychain's own
-      // message is shown, with Retry.
+      // there, and a re-added account failed the same way. The backend now
+      // surfaces the keychain error from the listing call itself, and the
+      // picker's own message is shown, with Retry.
       unifiedProfileStore.getState().setAccounts([githubAccount]);
       mockInvoke = (command) => {
-        if (command === 'get_keyring_token') {
+        if (command === 'list_github_repositories') {
           return Promise.reject({
             code: 'OPERATION_FAILED',
             message: 'Keychain read failed for github_token_gh-1 (security exited with 36): User interaction is not allowed.',
@@ -561,8 +573,8 @@ describe('ui-account-repo-picker', () => {
       expect(state.querySelector('.link-btn')!.textContent!.trim()).to.equal('Retry');
       expect(
         invoked.some((i) => i.command === 'list_github_repositories'),
-        'no listing call is made without a token to make it with',
-      ).to.be.false;
+        'the listing call is how the backend reads the credential',
+      ).to.be.true;
     });
 
     it('offers to reconnect when the token is rejected', async () => {
@@ -875,7 +887,15 @@ describe('ui-account-repo-picker', () => {
 
     it('locks Reconnect and Retry when the account has no credential', async () => {
       unifiedProfileStore.getState().setAccounts([gitlabAccount]);
-      mockInvoke = () => Promise.resolve(null);
+      mockInvoke = (command) => {
+        if (command === 'list_gitlab_projects') {
+          return Promise.reject({
+            code: 'OPERATION_FAILED',
+            message: 'Operation failed: GitLab token not configured',
+          });
+        }
+        return Promise.resolve(null);
+      };
       const el = await mount();
       await waitForState(el, 'no-credential');
 

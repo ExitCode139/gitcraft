@@ -2291,10 +2291,10 @@ describe('ui-github-dialog', () => {
       };
 
       dialog.prFilter = 'open';
-      const superseded = dialog.loadPullRequests('tok');
+      const superseded = dialog.loadPullRequests();
       await Promise.resolve();
       dialog.prFilter = 'closed';
-      const current = dialog.loadPullRequests('tok');
+      const current = dialog.loadPullRequests();
       await Promise.resolve();
 
       releaseOpen();
@@ -2369,9 +2369,9 @@ describe('ui-github-dialog', () => {
 
       dialog.issues = [];
       dialog.issuesNextPage = 5;
-      const superseded = dialog.loadIssues('tok', true);
+      const superseded = dialog.loadIssues(true);
       // A restart lands first and reports that the list ends here.
-      await dialog.loadIssues('tok');
+      await dialog.loadIssues();
       releaseStalePage();
       await superseded;
 
@@ -2411,7 +2411,7 @@ describe('ui-github-dialog', () => {
       const dialog = el as any;
       dialog.error = 'Rate limit exceeded';
 
-      await dialog.loadIssues('tok');
+      await dialog.loadIssues();
 
       expect(dialog.issues.length, 'the retry loaded issues').to.be.greaterThan(0);
       expect(dialog.error, 'a successful load must clear the previous failure').to.equal(null);
@@ -2423,7 +2423,7 @@ describe('ui-github-dialog', () => {
       const dialog = el as any;
       dialog.error = 'Rate limit exceeded';
 
-      await dialog.loadReleases('tok');
+      await dialog.loadReleases();
 
       expect(dialog.releases.length, 'the retry loaded releases').to.be.greaterThan(0);
       expect(dialog.error, 'a successful load must clear the previous failure').to.equal(null);
@@ -2450,7 +2450,7 @@ describe('ui-github-dialog', () => {
         return null;
       };
 
-      await dialog.loadIssues('tok');
+      await dialog.loadIssues();
 
       // Surfaced via the shared error banner (not a toast), so batched load
       // failures collapse to a single message rather than stacking.

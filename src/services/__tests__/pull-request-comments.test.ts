@@ -49,13 +49,17 @@ describe('provider-agnostic PR comment facade (P3-c)', () => {
     calls.length = 0;
   });
 
-  it('github fetch goes to get_github_pr_comments with owner/repo/number/token', async () => {
+  it('github fetch goes to get_github_pr_comments with owner/repo/number/account', async () => {
     mockInvoke = async () => [COMMENT];
     const result = await getPrCommentsFor(GITHUB, 'tok', 7);
     expect(result.success, 'success').to.be.true;
     const call = calls.find((c) => c.command === 'get_github_pr_comments');
     expect(call, 'the command ran').to.exist;
-    expect(call!.args).to.include({ owner: 'octo', repo: 'gitcraft', pullNumber: 7, token: 'tok' });
+    expect(call!.args).to.include({ owner: 'octo', repo: 'gitcraft', pullNumber: 7, accountId: 'tok' });
+    expect(
+      (call!.args as { token: unknown }).token,
+      'the backend resolves the account; no credential rides along',
+    ).to.equal(undefined);
   });
 
   it('each provider maps to its own fetch command and identifier args', async () => {
@@ -66,17 +70,17 @@ describe('provider-agnostic PR comment facade (P3-c)', () => {
       instanceUrl: 'https://gitlab.com',
       projectPath: 'octo/gitcraft',
       mrIid: 12,
-      token: 'gl-tok',
+      accountId: 'gl-tok',
     });
 
     await getPrCommentsFor(BITBUCKET, 'bb-tok', 3);
     expect(calls.find((c) => c.command === 'get_bitbucket_pr_comments')!.args).to.include({
-      workspace: 'octo', repoSlug: 'gitcraft', prId: 3, token: 'bb-tok',
+      workspace: 'octo', repoSlug: 'gitcraft', prId: 3, accountId: 'bb-tok',
     });
 
     await getPrCommentsFor(ADO, 'ado-tok', 9);
     expect(calls.find((c) => c.command === 'get_ado_pr_comments')!.args).to.include({
-      organization: 'proj', project: 'repo', pullRequestId: 9, token: 'ado-tok',
+      organization: 'proj', project: 'repo', pullRequestId: 9, accountId: 'ado-tok',
     });
   });
 
@@ -90,7 +94,7 @@ describe('provider-agnostic PR comment facade (P3-c)', () => {
     mockInvoke = async () => COMMENT;
     await postPrCommentFor(GITHUB, 'tok', 7, { body: 'nice' });
     expect(calls.find((c) => c.command === 'add_github_pr_comment')!.args).to.include({
-      owner: 'octo', repo: 'gitcraft', pullNumber: 7, body: 'nice', token: 'tok',
+      owner: 'octo', repo: 'gitcraft', pullNumber: 7, body: 'nice', accountId: 'tok',
     });
 
     await postPrCommentFor(GITHUB, 'tok', 7, { body: 'x', filePath: 'a.ts', line: 2 });
@@ -104,12 +108,12 @@ describe('provider-agnostic PR comment facade (P3-c)', () => {
 
     await postPrCommentFor(BITBUCKET, 'bb-tok', 3, { body: 'hi' });
     expect(calls.find((c) => c.command === 'add_bitbucket_pr_comment')!.args).to.include({
-      workspace: 'octo', repoSlug: 'gitcraft', prId: 3, content: 'hi', token: 'bb-tok',
+      workspace: 'octo', repoSlug: 'gitcraft', prId: 3, content: 'hi', accountId: 'bb-tok',
     });
 
     await postPrCommentFor(ADO, 'ado-tok', 9, { body: 'yo' });
     expect(calls.find((c) => c.command === 'add_ado_pr_comment')!.args).to.include({
-      organization: 'proj', project: 'repo', pullRequestId: 9, content: 'yo', token: 'ado-tok',
+      organization: 'proj', project: 'repo', pullRequestId: 9, content: 'yo', accountId: 'ado-tok',
     });
   });
 
@@ -121,7 +125,7 @@ describe('provider-agnostic PR comment facade (P3-c)', () => {
       projectPath: 'octo/gitcraft',
       mrIid: 12,
       body: 'gl comment',
-      token: 'gl-tok',
+      accountId: 'gl-tok',
     });
   });
 

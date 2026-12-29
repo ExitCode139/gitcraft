@@ -524,8 +524,6 @@ color: var(--text);
   private entraFlowGeneration = 0;
   /** Org typed on the PAT form, stashed while on the OAuth tab so it survives a round-trip. */
   private savedPatOrg = '';
-  /** Last `${org}::${token}` written to the keyring git credential, to skip redundant re-syncs. */
-  private lastSyncedGitCredKey: string | null = null;
   /**
    * Bumped whenever an Entra sign-in should be abandoned (new start, cancel,
    * close, disconnect). Async continuations capture the value at start and bail
@@ -822,15 +820,13 @@ color: var(--text);
       this.selectedAccountId === accountId &&
       this.normalizeOrg(accountOrg || this.detectedRepo?.organization || this.organizationInput) ===
         this.normalizeOrg(org);
-    // Get token for selected account (refresh-aware for OAuth accounts).
-    // When checking a detected repository whose organization differs from the
-    // selected account's configured organization, do not send that account's
-    // token to the foreign organization.
-    const token = matchesAccountOrg
-      ? await this.getSelectedAccountToken(org)
-      : null;
+    // Get the account for the courier check. When checking a detected
+    // repository whose organization differs from the selected account's
+    // configured organization, do not send that account's credential to the
+    // foreign organization.
+    const courierAccountId = matchesAccountOrg ? this.selectedAccountId : null;
     if (!isCurrent()) return;
-    const result = await gitService.checkAdoConnectionWithToken(org, token);
+    const result = await gitService.checkAdoConnectionWithToken(org, null, courierAccountId);
     if (!isCurrent()) return;
     if (result.success && result.data) {
       this.connectionStatus = {
@@ -850,10 +846,11 @@ color: var(--text);
         });
       }
 
-      // Sync the keyring git credentials only with a VERIFIED-connected token, so
-      // external git push/pull get a valid credential (never a stale fallback).
-      if (isCurrent() && matchesAccountOrg && result.data.connected && token) {
-        await this.syncGitCredentials(org, token);
+      // Sync the keyring git credentials only with a VERIFIED-connected account,
+      // so external git push/pull get a valid credential (never a stale
+      // fallback). The backend resolves the account and dedupes on the value.
+      if (isCurrent() && matchesAccountOrg && result.data.connected && accountId) {
+        await this.syncGitCredentials(org, accountId);
       }
     } else if (!result.success) {
       log.error('checkConnection failed:', result.error?.message);
@@ -867,76 +864,44 @@ color: var(--text);
   }
 
   /**
-   * Get the token for the currently selected account, refreshing an expiring
-   * Entra OAuth token first (and re-syncing the keyring git credentials so
-   * push/pull stay valid). Non-OAuth (PAT) accounts return their stored token.
+   * The selected account, when its configured organization serves `org`.
+   *
+   * Every ADO account is scoped to exactly one organization, and a
+   * `{org}.visualstudio.com` host varies per organization — a detected repo in
+   * another org must not send the account's credential to a foreign host. The
+   * backend resolves the account (and refreshes expiring OAuth bundles) at the
+   * point of use; this is the renderer's half of the guard.
    */
-  private async getSelectedAccountToken(
-    targetOrg = this.detectedRepo?.organization,
-    targetAccountId: string | null = this.selectedAccountId,
-  ): Promise<string | null> {
-    const accountId = targetAccountId;
+  private accountServingOrg(accountId: string | null, org: string | undefined): string | null {
     if (!accountId) return null;
-
     const account = this.accounts.find((a) => a.id === accountId);
     if (
-      targetOrg &&
       account?.config.type === 'azure-devops' &&
       account.config.organization &&
-      this.normalizeOrg(account.config.organization) !==
-        this.normalizeOrg(targetOrg)
+      this.normalizeOrg(account.config.organization) !== this.normalizeOrg(org ?? '')
     ) {
       return null;
     }
-
-    // Refresh-aware: for an OAuth account this returns a freshly-refreshed access
-    // token when the stored one is near expiry; for a PAT it returns it unchanged.
-    let token = await credentialService.getFreshAccountToken(
-      'azure-devops',
-      accountId,
-      'azure',
-    );
-    if (this.selectedAccountId !== accountId) return null;
-
-    // If not found, check legacy token and migrate it
-    if (!token) {
-      const legacyToken = await credentialService.AzureDevOpsCredentials.getToken();
-      if (this.selectedAccountId !== accountId) return null;
-      if (legacyToken) {
-        try {
-          await credentialService.storeAccountToken('azure-devops', accountId, legacyToken);
-        } catch { /* migration failed, still use the token */ }
-        if (this.selectedAccountId !== accountId) return null;
-        token = legacyToken;
-      }
-    }
-
-    return token;
+    return accountId;
   }
 
   /**
    * Write the git credentials for `org` to the OS keyring so git push/pull
-   * outside this dialog use a valid credential. Only call this with a token that
-   * has been VERIFIED to work (a connected check) — never a stale fallback, which
-   * would clobber a previously-valid credential. Deduped by (org, token) to avoid
-   * redundant keyring writes on hot paths.
-   * Returns false when a keyring write failed, so a user-initiated connect can
-   * tell the user push/pull will still prompt.
+   * outside this dialog use a valid credential. Only call this for an account
+   * whose credential a connected check just VERIFIED — never a stale fallback,
+   * which would clobber a previously-valid credential. The backend resolves the
+   * account (bundle-aware, so it syncs the POST-refresh token) and dedupes on
+   * the resolved value.
+   * Returns false when the sync failed, so a user-initiated connect can tell
+   * the user push/pull will still prompt.
    */
-  private async syncGitCredentials(org: string, token: string): Promise<boolean> {
-    const syncKey = `${org}::${token}`;
-    if (syncKey === this.lastSyncedGitCredKey) return true;
-    // storeGitCredentials resolves to a CommandResult (it never throws), so check
-    // .success and only mark synced on success — otherwise a failed write would be
-    // stickily suppressed and never retried.
-    const c1 = await gitService.storeGitCredentials('https://dev.azure.com', 'pat', token);
-    const c2 = await gitService.storeGitCredentials(`https://${org}.visualstudio.com`, 'pat', token);
-    if (c1.success && c2.success) {
-      this.lastSyncedGitCredKey = syncKey;
-      return true;
-    }
-    log.warn('Failed to sync Azure DevOps git credentials to keyring:', c1.error ?? c2.error);
-    return false;
+  private async syncGitCredentials(org: string, accountId: string | null): Promise<boolean> {
+    if (!accountId) return false;
+    const result = await invokeCommand<null>('sync_ado_git_credentials', {
+      organization: org,
+      accountId,
+    });
+    return result.success;
   }
 
   /**
@@ -1122,15 +1087,15 @@ color: var(--text);
     }
   }
 
-  private async loadAllData(providedToken?: string): Promise<void> {
+  private async loadAllData(): Promise<void> {
     await Promise.all([
-      this.loadPullRequests(providedToken),
-      this.loadWorkItems(providedToken),
-      this.loadPipelineRuns(providedToken),
+      this.loadPullRequests(),
+      this.loadWorkItems(),
+      this.loadPipelineRuns(),
     ]);
   }
 
-  private async loadPullRequests(providedToken?: string): Promise<void> {
+  private async loadPullRequests(): Promise<void> {
     if (!this.detectedRepo || !this.isConnectedForDetectedRepo()) return;
 
     const targetRepoPath = this.repositoryPath;
@@ -1140,7 +1105,7 @@ color: var(--text);
     this.error = null;
 
     try {
-      const token = providedToken ?? await this.getSelectedAccountToken();
+      const accountId = this.accountServingOrg(targetAccountId, targetDetectedRepo.organization);
       const result = await gitService.listAdoPullRequests(
         targetDetectedRepo.organization,
         targetDetectedRepo.project,
@@ -1151,7 +1116,8 @@ color: var(--text);
         // is a valid PullRequestStatus, so it goes over the wire like the rest.
         this.prFilter,
         PULL_REQUESTS_PAGE_SIZE,
-        token
+        undefined,
+        accountId
       );
       if (
         this.repositoryPath !== targetRepoPath ||
@@ -1194,26 +1160,17 @@ color: var(--text);
     return 'dev.azure.com';
   }
 
-  protected async getTokenForComments(
-    targetAccountId: string | null,
-  ): Promise<string | null | undefined> {
-    return this.getSelectedAccountToken(
-      this.detectedRepo?.organization,
-      targetAccountId,
-    );
-  }
-
   protected fetchPrComments(
     repo: DetectedAdoRepo,
     prId: number,
-    token: string | null | undefined,
+    accountId: string | null,
   ) {
     return invokeCommand<PrReviewComment[]>('get_ado_pr_comments', {
       organization: repo.organization,
       project: repo.project,
       repository: repo.repository,
       pullRequestId: prId,
-      token,
+      accountId: this.accountServingOrg(accountId, repo.organization),
     });
   }
 
@@ -1224,7 +1181,7 @@ color: var(--text);
     filePath: string | undefined,
     line: number | undefined,
     _commitId: string | undefined,
-    token: string | null | undefined,
+    accountId: string | null,
   ) {
     return invokeCommand<PrReviewComment>('add_ado_pr_comment', {
       organization: repo.organization,
@@ -1234,11 +1191,11 @@ color: var(--text);
       content,
       filePath,
       line,
-      token,
+      accountId: this.accountServingOrg(accountId, repo.organization),
     });
   }
 
-  private async loadWorkItems(providedToken?: string): Promise<void> {
+  private async loadWorkItems(): Promise<void> {
     if (!this.detectedRepo || !this.isConnectedForDetectedRepo()) return;
 
     const targetRepoPath = this.repositoryPath;
@@ -1249,13 +1206,14 @@ color: var(--text);
     this.error = null;
 
     try {
-      const token = providedToken ?? await this.getSelectedAccountToken();
+      const accountId = this.accountServingOrg(targetAccountId, targetDetectedRepo.organization);
       const result = await gitService.queryAdoWorkItems(
         targetDetectedRepo.organization,
         targetDetectedRepo.project,
         this.workItemFilter || undefined,
         WORK_ITEMS_PAGE_SIZE,
-        token
+        undefined,
+        accountId
       );
       if (
         this.repositoryPath !== targetRepoPath ||
@@ -1282,7 +1240,7 @@ color: var(--text);
     }
   }
 
-  private async loadPipelineRuns(providedToken?: string): Promise<void> {
+  private async loadPipelineRuns(): Promise<void> {
     if (!this.detectedRepo || !this.isConnectedForDetectedRepo()) return;
 
     const targetRepoPath = this.repositoryPath;
@@ -1293,13 +1251,14 @@ color: var(--text);
     this.error = null;
 
     try {
-      const token = providedToken ?? await this.getSelectedAccountToken();
+      const accountId = this.accountServingOrg(targetAccountId, targetDetectedRepo.organization);
       const result = await gitService.listAdoPipelineRuns(
         targetDetectedRepo.organization,
         targetDetectedRepo.project,
         targetDetectedRepo.repository,
         PIPELINE_RUNS_PAGE_SIZE,
-        token
+        undefined,
+        accountId
       );
       if (
         this.repositoryPath !== targetRepoPath ||
@@ -1570,16 +1529,15 @@ color: var(--text);
 
       // Store git credentials in keyring for push/pull operations. Non-fatal:
       // a keyring failure must not undo an otherwise-successful sign-in.
-      // The stored access token (~1h) is refreshed on-demand by getFreshAccountToken
-      // (using the refresh token persisted above via storeAccountOAuthToken), so
-      // in-app git push/pull keep working past expiry.
-      // storeGitCredentials resolves to a CommandResult (it never throws), so
-      // check .success rather than relying on a catch.
+      // The stored access token (~1h) is refreshed on-demand by the backend
+      // resolver (using the refresh token persisted above via
+      // storeAccountOAuthToken), so in-app git push/pull keep working past
+      // expiry. storeGitCredentials resolves to a CommandResult (it never
+      // throws), so check .success rather than relying on a catch.
       const cred1 = await gitService.storeGitCredentials('https://dev.azure.com', 'pat', accessToken);
       const cred2 = await gitService.storeGitCredentials(`https://${organization}.visualstudio.com`, 'pat', accessToken);
       if (cred1.success && cred2.success) {
-        // Record the synced (org, token) so checkConnection doesn't re-write it.
-        this.lastSyncedGitCredKey = `${organization}::${accessToken}`;
+        // Synced immediately; the backend dedupes later re-syncs on the value.
       } else {
         log.warn('Failed to store Azure DevOps git credentials for push/pull:', cred1.error ?? cred2.error);
         if (generation === this.entraGeneration) {
@@ -1607,7 +1565,7 @@ color: var(--text);
         this.detectedRepo &&
         this.normalizeOrg(this.detectedRepo.organization) === this.normalizeOrg(organization)
       ) {
-        await this.loadAllData(accessToken);
+        await this.loadAllData();
       }
     } else {
       this.error = msg('Connection verification failed');
@@ -1703,16 +1661,17 @@ color: var(--text);
         return;
       }
 
-      // Otherwise use the stored token
-      const token = await this.getSelectedAccountToken(organization);
+      // Otherwise use the stored credential: the backend resolves the account
+      // at the point of use.
+      const accountId = this.accountServingOrg(targetAccountId, organization);
       if (generation !== this.loadGeneration) return;
-      if (!token) {
+      if (!accountId) {
         this.error = msg('No stored token found');
         return;
       }
 
-      // Verify the stored token works
-      const verifyResult = await gitService.checkAdoConnectionWithToken(organization, token);
+      // Verify the stored credential works
+      const verifyResult = await gitService.checkAdoConnectionWithToken(organization, null, accountId);
       if (generation !== this.loadGeneration) return;
       if (!verifyResult.success || !verifyResult.data?.connected) {
         this.error = verifyResult.error?.message ?? msg('Connection failed - token may have expired');
@@ -1737,7 +1696,7 @@ color: var(--text);
       // storeGitCredentials resolves to a CommandResult (it never throws), so a
       // failed keyring write must be surfaced rather than silently reporting Connected.
       // Non-fatal: the connection itself succeeded.
-      if (!(await this.syncGitCredentials(organization, token))) {
+      if (!(await this.syncGitCredentials(organization, accountId))) {
         // PAT connect succeeded but the keyring write did not — non-fatal, say so.
         showToast(msg('Connected, but saving git credentials failed — push/pull may prompt for credentials'), 'error');
       }
@@ -1754,7 +1713,7 @@ color: var(--text);
         this.detectedRepo &&
         this.normalizeOrg(this.detectedRepo.organization) === this.normalizeOrg(organization)
       ) {
-        await this.loadAllData(token);
+        await this.loadAllData();
       }
     } catch (err) {
       if (generation !== this.loadGeneration) return;
@@ -1876,7 +1835,7 @@ color: var(--text);
       // storeGitCredentials resolves to a CommandResult (it never throws), so only
       // claim success when both writes actually landed; a failure is non-fatal to
       // the connection but must be told to the user.
-      if (await this.syncGitCredentials(organization, tokenToSave)) {
+      if (await this.syncGitCredentials(organization, connectedAccountId)) {
         log.debug(`Stored git credentials in keyring for dev.azure.com and ${organization}.visualstudio.com`);
       } else {
         showToast(msg('Connected, but saving git credentials failed — push/pull may prompt for credentials'), 'error');
@@ -1899,7 +1858,7 @@ color: var(--text);
         this.detectedRepo &&
         this.normalizeOrg(this.detectedRepo.organization) === this.normalizeOrg(organization)
       ) {
-        await this.loadAllData(tokenToSave);
+        await this.loadAllData();
       }
     } catch (err) {
       if (generation !== this.loadGeneration) return;
@@ -1940,7 +1899,6 @@ color: var(--text);
         if (orgToDelete) {
           await gitService.deleteGitCredentials(`https://${orgToDelete}.visualstudio.com`);
         }
-        this.lastSyncedGitCredKey = null;
         gitService.resetAdoGitCredentialSyncCache();
         log.debug('Deleted git credentials from keyring');
       },
@@ -1982,7 +1940,6 @@ color: var(--text);
         if (organization) {
           await gitService.deleteGitCredentials(`https://${organization}.visualstudio.com`);
         }
-        this.lastSyncedGitCredKey = null;
         gitService.resetAdoGitCredentialSyncCache();
       },
       getRemainingAccounts: () => getAccountsByType('azure-devops'),
@@ -2050,20 +2007,14 @@ color: var(--text);
     await this.runCreateOperation({
       successMessage: msg('Pull request created successfully'),
       failureMessage: msg('Failed to create pull request'),
-      getToken: async (targetAccountId) => {
-        const token = await this.getSelectedAccountToken(
-          this.detectedRepo?.organization,
-          targetAccountId,
-        );
-        return token ?? undefined;
-      },
-      execute: (repo, token) =>
+      execute: (repo, accountId) =>
         gitService.createAdoPullRequest(
           repo.organization,
           repo.project,
           repo.repository,
           input,
-          token ?? null,
+          undefined,
+          this.accountServingOrg(accountId, repo.organization),
         ),
       onSuccess: async () => {
         this.createPrTitle = '';
@@ -2102,19 +2053,13 @@ color: var(--text);
     await this.runCreateOperation({
       successMessage: msg('Work item created successfully'),
       failureMessage: msg('Failed to create work item'),
-      getToken: async (accountId) => {
-        const token = await this.getSelectedAccountToken(
-          targetDetectedRepo.organization,
-          accountId,
-        );
-        return token ?? undefined;
-      },
-      execute: (repo, token) =>
+      execute: (repo, accountId) =>
         gitService.createAzureDevOpsWorkItem(
           repo.organization,
           repo.project,
           input,
-          token ?? null,
+          undefined,
+          this.accountServingOrg(accountId, repo.organization),
         ),
       onSuccess: async (created) => {
         this.createWorkItemType = 'Task';

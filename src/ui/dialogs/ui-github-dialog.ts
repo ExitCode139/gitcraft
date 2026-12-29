@@ -858,10 +858,11 @@ export class UiGitHubDialog extends UiProviderDialogBase<
       generation === this.loadGeneration &&
       this.selectedAccountId === accountId;
     try {
-      // Get token for selected account (or legacy token if no account)
-      const token = await this.getSelectedAccountToken();
+      // The backend resolves (and refreshes) the selected account at the
+      // point of use; no account means the resolver's App/legacy/anonymous
+      // chain takes its turn.
       if (!isCurrent()) return;
-      const result = await gitService.checkGitHubConnectionWithToken(token);
+      const result = await gitService.checkGitHubConnectionWithToken(null, accountId);
       if (!isCurrent()) return;
       if (result.success && result.data) {
         this.connectionStatus = result.data;
@@ -893,20 +894,9 @@ export class UiGitHubDialog extends UiProviderDialogBase<
   }
 
   /**
-   * Get the token for the currently selected account
+   * The account the courier commands authenticate with: the selected account,
+   * resolved backend-side at the point of use (D1b Phase B).
    */
-  private async getSelectedAccountToken(
-    targetAccountId: string | null = this.selectedAccountId,
-  ): Promise<string | null> {
-    if (targetAccountId) {
-      return credentialService.getFreshAccountToken(
-        'github',
-        targetAccountId,
-        'github'
-      );
-    }
-    return null;
-  }
 
   /**
    * Handle account selection change
@@ -1047,7 +1037,7 @@ export class UiGitHubDialog extends UiProviderDialogBase<
    * list already on screen; without it the list restarts at page 1 (a filter
    * change, or the initial load).
    */
-  private async loadPullRequests(providedToken?: string, append = false): Promise<void> {
+  private async loadPullRequests(append = false): Promise<void> {
     if (!this.detectedRepo || (!this.connectionStatus?.connected && !this.anonymousMode))
       return;
 
@@ -1067,16 +1057,20 @@ export class UiGitHubDialog extends UiProviderDialogBase<
     this.error = null;
 
     try {
-      // Anonymous mode never rides a stale account token: the account was
-      // just reported disconnected, so its token would 401 the anon read.
-      const token = providedToken ?? (this.isAnonymous ? null : await this.getSelectedAccountToken());
+      // Anonymous mode never rides the selected account's credential: the
+      // account was just reported disconnected, so it would 401 the anon
+      // read. A null account hands the decision to the backend resolver
+      // (App installation / legacy / anonymous), exactly the reads the null
+      // token used to make.
+      const accountId = this.isAnonymous ? null : targetAccountId;
       const result = await gitService.listPullRequests(
         targetDetectedRepo.owner,
         targetDetectedRepo.repo,
         this.prFilter,
         PR_PAGE_SIZE,
         requestedPage,
-        token
+        undefined,
+        accountId
       );
 
       if (
@@ -1121,22 +1115,16 @@ export class UiGitHubDialog extends UiProviderDialogBase<
     return 'api.github.com';
   }
 
-  protected async getTokenForComments(
-    targetAccountId: string | null,
-  ): Promise<string | null | undefined> {
-    return this.getSelectedAccountToken(targetAccountId);
-  }
-
   protected fetchPrComments(
     repo: DetectedGitHubRepo,
     prNumber: number,
-    token: string | null | undefined,
+    accountId: string | null,
   ) {
     return invokeCommand<PrReviewComment[]>('get_github_pr_comments', {
       owner: repo.owner,
       repo: repo.repo,
       pullNumber: prNumber,
-      token,
+      accountId,
     });
   }
 
@@ -1147,7 +1135,7 @@ export class UiGitHubDialog extends UiProviderDialogBase<
     path: string | undefined,
     line: number | undefined,
     commitId: string | undefined,
-    token: string | null | undefined,
+    accountId: string | null,
   ) {
     return invokeCommand<PrReviewComment>('add_github_pr_comment', {
       owner: repo.owner,
@@ -1157,12 +1145,12 @@ export class UiGitHubDialog extends UiProviderDialogBase<
       path,
       line,
       commitId,
-      token,
+      accountId,
     });
   }
 
   /** Load workflow runs; see `loadPullRequests` for what `append` means. */
-  private async loadWorkflowRuns(providedToken?: string, append = false): Promise<void> {
+  private async loadWorkflowRuns(append = false): Promise<void> {
     if (!this.detectedRepo || (!this.connectionStatus?.connected && !this.anonymousMode))
       return;
 
@@ -1177,15 +1165,16 @@ export class UiGitHubDialog extends UiProviderDialogBase<
     this.error = null;
 
     try {
-      // See loadPullRequests: anonymous reads never ride a stale account token.
-      const token = providedToken ?? (this.isAnonymous ? null : await this.getSelectedAccountToken());
+      // See loadPullRequests: anonymous reads never ride the account's credential.
+      const accountId = this.isAnonymous ? null : targetAccountId;
       const result = await gitService.getWorkflowRuns(
         targetDetectedRepo.owner,
         targetDetectedRepo.repo,
         undefined,
         WORKFLOW_PAGE_SIZE,
         requestedPage,
-        token
+        undefined,
+        accountId
       );
 
       if (
@@ -1228,7 +1217,7 @@ export class UiGitHubDialog extends UiProviderDialogBase<
    * comes from the backend cursor rather than a counter, because `/issues`
    * mixes in pull requests and a page of them yields no issues at all.
    */
-  private async loadIssues(providedToken?: string, append = false): Promise<void> {
+  private async loadIssues(append = false): Promise<void> {
     if (!this.detectedRepo || (!this.connectionStatus?.connected && !this.anonymousMode))
       return;
 
@@ -1241,8 +1230,8 @@ export class UiGitHubDialog extends UiProviderDialogBase<
     this.error = null;
 
     try {
-      // See loadPullRequests: anonymous reads never ride a stale account token.
-      const token = providedToken ?? (this.isAnonymous ? null : await this.getSelectedAccountToken());
+      // See loadPullRequests: anonymous reads never ride the account's credential.
+      const accountId = this.isAnonymous ? null : targetAccountId;
       const result = await gitService.listIssues(
         targetDetectedRepo.owner,
         targetDetectedRepo.repo,
@@ -1250,7 +1239,8 @@ export class UiGitHubDialog extends UiProviderDialogBase<
         undefined,
         ISSUE_PAGE_SIZE,
         requestedPage,
-        token
+        undefined,
+        accountId
       );
 
       if (
@@ -1284,7 +1274,7 @@ export class UiGitHubDialog extends UiProviderDialogBase<
     }
   }
 
-  private async loadLabels(providedToken?: string): Promise<void> {
+  private async loadLabels(): Promise<void> {
     if (!this.detectedRepo || !this.connectionStatus?.connected) return;
 
     const targetRepoPath = this.repositoryPath;
@@ -1292,12 +1282,12 @@ export class UiGitHubDialog extends UiProviderDialogBase<
     const targetAccountId = this.selectedAccountId;
 
     try {
-      const token = providedToken ?? await this.getSelectedAccountToken();
       const result = await gitService.getRepoLabels(
         targetDetectedRepo.owner,
         targetDetectedRepo.repo,
         undefined,
-        token
+        undefined,
+        targetAccountId
       );
       if (
         this.repositoryPath !== targetRepoPath ||
@@ -1325,7 +1315,7 @@ export class UiGitHubDialog extends UiProviderDialogBase<
   }
 
   /** Load releases; see `loadPullRequests` for what `append` means. */
-  private async loadReleases(providedToken?: string, append = false): Promise<void> {
+  private async loadReleases(append = false): Promise<void> {
     if (!this.detectedRepo || (!this.connectionStatus?.connected && !this.anonymousMode))
       return;
 
@@ -1338,14 +1328,15 @@ export class UiGitHubDialog extends UiProviderDialogBase<
     this.error = null;
 
     try {
-      // See loadPullRequests: anonymous reads never ride a stale account token.
-      const token = providedToken ?? (this.isAnonymous ? null : await this.getSelectedAccountToken());
+      // See loadPullRequests: anonymous reads never ride the account's credential.
+      const accountId = this.isAnonymous ? null : targetAccountId;
       const result = await gitService.listReleases(
         targetDetectedRepo.owner,
         targetDetectedRepo.repo,
         RELEASE_PAGE_SIZE,
         requestedPage,
-        token
+        undefined,
+        accountId
       );
 
       if (
@@ -1590,11 +1581,11 @@ export class UiGitHubDialog extends UiProviderDialogBase<
       // Load data if connected and repo detected
       if (wasOpen && this.connectionStatus?.connected && this.detectedRepo) {
         await Promise.all([
-          this.loadPullRequests(tokens.accessToken),
-          this.loadWorkflowRuns(tokens.accessToken),
-          this.loadIssues(tokens.accessToken),
-          this.loadLabels(tokens.accessToken),
-          this.loadReleases(tokens.accessToken),
+          this.loadPullRequests(),
+          this.loadWorkflowRuns(),
+          this.loadIssues(),
+          this.loadLabels(),
+          this.loadReleases(),
         ]);
       }
     } catch (err) {
@@ -1696,11 +1687,11 @@ export class UiGitHubDialog extends UiProviderDialogBase<
       // Pass the token directly since storage might not be ready yet
       if (this.connectionStatus?.connected && this.detectedRepo) {
         await Promise.all([
-          this.loadPullRequests(tokenToSave),
-          this.loadWorkflowRuns(tokenToSave),
-          this.loadIssues(tokenToSave),
-          this.loadLabels(tokenToSave),
-          this.loadReleases(tokenToSave),
+          this.loadPullRequests(),
+          this.loadWorkflowRuns(),
+          this.loadIssues(),
+          this.loadLabels(),
+          this.loadReleases(),
         ]);
       }
     } catch (err) {
@@ -1967,8 +1958,8 @@ export class UiGitHubDialog extends UiProviderDialogBase<
     await this.runCreateOperation({
       successMessage: msg('Pull request created successfully'),
       failureMessage: msg('Failed to create pull request'),
-      getToken: (targetAccountId) => this.getSelectedAccountToken(targetAccountId),
-      execute: (repo, token) => gitService.createPullRequest(repo.owner, repo.repo, input, token),
+      execute: (repo, accountId) =>
+        gitService.createPullRequest(repo.owner, repo.repo, input, undefined, accountId),
       onSuccess: async () => {
         this.createPrTitle = '';
         this.createPrBody = '';
@@ -2005,8 +1996,8 @@ export class UiGitHubDialog extends UiProviderDialogBase<
     await this.runCreateOperation({
       successMessage: msg('Issue created successfully'),
       failureMessage: msg('Failed to create issue'),
-      getToken: (targetAccountId) => this.getSelectedAccountToken(targetAccountId),
-      execute: (repo, token) => gitService.createIssue(repo.owner, repo.repo, input, token),
+      execute: (repo, accountId) =>
+        gitService.createIssue(repo.owner, repo.repo, input, undefined, accountId),
       onSuccess: async () => {
         this.createIssueTitle = '';
         this.createIssueBody = '';
@@ -2050,8 +2041,8 @@ export class UiGitHubDialog extends UiProviderDialogBase<
     await this.runCreateOperation({
       successMessage: msg('Release created successfully'),
       failureMessage: msg('Failed to create release'),
-      getToken: (targetAccountId) => this.getSelectedAccountToken(targetAccountId),
-      execute: (repo, token) => gitService.createRelease(repo.owner, repo.repo, input, token),
+      execute: (repo, accountId) =>
+        gitService.createRelease(repo.owner, repo.repo, input, undefined, accountId),
       onSuccess: async () => {
         this.createReleaseTag = '';
         this.createReleaseName = '';
@@ -2414,7 +2405,7 @@ export class UiGitHubDialog extends UiProviderDialogBase<
       </div>
 
       ${this.hasMorePrs
-        ? this.renderLoadMore(() => this.loadPullRequests(undefined, true), this.isLoadingMorePrs)
+        ? this.renderLoadMore(() => this.loadPullRequests(true), this.isLoadingMorePrs)
         : ''}
     `;
   }
@@ -2478,7 +2469,7 @@ export class UiGitHubDialog extends UiProviderDialogBase<
       </div>
 
       ${this.hasMoreRuns
-        ? this.renderLoadMore(() => this.loadWorkflowRuns(undefined, true), this.isLoadingMoreRuns)
+        ? this.renderLoadMore(() => this.loadWorkflowRuns(true), this.isLoadingMoreRuns)
         : ''}
     `;
   }
@@ -2571,7 +2562,7 @@ export class UiGitHubDialog extends UiProviderDialogBase<
       </div>
 
       ${this.issuesNextPage !== null
-        ? this.renderLoadMore(() => this.loadIssues(undefined, true), this.isLoadingMoreIssues)
+        ? this.renderLoadMore(() => this.loadIssues(true), this.isLoadingMoreIssues)
         : ''}
     `;
   }
@@ -2704,7 +2695,7 @@ export class UiGitHubDialog extends UiProviderDialogBase<
       </div>
 
       ${this.hasMoreReleases
-        ? this.renderLoadMore(() => this.loadReleases(undefined, true), this.isLoadingMoreReleases)
+        ? this.renderLoadMore(() => this.loadReleases(true), this.isLoadingMoreReleases)
         : ''}
     `;
   }

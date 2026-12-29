@@ -46,10 +46,6 @@ class TestProviderDialog extends UiProviderDialogBase<TestRepo, TestConnection, 
     this.draftText = '';
   }
 
-  protected async getTokenForComments(targetAccountId: string | null): Promise<string | undefined> {
-    return targetAccountId ? `token-${targetAccountId}` : undefined;
-  }
-
   protected getCommentsOutboundHost(): string {
     return 'api.example.com';
   }
@@ -91,7 +87,7 @@ describe('UiProviderDialogBase', () => {
     ]);
   });
 
-  it('aborts runCreateOperation before execute when selectedAccountId changes mid-getToken', async () => {
+  it('skips create onSuccess when selectedAccountId changes mid-execute', async () => {
     const el = await fixture<TestProviderDialog>(
       html`<test-provider-dialog-base .open=${true} .repositoryPath=${'/repo/a'}></test-provider-dialog-base>`,
     );
@@ -100,7 +96,7 @@ describe('UiProviderDialogBase', () => {
     (el as unknown as { detectedRepo: TestRepo | null }).detectedRepo = { name: '/repo/a' };
     (el as unknown as { selectedAccountId: string | null }).selectedAccountId = 'acc-1';
 
-    let executed = false;
+    let executedWith: string | null | undefined;
     let onSuccessCalled = false;
 
     await (
@@ -108,21 +104,17 @@ describe('UiProviderDialogBase', () => {
         runCreateOperation: (cfg: {
           successMessage: string;
           failureMessage: string;
-          getToken: (id: string | null) => Promise<string | undefined>;
-          execute: () => Promise<CommandResult<{ id: number }>>;
+          execute: (repo: TestRepo, accountId: string | null) => Promise<CommandResult<{ id: number }>>;
           onSuccess: () => void;
         }) => Promise<void>;
       }
     ).runCreateOperation({
       successMessage: 'Created',
       failureMessage: 'Failed',
-      getToken: async (id) => {
-        // Simulate account switch while token is being retrieved
+      execute: async (_repo, accountId) => {
+        executedWith = accountId;
+        // Simulate an account switch while the create command is in flight.
         (el as unknown as { selectedAccountId: string | null }).selectedAccountId = 'acc-2';
-        return `tok-${id}`;
-      },
-      execute: async () => {
-        executed = true;
         return { success: true, data: { id: 1 } };
       },
       onSuccess: () => {
@@ -130,8 +122,8 @@ describe('UiProviderDialogBase', () => {
       },
     });
 
-    expect(executed).to.be.false;
-    expect(onSuccessCalled).to.be.false;
+    expect(executedWith, 'the pinned account goes to execute').to.equal('acc-1');
+    expect(onSuccessCalled, 'a result for the old selection is not applied').to.be.false;
   });
 
   it('resets create-* activeTab and provider drafts when repositoryPath changes', async () => {

@@ -40,8 +40,8 @@ const INTRANET_ORIGIN_URL = 'http://git.corp/acme/app.git';
 const INTRANET_BACKUP_URL = 'http://git.corp/acme/backup.git';
 
 const keyring = new Map<string, string>();
-let pushTagToken: string | undefined;
-let deleteRemoteTagToken: string | undefined;
+let pushTagAccount: string | undefined;
+let deleteRemoteTagAccount: string | undefined;
 let pushTagCalled = false;
 
 interface MockOptions {
@@ -76,11 +76,11 @@ function installMock(opts: MockOptions) {
     if (command === 'get_keyring_token') return keyring.get(a!.key as string) ?? null;
     if (command === 'push_tag') {
       pushTagCalled = true;
-      pushTagToken = a?.token as string | undefined;
+      pushTagAccount = a?.accountId as string | undefined;
       return null;
     }
     if (command === 'delete_remote_tag') {
-      deleteRemoteTagToken = a?.token as string | undefined;
+      deleteRemoteTagAccount = a?.accountId as string | undefined;
       return null;
     }
     return null;
@@ -104,8 +104,8 @@ function setupTwoGitHubAccounts() {
 
 describe('git.service - tag push credential scoping', () => {
   beforeEach(() => {
-    pushTagToken = undefined;
-    deleteRemoteTagToken = undefined;
+    pushTagAccount = undefined;
+    deleteRemoteTagAccount = undefined;
     pushTagCalled = false;
   });
 
@@ -125,7 +125,7 @@ describe('git.service - tag push credential scoping', () => {
     await pushTag({ path: REPO, name: 'v1.0.0', remote: 'personal-fork' });
 
     expect(pushTagCalled, 'the push still happens').to.equal(true);
-    expect(pushTagToken, 'the work account must not authenticate a fork push').to.be.undefined;
+    expect(pushTagAccount, 'the work account must not authenticate a fork push').to.be.undefined;
   });
 
   it('still lends the token when the same account owns the push URL', async () => {
@@ -136,7 +136,7 @@ describe('git.service - tag push credential scoping', () => {
 
     await pushTag({ path: REPO, name: 'v1.0.0', remote: 'personal-fork' });
 
-    expect(pushTagToken, 'a fork push still authenticates').to.equal('personal-tok');
+    expect(pushTagAccount, 'a fork push still authenticates').to.equal('gh-personal');
   });
 
   it('keeps the credential when the push URL cannot be read', async () => {
@@ -148,8 +148,8 @@ describe('git.service - tag push credential scoping', () => {
 
     await pushTag({ path: REPO, name: 'v1.0.0', remote: 'origin' });
 
-    expect(pushTagToken, 'a transient remote-list failure must not cost the token').to.equal(
-      'personal-tok',
+    expect(pushTagAccount, 'a transient remote-list failure must not cost the credential').to.equal(
+      'gh-personal',
     );
   });
 
@@ -167,8 +167,8 @@ describe('git.service - tag push credential scoping', () => {
 
     await pushTag({ path: REPO, name: 'v1.0.0', remote: 'origin' });
 
-    expect(pushTagToken, 'an intranet tag push authenticates like the toolbar push').to.equal(
-      'personal-tok',
+    expect(pushTagAccount, 'an intranet tag push authenticates like the toolbar push').to.equal(
+      'gh-personal',
     );
   });
 
@@ -188,7 +188,7 @@ describe('git.service - tag push credential scoping', () => {
     await pushTag({ path: REPO, name: 'v1.0.0', remote: 'backup' });
 
     expect(pushTagCalled, 'the push still happens').to.equal(true);
-    expect(pushTagToken, 'a borrowed token stays off a cleartext transport').to.be.undefined;
+    expect(pushTagAccount, 'a borrowed credential stays off a cleartext transport').to.be.undefined;
   });
 
   it('applies the same two rules to a remote tag delete', async () => {
@@ -196,20 +196,20 @@ describe('git.service - tag push credential scoping', () => {
     installMock({ accountForUrl: (url) => (url === FORK_URL ? personal : work) });
 
     await deleteRemoteTag({ path: REPO, name: 'v1.0.0', remote: 'personal-fork' });
-    expect(deleteRemoteTagToken, 'no borrowed identity on the delete either').to.be.undefined;
+    expect(deleteRemoteTagAccount, 'no borrowed identity on the delete either').to.be.undefined;
 
     installMock({ remotes: 'fail', accountForUrl: () => personal });
     await deleteRemoteTag({ path: REPO, name: 'v1.0.0', remote: 'origin' });
-    expect(deleteRemoteTagToken, 'and the same credential fallback').to.equal('personal-tok');
+    expect(deleteRemoteTagAccount, 'and the same credential fallback').to.equal('gh-personal');
 
-    deleteRemoteTagToken = undefined;
+    deleteRemoteTagAccount = undefined;
     installMock({
       remotes: [{ name: 'origin', url: INTRANET_ORIGIN_URL, pushUrl: null }],
       accountForUrl: () => personal,
     });
     await deleteRemoteTag({ path: REPO, name: 'v1.0.0', remote: 'origin' });
-    expect(deleteRemoteTagToken, 'and the same intranet remote still authenticates').to.equal(
-      'personal-tok',
+    expect(deleteRemoteTagAccount, 'and the same intranet remote still authenticates').to.equal(
+      'gh-personal',
     );
   });
 });

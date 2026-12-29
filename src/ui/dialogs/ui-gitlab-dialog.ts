@@ -777,13 +777,11 @@ color: var(--text);
         accountInstanceUrl || this.detectedRepo?.instanceUrl || this.instanceUrlInput
       ) === this.normalizeInstanceUrl(instanceUrl);
     // When checking a detected repository whose host differs from the selected
-    // account's configured instance, do not send that account's token to the
-    // foreign host.
-    const token = matchesAccountInstance
-      ? await this.getSelectedAccountToken(instanceUrl)
-      : null;
+    // account's configured instance, do not send that account's credential to
+    // the foreign host.
+    const courierAccountId = matchesAccountInstance ? this.selectedAccountId : null;
     if (!isCurrent()) return;
-    const result = await gitService.checkGitLabConnectionWithToken(instanceUrl, token);
+    const result = await gitService.checkGitLabConnectionWithToken(instanceUrl, null, courierAccountId);
     if (!isCurrent()) return;
     if (result.success && result.data) {
       this.connectionStatus = {
@@ -814,38 +812,30 @@ color: var(--text);
   }
 
   /**
-   * Get the token for the currently selected account, refreshing an expiring
-   * OAuth access token first (GitLab OAuth access tokens last ~2h, so without
-   * this a signed-in account reads as disconnected on the next open). Personal
-   * access tokens have no OAuth bundle and are returned unchanged.
+   * The selected account, when its configured instance serves `instanceUrl`.
+   *
+   * A GitLab credential is pinned to the instance it was minted on: a detected
+   * repo on a DIFFERENT instance must not send the account's credential to a
+   * foreign host (and must not redirect a refresh grant there either). The
+   * backend resolves the account at the point of use; this is the renderer's
+   * half of the guard.
    */
-  private async getSelectedAccountToken(
-    targetInstanceUrl = this.detectedRepo?.instanceUrl,
-    targetAccountId: string | null = this.selectedAccountId,
-  ): Promise<string | null> {
-    if (!targetAccountId) return null;
-    // Refresh against the instance the account was created on — a detected repo
-    // on a DIFFERENT instance must not redirect the refresh grant.
+  private accountServingInstance(
+    accountId: string | null,
+    instanceUrl: string | undefined,
+  ): string | null {
+    if (!accountId) return null;
     const account =
-      getAccountById(targetAccountId) ??
-      this.accounts.find((a) => a.id === targetAccountId);
-    const instanceUrl =
-      account?.config.type === 'gitlab' ? account.config.instanceUrl : this.instanceUrlInput;
+      getAccountById(accountId) ?? this.accounts.find((a) => a.id === accountId);
     if (
-      targetInstanceUrl &&
       account?.config.type === 'gitlab' &&
       account.config.instanceUrl &&
       this.normalizeInstanceUrl(account.config.instanceUrl) !==
-        this.normalizeInstanceUrl(targetInstanceUrl)
+        this.normalizeInstanceUrl(instanceUrl ?? '')
     ) {
       return null;
     }
-    return credentialService.getFreshAccountToken(
-      'gitlab',
-      targetAccountId,
-      'gitlab',
-      instanceUrl || undefined
-    );
+    return accountId;
   }
 
   /**
@@ -1011,13 +1001,14 @@ color: var(--text);
     this.error = null;
 
     try {
-      const token = await this.getSelectedAccountToken();
+      const accountId = this.accountServingInstance(targetAccountId, targetDetectedRepo.instanceUrl);
       const result = await gitService.listGitLabMergeRequests(
         targetDetectedRepo.instanceUrl,
         targetDetectedRepo.projectPath,
         this.mrFilter === 'all' ? undefined : this.mrFilter,
         GITLAB_LIST_PAGE_SIZE,
-        token
+        undefined,
+        accountId
       );
       if (
         this.repositoryPath !== targetRepoPath ||
@@ -1060,25 +1051,16 @@ color: var(--text);
     return repo.instanceUrl || 'https://gitlab.com';
   }
 
-  protected async getTokenForComments(
-    targetAccountId: string | null,
-  ): Promise<string | null | undefined> {
-    return this.getSelectedAccountToken(
-      this.detectedRepo?.instanceUrl,
-      targetAccountId,
-    );
-  }
-
   protected fetchPrComments(
     repo: DetectedGitLabRepo,
     mrIid: number,
-    token: string | null | undefined,
+    accountId: string | null,
   ) {
     return invokeCommand<PrReviewComment[]>('get_gitlab_mr_comments', {
       instanceUrl: repo.instanceUrl,
       projectPath: repo.projectPath,
       mrIid,
-      token,
+      accountId: this.accountServingInstance(accountId, repo.instanceUrl),
     });
   }
 
@@ -1089,7 +1071,7 @@ color: var(--text);
     filePath: string | undefined,
     line: number | undefined,
     _commitId: string | undefined,
-    token: string | null | undefined,
+    accountId: string | null,
   ) {
     const body = filePath ? `[${filePath}${line ? `:${line}` : ''}] ${rawBody}` : rawBody;
     return invokeCommand<PrReviewComment>('add_gitlab_mr_comment', {
@@ -1097,7 +1079,7 @@ color: var(--text);
       projectPath: repo.projectPath,
       mrIid,
       body,
-      token,
+      accountId: this.accountServingInstance(accountId, repo.instanceUrl),
     });
   }
 
@@ -1109,14 +1091,15 @@ color: var(--text);
     const targetAccountId = this.selectedAccountId;
 
     try {
-      const token = await this.getSelectedAccountToken();
+      const accountId = this.accountServingInstance(targetAccountId, targetDetectedRepo.instanceUrl);
       const result = await gitService.listGitLabIssues(
         targetDetectedRepo.instanceUrl,
         targetDetectedRepo.projectPath,
         this.issueFilter === 'all' ? undefined : this.issueFilter,
         undefined, // labels
         GITLAB_LIST_PAGE_SIZE,
-        token
+        undefined,
+        accountId
       );
       if (
         this.repositoryPath !== targetRepoPath ||
@@ -1151,13 +1134,14 @@ color: var(--text);
     const targetAccountId = this.selectedAccountId;
 
     try {
-      const token = await this.getSelectedAccountToken();
+      const accountId = this.accountServingInstance(targetAccountId, targetDetectedRepo.instanceUrl);
       const result = await gitService.listGitLabPipelines(
         targetDetectedRepo.instanceUrl,
         targetDetectedRepo.projectPath,
         undefined, // status
         GITLAB_PIPELINE_PAGE_SIZE,
-        token
+        undefined,
+        accountId
       );
       if (
         this.repositoryPath !== targetRepoPath ||
@@ -1192,11 +1176,12 @@ color: var(--text);
     const targetAccountId = this.selectedAccountId;
 
     try {
-      const token = await this.getSelectedAccountToken();
+      const accountId = this.accountServingInstance(targetAccountId, targetDetectedRepo.instanceUrl);
       const result = await gitService.getGitLabLabels(
         targetDetectedRepo.instanceUrl,
         targetDetectedRepo.projectPath,
-        token
+        undefined,
+        accountId
       );
       if (
         this.repositoryPath !== targetRepoPath ||
@@ -1726,13 +1711,14 @@ color: var(--text);
     await this.runCreateOperation({
       successMessage: msg('Merge request created successfully'),
       failureMessage: msg('Failed to create merge request'),
-      getToken: (targetAccountId) =>
-        this.getSelectedAccountToken(
-          this.detectedRepo?.instanceUrl,
-          targetAccountId,
+      execute: (repo, accountId) =>
+        gitService.createGitLabMergeRequest(
+          repo.instanceUrl,
+          repo.projectPath,
+          input,
+          undefined,
+          this.accountServingInstance(accountId, repo.instanceUrl),
         ),
-      execute: (repo, token) =>
-        gitService.createGitLabMergeRequest(repo.instanceUrl, repo.projectPath, input, token),
       onSuccess: async () => {
         this.createMrTitle = '';
         this.createMrDescription = '';
@@ -1757,13 +1743,14 @@ color: var(--text);
     await this.runCreateOperation({
       successMessage: msg('Issue created successfully'),
       failureMessage: msg('Failed to create issue'),
-      getToken: (targetAccountId) =>
-        this.getSelectedAccountToken(
-          this.detectedRepo?.instanceUrl,
-          targetAccountId,
+      execute: (repo, accountId) =>
+        gitService.createGitLabIssue(
+          repo.instanceUrl,
+          repo.projectPath,
+          input,
+          undefined,
+          this.accountServingInstance(accountId, repo.instanceUrl),
         ),
-      execute: (repo, token) =>
-        gitService.createGitLabIssue(repo.instanceUrl, repo.projectPath, input, token),
       onSuccess: async () => {
         this.createIssueTitle = '';
         this.createIssueDescription = '';

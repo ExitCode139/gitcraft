@@ -29,7 +29,6 @@ import {
 import type { CommandResult } from '../../types/api.types.ts';
 import { unifiedProfileStore, getAccountsByType } from '../../stores/unified-profile.store.ts';
 import { settingsStore } from '../../stores/settings.store.ts';
-import { getFreshTokenForAccount } from '../../services/credential.service.ts';
 import type { IntegrationAccount } from '../../types/unified-profile.types.ts';
 import { INTEGRATION_TYPE_NAMES } from '../../types/unified-profile.types.ts';
 import './ui-account-selector.ts';
@@ -401,18 +400,7 @@ export class UiAccountRepoPicker extends LitElement {
     this.failedAppendPage = null;
 
     try {
-      const token = await this.resolveToken(account);
-      if (sequence !== this.loadSequence) return;
-      if (!token && account.integrationType !== 'github') {
-        // No stored credential at all — the account exists but was never
-        // connected, or its token was removed. GitHub is the exception: a
-        // configured GitHub App mints an installation token in the backend,
-        // so that call is worth making with no token in hand.
-        this.failWith('no-credential', '');
-        return;
-      }
-
-      const result = await this.fetchPage(account, token, page);
+      const result = await this.fetchPage(account, page);
       if (sequence !== this.loadSequence) return;
 
       if (!result) return; // fetchPage already reported a misconfiguration.
@@ -472,28 +460,20 @@ export class UiAccountRepoPicker extends LitElement {
   }
 
   /**
-   * The account's stored token, refreshing an expiring OAuth one first — the
-   * same resolution the provider dialogs use, so a picker load never fails for
-   * a credential the rest of the app would have renewed. Shared with the clone
-   * that follows a selection, so the repository is listed and cloned with one
-   * and the same credential.
-   */
-  private resolveToken(account: IntegrationAccount): Promise<string | null> {
-    return getFreshTokenForAccount(account);
-  }
-
-  /**
    * Issue the provider's listing call. Returns null (having set an error) when
    * the account is missing the detail its provider needs.
+   *
+   * No credential is read up front: the backend resolves the account at the
+   * point of use, and a genuinely missing credential surfaces as the
+   * `token not configured` error below (or the 401/AUTH_REQUIRED path).
    */
   private async fetchPage(
     account: IntegrationAccount,
-    token: string | null,
     page: number,
   ): Promise<CommandResult<ProviderRepositoryPage> | null> {
     switch (account.integrationType) {
       case 'github':
-        return listGitHubRepositories(REPO_PICKER_PAGE_SIZE, page, token);
+        return listGitHubRepositories(REPO_PICKER_PAGE_SIZE, page, undefined, account.id);
       case 'gitlab': {
         const instanceUrl =
           account.config.type === 'gitlab' ? account.config.instanceUrl : '';
@@ -501,14 +481,14 @@ export class UiAccountRepoPicker extends LitElement {
           this.failWith('misconfigured', msg('This GitLab account has no instance URL.'));
           return null;
         }
-        return listGitLabProjects(instanceUrl, REPO_PICKER_PAGE_SIZE, page, token);
+        return listGitLabProjects(instanceUrl, REPO_PICKER_PAGE_SIZE, page, undefined, account.id);
       }
       case 'bitbucket': {
         const workspace =
           account.config.type === 'bitbucket' ? account.config.workspace : '';
         // An empty workspace is legitimate: the API then lists every workspace
         // the account belongs to.
-        return listBitbucketRepositories(workspace || null, REPO_PICKER_PAGE_SIZE, page, token);
+        return listBitbucketRepositories(workspace || null, REPO_PICKER_PAGE_SIZE, page, undefined, account.id);
       }
       case 'azure-devops': {
         const organization =
@@ -524,7 +504,7 @@ export class UiAccountRepoPicker extends LitElement {
         // HTTP response with no server-side paging or sorting, so omit perPage
         // to receive the full sorted list at once rather than re-downloading
         // the entire organization 30 items at a time.
-        return listAdoRepositories(organization, undefined, page, token);
+        return listAdoRepositories(organization, undefined, page, undefined, account.id);
       }
       default:
         this.failWith('misconfigured', msg('This account type cannot list repositories.'));

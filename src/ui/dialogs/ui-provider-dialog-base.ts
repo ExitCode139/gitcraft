@@ -360,10 +360,9 @@ export interface PrReviewComment {
 export interface CreateOperationConfig<TDetectedRepo, TResult> {
   successMessage: string;
   failureMessage: string;
-  getToken: (targetAccountId: string | null) => Promise<string | null | undefined>;
   execute: (
     repo: TDetectedRepo,
-    token: string | null | undefined,
+    accountId: string | null,
   ) => Promise<CommandResult<TResult>>;
   onSuccess: (result: TResult) => Promise<void> | void;
 }
@@ -448,11 +447,6 @@ export abstract class UiProviderDialogBase<
   /** Clear provider-specific repo-scoped drafts, lists, pagination flags, and request IDs. */
   protected abstract resetProviderRepoScopedState(): void;
 
-  /** Retrieve the active token for the selected account. */
-  protected abstract getTokenForComments(
-    targetAccountId: string | null,
-  ): Promise<string | null | undefined>;
-
   /** Outbound host to check before loading/posting review comments. */
   protected abstract getCommentsOutboundHost(repo: TDetectedRepo): string;
 
@@ -460,7 +454,7 @@ export abstract class UiProviderDialogBase<
   protected abstract fetchPrComments(
     repo: TDetectedRepo,
     prNumber: number,
-    token: string | null | undefined,
+    accountId: string | null,
   ): Promise<CommandResult<PrReviewComment[]>>;
 
   /** Post a review comment on a PR/MR. */
@@ -471,7 +465,7 @@ export abstract class UiProviderDialogBase<
     path: string | undefined,
     line: number | undefined,
     commitId: string | undefined,
-    token: string | null | undefined,
+    accountId: string | null,
   ): Promise<CommandResult<PrReviewComment>>;
 
   /** Whether the dialog is currently connected for the detected repository. */
@@ -885,19 +879,9 @@ export abstract class UiProviderDialogBase<
     this.error = null;
 
     try {
-      const token = await config.getToken(targetAccountId);
-      if (
-        !this.isCurrentRepoAndAccount(
-          targetRepoPath,
-          repoGen,
-          targetDetectedRepo,
-          targetAccountId,
-        )
-      ) {
-        return;
-      }
-
-      const result = await config.execute(targetDetectedRepo, token);
+      // The backend resolves the account at the point of use; the base already
+      // pins the selection and re-checks it around every await.
+      const result = await config.execute(targetDetectedRepo, targetAccountId);
 
       if (result.success && result.data) {
         showToast(config.successMessage, 'success');
@@ -996,17 +980,7 @@ export abstract class UiProviderDialogBase<
         return;
       }
 
-      const token = await this.getTokenForComments(targetAccountId);
-      if (
-        this.repositoryPath !== targetRepoPath ||
-        this.repoGeneration !== repoGen ||
-        this.commentLoadGeneration !== loadGen ||
-        this.selectedAccountId !== targetAccountId
-      ) {
-        return;
-      }
-
-      const result = await this.fetchPrComments(targetDetectedRepo, prNumber, token);
+      const result = await this.fetchPrComments(targetDetectedRepo, prNumber, targetAccountId);
       if (
         this.repositoryPath !== targetRepoPath ||
         this.repoGeneration !== repoGen ||
@@ -1082,16 +1056,6 @@ export abstract class UiProviderDialogBase<
         return;
       }
 
-      const token = await this.getTokenForComments(targetAccountId);
-      if (
-        this.repositoryPath !== targetRepoPath ||
-        this.repoGeneration !== repoGen ||
-        this.commentPostGeneration !== postGen ||
-        this.selectedAccountId !== targetAccountId
-      ) {
-        return;
-      }
-
       const result = await this.postPrComment(
         targetDetectedRepo,
         prNumber,
@@ -1099,7 +1063,7 @@ export abstract class UiProviderDialogBase<
         path,
         line,
         commitId,
-        token,
+        targetAccountId,
       );
 
       if (result.success) {

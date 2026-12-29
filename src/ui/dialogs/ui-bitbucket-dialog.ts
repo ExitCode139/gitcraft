@@ -473,7 +473,6 @@ color: var(--text);
   // OAuth state
   @state() private authMethod: 'oauth' | 'app-password' = 'oauth';
   @state() private oauthState: OAuthFlowState = { status: 'idle' };
-  @state() private oauthToken: string | null = null;
 
   private oauthCompleteHandler?: EventListener;
   private oauthStateUnsubscribe?: () => void;
@@ -616,15 +615,6 @@ color: var(--text);
       }
 
       if (!this.isAddingAccount) {
-        // Load OAuth token for selected account
-        if (this.selectedAccountId) {
-          const token = await this.getSelectedAccountToken();
-          if (generation !== this.loadGeneration) return;
-          if (token) {
-            this.oauthToken = token;
-          }
-        }
-
         await this.checkConnection();
         if (generation !== this.loadGeneration) return;
       }
@@ -653,20 +643,14 @@ color: var(--text);
     const isCurrent = () =>
       generation === this.loadGeneration &&
       this.selectedAccountId === accountId;
-    // Verify the caller's token when it supplied one (e.g. a just-entered app
-    // password that isn't persisted yet); otherwise re-read the selected
-    // account's credential, refreshing an expiring OAuth token first.
-    const token = providedToken ?? await this.getActiveToken();
-    if (!isCurrent()) return;
 
-    if (token) {
-      // Use OAuth token to check connection
-      const result = await gitService.checkBitbucketConnectionWithToken(token);
+    if (providedToken) {
+      // INPUT leg: a just-entered app password that isn't persisted yet.
+      const result = await gitService.checkBitbucketConnectionWithToken(providedToken);
       if (!isCurrent()) return;
       if (result.success && result.data?.connected) {
         this.connectionStatus = result.data;
         this.syncSharedConnectionStatus(result.data.connected);
-        this.oauthToken = token;
 
         // Update cached user in global account if connected
         if (this.selectedAccountId && result.data.user) {
@@ -677,8 +661,33 @@ color: var(--text);
             avatarUrl: result.data.user.avatarUrl ?? null,
           });
         }
-      } else if (await this.tryMigrateLegacyAppPassword(token)) {
+      } else if (await this.tryMigrateLegacyAppPassword(providedToken)) {
         // Migration succeeded — connection state was set inside the helper.
+      } else {
+        if (!isCurrent()) return;
+        // Failed check must mark the account as disconnected so dependent UI
+        // surfaces (toolbar, selector dot) don't keep a stale connected state.
+        this.connectionStatus = { connected: false, user: null };
+        this.syncSharedConnectionStatus(false);
+      }
+    } else if (accountId) {
+      // Courier leg: the backend resolves (and refreshes) the account's
+      // credential at the point of use.
+      const result = await gitService.checkBitbucketConnectionWithToken(null, accountId);
+      if (!isCurrent()) return;
+      if (result.success && result.data?.connected) {
+        this.connectionStatus = result.data;
+        this.syncSharedConnectionStatus(result.data.connected);
+
+        // Update cached user in global account if connected
+        if (this.selectedAccountId && result.data.user) {
+          await unifiedProfileService.updateGlobalAccountCachedUser(this.selectedAccountId, {
+            username: result.data.user.username,
+            displayName: result.data.user.displayName ?? null,
+            email: null,
+            avatarUrl: result.data.user.avatarUrl ?? null,
+          });
+        }
       } else {
         if (!isCurrent()) return;
         // Failed check must mark the account as disconnected so dependent UI
@@ -739,7 +748,6 @@ color: var(--text);
     ) {
       return true;
     }
-    this.oauthToken = prefixed;
     this.connectionStatus = retry.data;
     this.syncSharedConnectionStatus(true);
 
@@ -755,47 +763,6 @@ color: var(--text);
     return true;
   }
 
-  /**
-   * Get the token for the currently selected account, refreshing an expiring
-   * OAuth access token first (Bitbucket OAuth access tokens last ~2h, so
-   * without this a signed-in account reads as disconnected on the next open).
-   * App-password credentials (`bbapp:` prefixed) have no OAuth bundle and are
-   * returned unchanged.
-   */
-  private async getSelectedAccountToken(): Promise<string | null> {
-    if (this.selectedAccountId) {
-      return credentialService.getFreshAccountToken(
-        'bitbucket',
-        this.selectedAccountId,
-        'bitbucket'
-      );
-    }
-    return null;
-  }
-
-  /**
-   * Token for an API call: the selected account's credential, re-read (and
-   * refreshed when near expiry) on every call so a long-open dialog never keeps
-   * using a token that expired while it was open. Falls back to the token this
-   * session's sign-in captured when no account-backed credential exists yet.
-   */
-  private async getActiveToken(expectedAccountId = this.selectedAccountId): Promise<string | null> {
-    if (expectedAccountId) {
-      const token = await credentialService.getFreshAccountToken(
-        'bitbucket',
-        expectedAccountId,
-        'bitbucket'
-      );
-      if (this.selectedAccountId !== expectedAccountId) return null;
-      if (token) {
-        this.oauthToken = token;
-        return token;
-      }
-      return this.oauthToken;
-    }
-    return this.oauthToken;
-  }
-
   private normalizeWorkspace(workspace?: string | null): string {
     return (workspace ?? '').trim().toLowerCase();
   }
@@ -808,7 +775,6 @@ color: var(--text);
     // The user explicitly selected an existing account — re-enable the
     // subscription's auto-apply branch.
     this.beginAccountSwitch(account.id);
-    this.oauthToken = null;
     this.usernameInput = '';
     this.appPasswordInput = '';
 
@@ -823,9 +789,6 @@ color: var(--text);
     // Clear selection so the next save creates a new account instead of
     // overwriting the previously-selected account's credentials.
     this.beginAddAccount();
-    // Clear any token from the previously-selected account so a verification of
-    // the new account can't succeed against the old identity's credentials.
-    this.oauthToken = null;
     this.usernameInput = '';
     this.appPasswordInput = '';
   }
@@ -890,7 +853,6 @@ color: var(--text);
               if (this.selectedAccountId !== nextAccountId) {
                 this.selectedAccountId = nextAccountId;
                 this.connectionStatus = null;
-                this.oauthToken = null;
                 accountChanged = true;
               }
             }
@@ -942,13 +904,14 @@ color: var(--text);
     this.error = null;
 
     try {
-      const token = await this.getActiveToken(targetAccountId);
+      const accountId = targetAccountId;
       const result = await gitService.listBitbucketPullRequests(
         targetDetectedRepo.workspace,
         targetDetectedRepo.repoSlug,
         this.prFilter,
         BITBUCKET_LIST_PAGE_SIZE,
-        token
+        undefined,
+        accountId
       );
       if (
         this.repositoryPath !== targetRepoPath ||
@@ -987,22 +950,16 @@ color: var(--text);
     return 'api.bitbucket.org';
   }
 
-  protected async getTokenForComments(
-    targetAccountId: string | null,
-  ): Promise<string | null | undefined> {
-    return this.getActiveToken(targetAccountId);
-  }
-
   protected fetchPrComments(
     detectedRepo: DetectedBitbucketRepo,
     prId: number,
-    token: string | null | undefined,
+    accountId: string | null,
   ) {
     return invokeCommand<PrReviewComment[]>('get_bitbucket_pr_comments', {
       workspace: detectedRepo.workspace,
       repoSlug: detectedRepo.repoSlug,
       prId,
-      token,
+      accountId,
     });
   }
 
@@ -1013,7 +970,7 @@ color: var(--text);
     filePath: string | undefined,
     line: number | undefined,
     _commitId: string | undefined,
-    token: string | null | undefined,
+    accountId: string | null,
   ) {
     return invokeCommand<PrReviewComment>('add_bitbucket_pr_comment', {
       workspace: detectedRepo.workspace,
@@ -1022,7 +979,7 @@ color: var(--text);
       content: body,
       filePath,
       line,
-      token,
+      accountId,
     });
   }
 
@@ -1034,13 +991,14 @@ color: var(--text);
     const targetAccountId = this.selectedAccountId;
 
     try {
-      const token = await this.getActiveToken(targetAccountId);
+      const accountId = targetAccountId;
       const result = await gitService.listBitbucketIssues(
         targetDetectedRepo.workspace,
         targetDetectedRepo.repoSlug,
         undefined,
         BITBUCKET_LIST_PAGE_SIZE,
-        token
+        undefined,
+        accountId
       );
       if (
         this.repositoryPath !== targetRepoPath ||
@@ -1077,12 +1035,13 @@ color: var(--text);
     const targetAccountId = this.selectedAccountId;
 
     try {
-      const token = await this.getActiveToken(targetAccountId);
+      const accountId = targetAccountId;
       const result = await gitService.listBitbucketPipelines(
         targetDetectedRepo.workspace,
         targetDetectedRepo.repoSlug,
         BITBUCKET_PIPELINE_PAGE_SIZE,
-        token
+        undefined,
+        accountId
       );
       if (
         this.repositoryPath !== targetRepoPath ||
@@ -1222,7 +1181,6 @@ color: var(--text);
           this.appPasswordInput = '';
         }
         if (generation !== this.loadGeneration || this.selectedAccountId !== connectedAccountId) return;
-        this.oauthToken = appPasswordCredential;
         this.connectionStatus = verifyResult.data;
         if (this.repositoryPath && !this.detectedRepo) {
           await this.detectRepo(false, false);
@@ -1261,7 +1219,6 @@ color: var(--text);
         await gitService.deleteBitbucketCredentials();
       },
       () => {
-        this.oauthToken = null;
         this.pullRequests = [];
         this.issues = [];
         this.pipelines = [];
@@ -1287,7 +1244,6 @@ color: var(--text);
         return this.accounts;
       },
       onDeleted: async (nextAccountId) => {
-        this.oauthToken = null;
         this.pullRequests = [];
         this.issues = [];
         this.pipelines = [];
@@ -1479,9 +1435,8 @@ color: var(--text);
       }
       if (!applyOAuthResultToSelection) {
         // The user moved on to a different account mid-flow: the token is saved
-        // on the account the flow targeted, but the dialog's visible state (and
-        // `oauthToken`, which drives API calls) must keep describing the account
-        // they are looking at now.
+        // on the account the flow targeted, but the dialog's visible state must
+        // keep describing the account they are looking at now.
         this.oauthState = { status: 'idle' };
         showToast(
           user?.username ? msg(str`Connected Bitbucket account @${user.username}`) : msg('Connected Bitbucket account'),
@@ -1493,8 +1448,8 @@ color: var(--text);
       // Force UI update
       this.requestUpdate();
 
-      // Store token in state for API calls
-      this.oauthToken = tokens.accessToken;
+      // The token itself is no longer held in the renderer: the backend
+      // resolves the account's credential at the point of use.
       this.connectionStatus = verifyResult.data;
       this.oauthState = { status: 'idle' };
 
@@ -1574,13 +1529,13 @@ color: var(--text);
     await this.runCreateOperation({
       successMessage: msg('Pull request created successfully'),
       failureMessage: msg('Failed to create pull request'),
-      getToken: (targetAccountId) => this.getActiveToken(targetAccountId),
-      execute: (repo, token) =>
+      execute: (repo, accountId) =>
         gitService.createBitbucketPullRequest(
           repo.workspace,
           repo.repoSlug,
           input,
-          token,
+          undefined,
+          accountId,
         ),
       onSuccess: async () => {
         this.createPrTitle = '';
@@ -1605,13 +1560,13 @@ color: var(--text);
     await this.runCreateOperation({
       successMessage: msg('Issue created successfully'),
       failureMessage: msg('Failed to create issue'),
-      getToken: (targetAccountId) => this.getActiveToken(targetAccountId),
-      execute: (repo, token) =>
+      execute: (repo, accountId) =>
         gitService.createBitbucketIssue(
           repo.workspace,
           repo.repoSlug,
           input,
-          token,
+          undefined,
+          accountId,
         ),
       onSuccess: async () => {
         this.createIssueTitle = '';

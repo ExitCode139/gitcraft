@@ -25,6 +25,7 @@ import type { UiContextMenu } from '../../common/ui-context-menu.ts';
 import '../ui-branch-list.ts';
 import { resetRefOpLocks } from '../../../utils/ref-lock.ts';
 import { invalidateProviderDetection } from '../../../services/pull-request.service.ts';
+import { unifiedProfileStore } from '../../../stores/unified-profile.store.ts';
 import type { Branch, RestackPlan, Stack } from '../../../types/git.types.ts';
 
 const REPO_PATH = '/test/repo';
@@ -373,17 +374,30 @@ describe('ui-branch-list stacks', () => {
       draft: false, mergeable: null, htmlUrl: `https://gh/pr/${number}`,
     });
     let confirmText = '';
+    /** A connected GitHub account, as the unified profile store holds it. */
+    const makeGitHubAccount = (): Record<string, unknown> => ({
+      id: 'gh-1',
+      name: 'GitHub',
+      integrationType: 'github',
+      config: { type: 'pat' },
+      color: null,
+      cachedUser: null,
+      urlPatterns: [],
+      isDefault: true,
+    });
     const github = (overrides: Record<string, unknown> = {}) => {
       confirmText = '';
       mocks({
         get_branches: PUSHED,
         detect_github_repo: { owner: 'octo', repo: 'gitcraft', remoteName: 'origin' },
-        get_keyring_token: 'tok',
         list_pull_requests: [ghPr(11, 'feat-a', 'main')],
         create_pull_request: ghPr(12, 'feat-b', 'feat-a'),
         get_pull_request: { body: '' },
         ...overrides,
       });
+      // The sync names the connected account; the backend resolves the
+      // credential at the point of use.
+      unifiedProfileStore.getState().setAccounts([makeGitHubAccount()] as never);
       const inner = mockInvoke;
       mockInvoke = async (command: string, args?: unknown) => {
         if (command === 'plugin:dialog|message') confirmText = JSON.stringify(args);
@@ -403,7 +417,10 @@ describe('ui-branch-list stacks', () => {
       return el;
     };
 
-    beforeEach(() => invalidateProviderDetection());
+    beforeEach(() => {
+      invalidateProviderDetection();
+      unifiedProfileStore.getState().reset();
+    });
 
     it('offers Sync PRs only when a hosting provider is detected', async () => {
       github();
@@ -432,8 +449,11 @@ describe('ui-branch-list stacks', () => {
       expect(changed).to.be.true;
     });
 
-    it('asks for an account when there is no token', async () => {
-      github({ get_keyring_token: null });
+    it('asks for an account when none is connected', async () => {
+      github();
+      // No keyring probe anymore: the sync asks the store for a connected
+      // account, and an empty store is the "not connected" answer.
+      unifiedProfileStore.getState().setAccounts([]);
       const el = await createReady();
       syncBtn(el)!.click();
       await waitForToast();

@@ -17,7 +17,7 @@ import type { RefFilter } from './ref-filter.ts';
 import { settingsStore } from '../../stores/settings.store.ts';
 import {
   detectPullRequestProvider,
-  getProviderToken,
+  getProviderAccount,
   invalidateProviderDetection,
   type PullRequestProviderTarget,
 } from '../../services/pull-request.service.ts';
@@ -2299,12 +2299,12 @@ export class UiBranchList extends LitElement {
     const noun = target.itemNoun;
     this.stackPrSyncing = true;
     try {
-      const token = await getProviderToken(target);
-      if (!token) {
+      const account = await getProviderAccount(target);
+      if (!account) {
         showToast(msg(str`Connect a ${target.providerName} account to sync ${target.itemNounPlural}`), 'error');
         return;
       }
-      const plan = await planStackPullRequests(stack, this.localBranchesByName, target, token);
+      const plan = await planStackPullRequests(stack, this.localBranchesByName, target, account.accountId);
       if (!plan.success || !plan.data) {
         showToast(msg(str`Could not read ${target.itemNounPlural} from ${target.providerName}: ${plan.error?.message ?? msg('Unknown error')}`), 'error');
         return;
@@ -2329,7 +2329,7 @@ export class UiBranchList extends LitElement {
       );
       if (!confirmed) return;
 
-      const outcomes = await syncStackPullRequests(repoPath, stack, this.localBranchesByName, steps, target, token);
+      const outcomes = await syncStackPullRequests(repoPath, stack, this.localBranchesByName, steps, target, account.accountId);
       const summary = summarizeStackSync(outcomes, noun);
       showToast(summary.message, summary.ok ? 'success' : 'error');
       // The request list refreshes on the app's repository refresh.

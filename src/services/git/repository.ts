@@ -38,7 +38,7 @@ import type {
 import {
   blockedResult,
   checkNetworkPermission,
-  getCloneToken,
+  getCloneAccount,
   surfaceBackendRefusal,
 } from "./shared.ts";
 
@@ -59,11 +59,11 @@ export interface CloneRepositoryOptions {
    * Reports whether the user has cancelled the clone in the meantime.
    *
    * Everything before the `clone_repository` invoke is asynchronous — the
-   * network gate can await a native confirm, and the token lookup a keyring
-   * round trip — while the dialog already shows "Cancel Clone". A cancel
-   * pressed in that window sets the backend's cancellation flag, but the
-   * backend RESETS that flag when the clone starts (a stale cancellation must
-   * not kill the next clone), so the clone it was meant to stop ran to
+   * network gate can await a native confirm, and the account lookup below
+   * resolves asynchronously — while the dialog already shows "Cancel Clone".
+   * A cancel pressed in that window sets the backend's cancellation flag, but
+   * the backend RESETS that flag when the clone starts (a stale cancellation
+   * must not kill the next clone), so the clone it was meant to stop ran to
    * completion with the dialog locked on "Cancelling…". Checked immediately
    * before the invoke so a cancel that has already landed stops the clone
    * from ever starting.
@@ -71,9 +71,10 @@ export interface CloneRepositoryOptions {
   isCancelled?: () => boolean;
   /**
    * The connected account the clone URL was picked from (the clone dialog's
-   * account picker). Its token is attached ahead of the host-based lookup, so
-   * the clone runs as the identity the repository was listed under rather
-   * than as the host's default account. Ignored when `args.token` is set.
+   * account picker). Its id is attached ahead of the host-based lookup, so the
+   * clone runs as the identity the repository was listed under rather than as
+   * the host's default account; the backend resolves the credential at the
+   * point of use. Ignored when `args.accountId` is already set.
    */
   account?: IntegrationAccount | null;
 }
@@ -96,12 +97,13 @@ export async function cloneRepository(
     return blockedResult();
   }
 
-  // No token supplied: use the account the URL was picked from, else fall
-  // back to the one stored for the account that owns this URL's host.
-  if (args && !args.token) {
-    const token = await getCloneToken(args.url, options?.account);
-    if (token) {
-      args.token = token;
+  // No account supplied: use the account the URL was picked from, else fall
+  // back to the one stored for the account that owns this URL's host. The
+  // backend resolves the credential at the point of use.
+  if (args && !args.accountId) {
+    const account = await getCloneAccount(args.url, options?.account);
+    if (account) {
+      args.accountId = account.accountId;
     }
   }
   // Apply the same network timeout fetch/pull/push use. Without it a clone

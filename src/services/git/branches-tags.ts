@@ -53,10 +53,11 @@ import type {
 import {
   blockedResult,
   checkNetworkPermission,
-  getPushUrlToken,
-  getRepoToken,
+  getPushUrlAccount,
+  getRepoAccount,
   resolveRemotePushUrl,
   surfaceBackendRefusal,
+  type ResolvedAccount,
 } from "./shared.ts";
 
 /**
@@ -106,15 +107,20 @@ export async function deleteRemoteBranch(
     return blockedResult();
   }
 
-  if (!args.token) {
-    let token: string | undefined;
+  // The backend resolves the account's credential at the point of use; name
+  // the account instead of reading the token back into the renderer.
+  if (!args.accountId) {
+    let account: ResolvedAccount | null;
     if (args.remote && pushUrl) {
-      token = await getPushUrlToken(args.path, args.remote, pushUrl);
+      account = await getPushUrlAccount(args.path, args.remote, pushUrl);
     } else {
-      token = await getRepoToken(args.path, args.remote);
+      // No push URL to scope against — `get_remotes` failed, or the remote is
+      // not in the list. Dropping the account here would fail the push with
+      // "No valid credentials found"; fall back to the remote-scoped lookup.
+      account = await getRepoAccount(args.path, args.remote);
     }
-    if (token) {
-      args = { ...args, token };
+    if (account) {
+      args = { ...args, accountId: account.accountId };
     }
   }
 
@@ -505,23 +511,23 @@ export async function pushTag(
     return blockedResult();
   }
 
-  // push_tag takes a token and feeds it to the same credentials helper `push`
-  // uses, but nothing ever supplied one — so on a token-authenticated HTTPS
-  // remote the toolbar Push worked and "Push tag" failed with "No valid
-  // credentials found".
-  if (!args.token) {
-    let token: string | undefined;
+  // push_tag feeds the same backend credential resolution as `push` uses, so
+  // name the account instead of reading a token back into the renderer —
+  // otherwise a token-authenticated HTTPS remote fails the tag push with
+  // "No valid credentials found" while the toolbar Push worked.
+  if (!args.accountId) {
+    let account: ResolvedAccount | null;
     if (args.remote && pushUrl) {
-      token = await getPushUrlToken(args.path, args.remote, pushUrl);
+      account = await getPushUrlAccount(args.path, args.remote, pushUrl);
     } else {
       // No push URL to scope against — `get_remotes` failed, or the remote is
-      // not in the list. Dropping the credential here would fail the push with
+      // not in the list. Dropping the account here would fail the push with
       // "No valid credentials found"; fall back to the remote-scoped lookup,
-      // which never needed the URL to reach a token.
-      token = await getRepoToken(args.path, args.remote);
+      // which never needed the URL.
+      account = await getRepoAccount(args.path, args.remote);
     }
-    if (token) {
-      args.token = token;
+    if (account) {
+      args = { ...args, accountId: account.accountId };
     }
   }
 
@@ -553,21 +559,20 @@ export async function deleteRemoteTag(
     return blockedResult();
   }
 
-  // Same credential plumbing push_tag needs: without a token this fails with
-  // "No valid credentials found" on a token-authenticated HTTPS remote.
-  if (!args.token) {
-    let token: string | undefined;
+  // Same account plumbing push_tag needs: without it a token-authenticated
+  // HTTPS remote fails with "No valid credentials found".
+  if (!args.accountId) {
+    let account: ResolvedAccount | null;
     if (args.remote && pushUrl) {
-      token = await getPushUrlToken(args.path, args.remote, pushUrl);
+      account = await getPushUrlAccount(args.path, args.remote, pushUrl);
     } else {
       // No push URL to scope against — `get_remotes` failed, or the remote is
-      // not in the list. Dropping the credential here would fail the push with
-      // "No valid credentials found"; fall back to the remote-scoped lookup,
-      // which never needed the URL to reach a token.
-      token = await getRepoToken(args.path, args.remote);
+      // not in the list. Fall back to the remote-scoped lookup, which never
+      // needed the URL.
+      account = await getRepoAccount(args.path, args.remote);
     }
-    if (token) {
-      args.token = token;
+    if (account) {
+      args = { ...args, accountId: account.accountId };
     }
   }
 

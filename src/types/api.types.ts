@@ -37,6 +37,7 @@ export interface CloneRepositoryCommand {
    */
   /** Clone and check out this branch instead of the remote's default. */
   branch?: string;
+  accountId?: string | null;
   token?: string;
   depth?: number;
   filter?: string;
@@ -500,6 +501,7 @@ export interface PushTagCommand {
   name: string;
   remote?: string;
   force?: boolean;
+  accountId?: string | null;
   token?: string;
 }
 
@@ -507,6 +509,7 @@ export interface DeleteRemoteTagCommand {
   path: string;
   name: string;
   remote?: string;
+  accountId?: string | null;
   token?: string;
 }
 
@@ -514,6 +517,7 @@ export interface DeleteRemoteBranchCommand {
   path: string;
   name: string;
   remote?: string;
+  accountId?: string | null;
   token?: string;
 }
 
