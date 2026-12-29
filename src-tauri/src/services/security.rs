@@ -2922,6 +2922,7 @@ mod tests {
             crate::commands::gitlab::check_gitlab_connection(
                 "https://gitlab.example.test".to_string(),
                 Some("token".to_string()),
+                None,
             )
             .await,
             "check_gitlab_connection",
@@ -3021,6 +3022,7 @@ mod tests {
             crate::commands::gitlab::check_gitlab_connection(
                 "https://gitlab.example.test".to_string(),
                 Some("token".to_string()),
+                None,
             )
             .await,
             "check_gitlab_connection",
@@ -3211,6 +3213,7 @@ mod tests {
                 Some(10),
                 Some(1),
                 Some("token".to_string()),
+                None,
             )
             .await,
             "list_gitlab_projects",
