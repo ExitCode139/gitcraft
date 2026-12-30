@@ -1,8 +1,9 @@
 //! Embedded pseudo-terminal sessions.
 //!
 //! Backs the in-app terminal panel (roadmap 4.6) and, later, agent sessions
-//! launched from GitCraft (roadmap 4.1). Each session is the user's login
-//! shell running on a native PTY in a repository or worktree directory.
+//! launched from GitCraft (roadmap 4.1). Each session is the user's shell
+//! (password-db/`$SHELL` on unix, ComSpec on Windows) running on a native
+//! PTY in a repository or worktree directory.
 //!
 //! Output is streamed through a [`PtySink`] rather than straight to Tauri so
 //! the session lifecycle can be tested without an `AppHandle`.
@@ -81,7 +82,7 @@ pub struct PtySpawnOptions {
 pub struct PtySessionInfo {
     pub id: u32,
     pub cwd: String,
-    /// The program that was started (the user's login shell).
+    /// The program that was started (the user's shell).
     pub program: String,
     pub pid: Option<u32>,
     pub cols: u16,
@@ -309,7 +310,18 @@ impl PtyRegistry {
                 }
                 waiter_sink.exit(id, exit_code);
             })
-            .map_err(|e| op_failed("Failed to start terminal waiter", e))?;
+            .map_err(|e| {
+                // Pathological (thread-spawn failure), but the session is
+                // already in the registry with a live child and a reader:
+                // remove it and signal the child before propagating, or the
+                // registry leaks a session nobody will ever reap.
+                if let Ok(mut sessions) = self.inner.sessions.lock() {
+                    if let Some(mut session) = sessions.remove(&id) {
+                        let _ = session.killer.kill();
+                    }
+                }
+                op_failed("Failed to start terminal waiter", e)
+            })?;
 
         Ok(info)
     }
@@ -361,7 +373,7 @@ impl PtyRegistry {
             .lock()
             .map_err(|_| op_failed("Terminal registry", "lock poisoned"))?;
         if let Some(session) = sessions.get_mut(&id) {
-            // The process may already be exiting; the reader thread reports
+            // The process may already be exiting; the waiter thread reports
             // the outcome either way.
             let _ = session.killer.kill();
         }

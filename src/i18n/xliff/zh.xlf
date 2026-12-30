@@ -14488,11 +14488,11 @@ This action cannot be undone.</source>
 </trans-unit>
 <trans-unit id="sc7289b8bdb0c252b">
   <source>Open this repository in an external terminal?</source>
-  <target>在外部终端中打开此仓库?</target>
+  <target>在外部终端中打开此仓库？</target>
 </trans-unit>
 <trans-unit id="s8e35ce615dc155d2">
   <source>Allow a new terminal to spawn?</source>
-  <target>允许启动新终端?</target>
+  <target>允许启动新终端？</target>
 </trans-unit>
 <trans-unit id="s47135d42ff3e2464">
   <source>Confirm Command Execution</source>
@@ -14500,7 +14500,7 @@ This action cannot be undone.</source>
 </trans-unit>
 <trans-unit id="s8a5995638180105f">
   <source>Ask before GitCraft starts a program: an in-app terminal session, an external terminal for a repository, or a custom action. Git operations covered by the network gate keep their own prompts.</source>
-  <target>在 GitCraft 启动程序前询问:内置终端会话、仓库的外部终端或自定义操作。受网络门控覆盖的 git 操作保留各自的提示。</target>
+  <target>在 GitCraft 启动程序前询问：内置终端会话、仓库的外部终端或自定义操作。受网络门控覆盖的 git 操作保留各自的提示。</target>
 </trans-unit>
 </body>
 </file>
