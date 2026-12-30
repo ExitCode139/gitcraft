@@ -47,7 +47,13 @@ jobs:
 
   rust:
     runs-on: windows-latest
-    timeout-minutes: 60
+    # 90, not 60: the ceiling was tuned for rust-cache HITS. Any commit that
+    # touches Cargo.lock (e.g. the advisory-fix bump 7bb0033) invalidates the
+    # lockfile-keyed cache entry, so the job cold-builds the whole tree --
+    # including the libgit2 C rebuild -- and then runs check + tests + the
+    # audit gate; 7bb0033 hit the 60-minute ceiling and was cancelled
+    # mid-build (not a failure). Bump again only if a cold run outgrows this.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
