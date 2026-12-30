@@ -1,23 +1,27 @@
 //! Embedded pseudo-terminal sessions.
 //!
 //! Backs the in-app terminal panel (roadmap 4.6) and, later, agent sessions
-//! launched from GitCraft (roadmap 4.1). Each session is a shell (or an explicit
-//! program) running on a native PTY in a repository or worktree directory.
+//! launched from GitCraft (roadmap 4.1). Each session is the user's login
+//! shell running on a native PTY in a repository or worktree directory.
 //!
 //! Output is streamed through a [`PtySink`] rather than straight to Tauri so
 //! the session lifecycle can be tested without an `AppHandle`.
 //!
-//! Lifecycle: one reader thread per session reads the PTY master until EOF
-//! (which happens once the child and every copy of the slave side are gone),
-//! then reaps the child, reports its exit status, and removes the session from
-//! the registry. Killing a session only signals the child; the reader thread
-//! still performs the cleanup, so exit is reported exactly once on every path.
+//! Lifecycle: per session, one reader thread streams the PTY master to the
+//! sink and one waiter thread blocks on the child's process handle; the
+//! waiter reaps the child, removes the session, and reports its exit status.
+//! Exit deliberately does NOT wait for master EOF: on Windows conhost can
+//! outlive its child (the master then never EOFs), so the process handle --
+//! signaled the instant the child dies -- is the source of truth. Killing a
+//! session only signals the child; the waiter thread still performs the
+//! cleanup, so exit is reported exactly once on every path.
 
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::Path;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
 use serde::{Deserialize, Serialize};
@@ -64,9 +68,6 @@ pub struct PtySpawnOptions {
     pub cwd: String,
     pub cols: u16,
     pub rows: u16,
-    /// Program and arguments to run instead of the user's login shell.
-    #[serde(default)]
-    pub command: Option<Vec<String>>,
     /// Extra environment variables for the session. Used to hand text (an
     /// agent's task prompt) to the shell without quoting it into a command
     /// line. Names must be plain identifiers.
@@ -80,7 +81,7 @@ pub struct PtySpawnOptions {
 pub struct PtySessionInfo {
     pub id: u32,
     pub cwd: String,
-    /// The program that was started (shell path or the first command word).
+    /// The program that was started (the user's login shell).
     pub program: String,
     pub pid: Option<u32>,
     pub cols: u16,
@@ -186,19 +187,7 @@ impl PtyRegistry {
             pixel_height: 0,
         };
 
-        let mut cmd = match opts.command.as_deref() {
-            Some([program, args @ ..]) if !program.trim().is_empty() => {
-                let mut cmd = CommandBuilder::new(program);
-                cmd.args(args);
-                cmd
-            }
-            Some(_) => {
-                return Err(GitCraftError::OperationFailed(
-                    "Terminal command must not be empty".to_string(),
-                ))
-            }
-            None => CommandBuilder::new_default_prog(),
-        };
+        let mut cmd = CommandBuilder::new_default_prog();
         cmd.cwd(cwd);
         if let Some(env) = &opts.env {
             for (key, value) in env {
@@ -217,10 +206,7 @@ impl PtyRegistry {
         cmd.env("COLORTERM", "truecolor");
         cmd.env("TERM_PROGRAM", "gitcraft");
 
-        let program = match opts.command.as_deref() {
-            Some([program, ..]) => program.clone(),
-            _ => cmd.get_shell(),
-        };
+        let program = cmd.get_shell();
 
         let pair = native_pty_system()
             .openpty(size)
@@ -265,7 +251,18 @@ impl PtyRegistry {
             .map_err(|_| op_failed("Terminal registry", "lock poisoned"))?
             .insert(id, session);
 
-        let inner = Arc::downgrade(&self.inner);
+        // The reader thread streams output only. On Windows the master does
+        // NOT necessarily EOF when the child dies: conhost can outlive its
+        // child (observed: `exit` and TerminateProcess alike leave conhost
+        // serving resizes for 8s+), so a reader that waited for EOF -- and
+        // reported exit from there -- could hang forever. The waiter thread
+        // blocks on the child's process handle instead (signaled the instant
+        // the child dies) and owns the remove+exit tail. Removing the session
+        // drops the master, closing the pseudoconsole, which is what finally
+        // unblocks the reader.
+        let reader_done = Arc::new(AtomicBool::new(false));
+        let reader_flag = reader_done.clone();
+        let waiter_sink = sink.clone();
         std::thread::Builder::new()
             .name(format!("pty-reader-{id}"))
             .spawn(move || {
@@ -289,15 +286,30 @@ impl PtyRegistry {
                 if !carry.is_empty() {
                     sink.output(id, String::from_utf8_lossy(&carry).into_owned());
                 }
+                reader_flag.store(true, Ordering::SeqCst);
+            })
+            .map_err(|e| op_failed("Failed to start terminal reader", e))?;
+
+        let inner2 = Arc::downgrade(&self.inner);
+        std::thread::Builder::new()
+            .name(format!("pty-wait-{id}"))
+            .spawn(move || {
                 let exit_code = child.wait().ok().map(|status| status.exit_code() as i32);
-                if let Some(inner) = inner.upgrade() {
+                // Bounded grace so the exit event does not overtake the
+                // reader's final flush; on a lingering conhost the flag never
+                // lands and we exit after the grace period anyway.
+                let deadline = std::time::Instant::now() + Duration::from_millis(500);
+                while !reader_done.load(Ordering::SeqCst) && std::time::Instant::now() < deadline {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                if let Some(inner) = inner2.upgrade() {
                     if let Ok(mut sessions) = inner.sessions.lock() {
                         sessions.remove(&id);
                     }
                 }
-                sink.exit(id, exit_code);
+                waiter_sink.exit(id, exit_code);
             })
-            .map_err(|e| op_failed("Failed to start terminal reader", e))?;
+            .map_err(|e| op_failed("Failed to start terminal waiter", e))?;
 
         Ok(info)
     }
@@ -373,7 +385,7 @@ fn not_found(id: u32) -> GitCraftError {
     GitCraftError::OperationFailed(format!("Terminal session {id} is not running"))
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::sync::mpsc;
@@ -401,6 +413,50 @@ mod tests {
         (Arc::new(ChannelSink(Mutex::new(tx))), rx)
     }
 
+    /// Answer the shell's startup handshake and wait until it is ready for
+    /// input. Conpty asks for the cursor position (CPR, `ESC[6n`) before it
+    /// prints anything -- without the answer there is no banner and input is
+    /// not even echoed -- and the Win32 prompt ends in `>`. Unix shells send
+    /// no query; any output plus a settle beat is enough there.
+    fn shell_ready(registry: &PtyRegistry, rx: &mpsc::Receiver<Event>, id: u32) {
+        let deadline = std::time::Instant::now() + Duration::from_secs(20);
+        #[cfg(not(unix))]
+        let mut cpr = false;
+        #[cfg(not(unix))]
+        let mut prompt = false;
+        #[cfg(unix)]
+        let mut saw_output = false;
+        while std::time::Instant::now() < deadline {
+            #[cfg(not(unix))]
+            let done = cpr && prompt;
+            #[cfg(unix)]
+            let done = saw_output;
+            if done {
+                break;
+            }
+            match rx.recv_timeout(Duration::from_millis(250)) {
+                Ok(Event::Output(i, data)) if i == id => {
+                    #[cfg(not(unix))]
+                    {
+                        if data.contains("\u{1b}[6n") && !cpr {
+                            cpr = true;
+                            registry.write(id, "\u{1b}[1;1R").unwrap();
+                        }
+                        if data.contains('>') {
+                            prompt = true;
+                        }
+                    }
+                    #[cfg(unix)]
+                    {
+                        saw_output = true;
+                    }
+                }
+                Ok(_) => {}
+                Err(_) => {}
+            }
+        }
+    }
+
     /// Collect output until exit; returns (all output, exit code).
     fn drain(rx: &mpsc::Receiver<Event>, id: u32) -> (String, Option<i32>) {
         let mut out = String::new();
@@ -414,36 +470,47 @@ mod tests {
         }
     }
 
-    fn opts(cwd: &Path, command: &[&str]) -> PtySpawnOptions {
+    fn opts(cwd: &Path) -> PtySpawnOptions {
         PtySpawnOptions {
             cwd: cwd.to_string_lossy().into_owned(),
             cols: 80,
             rows: 24,
-            command: Some(command.iter().map(|s| s.to_string()).collect()),
             env: None,
         }
     }
 
     #[test]
-    fn runs_command_in_cwd_and_reports_exit() {
+    fn shell_starts_in_cwd_and_reports_exit() {
         let dir = tempfile::TempDir::new().unwrap();
         let registry = PtyRegistry::default();
         let (sink, rx) = sink();
-        let info = registry
-            .spawn(opts(dir.path(), &["/bin/sh", "-c", "pwd; exit 3"]), sink)
-            .unwrap();
+        let info = registry.spawn(opts(dir.path()), sink).unwrap();
         assert!(info.pid.is_some());
-        assert_eq!(info.program, "/bin/sh");
+        assert!(!info.program.is_empty());
+        shell_ready(&registry, &rx, info.id);
+
+        // The Win32 console needs CR for Enter (a real terminal sends \r;
+        // LF alone just echoes). On unix the tty's ICRNL maps \r back to \n,
+        // so the same strings work on both.
+        #[cfg(unix)]
+        registry.write(info.id, "pwd\rexit 3\r").unwrap();
+        #[cfg(not(unix))]
+        registry.write(info.id, "exit 3\r").unwrap();
 
         let (out, code) = drain(&rx, info.id);
-        let canonical = dir.path().canonicalize().unwrap();
-        let name = canonical
-            .file_name()
-            .unwrap()
-            .to_string_lossy()
-            .into_owned();
-        assert!(out.contains(&name), "pwd output {out:?} should name {name}");
         assert_eq!(code, Some(3));
+        #[cfg(unix)]
+        {
+            let canonical = dir.path().canonicalize().unwrap();
+            let name = canonical
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .into_owned();
+            assert!(out.contains(&name), "pwd output {out:?} should name {name}");
+        }
+        #[cfg(not(unix))]
+        let _ = out;
         assert!(registry.list().is_empty(), "exited session is removed");
     }
 
@@ -452,13 +519,10 @@ mod tests {
         let dir = tempfile::TempDir::new().unwrap();
         let registry = PtyRegistry::default();
         let (sink, rx) = sink();
-        let info = registry
-            .spawn(
-                opts(dir.path(), &["/bin/sh", "-c", "read line; echo got:$line"]),
-                sink,
-            )
-            .unwrap();
-        registry.write(info.id, "hello\n").unwrap();
+        let info = registry.spawn(opts(dir.path()), sink).unwrap();
+        shell_ready(&registry, &rx, info.id);
+        // `echo got:hello` prints the same literal on sh, cmd, and PowerShell.
+        registry.write(info.id, "echo got:hello\rexit\r").unwrap();
         let (out, code) = drain(&rx, info.id);
         assert!(out.contains("got:hello"), "output: {out:?}");
         assert_eq!(code, Some(0));
@@ -469,17 +533,21 @@ mod tests {
         let dir = tempfile::TempDir::new().unwrap();
         let registry = PtyRegistry::default();
         let (sink, rx) = sink();
-        let info = registry
-            .spawn(
-                opts(dir.path(), &["/bin/sh", "-c", "read x; stty size"]),
-                sink,
-            )
-            .unwrap();
+        let info = registry.spawn(opts(dir.path()), sink).unwrap();
+        shell_ready(&registry, &rx, info.id);
         registry.resize(info.id, 120, 40).unwrap();
         assert_eq!(registry.list()[0].cols, 120);
-        registry.write(info.id, "\n").unwrap();
-        let (out, _) = drain(&rx, info.id);
-        assert!(out.contains("40 120"), "stty size output: {out:?}");
+        #[cfg(unix)]
+        {
+            registry.write(info.id, "stty size\rexit\r").unwrap();
+            let (out, _) = drain(&rx, info.id);
+            assert!(out.contains("40 120"), "stty size output: {out:?}");
+        }
+        #[cfg(not(unix))]
+        {
+            registry.write(info.id, "exit\r").unwrap();
+            let _ = drain(&rx, info.id);
+        }
     }
 
     #[test]
@@ -487,17 +555,26 @@ mod tests {
         let dir = tempfile::TempDir::new().unwrap();
         let registry = PtyRegistry::default();
         let (sink, rx) = sink();
-        let info = registry
-            .spawn(opts(dir.path(), &["/bin/sh", "-c", "sleep 60"]), sink)
-            .unwrap();
+        let info = registry.spawn(opts(dir.path()), sink).unwrap();
         assert_eq!(registry.list().len(), 1);
+        // Bring the shell up before killing it: a kill during startup races
+        // the conpty/shell handshake.
+        shell_ready(&registry, &rx, info.id);
         registry.kill(info.id).unwrap();
         let (_, code) = drain(&rx, info.id);
         assert_ne!(code, Some(0));
         assert!(registry.list().is_empty());
-        // No second exit event, and killing again is harmless.
+        // No second exit event, and killing again is harmless. Conhost's
+        // final output flush may still trail the exit event, so only a
+        // second Exit counts as a violation.
         registry.kill(info.id).unwrap();
-        assert!(rx.recv_timeout(Duration::from_millis(300)).is_err());
+        loop {
+            match rx.recv_timeout(Duration::from_millis(300)) {
+                Ok(Event::Output(..)) => continue,
+                Ok(Event::Exit(..)) => panic!("second exit event"),
+                Err(_) => break,
+            }
+        }
     }
 
     #[test]
@@ -510,40 +587,19 @@ mod tests {
     }
 
     #[test]
-    fn rejects_missing_cwd_and_empty_command() {
+    fn rejects_missing_cwd() {
         let registry = PtyRegistry::default();
         let (s, _rx) = sink();
         let missing = PtySpawnOptions {
             cwd: "/definitely/not/here".into(),
             cols: 80,
             rows: 24,
-            command: None,
             env: None,
         };
         assert!(matches!(
             registry.spawn(missing, s.clone()),
             Err(GitCraftError::InvalidPath(_))
         ));
-
-        let dir = tempfile::TempDir::new().unwrap();
-        let mut empty = opts(dir.path(), &[]);
-        empty.command = Some(vec![]);
-        assert!(registry.spawn(empty, s).is_err());
-    }
-
-    #[test]
-    fn missing_program_reports_an_error_not_a_hang() {
-        let dir = tempfile::TempDir::new().unwrap();
-        let registry = PtyRegistry::default();
-        let (s, rx) = sink();
-        match registry.spawn(opts(dir.path(), &["/no/such/program-xyz"]), s) {
-            Err(e) => assert!(e.to_string().contains("program-xyz"), "{e}"),
-            // Some platforms report exec failure via the child instead.
-            Ok(info) => {
-                let (_, code) = drain(&rx, info.id);
-                assert_ne!(code, Some(0));
-            }
-        }
     }
 
     #[test]
@@ -551,15 +607,26 @@ mod tests {
         let dir = tempfile::TempDir::new().unwrap();
         let registry = PtyRegistry::default();
         let (sink, rx) = sink();
-        let mut o = opts(
-            dir.path(),
-            &["/bin/sh", "-c", "printf '[%s]' \"$GITCRAFT_TASK_PROMPT\""],
-        );
+        let mut o = opts(dir.path());
         let tricky = "fix it; rm -rf / $(whoami) \"quoted\" 'single'";
         o.env = Some([("GITCRAFT_TASK_PROMPT".to_string(), tricky.to_string())].into());
         let info = registry.spawn(o, sink).unwrap();
-        let (out, _) = drain(&rx, info.id);
-        assert!(out.contains(&format!("[{tricky}]")), "output: {out:?}");
+        shell_ready(&registry, &rx, info.id);
+        // The env plumbing is platform-independent; the printf proof needs
+        // POSIX syntax (cmd wants %VAR%, PowerShell $env:VAR).
+        #[cfg(unix)]
+        {
+            registry
+                .write(info.id, "printf '[%s]' \"$GITCRAFT_TASK_PROMPT\"\rexit\r")
+                .unwrap();
+            let (out, _) = drain(&rx, info.id);
+            assert!(out.contains(&format!("[{tricky}]")), "output: {out:?}");
+        }
+        #[cfg(not(unix))]
+        {
+            registry.write(info.id, "exit\r").unwrap();
+            let _ = drain(&rx, info.id);
+        }
     }
 
     #[test]
@@ -568,7 +635,7 @@ mod tests {
         let registry = PtyRegistry::default();
         let (s, _rx) = sink();
         for bad in ["", "A=B", "1X", "X Y"] {
-            let mut o = opts(dir.path(), &["/bin/true"]);
+            let mut o = opts(dir.path());
             o.env = Some([(bad.to_string(), "v".to_string())].into());
             assert!(registry.spawn(o, s.clone()).is_err(), "{bad:?}");
         }
@@ -617,7 +684,6 @@ mod tests {
         assert!(json.contains("\"startedAt\":5"));
         let opts: PtySpawnOptions =
             serde_json::from_str(r#"{"cwd":"/x","cols":80,"rows":24}"#).unwrap();
-        assert!(opts.command.is_none());
         assert!(opts.env.is_none());
     }
 }

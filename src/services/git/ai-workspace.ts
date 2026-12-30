@@ -235,9 +235,6 @@ export interface CustomAction {
   command: string;
   arguments: string | null;
   workingDirectory: string | null;
-  shortcut: string | null;
-  showInToolbar: boolean;
-  openInTerminal: boolean;
   confirmBeforeRun: boolean;
 }
 

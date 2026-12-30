@@ -2,9 +2,10 @@
  * Open Location Service
  *
  * Opens a repository's working directory in the OS terminal, the OS file
- * manager, or the configured editor. Shared by the repository tab context
- * menu (which acts on the clicked tab) and the command palette (which acts on
- * the active repository) so both surfaces report failures identically.
+ * manager, or the configured editor. The command palette is the only
+ * consumer (it acts on the active repository; the repository-tab context
+ * menu that once shared this service is gone), so every caller reports
+ * failures identically.
  *
  * Success is the OS opening something, so there is no success toast — but the
  * backend can fail for reasons the user must see (no terminal emulator on

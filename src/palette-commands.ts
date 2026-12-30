@@ -734,9 +734,6 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
           command: command.trim(),
           arguments: null,
           workingDirectory: null,
-          shortcut: null,
-          showInToolbar: false,
-          openInTerminal: false,
           confirmBeforeRun: false,
         });
         if (saveRes.success) {
@@ -881,10 +878,11 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
       icon: 'file',
       action: shell.requiresRepository(() => { dialogs.open('gitignore'); }),
     },
-    // The palette acts on the ACTIVE repository; the same three actions are
-    // on the repository tab context menu for any open tab. Failures (no
-    // terminal emulator, a path that has gone away, an editor that cannot be
-    // spawned) are toasted by the shared service with the backend message.
+    // The palette acts on the ACTIVE repository; it is the only consumer of
+    // this service (the repository-tab context menu that once shared it is
+    // gone). Failures (no terminal emulator, a path that has gone away, an
+    // editor that cannot be spawned) are toasted by the shared service with
+    // the backend message.
     {
       id: 'open-in-terminal',
       label: msg('Open in Terminal'),

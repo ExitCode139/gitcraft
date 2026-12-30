@@ -113,10 +113,12 @@ describe('terminal.service', () => {
     expect(getTerminalSessions('/repo/b')).to.have.length(0);
   });
 
-  it('passes an explicit command through to the backend', async () => {
-    await createTerminalSession({ repoPath: '/repo/a', command: ['claude', '--help'] });
-    const opts = (calls('pty_spawn')[0].args as { options: { command: string[] } }).options;
-    expect(opts.command).to.deep.equal(['claude', '--help']);
+  it('the spawn payload carries no command key (D1c narrowing pin)', async () => {
+    await createTerminalSession({ repoPath: '/repo/a' });
+    const opts = (calls('pty_spawn')[0].args as { options: Record<string, unknown> }).options;
+    // D1c killed PtySpawnOptions.command end-to-end: the shell is the
+    // program. A re-added `command:` key re-widens the execution surface.
+    expect(Object.keys(opts)).to.not.include('command');
   });
 
   it('marks a session failed and shows the reason when spawn fails', async () => {

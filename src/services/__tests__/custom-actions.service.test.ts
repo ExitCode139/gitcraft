@@ -30,9 +30,6 @@ function makeAction(overrides: Partial<CustomAction> = {}): CustomAction {
     command: 'cargo build',
     arguments: null,
     workingDirectory: null,
-    shortcut: null,
-    showInToolbar: false,
-    openInTerminal: false,
     confirmBeforeRun: false,
     ...overrides,
   };
@@ -92,7 +89,7 @@ describe('git.service - Custom Actions', () => {
         name: 'Deploy',
         command: 'deploy.sh',
         arguments: '--prod',
-        showInToolbar: true,
+        workingDirectory: 'subdir',
         confirmBeforeRun: true,
       });
       mockInvoke = () => Promise.resolve([action]);
@@ -104,7 +101,7 @@ describe('git.service - Custom Actions', () => {
       expect(sentAction.name).to.equal('Deploy');
       expect(sentAction.command).to.equal('deploy.sh');
       expect(sentAction.arguments).to.equal('--prod');
-      expect(sentAction.showInToolbar).to.be.true;
+      expect(sentAction.workingDirectory).to.equal('subdir');
       expect(sentAction.confirmBeforeRun).to.be.true;
     });
 

@@ -66,8 +66,6 @@ export interface CreateTerminalOptions {
   repoPath: string;
   cwd?: string;
   label?: string;
-  /** Program and arguments to run instead of the user's shell. */
-  command?: string[];
   /** Extra environment variables for the session. */
   env?: Record<string, string>;
 }
@@ -239,7 +237,6 @@ export async function createTerminalSession(
       cwd,
       cols: term.cols,
       rows: term.rows,
-      command: options.command,
       env: options.env,
     },
   });

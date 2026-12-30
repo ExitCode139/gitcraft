@@ -16,9 +16,6 @@ pub struct CustomAction {
     pub command: String,
     pub arguments: Option<String>,
     pub working_directory: Option<String>,
-    pub shortcut: Option<String>,
-    pub show_in_toolbar: bool,
-    pub open_in_terminal: bool,
     pub confirm_before_run: bool,
 }
 
@@ -309,9 +306,6 @@ mod tests {
             command: command.to_string(),
             arguments: None,
             working_directory: None,
-            shortcut: None,
-            show_in_toolbar: false,
-            open_in_terminal: false,
             confirm_before_run: false,
         }
     }
@@ -586,15 +580,10 @@ mod tests {
             command: "echo".to_string(),
             arguments: Some("hello".to_string()),
             working_directory: Some("repo_root".to_string()),
-            shortcut: Some("Ctrl+Shift+T".to_string()),
-            show_in_toolbar: true,
-            open_in_terminal: false,
             confirm_before_run: true,
         };
 
         let json = serde_json::to_string(&action).unwrap();
-        assert!(json.contains("showInToolbar"));
-        assert!(json.contains("openInTerminal"));
         assert!(json.contains("confirmBeforeRun"));
         assert!(json.contains("workingDirectory"));
     }
