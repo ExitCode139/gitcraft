@@ -31,7 +31,9 @@ import {
   showConfirm,
   showAsk,
   showPrompt,
+  confirmCommandExecution,
 } from '../dialog.service.ts';
+import { settingsStore } from '../../stores/settings.store.ts';
 
 describe('dialog.service', () => {
   beforeEach(() => {
@@ -240,6 +242,36 @@ describe('dialog.service', () => {
       invokeResult = 'No';
       const result = await showAsk('Error', 'Retry?', 'error');
       expect(result).to.be.false;
+    });
+  });
+
+  describe('confirmCommandExecution', () => {
+    beforeEach(() => {
+      settingsStore.setState({ executionGate: false });
+    });
+
+    afterEach(() => {
+      settingsStore.setState({ executionGate: false });
+    });
+
+    it('lets everything through without asking when the gate is off', async () => {
+      // Even a would-be "Cancel" answer must not matter: with the gate off
+      // the chokepoints await this unconditionally and pay nothing.
+      invokeResult = 'Cancel';
+      const ok = await confirmCommandExecution('Allow a new terminal to spawn?');
+      expect(ok).to.be.true;
+      const asked = invokeLog.filter((c) => c.command === 'plugin:dialog|message');
+      expect(asked, 'the gate off must not reach the dialog plugin').to.have.length(0);
+    });
+
+    it('asks and relays the answer when the gate is on', async () => {
+      settingsStore.setState({ executionGate: true });
+
+      invokeResult = 'Ok';
+      expect(await confirmCommandExecution('Allow a new terminal to spawn?')).to.be.true;
+
+      invokeResult = 'Cancel';
+      expect(await confirmCommandExecution('Allow a new terminal to spawn?')).to.be.false;
     });
   });
 });

@@ -190,6 +190,11 @@ describe('settings.store', () => {
       expect(settingsStore.getState().confirmNetworkOps).to.be.true;
     });
 
+    it('should set the execution gate', () => {
+      settingsStore.getState().setExecutionGate(true);
+      expect(settingsStore.getState().executionGate).to.be.true;
+    });
+
     it('should set remote allowlist', () => {
       settingsStore.getState().setRemoteAllowlist(['github.com', 'gitlab.com']);
       expect(settingsStore.getState().remoteAllowlist).to.deep.equal(['github.com', 'gitlab.com']);
@@ -356,12 +361,14 @@ describe('settings.store', () => {
     it('should reset security settings', () => {
       settingsStore.getState().setOfflineMode(true);
       settingsStore.getState().setConfirmNetworkOps(true);
+      settingsStore.getState().setExecutionGate(true);
       settingsStore.getState().setRemoteAllowlist(['github.com']);
 
       settingsStore.getState().resetToDefaults();
 
       expect(settingsStore.getState().offlineMode).to.be.false;
       expect(settingsStore.getState().confirmNetworkOps).to.be.false;
+      expect(settingsStore.getState().executionGate).to.be.false;
       expect(settingsStore.getState().remoteAllowlist).to.deep.equal([]);
     });
 

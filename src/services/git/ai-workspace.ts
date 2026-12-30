@@ -1,5 +1,6 @@
 import { msg } from "@lit/localize";
 import { invokeCommand } from "../tauri-api.ts";
+import { confirmCommandExecution } from "../dialog.service.ts";
 import type {
   AvatarInfo,
 } from "../../types/git.types.ts";
@@ -15,6 +16,17 @@ import type {
 export async function openTerminal(
   repoPath: string,
 ): Promise<CommandResult<void>> {
+  // D1c gate: the external terminal is an execution surface. Decline = no
+  // invoke and no toast (a success-shaped result with no data: the void
+  // callers never read the data, and the shared service only toasts on
+  // failure).
+  if (
+    !(await confirmCommandExecution(
+      msg('Open this repository in an external terminal?'),
+    ))
+  ) {
+    return { success: true };
+  }
   return invokeCommand<void>("open_terminal", { path: repoPath });
 }
 

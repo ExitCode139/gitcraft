@@ -206,6 +206,12 @@ export class UiStartAgentDialog extends UiRepoScopedDialogBase {
         label: `${agent.label} · ${branch}`,
         env: { [TASK_PROMPT_ENV]: prompt },
       });
+      if (!session) {
+        // D1c: declined. The worktree exists but nothing spawned; close
+        // quietly -- the decline was deliberate, not a failure toast.
+        this.close();
+        return;
+      }
       dialogs.open('terminalPanel');
       if (session.status === 'failed') {
         showToast(

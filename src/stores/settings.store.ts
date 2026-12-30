@@ -122,6 +122,7 @@ export interface SettingsState {
   // Security & Privacy
   offlineMode: boolean;           // Block all network operations
   confirmNetworkOps: boolean;     // Prompt before fetch/push/pull
+  executionGate: boolean;         // Prompt before command execution (PTY, external terminal, custom actions)
   remoteAllowlist: string[];      // If non-empty, only these domains are allowed
 
   // System tray & notifications
@@ -162,6 +163,7 @@ export interface SettingsState {
   setNetworkOperationTimeout: (timeout: number) => void;
   setOfflineMode: (enabled: boolean) => void;
   setConfirmNetworkOps: (enabled: boolean) => void;
+  setExecutionGate: (enabled: boolean) => void;
   setRemoteAllowlist: (domains: string[]) => void;
   setMinimizeToTray: (enabled: boolean) => void;
   setShowNativeNotifications: (enabled: boolean) => void;
@@ -212,6 +214,7 @@ const defaultSettings = {
   networkOperationTimeout: 300,
   offlineMode: false,
   confirmNetworkOps: false,
+  executionGate: false,
   remoteAllowlist: [] as string[],
   minimizeToTray: false,
   showNativeNotifications: true,
@@ -398,6 +401,7 @@ export const settingsStore = createStore<SettingsState>()(
 
       setOfflineMode: (offlineMode) => set({ offlineMode }),
       setConfirmNetworkOps: (confirmNetworkOps) => set({ confirmNetworkOps }),
+      setExecutionGate: (executionGate) => set({ executionGate }),
       setRemoteAllowlist: (remoteAllowlist) => set({ remoteAllowlist }),
 
       setMinimizeToTray: (minimizeToTray) => set({ minimizeToTray }),

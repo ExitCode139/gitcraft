@@ -152,7 +152,7 @@ describe('ui-change-feed-dialog', () => {
   });
 
   it('Feedback types a one-line note into the agent terminal', async () => {
-    const agent = await createTerminalSession({ repoPath: REPO, cwd: WT, label: 'claude' });
+    const agent = (await createTerminalSession({ repoPath: REPO, cwd: WT, label: 'claude' }))!;
     const el = await openFeed();
     hunkButton(el, 'src/app.ts', '0', 'feedback').click();
     await el.updateComplete;

@@ -464,6 +464,7 @@ export class UiSettingsDialog extends LitElement {
   @state() private openLastRepository = true;
   @state() private offlineMode = false;
   @state() private confirmNetworkOps = false;
+  @state() private executionGate = false;
   @state() private remoteAllowlist: string[] = [];
   @state() private autoStashOnCheckout = false;
   @state() private alwaysSignOff = false;
@@ -750,6 +751,7 @@ export class UiSettingsDialog extends LitElement {
     this.openLastRepository = settings.openLastRepository;
     this.offlineMode = settings.offlineMode;
     this.confirmNetworkOps = settings.confirmNetworkOps;
+    this.executionGate = settings.executionGate;
     this.remoteAllowlist = settings.remoteAllowlist;
     this.autoStashOnCheckout = settings.autoStashOnCheckout;
     this.alwaysSignOff = settings.alwaysSignOff;
@@ -1208,6 +1210,10 @@ export class UiSettingsDialog extends LitElement {
       case 'confirmNetworkOps':
         this.confirmNetworkOps = value;
         store.setConfirmNetworkOps(value);
+        break;
+      case 'executionGate':
+        this.executionGate = value;
+        store.setExecutionGate(value);
         break;
       case 'autoStashOnCheckout':
         this.autoStashOnCheckout = value;
@@ -1928,6 +1934,13 @@ export class UiSettingsDialog extends LitElement {
             msg('Ask before each git operation that contacts a remote. Background provider lookups are blocked or allowed silently — they are never prompted.'),
             this.confirmNetworkOps,
             'confirmNetworkOps'
+          )}
+
+          ${this.renderToggleRow(
+            msg('Confirm Command Execution'),
+            msg('Ask before GitCraft starts a program: an in-app terminal session, an external terminal for a repository, or a custom action. Git operations covered by the network gate keep their own prompts.'),
+            this.executionGate,
+            'executionGate'
           )}
 
           <div class="setting-row">

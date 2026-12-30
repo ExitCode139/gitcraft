@@ -6,6 +6,7 @@
 import { msg } from '@lit/localize';
 import { open, save, message, ask, confirm } from '@tauri-apps/plugin-dialog';
 import { loggers } from '../utils/logger.ts';
+import { settingsStore } from '../stores/settings.store.ts';
 
 const log = loggers.dialog;
 
@@ -141,6 +142,17 @@ export async function showConfirm(
   } catch {
     return false;
   }
+}
+
+/**
+ * Ask before an execution surface spawns (batch D1c: the in-app terminal,
+ * the external terminal, custom-action runs). Reads the frontend-only
+ * `executionGate` setting at call time -- false when the gate is off, so
+ * every chokepoint can await this unconditionally and pay nothing.
+ */
+export async function confirmCommandExecution(messageText: string): Promise<boolean> {
+  if (!settingsStore.getState().executionGate) return true;
+  return showConfirm(msg('Command Execution'), messageText, 'warning');
 }
 
 /**

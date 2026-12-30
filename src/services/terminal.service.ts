@@ -16,6 +16,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { invokeCommand } from './tauri-api.ts';
+import { confirmCommandExecution } from './dialog.service.ts';
 import { repositoryStore } from '../stores/repository.store.ts';
 
 export type TerminalStatus = 'starting' | 'running' | 'exited' | 'failed';
@@ -190,7 +191,14 @@ function labelFor(cwd: string, repoPath: string): string {
  */
 export async function createTerminalSession(
   options: CreateTerminalOptions,
-): Promise<TerminalSession> {
+): Promise<TerminalSession | null> {
+  // D1c gate: confirm before anything spawns -- ahead of startTerminalEvents
+  // and the sessions.push below, so a declined spawn leaves no phantom tab,
+  // no xterm instance, and no event subscription behind it.
+  if (!(await confirmCommandExecution(msg('Allow a new terminal to spawn?')))) {
+    return null;
+  }
+
   await startTerminalEvents();
 
   const cwd = options.cwd ?? options.repoPath;

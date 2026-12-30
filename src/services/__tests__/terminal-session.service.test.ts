@@ -45,6 +45,7 @@ import {
 } from '../terminal.service.ts';
 import { repositoryStore } from '../../stores/repository.store.ts';
 import type { OpenRepository } from '../../stores/repository.store.ts';
+import { settingsStore } from '../../stores/settings.store.ts';
 
 function openRepos(...paths: string[]): void {
   repositoryStore.setState({
@@ -89,7 +90,7 @@ describe('terminal.service', () => {
   });
 
   it('spawns a PTY in the repository root with camelCase options', async () => {
-    const session = await createTerminalSession({ repoPath: '/repo/a' });
+    const session = (await createTerminalSession({ repoPath: '/repo/a' }))!;
 
     const [spawn] = calls('pty_spawn');
     const opts = (spawn.args as { options: Record<string, unknown> }).options;
@@ -104,7 +105,7 @@ describe('terminal.service', () => {
 
   it('spawns in a chosen worktree and numbers labels per repository', async () => {
     await createTerminalSession({ repoPath: '/repo/a' });
-    const second = await createTerminalSession({ repoPath: '/repo/a', cwd: '/wt/feature' });
+    const second = (await createTerminalSession({ repoPath: '/repo/a', cwd: '/wt/feature' }))!;
     expect((calls('pty_spawn')[1].args as { options: { cwd: string } }).options.cwd).to.equal(
       '/wt/feature',
     );
@@ -121,9 +122,24 @@ describe('terminal.service', () => {
     expect(Object.keys(opts)).to.not.include('command');
   });
 
+  it('the execution gate declines a spawn before anything is created', async () => {
+    // D1c: with the gate on and the prompt declined, createTerminalSession
+    // returns null BEFORE startTerminalEvents, the xterm instance and the
+    // sessions.push -- no phantom tab, no event subscription, no pty_spawn.
+    settingsStore.setState({ executionGate: true });
+    try {
+      const session = await createTerminalSession({ repoPath: '/repo/a' });
+      expect(session, 'a declined spawn must read as null').to.be.null;
+      expect(calls('pty_spawn'), 'nothing may reach the backend').to.have.length(0);
+      expect(getTerminalSessions('/repo/a')).to.have.length(0);
+    } finally {
+      settingsStore.setState({ executionGate: false });
+    }
+  });
+
   it('marks a session failed and shows the reason when spawn fails', async () => {
     spawnError = 'Invalid path: /gone';
-    const session = await createTerminalSession({ repoPath: '/repo/a', cwd: '/gone' });
+    const session = (await createTerminalSession({ repoPath: '/repo/a', cwd: '/gone' }))!;
     expect(session.status).to.equal('failed');
     expect(session.error).to.contain('Invalid path');
     attachTerminalSession(session, document.body.appendChild(document.createElement('div')));
@@ -132,8 +148,8 @@ describe('terminal.service', () => {
   });
 
   it('writes backend output into the matching terminal only', async () => {
-    const a = await createTerminalSession({ repoPath: '/repo/a' });
-    const b = await createTerminalSession({ repoPath: '/repo/b' });
+    const a = (await createTerminalSession({ repoPath: '/repo/a' }))!;
+    const b = (await createTerminalSession({ repoPath: '/repo/b' }))!;
     const host = document.body.appendChild(document.createElement('div'));
     attachTerminalSession(a, host);
 
@@ -148,7 +164,7 @@ describe('terminal.service', () => {
     // The backend can start streaming before the IPC reply carrying the id.
     handlePtyOutput({ id: 1, data: 'early prompt$ ' });
     handlePtyExit({ id: 1, exitCode: 0 });
-    const session = await createTerminalSession({ repoPath: '/repo/a' });
+    const session = (await createTerminalSession({ repoPath: '/repo/a' }))!;
     await flushWrites(session);
     expect(bufferText(session)).to.contain('early prompt$');
     expect(session.status).to.equal('exited');
@@ -156,7 +172,7 @@ describe('terminal.service', () => {
   });
 
   it('marks a session exited, prints the exit code, and notifies listeners', async () => {
-    const session = await createTerminalSession({ repoPath: '/repo/a' });
+    const session = (await createTerminalSession({ repoPath: '/repo/a' }))!;
     let notified = 0;
     const unsubscribe = subscribeTerminals(() => notified++);
     handlePtyExit({ id: session.ptyId!, exitCode: 130 });
@@ -169,7 +185,7 @@ describe('terminal.service', () => {
   });
 
   it('sends typed input to the PTY while running, and not after exit', async () => {
-    const session = await createTerminalSession({ repoPath: '/repo/a' });
+    const session = (await createTerminalSession({ repoPath: '/repo/a' }))!;
     session.term.input('ls\r');
     expect(calls('pty_write').map((c) => c.args)).to.deep.equal([
       { id: session.ptyId, data: 'ls\r' },
@@ -181,21 +197,21 @@ describe('terminal.service', () => {
   });
 
   it('kills a running session when it is closed', async () => {
-    const session = await createTerminalSession({ repoPath: '/repo/a' });
+    const session = (await createTerminalSession({ repoPath: '/repo/a' }))!;
     await closeTerminalSession(session.key);
     expect(calls('pty_kill').map((c) => c.args)).to.deep.equal([{ id: session.ptyId }]);
     expect(getTerminalSessions('/repo/a')).to.have.length(0);
   });
 
   it('does not kill an already-exited session when closing it', async () => {
-    const session = await createTerminalSession({ repoPath: '/repo/a' });
+    const session = (await createTerminalSession({ repoPath: '/repo/a' }))!;
     handlePtyExit({ id: session.ptyId!, exitCode: 0 });
     await closeTerminalSession(session.key);
     expect(calls('pty_kill')).to.have.length(0);
   });
 
   it('terminates the sessions of a repository tab when that tab closes', async () => {
-    const a = await createTerminalSession({ repoPath: '/repo/a' });
+    const a = (await createTerminalSession({ repoPath: '/repo/a' }))!;
     await createTerminalSession({ repoPath: '/repo/b' });
 
     openRepos('/repo/b');
@@ -207,7 +223,7 @@ describe('terminal.service', () => {
   });
 
   it('resizes the PTY to the fitted terminal size when attached', async () => {
-    const session = await createTerminalSession({ repoPath: '/repo/a' });
+    const session = (await createTerminalSession({ repoPath: '/repo/a' }))!;
     const host = document.body.appendChild(document.createElement('div'));
     host.style.width = '600px';
     host.style.height = '300px';

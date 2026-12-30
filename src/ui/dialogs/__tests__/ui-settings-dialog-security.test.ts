@@ -66,13 +66,13 @@ describe('ui-settings-dialog Security section', () => {
   let el: UiSettingsDialog;
 
   beforeEach(async () => {
-    settingsStore.setState({ offlineMode: false, confirmNetworkOps: false, remoteAllowlist: [] });
+    settingsStore.setState({ offlineMode: false, confirmNetworkOps: false, executionGate: false, remoteAllowlist: [] });
     el = await fixture<UiSettingsDialog>(html`<ui-settings-dialog></ui-settings-dialog>`);
     await el.updateComplete;
   });
 
   afterEach(() => {
-    settingsStore.setState({ offlineMode: false, confirmNetworkOps: false, remoteAllowlist: [] });
+    settingsStore.setState({ offlineMode: false, confirmNetworkOps: false, executionGate: false, remoteAllowlist: [] });
   });
 
   it('renders a Security section', () => {
@@ -115,6 +115,11 @@ describe('ui-settings-dialog Security section', () => {
     expect(settingsStore.getState().confirmNetworkOps).to.equal(true);
   });
 
+  it('the execution-gate toggle writes to the store', () => {
+    (el as any).handleToggle('executionGate', true);
+    expect(settingsStore.getState().executionGate).to.equal(true);
+  });
+
   it('the allowlist field parses a comma-separated list', () => {
     (el as any).handleRemoteAllowlistChange(textEvent('github.com, gitlab.com'));
     expect(settingsStore.getState().remoteAllowlist).to.deep.equal(['github.com', 'gitlab.com']);
@@ -133,11 +138,12 @@ describe('ui-settings-dialog Security section', () => {
     try {
       (el as any).handleToggle('offlineMode', true);
       (el as any).handleToggle('confirmNetworkOps', true);
+      (el as any).handleToggle('executionGate', true);
       (el as any).handleRemoteAllowlistChange(textEvent('github.com'));
     } finally {
       window.removeEventListener('settings-changed', onChange);
     }
-    expect(fired).to.equal(3);
+    expect(fired).to.equal(4);
   });
 
   it('offline mode and the allowlist also dispatch ai-settings-changed', () => {
@@ -197,6 +203,7 @@ describe('ui-settings-dialog Security section', () => {
     settingsStore.setState({
       offlineMode: true,
       confirmNetworkOps: true,
+      executionGate: true,
       remoteAllowlist: ['example.com'],
     });
 
@@ -207,6 +214,7 @@ describe('ui-settings-dialog Security section', () => {
 
     expect((reopened as any).offlineMode).to.equal(true);
     expect((reopened as any).confirmNetworkOps).to.equal(true);
+    expect((reopened as any).executionGate).to.equal(true);
     expect((reopened as any).remoteAllowlist).to.deep.equal(['example.com']);
   });
 });

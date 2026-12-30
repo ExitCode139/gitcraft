@@ -19,6 +19,7 @@ import {
   openFileManager,
   openInEditor,
 } from '../git.service.ts';
+import { settingsStore } from '../../stores/settings.store.ts';
 
 describe('git.service - Terminal integration', () => {
   beforeEach(() => {
@@ -35,6 +36,26 @@ describe('git.service - Terminal integration', () => {
       const args = lastInvokedArgs as Record<string, unknown>;
       expect(args.path).to.equal('/test/repo');
       expect(result.success).to.be.true;
+    });
+
+    it('the execution gate declines before the command is invoked', async () => {
+      // D1c: the external terminal is an execution surface. A declined
+      // prompt must not reach the backend, and the decline answers with a
+      // success-shaped void (callers only read `success` to decide whether
+      // to toast).
+      settingsStore.setState({ executionGate: true });
+      try {
+        mockInvoke = () => Promise.resolve(null);
+        lastInvokedCommand = null;
+        const result = await openTerminal('/test/repo');
+        expect(
+          lastInvokedCommand,
+          'the decline must not reach open_terminal (only the prompt may run)'
+        ).to.not.equal('open_terminal');
+        expect(result.success).to.be.true;
+      } finally {
+        settingsStore.setState({ executionGate: false });
+      }
     });
 
     it('handles invalid path error', async () => {

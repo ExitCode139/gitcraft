@@ -14289,6 +14289,26 @@ Cette action est irréversible.</target>
   <source><x id="0" equiv-text="${pr.title}"/> (<x id="1" equiv-text="${pr.sourceBranch}"/> → <x id="2" equiv-text="${pr.targetBranch}"/>) - opens in the browser</source>
   <target><x id="0" equiv-text="${pr.title}"/> (<x id="1" equiv-text="${pr.sourceBranch}"/> → <x id="2" equiv-text="${pr.targetBranch}"/>) - ouvre dans le navigateur</target>
 </trans-unit>
+<trans-unit id="s48e1dc48ea9c035c">
+  <source>Command Execution</source>
+  <target>Exécution de commandes</target>
+</trans-unit>
+<trans-unit id="sc7289b8bdb0c252b">
+  <source>Open this repository in an external terminal?</source>
+  <target>Ouvrir ce dépôt dans un terminal externe ?</target>
+</trans-unit>
+<trans-unit id="s8e35ce615dc155d2">
+  <source>Allow a new terminal to spawn?</source>
+  <target>Autoriser l'ouverture d'un nouveau terminal ?</target>
+</trans-unit>
+<trans-unit id="s47135d42ff3e2464">
+  <source>Confirm Command Execution</source>
+  <target>Confirmer l'exécution de commandes</target>
+</trans-unit>
+<trans-unit id="s8a5995638180105f">
+  <source>Ask before GitCraft starts a program: an in-app terminal session, an external terminal for a repository, or a custom action. Git operations covered by the network gate keep their own prompts.</source>
+  <target>Demander avant que GitCraft lance un programme : une session de terminal intégrée, un terminal externe pour un dépôt ou une action personnalisée. Les opérations git couvertes par le contrôle réseau conservent leurs propres invites.</target>
+</trans-unit>
 </body>
 </file>
 </xliff>

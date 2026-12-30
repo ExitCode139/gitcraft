@@ -253,6 +253,7 @@ export class UiTerminalPanel extends LitElement {
         repoPath,
         cwd: this.selectedCwd || repoPath,
       });
+      if (!session) return; // D1c: the spawn prompt was declined.
       if (repoPath === this.repositoryPath) {
         this.activeKey = session.key;
         this.syncSessions();

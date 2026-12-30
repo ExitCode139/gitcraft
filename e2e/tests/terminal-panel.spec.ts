@@ -5,6 +5,7 @@ import {
   findCommand,
   waitForCommand,
   injectCommandError,
+  injectCommandMock,
   openViaCommandPalette,
   emitBackendEvent,
   isAppDialogOpen,
@@ -137,5 +138,69 @@ test.describe('Embedded terminal', () => {
     await expect(panel(page).locator('.tab')).toHaveCount(1);
     await waitForCommand(page, 'pty_spawn');
     expect(await findCommand(page, 'open_terminal')).toHaveLength(0);
+  });
+});
+
+/**
+ * D1c execution gate: with `executionGate` on, every spawn asks first.
+ * The panel auto-spawns on open (the "every editor's terminal pane" rule),
+ * so the gate must prompt exactly once per spawn -- auto-spawn included.
+ */
+test.describe('Embedded terminal — execution gate (D1c)', () => {
+  test.beforeEach(async ({ page }) => {
+    await setupOpenRepository(page);
+    await startCommandCaptureWithMocks(page, {
+      pty_spawn: spawnResult(1),
+      pty_write: null,
+      pty_resize: null,
+      pty_kill: null,
+      get_worktrees: [],
+    });
+  });
+
+  async function seedGate(page: import('@playwright/test').Page, on: boolean): Promise<void> {
+    await page.evaluate((value) => {
+      const stores = (window as unknown as {
+        __GITCRAFT_STORES__: { settingsStore: { setState: (s: unknown) => void } };
+      }).__GITCRAFT_STORES__;
+      stores.settingsStore.setState({ executionGate: value });
+    }, on);
+  }
+
+  async function confirmCount(page: import('@playwright/test').Page): Promise<number> {
+    return (await findCommand(page, 'plugin:dialog|message')).length;
+  }
+
+  test('gate off: the panel opens and spawns without asking', async ({ page }) => {
+    await seedGate(page, false);
+    await openViaCommandPalette(page, 'Toggle Terminal');
+
+    await expect(panel(page).locator('.tab')).toHaveCount(1);
+    await waitForCommand(page, 'pty_spawn');
+    expect(await confirmCount(page), 'the gate is off: no prompt may appear').toBe(0);
+  });
+
+  test('gate on + accept: exactly one prompt, one spawn', async ({ page }) => {
+    await seedGate(page, true);
+    await injectCommandMock(page, { 'plugin:dialog|message': 'Ok' });
+    await openViaCommandPalette(page, 'Toggle Terminal');
+
+    await expect(panel(page).locator('.tab')).toHaveCount(1);
+    await waitForCommand(page, 'pty_spawn');
+    // One-prompt property: the auto-spawn goes through the same chokepoint
+    // as the "+" button, so a spawn is ever asked about exactly once.
+    expect(await confirmCount(page)).toBe(1);
+  });
+
+  test('gate on + decline: no spawn, no phantom tab', async ({ page }) => {
+    await seedGate(page, true);
+    await injectCommandMock(page, { 'plugin:dialog|message': 'Cancel' });
+    await openViaCommandPalette(page, 'Toggle Terminal');
+
+    // The panel is open (the palette opened it) but nothing spawned.
+    await expect(panel(page).locator('.empty-state')).toContainText('No terminals open');
+    await expect(panel(page).locator('.tab')).toHaveCount(0);
+    expect(await findCommand(page, 'pty_spawn'), 'a declined spawn never reaches the backend').toHaveLength(0);
+    expect(await confirmCount(page), 'asked exactly once, then declined').toBe(1);
   });
 });

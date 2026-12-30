@@ -11,7 +11,7 @@ import type { UiExportImportDialog } from './ui/dialogs/ui-export-import-dialog.
 import type { UiDescribeDialog } from './ui/dialogs/ui-describe-dialog.ts';
 import type { UiCompareBranchesDialog } from './ui/dialogs/ui-compare-branches-dialog.ts';
 import { dialogs } from './stores/dialog.store.ts';
-import { repositoryStore } from './stores/index.ts';
+import { repositoryStore, settingsStore } from './stores/index.ts';
 import { showToast } from './services/notification.service.ts';
 import { keyboardService } from './services/keyboard.service.ts';
 import { showConfirm, showPrompt } from './services/dialog.service.ts';
@@ -797,7 +797,9 @@ export function buildPaletteCommands(shell: PaletteCommandHost): PaletteCommand[
           showToast(msg(str`Custom action "${chosen}" not found`), 'error');
           return;
         }
-        if (match.confirmBeforeRun) {
+        // D1c: the run prompt is gated on the per-action confirmBeforeRun
+        // flag OR the global executionGate setting.
+        if (settingsStore.getState().executionGate || match.confirmBeforeRun) {
           const ok = await showConfirm(msg('Run Custom Action'), msg(str`Run "${match.name}" (${match.command})?`), 'warning');
           if (!ok) return;
         }

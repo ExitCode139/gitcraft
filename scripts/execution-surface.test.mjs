@@ -166,5 +166,13 @@ test('the execution-surface commands stay registered', () => {
 });
 
 // 7. executionGate exists in the store (interface + fresh default).
-// (Added with Part 2 of the plan -- the gate commit -- so the narrowing
-// commit's contract stage is green on its own.)
+test('executionGate exists in the settings store', () => {
+  assert.ok(
+    /executionGate: boolean/.test(settingsStore),
+    'settings.store.ts must declare executionGate: boolean'
+  );
+  assert.ok(
+    /executionGate: false/.test(settingsStore),
+    'settings.store.ts defaultSettings must default executionGate to false'
+  );
+});

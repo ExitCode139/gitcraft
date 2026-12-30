@@ -14482,6 +14482,26 @@ Esta acción no se puede deshacer.</target>
   <source><x id="0" equiv-text="${pr.title}"/> (<x id="1" equiv-text="${pr.sourceBranch}"/> → <x id="2" equiv-text="${pr.targetBranch}"/>) - opens in the browser</source>
   <target><x id="0" equiv-text="${pr.title}"/> (<x id="1" equiv-text="${pr.sourceBranch}"/> → <x id="2" equiv-text="${pr.targetBranch}"/>) - abre en el navegador</target>
 </trans-unit>
+<trans-unit id="s48e1dc48ea9c035c">
+  <source>Command Execution</source>
+  <target>Ejecución de comandos</target>
+</trans-unit>
+<trans-unit id="sc7289b8bdb0c252b">
+  <source>Open this repository in an external terminal?</source>
+  <target>¿Abrir este repositorio en un terminal externo?</target>
+</trans-unit>
+<trans-unit id="s8e35ce615dc155d2">
+  <source>Allow a new terminal to spawn?</source>
+  <target>¿Permitir que se inicie un nuevo terminal?</target>
+</trans-unit>
+<trans-unit id="s47135d42ff3e2464">
+  <source>Confirm Command Execution</source>
+  <target>Confirmar la ejecución de comandos</target>
+</trans-unit>
+<trans-unit id="s8a5995638180105f">
+  <source>Ask before GitCraft starts a program: an in-app terminal session, an external terminal for a repository, or a custom action. Git operations covered by the network gate keep their own prompts.</source>
+  <target>Preguntar antes de que GitCraft inicie un programa: una sesión de terminal integrada, un terminal externo para un repositorio o una acción personalizada. Las operaciones de git cubiertas por la puerta de red conservan sus propios avisos.</target>
+</trans-unit>
 </body>
 </file>
 </xliff>
