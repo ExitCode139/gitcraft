@@ -31,7 +31,7 @@
  * here — see SWEPT_MODULES, and the exclusions named beside it.
  *
  * The last hole was one level down: the sweep could only judge a command it
- * RECOGNISED. `get_commit_status` is a real api.github.com request, it was the
+ * RECOGNISED. `get_commit_status` was a real api.github.com request -- the
  * one provider API left on the ungated `invokeCommand`, and it appeared in
  * neither NETWORK_COMMANDS nor LOCAL_COMMANDS — so this file called it, watched
  * it go out with offline mode on, and reported green. The two sets are now
@@ -297,8 +297,8 @@ const LOCAL_COMMANDS = new Set([
   //
   // They are listed so the two sets above PARTITION everything the sweep
   // reaches — see the partition test below. Without that, a command in neither
-  // set was simply invisible: `get_commit_status` is a real api.github.com
-  // request, it sat on the ungated wrapper, and this file called it, watched it
+  // set was simply invisible: `get_commit_status` was a real api.github.com
+  // request; it sat on the ungated wrapper, and this file called it, watched it
   // go out with offline mode on, and stayed green, because nobody had
   // classified it. A new command now has to be put in one set or the other
   // before the suite passes.
@@ -609,7 +609,7 @@ describe('network gate coverage', () => {
   it('the two sets classify every command the sweep reaches', async () => {
     // The offline assertion above can only judge a command it recognises, so a
     // command in NEITHER set is one it silently ignores. That is how
-    // `get_commit_status` — a real api.github.com request, on the ungated
+    // `get_commit_status` — once a real api.github.com request, on the ungated
     // `invokeCommand` — was swept, watched going out with offline mode on, and
     // reported green: the two hand-kept lists were never required to be total.
     //

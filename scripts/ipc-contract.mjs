@@ -425,8 +425,9 @@ export function parseHandlerList(source) {
  * matching close paren -- from the *.rs files under `commandsDir`.
  *
  * Returns null when no file declares the name. Throws when the name is
- * declared in more than one file, or the parens never balance (the
- * parseHandlerList precedent: fail loud rather than pin a guess).
+ * declared more than once (any two declarations, in one file or across
+ * files), or the parens never balance (the parseHandlerList precedent: fail
+ * loud rather than pin a guess).
  *
  * @param {string} name command function name
  * @param {string} [commandsDir] defaults to src-tauri/src/commands
@@ -443,19 +444,22 @@ export function extractCommandSignature(
   }
 
   const decl = new RegExp(
-    `\\bpub(?:\\(crate\\))?\\s+(?:async\\s+)?fn\\s+${name}\\s*\\(`
+    `\\bpub(?:\\(crate\\))?\\s+(?:async\\s+)?fn\\s+${name}\\s*\\(`,
+    'g'
   );
   const hits = [];
   for (const file of collectRustFiles(commandsDir)) {
     const source = stripRustComments(readFileSync(file, 'utf8'));
-    const m = decl.exec(source);
-    if (m) hits.push({ file, source, open: m.index + m[0].length - 1 });
+    let m;
+    while ((m = decl.exec(source)) !== null) {
+      hits.push({ file, source, open: m.index + m[0].length - 1 });
+    }
   }
 
   if (hits.length === 0) return null;
   if (hits.length > 1) {
     throw new Error(
-      `extractCommandSignature: "${name}" is declared in ${hits.length} files: ` +
+      `extractCommandSignature: "${name}" has ${hits.length} declarations: ` +
         hits.map((h) => h.file).join(', ')
     );
   }

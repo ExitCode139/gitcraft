@@ -2528,9 +2528,6 @@ test.describe('Parity - Bitbucket dialog', () => {
           if (token) return { connected: true, user: { username: 'newbb', displayName: 'NewBB' } };
           return { connected: false, user: null };
         }
-        if (cmd === 'check_bitbucket_connection_with_app_password') {
-          return { connected: true, user: { username: 'newbb', displayName: 'NewBB' } };
-        }
         return orig(cmd, args);
       };
     }, { profile: bitbucketProfile, existing: bitbucketAccount, fresh: freshBb });

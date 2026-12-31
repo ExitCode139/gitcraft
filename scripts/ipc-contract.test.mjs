@@ -373,6 +373,22 @@ test('every registered command has a frontend caller, or is justified', () => {
   );
 });
 
+test('the justification list has no stale entries', () => {
+  // Mirror of the DYNAMIC_ALLOWLIST staleness test: a JUSTIFIED_BACKEND_ONLY
+  // entry whose command gains a frontend caller (or disappears entirely) is
+  // rot -- the gate above only checks one direction, so the reverse needs its
+  // own pin. Vacuous while the list is empty, by design.
+  const stale = JUSTIFIED_BACKEND_ONLY.filter(
+    (command) => !contract.backendOnly.includes(command)
+  );
+
+  assert.deepEqual(
+    stale,
+    [],
+    'JUSTIFIED_BACKEND_ONLY in scripts/ipc-contract.mjs lists commands that are no longer backend-only — remove them.'
+  );
+});
+
 test('the three swept transport commands carry no token parameter', () => {
   // D1d: the dead token parameter was swept off fetch_all_remotes,
   // push_to_multiple_remotes and lfs_fetch (the wire always carried None).
@@ -395,7 +411,7 @@ test('the three swept transport commands carry no token parameter', () => {
 
   const types = readFileSync(join(REPO_ROOT, 'src', 'types', 'api.types.ts'), 'utf8');
   for (const iface of ['FetchAllRemotesCommand', 'PushToMultipleRemotesCommand']) {
-    const block = types.match(new RegExp(`interface ${iface} \\{[^}]*\\}`))?.[0];
+    const block = types.match(new RegExp(`interface ${iface} \\{[\\s\\S]*?^\\}`, 'm'))?.[0];
     assert.ok(block, `${iface} not found in src/types/api.types.ts`);
     assert.ok(
       !/\btoken\??:/.test(block),
