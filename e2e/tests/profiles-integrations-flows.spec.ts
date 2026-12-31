@@ -2423,7 +2423,7 @@ const bitbucketProfile: TestProfile = {
 };
 
 test.describe('Parity - Bitbucket dialog', () => {
-  test('Bitbucket: switching account triggers a fresh check_bitbucket_connection', async ({ page }) => {
+  test('Bitbucket: switching account triggers a fresh check_bitbucket_connection_with_token', async ({ page }) => {
     await setupProfilesAndAccounts(page, {
       profiles: [bitbucketProfile],
       accounts: [bitbucketAccount, bitbucketAccountB],
@@ -2529,11 +2529,6 @@ test.describe('Parity - Bitbucket dialog', () => {
           return { connected: false, user: null };
         }
         if (cmd === 'check_bitbucket_connection_with_app_password') {
-          return { connected: true, user: { username: 'newbb', displayName: 'NewBB' } };
-        }
-        if (cmd === 'check_bitbucket_connection') {
-          // Legacy creds check used by handleSaveCredentials → checkConnection
-          // when no oauth token / selected account token exists.
           return { connected: true, user: { username: 'newbb', displayName: 'NewBB' } };
         }
         return orig(cmd, args);

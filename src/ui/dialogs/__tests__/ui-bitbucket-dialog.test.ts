@@ -179,7 +179,6 @@ function setupMockInvoke(): void {
     if (command === 'update_global_account_cached_user') return null;
 
     // Bitbucket-specific commands
-    if (command === 'check_bitbucket_connection') return connectionResponse;
     if (command === 'check_bitbucket_connection_with_token') return connectionResponse;
     if (command === 'detect_bitbucket_repo') return detectedRepoResponse;
     if (command === 'list_bitbucket_pull_requests') return mockPullRequests;
@@ -1225,7 +1224,6 @@ describe('ui-bitbucket-dialog', () => {
             ? mockConnectedStatus
             : mockDisconnectedStatus;
         }
-        if (command === 'check_bitbucket_connection') return mockDisconnectedStatus;
         return null;
       };
 
@@ -1263,7 +1261,6 @@ describe('ui-bitbucket-dialog', () => {
         if (command === 'load_unified_profile_for_repository') return null;
         if (command === 'update_global_account_cached_user') return null;
         if (command === 'check_bitbucket_connection_with_token') return mockConnectedStatus;
-        if (command === 'check_bitbucket_connection') return mockConnectedStatus;
         return null;
       };
 
@@ -1304,7 +1301,6 @@ describe('ui-bitbucket-dialog', () => {
         if (command === 'load_unified_profile_for_repository') return null;
         if (command === 'update_global_account_cached_user') return null;
         if (command === 'check_bitbucket_connection_with_token') return mockDisconnectedStatus;
-        if (command === 'check_bitbucket_connection') return mockDisconnectedStatus;
         return null;
       };
 

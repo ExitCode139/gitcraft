@@ -97,7 +97,7 @@ test.describe('Bitbucket Dialog - Connection Flow', () => {
     await expect(dialogs.bitbucket.appPasswordInput).toHaveValue('app-password-123');
   });
 
-  test('should call check_bitbucket_connection when connecting', async ({ page }) => {
+  test('should call check_bitbucket_connection_with_token when connecting', async ({ page }) => {
     await app.executeCommand('Bitbucket');
     await expect(dialogs.bitbucket.dialog).toBeVisible();
 
@@ -141,8 +141,9 @@ test.describe('Bitbucket Dialog - Connection Flow', () => {
     await app.executeCommand('Bitbucket');
     await expect(dialogs.bitbucket.dialog).toBeVisible();
 
-    // Inject error for the connection check command
-    await injectCommandError(page, 'check_bitbucket_connection', 'Invalid credentials');
+    // Inject error for the connection check command (the connect action runs
+    // check_bitbucket_connection_with_token -- the bare name is gone, D1d).
+    await injectCommandError(page, 'check_bitbucket_connection_with_token', 'Invalid credentials');
 
     // Switch to App Password mode and try to connect with invalid credentials
     await dialogs.bitbucket.selectAppPasswordMethod();
@@ -333,10 +334,6 @@ test.describe('Bitbucket Dialog - Capped list disclosure', () => {
 
     await startCommandCaptureWithMocks(page, {
       detect_bitbucket_repo: { workspace: 'acme', repoSlug: 'widgets', remoteName: 'origin' },
-      check_bitbucket_connection: {
-        connected: true,
-        user: { uuid: '{u1}', displayName: 'BB User', nickname: 'bbuser', avatarUrl: '' },
-      },
       check_bitbucket_connection_with_token: {
         connected: true,
         user: { uuid: '{u1}', displayName: 'BB User', nickname: 'bbuser', avatarUrl: '' },

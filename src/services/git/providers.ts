@@ -124,15 +124,6 @@ export interface PullRequestDetails {
   reviewers: GitHubUser[];
 }
 
-export interface PullRequestReview {
-  id: number;
-  user: GitHubUser;
-  body: string | null;
-  state: string;
-  submittedAt: string | null;
-  htmlUrl: string;
-}
-
 export interface WorkflowRun {
   id: number;
   name: string;
@@ -146,16 +137,6 @@ export interface WorkflowRun {
   updatedAt: string;
   runNumber: number;
   event: string;
-}
-
-export interface CheckRun {
-  id: number;
-  name: string;
-  status: string;
-  conclusion: string | null;
-  startedAt: string | null;
-  completedAt: string | null;
-  htmlUrl: string | null;
 }
 
 export interface CreatePullRequestInput {
@@ -381,20 +362,6 @@ export interface PrReviewComment {
   line?: number | null;
 }
 
-export async function getPullRequestReviews(
-  owner: string,
-  repo: string,
-  number: number,
-  token?: string | null,
-): Promise<CommandResult<PullRequestReview[]>> {
-  return invokeProviderCommand<PullRequestReview[]>("get_pull_request_reviews", {
-    owner,
-    repo,
-    number,
-    token,
-  });
-}
-
 export async function getGitHubPrComments(
   owner: string,
   repo: string,
@@ -450,34 +417,6 @@ export async function getWorkflowRuns(
   });
 }
 
-export async function getCheckRuns(
-  owner: string,
-  repo: string,
-  commitSha: string,
-  token?: string | null,
-): Promise<CommandResult<CheckRun[]>> {
-  return invokeProviderCommand<CheckRun[]>("get_check_runs", {
-    owner,
-    repo,
-    commitSha,
-    token,
-  });
-}
-
-export async function getCommitStatus(
-  owner: string,
-  repo: string,
-  commitSha: string,
-  token?: string | null,
-): Promise<CommandResult<string>> {
-  return invokeProviderCommand<string>("get_commit_status", {
-    owner,
-    repo,
-    commitSha,
-    token,
-  });
-}
-
 // GitHub Issues
 
 export interface IssueSummary {
@@ -508,15 +447,6 @@ export interface IssuePage {
   nextPage: number | null;
 }
 
-export interface IssueComment {
-  id: number;
-  user: GitHubUser;
-  body: string;
-  createdAt: string;
-  updatedAt: string;
-  htmlUrl: string;
-}
-
 export interface CreateIssueInput {
   title: string;
   body?: string;
@@ -544,20 +474,6 @@ export async function listIssues(
   });
 }
 
-export async function getIssue(
-  owner: string,
-  repo: string,
-  number: number,
-  token?: string | null,
-): Promise<CommandResult<IssueSummary>> {
-  return invokeProviderCommand<IssueSummary>("get_issue", {
-    owner,
-    repo,
-    number,
-    token,
-  });
-}
-
 export async function createIssue(
   owner: string,
   repo: string,
@@ -569,54 +485,6 @@ export async function createIssue(
     repo,
     input,
     accountId,
-  });
-}
-
-export async function updateIssueState(
-  owner: string,
-  repo: string,
-  number: number,
-  state: string,
-  token?: string | null,
-): Promise<CommandResult<IssueSummary>> {
-  return invokeProviderCommand<IssueSummary>("update_issue_state", {
-    owner,
-    repo,
-    number,
-    state,
-    token,
-  });
-}
-
-export async function getIssueComments(
-  owner: string,
-  repo: string,
-  number: number,
-  perPage?: number,
-  token?: string | null,
-): Promise<CommandResult<IssueComment[]>> {
-  return invokeProviderCommand<IssueComment[]>("get_issue_comments", {
-    owner,
-    repo,
-    number,
-    perPage,
-    token,
-  });
-}
-
-export async function addIssueComment(
-  owner: string,
-  repo: string,
-  number: number,
-  body: string,
-  token?: string | null,
-): Promise<CommandResult<IssueComment>> {
-  return invokeProviderCommand<IssueComment>("add_issue_comment", {
-    owner,
-    repo,
-    number,
-    body,
-    token,
   });
 }
 
@@ -758,32 +626,6 @@ export async function listReleases(
   });
 }
 
-export async function getReleaseByTag(
-  owner: string,
-  repo: string,
-  tag: string,
-  token?: string | null,
-): Promise<CommandResult<ReleaseSummary>> {
-  return invokeProviderCommand<ReleaseSummary>("get_release_by_tag", {
-    owner,
-    repo,
-    tag,
-    token,
-  });
-}
-
-export async function getLatestRelease(
-  owner: string,
-  repo: string,
-  token?: string | null,
-): Promise<CommandResult<ReleaseSummary>> {
-  return invokeProviderCommand<ReleaseSummary>("get_latest_release", {
-    owner,
-    repo,
-    token,
-  });
-}
-
 export async function createRelease(
   owner: string,
   repo: string,
@@ -795,20 +637,6 @@ export async function createRelease(
     repo,
     input,
     accountId,
-  });
-}
-
-export async function deleteRelease(
-  owner: string,
-  repo: string,
-  releaseId: number,
-  token?: string | null,
-): Promise<CommandResult<void>> {
-  return invokeProviderCommand<void>("delete_release", {
-    owner,
-    repo,
-    releaseId,
-    token,
   });
 }
 
@@ -1072,20 +900,6 @@ export async function addAdoPrComment(
 }
 
 // Azure DevOps Work Items
-
-export async function getAdoWorkItems(
-  organization: string,
-  project: string,
-  ids: number[],
-  token?: string | null,
-): Promise<CommandResult<AdoWorkItem[]>> {
-  return invokeProviderCommand<AdoWorkItem[]>("get_ado_work_items", {
-    organization,
-    project,
-    ids,
-    token,
-  });
-}
 
 export async function queryAdoWorkItems(
   organization: string,

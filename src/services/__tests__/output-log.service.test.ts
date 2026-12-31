@@ -133,7 +133,7 @@ describe('output-log.service', () => {
     it('skips read queries and plumbing', () => {
       expect(shouldLogToOutput('get_commit_history')).to.be.false;
       expect(shouldLogToOutput('list_worktrees')).to.be.false;
-      expect(shouldLogToOutput('check_bitbucket_connection')).to.be.false;
+      expect(shouldLogToOutput('check_bitbucket_connection_with_token')).to.be.false;
       expect(shouldLogToOutput('detect_conflict_markers')).to.be.false;
       expect(shouldLogToOutput('start_watching')).to.be.false;
       expect(shouldLogToOutput('store_keyring_token')).to.be.false;
@@ -282,7 +282,7 @@ describe('output-log.service', () => {
 
     it('does not log read queries', async () => {
       await invokeCommand('get_commit_history', { path: '/repo' });
-      await invokeCommand('check_bitbucket_connection');
+      await invokeCommand('check_bitbucket_connection_with_token');
 
       expect(getLogEntries().length).to.equal(0);
     });

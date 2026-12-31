@@ -143,21 +143,20 @@ const NETWORK_COMMANDS = new Set([
   'create_ado_pull_request', 'create_azure_devops_work_item',
   'create_bitbucket_issue', 'create_bitbucket_pull_request',
   'create_gitlab_issue', 'create_gitlab_merge_request', 'create_issue',
-  'create_pull_request', 'create_release', 'delete_release',
-  'get_ado_pull_request', 'get_ado_work_items', 'get_bitbucket_pull_request',
-  'get_check_runs', 'get_commit_status',
+  'create_pull_request', 'create_release',
+  'get_ado_pull_request', 'get_bitbucket_pull_request',
   'get_gitlab_labels', 'get_gitlab_merge_request',
-  'get_issue', 'get_issue_comments', 'get_latest_release', 'get_pull_request',
-  'get_pull_request_reviews', 'get_release_by_tag', 'get_workflow_runs',
+  'get_pull_request',
+  'get_workflow_runs',
   'list_ado_organizations', 'list_ado_pipeline_runs', 'list_ado_pull_requests',
   'list_bitbucket_issues', 'list_bitbucket_pipelines',
   'list_bitbucket_pull_requests', 'list_gitlab_issues',
   'list_gitlab_merge_requests', 'list_gitlab_pipelines', 'list_issues',
   'list_pull_requests', 'list_releases', 'query_ado_work_items',
-  'test_ssh_connection', 'update_issue_state', 'add_issue_comment',
+  'test_ssh_connection',
   'update_pull_request', 'update_gitlab_merge_request',
   'update_bitbucket_pull_request', 'update_ado_pull_request',
-  'get_repo_labels', 'check_bitbucket_connection',
+  'get_repo_labels',
   'check_bitbucket_connection_with_token',
   'get_github_pr_comments', 'add_github_pr_comment',
   'get_gitlab_mr_comments', 'add_gitlab_mr_comment',
@@ -1223,10 +1222,6 @@ describe('network gate coverage', () => {
       'deepen_repository',
       'unshallow_repository',
       'test_credentials',
-      // The one hosting-provider API left on the ungated wrapper. It was in
-      // neither classification set, so the sweep called it, watched it reach
-      // api.github.com with offline mode on, and stayed green.
-      'get_commit_status',
       // The three provider checks in unified-profile.service. They prove the
       // driven calls above really do reach a provider API: without them the
       // module could be listed, swept and assert nothing at all.

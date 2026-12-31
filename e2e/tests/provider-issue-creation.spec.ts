@@ -75,10 +75,6 @@ test.describe('Bitbucket Dialog - Create Issue', () => {
         repoSlug: 'test-repo',
         remoteName: 'origin',
       },
-      check_bitbucket_connection: {
-        connected: true,
-        user: { username: 'bbuser', displayName: 'BB User', avatarUrl: '' },
-      },
       check_bitbucket_connection_with_token: {
         connected: true,
         user: { username: 'bbuser', displayName: 'BB User', avatarUrl: '' },

@@ -1106,21 +1106,19 @@ pub async fn add_ado_pr_comment(
 // Work Item Commands
 // ============================================================================
 
-/// Get work items by IDs
-#[command]
-pub async fn get_ado_work_items(
+/// Fetch work item details by IDs. The token must ALREADY be resolved by
+/// the caller: the WIQL path resolves it itself; the removed IPC command
+/// layer used to do the account resolution (D1d).
+pub(crate) async fn fetch_ado_work_items(
     organization: String,
     project: String,
     ids: Vec<u32>,
     token: Option<String>,
-    account_id: Option<String>,
 ) -> Result<Vec<AdoWorkItem>> {
     if ids.is_empty() {
         return Ok(vec![]);
     }
 
-    let token =
-        resolve_command_token(token, account_id.as_deref(), "azure-devops", None, None).await?;
     let token = resolve_ado_token(token)?;
 
     let ids_str = ids
@@ -1334,7 +1332,7 @@ pub async fn query_ado_work_items(
         return Ok(vec![]);
     }
 
-    get_ado_work_items(organization, project, ids, Some(token), None).await
+    fetch_ado_work_items(organization, project, ids, Some(token)).await
 }
 
 /// Build the JSON-Patch document Azure DevOps requires for work item creation.

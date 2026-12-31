@@ -868,7 +868,6 @@ export async function setupTauriMocks(
           // === Integration connection commands ===
           case 'check_ado_connection':
           case 'check_gitlab_connection':
-          case 'check_bitbucket_connection':
           case 'check_bitbucket_connection_with_token':
             return { connected: false, user: null };
 
