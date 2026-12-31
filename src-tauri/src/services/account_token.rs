@@ -332,7 +332,10 @@ pub(crate) fn now_ms() -> i64 {
 /// and the background token validator) share one refresh so rotated refresh
 /// tokens aren't lost to an overwrite.
 struct Flight {
-    done: tokio::sync::Notify,
+    /// Arc-wrapped so followers can build a [`Notify::notified_owned`] wait
+    /// (which needs `Arc<Self>`) BEFORE reading the outcome -- the counter
+    /// snapshot at creation is what closes the lost-wakeup window.
+    done: Arc<tokio::sync::Notify>,
     /// The leader's outcome, projected into cloneable pieces: the resolved
     /// token (on the Ok path) and the error message (on the Err path). A
     /// follower reconstructs the error as `OperationFailed` — error identity
@@ -398,7 +401,7 @@ where
             (existing.clone(), false)
         } else {
             let flight = Arc::new(Flight {
-                done: tokio::sync::Notify::new(),
+                done: Arc::new(tokio::sync::Notify::new()),
                 outcome: std::sync::Mutex::new(None),
             });
             flights.insert(flight_key.clone(), flight.clone());
@@ -407,14 +410,24 @@ where
     };
 
     if !is_leader {
-        // Follower: read the leader's outcome when it lands.
+        // Register the wakeup BEFORE reading the outcome. A follower that
+        // checks first and only then awaits `done` can be descheduled in
+        // between: a leader that finishes inside that window notifies ZERO
+        // registered waiters (Notify has no memory for bare `notified()`),
+        // and the follower then parks forever -- the lost wakeup that hung
+        // the burst test under load. `notified_owned()` snapshots the
+        // notify_waiters counter at CREATION, so any notify landing between
+        // here and the first poll completes the future immediately; the
+        // re-checks below then read the projected outcome (or find it empty
+        // and re-resolve, as before).
+        let wake = flight.done.clone().notified_owned();
         if let Some((token, err)) = flight.outcome.lock().expect("outcome poisoned").clone() {
             return match err {
                 Some(message) => Err(GitCraftError::OperationFailed(message)),
                 None => Ok(token),
             };
         }
-        flight.done.notified().await;
+        wake.await;
         if let Some((token, err)) = flight.outcome.lock().expect("outcome poisoned").clone() {
             return match err {
                 Some(message) => Err(GitCraftError::OperationFailed(message)),
@@ -717,6 +730,7 @@ mod tests {
     use std::collections::HashMap;
     use std::sync::{Arc, Mutex as StdMutex};
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Duration;
 
     const NOW: i64 = 1_000_000_000_000;
 
@@ -1170,8 +1184,11 @@ mod tests {
                 release.clone(),
                 calls.clone(),
             );
+            // The gate is built HERE, before the task exists: its snapshot
+            // must predate main's notify_waiters below.
+            let gate = release.notified_owned();
             tokio::spawn(async move {
-                resolve_gated("acct11", entries, writes, arrived, release, calls).await
+                resolve_gated("acct11", entries, writes, arrived, gate, calls, None).await
             })
         };
 
@@ -1186,8 +1203,11 @@ mod tests {
                 release.clone(),
                 calls.clone(),
             );
+            // t2 joins the flight as a follower and never reaches the gate;
+            // the unused gate is dropped with the task.
+            let gate = release.notified_owned();
             tokio::spawn(async move {
-                resolve_gated("acct11", entries, writes, arrived, release, calls).await
+                resolve_gated("acct11", entries, writes, arrived, gate, calls, None).await
             })
         };
         // Give t2 one poll so it joins the flight before the gate opens.
@@ -1249,31 +1269,44 @@ mod tests {
         let arrived = Arc::new(tokio::sync::Notify::new());
         let release = Arc::new(tokio::sync::Notify::new());
         let calls = Arc::new(AtomicUsize::new(0));
+        let joined = Arc::new(AtomicUsize::new(0));
         let start = Arc::new(tokio::sync::Barrier::new(TASKS));
 
         let mut tasks = Vec::new();
         for _ in 0..TASKS {
-            let (entries, writes, arrived, release, calls, start) = (
+            let (entries, writes, arrived, release, calls, joined, start) = (
                 entries.clone(),
                 writes.clone(),
                 arrived.clone(),
                 release.clone(),
                 calls.clone(),
+                joined.clone(),
                 start.clone(),
             );
             tasks.push(tokio::spawn(async move {
+                // The gate is built inside the task but BEFORE the barrier:
+                // the snapshot must predate main's notify_waiters (which can
+                // only fire after `arrived`, i.e. after this task is running).
+                // A gate built inside the stub could be created after main's
+                // notify under load -- the same lost-wakeup family, one
+                // layer up.
+                let gate = release.notified_owned();
                 start.wait().await;
-                resolve_gated("acct13", entries, writes, arrived, release, calls).await
+                resolve_gated("acct13", entries, writes, arrived, gate, calls, Some(joined)).await
             }));
         }
 
-        // The winning leader reaches the (gated) refresh and holds the flight
-        // for the whole burst; every task has cleared the barrier by then.
+        // The winning leader reaches the (gated) refresh and holds the flight.
+        // Main waits for ALL tasks to enter resolve_gated (the `joined` count
+        // increments at entry, BEFORE the flight check) before opening the
+        // gate: the leader's flight is up for the whole burst, so a straggler
+        // can never arrive after the leader finished and elect itself a second
+        // leader. Two bare yields were the old best-effort stand-in and let
+        // exactly that happen under load (`calls == 3`).
         arrived.notified().await;
-        // Give the stragglers a poll each so they all hit the registry while
-        // the flight is still up.
-        tokio::task::yield_now().await;
-        tokio::task::yield_now().await;
+        while joined.load(Ordering::SeqCst) < TASKS {
+            tokio::task::yield_now().await;
+        }
 
         release.notify_waiters();
 
@@ -1284,6 +1317,63 @@ mod tests {
         assert_eq!(calls.load(Ordering::SeqCst), 1);
     }
 
+    // 13b. The follower's lost wakeup: the flight follower reads the outcome
+    // (empty), the leader finishes and notifies BEFORE the follower's wait
+    // registers, and only then does the follower poll. A bare `notified()`
+    // registers on its first poll, so the notify (fired while zero waiters
+    // were registered) is lost and the follower parks forever -- the hang
+    // that took out the burst test under load (locally and on CI).
+    // `notified_owned()` snapshots the notify counter at CREATION instead,
+    // so a notify landing before the first poll completes the future. This
+    // test reproduces the interleaving deterministically: the follower is
+    // polled exactly once (it checks, finds the outcome empty, and creates
+    // its wait), main then yields, fills the outcome and notifies, and the
+    // follower must wake. A regression to the bare `notified()` shape hangs
+    // this test into the timeout instead.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn follower_wakes_on_a_notify_landed_before_its_await() {
+        let key = "github:guard-identity-13b";
+        let flight = Arc::new(Flight {
+            done: Arc::new(tokio::sync::Notify::new()),
+            outcome: std::sync::Mutex::new(None),
+        });
+        IN_FLIGHT
+            .lock()
+            .expect("IN_FLIGHT poisoned")
+            .insert(key.to_string(), flight.clone());
+
+        let follower = tokio::spawn({
+            let flight = flight.clone();
+            async move {
+                // Mirror the follower branch of resolve_account_token_with_flight:
+                // outcome check first, wait second -- the exact seam.
+                let wake = flight.done.clone().notified_owned();
+                if flight.outcome.lock().expect("outcome poisoned").clone().is_none() {
+                    wake.await;
+                }
+                flight.outcome.lock().expect("outcome poisoned").clone()
+            }
+        });
+
+        // One yield lets the follower reach its wait with the outcome still
+        // empty -- the whole point of the test.
+        tokio::task::yield_now().await;
+
+        // The leader lands: outcome stored, notify fired -- before the
+        // follower's wait has necessarily registered under the old shape.
+        *flight.outcome.lock().expect("outcome poisoned") =
+            Some((Some("at2".to_string()), None));
+        flight.done.notify_waiters();
+
+        let outcome = tokio::time::timeout(Duration::from_secs(5), follower)
+            .await
+            .expect("the follower must wake: a notify before the wait registers is not lost")
+            .unwrap();
+        assert_eq!(outcome, Some((Some("at2".to_string()), None)));
+
+        IN_FLIGHT.lock().expect("IN_FLIGHT poisoned").remove(key);
+    }
+
     // 14. FlightGuard::drop removes only its OWN map entry: a racing leader
     //     may have replaced ours in the registry, and a blind remove-by-key
     //     would erase that survivor while it is still in flight.
@@ -1291,11 +1381,11 @@ mod tests {
     fn flight_guard_removes_only_its_own_entry() {
         let key = "github:guard-identity-14";
         let first = Arc::new(Flight {
-            done: tokio::sync::Notify::new(),
+            done: Arc::new(tokio::sync::Notify::new()),
             outcome: std::sync::Mutex::new(None),
         });
         let second = Arc::new(Flight {
-            done: tokio::sync::Notify::new(),
+            done: Arc::new(tokio::sync::Notify::new()),
             outcome: std::sync::Mutex::new(None),
         });
         IN_FLIGHT
@@ -1326,15 +1416,31 @@ mod tests {
     }
 
     /// Shared resolution for the single-flight tests: gated refresh (the stub
-    /// signals `arrived` and blocks on `release`).
+    /// signals `arrived` and blocks on `release`). `release` is a gate built
+    /// with `notified_owned()` by the CALLER, before the task is even spawned:
+    /// the snapshot must predate main's `release.notify_waiters()`, or the
+    /// gate parks on a notify that already happened (the same lost-wakeup
+    /// family as the flight follower, one layer up -- a gate created inside
+    /// the stub can be created AFTER main's notify under load).
+    ///
+    /// `joined` (when given) is incremented at entry, BEFORE the flight
+    /// check: main waits for the full count before opening the gate, so
+    /// every task has reached the registry while the leader's flight is up.
+    /// Without it a straggler can arrive after the leader finished, see no
+    /// flight, and elect itself a second leader (the burst test measured
+    /// `calls == 3` once the hang was gone).
     async fn resolve_gated(
         account_id: &str,
         entries: Arc<StdMutex<HashMap<String, String>>>,
         writes: Arc<StdMutex<Vec<(String, String)>>>,
         arrived: Arc<tokio::sync::Notify>,
-        release: Arc<tokio::sync::Notify>,
+        release: tokio::sync::futures::OwnedNotified,
         calls: Arc<AtomicUsize>,
+        joined: Option<Arc<AtomicUsize>>,
     ) -> Result<Option<String>> {
+        if let Some(joined) = joined {
+            joined.fetch_add(1, Ordering::SeqCst);
+        }
         resolve_account_token_with_flight(
             "github",
             account_id,
@@ -1348,10 +1454,9 @@ mod tests {
             move |_req| {
                 calls.fetch_add(1, Ordering::SeqCst);
                 let arrived = arrived.clone();
-                let release = release.clone();
                 async move {
                     arrived.notify_waiters();
-                    release.notified().await;
+                    release.await;
                     Ok(token_response("at2", Some("rt2"), Some(3600)))
                 }
             },
