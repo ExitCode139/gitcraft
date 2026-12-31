@@ -790,7 +790,6 @@ pub async fn push_to_multiple_remotes(
     force: bool,
     force_with_lease: bool,
     push_tags: bool,
-    token: Option<String>,
     account_id: Option<String>,
 ) -> Result<MultiPushResult> {
     // Reject branch and remote names that could be parsed as flags.
@@ -808,7 +807,7 @@ pub async fn push_to_multiple_remotes(
     for remote_name in &remotes {
         resolved_tokens.push(
             resolve_push_token(
-                token.clone(),
+                None,
                 account_id.as_deref(),
                 &path,
                 remote_name,

@@ -245,7 +245,6 @@ export interface PushToMultipleRemotesCommand {
   force: boolean;
   forceWithLease: boolean;
   pushTags: boolean;
-  token?: string;
 }
 
 /**
@@ -270,7 +269,6 @@ export interface FetchAllRemotesCommand {
   path: string;
   prune: boolean;
   tags: boolean;
-  token?: string;
 }
 
 export interface GetFetchStatusCommand {

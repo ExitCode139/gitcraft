@@ -937,11 +937,9 @@ pub async fn lfs_pull(
 pub async fn lfs_fetch(
     path: String,
     refs: Option<Vec<String>>,
-    token: Option<String>,
 ) -> Result<String> {
     guard_lfs_transfer(&path)?;
     let repo_path = Path::new(&path);
-    let token = token.as_deref();
 
     let mut args = vec!["fetch"];
 
@@ -953,7 +951,7 @@ pub async fn lfs_fetch(
         }
     }
 
-    run_lfs_command_with_token(repo_path, &args, token)
+    run_lfs_command_with_token(repo_path, &args, None)
 }
 
 /// Prune old LFS files
@@ -1713,7 +1711,7 @@ mod tests {
             "the refusal should name the LFS host, got: {}",
             message
         );
-        let message = blocked_message(lfs_fetch(repo.path_str(), None, None).await);
+        let message = blocked_message(lfs_fetch(repo.path_str(), None).await);
         assert!(message.contains("evil.example.net"), "got: {}", message);
     }
 
@@ -1824,7 +1822,7 @@ mod tests {
         // carve-out applies, and offline mode refuses.
         let result = lfs_pull("/definitely/not/a/repository".to_string(), None).await;
         blocked_message(result);
-        let result = lfs_fetch("/definitely/not/a/repository".to_string(), None, None).await;
+        let result = lfs_fetch("/definitely/not/a/repository".to_string(), None).await;
         blocked_message(result);
     }
 

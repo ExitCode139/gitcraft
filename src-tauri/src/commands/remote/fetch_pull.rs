@@ -890,7 +890,6 @@ pub async fn fetch_all_remotes(
     path: String,
     prune: bool,
     tags: bool,
-    token: Option<String>,
 ) -> Result<FetchAllResult> {
     {
         let repo = git2::Repository::open(Path::new(&path))?;
@@ -902,7 +901,10 @@ pub async fn fetch_all_remotes(
     // Multiple sequential blocking fetches; run on a blocking thread to keep
     // the Tokio runtime responsive.
     let path_for_task = path.clone();
-    let token_for_task = token.clone();
+    // The wire never carried a token (D1d sweep -- the TS wrapper's token?
+    // was never filled). fetch_single_remote keeps its parameter for the
+    // single-remote command path.
+    let token_for_task: Option<String> = None;
 
     let (results, total_fetched, total_failed) =
         tokio::task::spawn_blocking(move || -> Result<(Vec<RemoteFetchResult>, u32, u32)> {

@@ -639,27 +639,6 @@ describe('git.service - Remote operations', () => {
       });
       expect(result.success).to.be.false;
     });
-
-    it('supports authentication token', async () => {
-      const mockResult: MultiPushResult = {
-        results: [{ remote: 'origin', success: true }],
-        totalSuccess: 1,
-        totalFailed: 0,
-      };
-      mockInvoke = () => Promise.resolve(mockResult);
-
-      await pushToMultipleRemotes({
-        path: '/test/repo',
-        remotes: ['origin'],
-        force: false,
-        forceWithLease: false,
-        pushTags: false,
-        token: 'ghp_test_token',
-        silent: true,
-      });
-      const args = lastInvokedArgs as Record<string, unknown>;
-      expect(args.token).to.equal('ghp_test_token');
-    });
   });
 
   describe('pruneRemoteTrackingBranches', () => {
