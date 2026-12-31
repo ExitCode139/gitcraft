@@ -58,6 +58,18 @@ export const DYNAMIC_ALLOWLIST = [
   },
 ];
 
+/**
+ * Backend commands that legitimately have no frontend caller.
+ *
+ * D1d: the contract test fails on ANY registered command nothing on the
+ * frontend invokes, unless it is listed here -- so the surface cannot silently
+ * re-widen. A future backend-only command (MCP-only, Rust-internal-but-wired,
+ * kept-for-compat) is added HERE with a per-entry reason comment, in the same
+ * commit that adds it. Starts empty: at D1d's close, every registered command
+ * has a frontend caller.
+ */
+export const JUSTIFIED_BACKEND_ONLY = [];
+
 const IDENTIFIER_CHAR = /[A-Za-z0-9_$]/;
 
 /**
@@ -406,6 +418,86 @@ export function parseHandlerList(source) {
   }
 
   return names;
+}
+
+/**
+ * Extract one command fn's signature -- the text from `fn <name>(` through the
+ * matching close paren -- from the *.rs files under `commandsDir`.
+ *
+ * Returns null when no file declares the name. Throws when the name is
+ * declared in more than one file, or the parens never balance (the
+ * parseHandlerList precedent: fail loud rather than pin a guess).
+ *
+ * @param {string} name command function name
+ * @param {string} [commandsDir] defaults to src-tauri/src/commands
+ * @returns {string | null}
+ */
+export function extractCommandSignature(
+  name,
+  commandsDir = join(REPO_ROOT, 'src-tauri', 'src', 'commands')
+) {
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
+    throw new Error(
+      `extractCommandSignature: bad command name ${JSON.stringify(name)}`
+    );
+  }
+
+  const decl = new RegExp(
+    `\\bpub(?:\\(crate\\))?\\s+(?:async\\s+)?fn\\s+${name}\\s*\\(`
+  );
+  const hits = [];
+  for (const file of collectRustFiles(commandsDir)) {
+    const source = stripRustComments(readFileSync(file, 'utf8'));
+    const m = decl.exec(source);
+    if (m) hits.push({ file, source, open: m.index + m[0].length - 1 });
+  }
+
+  if (hits.length === 0) return null;
+  if (hits.length > 1) {
+    throw new Error(
+      `extractCommandSignature: "${name}" is declared in ${hits.length} files: ` +
+        hits.map((h) => h.file).join(', ')
+    );
+  }
+
+  const { source, open } = hits[0];
+  // Depth-count parens from the `(` at `open`, skipping string and char
+  // literals; lifetime ticks ('a) carry no parens and pass through.
+  let depth = 0;
+  let i = open;
+  while (i < source.length) {
+    const ch = source[i];
+    if (ch === '"') {
+      i = skipStringLiteral(source, i).end;
+      continue;
+    }
+    if (ch === "'") {
+      const literal = /^'(?:\\.|[^\\'])'/.exec(source.slice(i));
+      i += literal ? literal[0].length : 1;
+      continue;
+    }
+    if (ch === '(') depth += 1;
+    else if (ch === ')') {
+      depth -= 1;
+      if (depth === 0) return source.slice(open, i + 1);
+    }
+    i += 1;
+  }
+
+  throw new Error(
+    `extractCommandSignature: unbalanced parens in the signature of "${name}"`
+  );
+}
+
+/** Recursively collect the *.rs files under `dir`. */
+function collectRustFiles(dir) {
+  const files = [];
+  for (const entry of readdirSync(dir).sort()) {
+    const full = join(dir, entry);
+    if (statSync(full).isDirectory()) files.push(...collectRustFiles(full));
+    else if (entry.endsWith('.rs')) files.push(full);
+  }
+  return files;
 }
 
 /**

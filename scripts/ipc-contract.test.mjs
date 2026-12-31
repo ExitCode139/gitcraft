@@ -9,21 +9,25 @@
  *
  * This test compares the two halves directly:
  *   - fails when the frontend invokes a command the backend does not register
+ *   - fails when a command is registered but nothing on the frontend calls it,
+ *     unless it is justified in JUSTIFIED_BACKEND_ONLY (same-commit rule)
  *   - fails when a command name is computed at runtime and not allowlisted,
  *     because such a name cannot be checked
- *   - reports (without failing) backend commands nothing on the frontend calls;
- *     those are legitimate for the MCP server or for callers inside Rust
  */
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
 import {
   BACKEND_LIB_RS,
   DYNAMIC_ALLOWLIST,
+  JUSTIFIED_BACKEND_ONLY,
+  REPO_ROOT,
   blankComments,
   compareContracts,
+  extractCommandSignature,
   extractFrontendContract,
   extractInvocations,
   parseHandlerList,
@@ -249,6 +253,53 @@ test('the keyring read and the refresh port are off the IPC surface', () => {
   }
 });
 
+test('the twelve D1d removals are off both halves of the IPC surface', () => {
+  // D1d: the 11 provider dead chains (zero callers by command name AND by
+  // wrapper name) plus check_bitbucket_connection (the dialog goes through
+  // _with_token at all 5 sites). Absence on BOTH halves: a frontend caller
+  // would fail at runtime with "command not found"; a registration would be
+  // dead surface an XSS could ride.
+  const removed = [
+    'get_pull_request_reviews',
+    'get_check_runs',
+    'get_commit_status',
+    'get_issue',
+    'update_issue_state',
+    'get_issue_comments',
+    'add_issue_comment',
+    'get_release_by_tag',
+    'get_latest_release',
+    'delete_release',
+    'get_ado_work_items',
+    'check_bitbucket_connection',
+  ];
+  for (const command of removed) {
+    assert.ok(
+      !frontend.commands.has(command),
+      `${command} is still invoked from the frontend — a removed command left a call site behind`
+    );
+    assert.ok(
+      !backend.includes(command),
+      `${command} is still registered in generate_handler! — the removal is not complete`
+    );
+  }
+
+  // Presence guards (anti-vacuity): the near-miss variants survived the
+  // removal, and the extractor still sees the frontend half.
+  assert.ok(
+    backend.includes('check_bitbucket_connection_with_token'),
+    'check_bitbucket_connection_with_token went with the bare name — the removal overshot'
+  );
+  assert.ok(
+    backend.includes('query_ado_work_items'),
+    'query_ado_work_items (the live WIQL command) went with get_ado_work_items — the removal overshot'
+  );
+  assert.ok(
+    frontend.commands.has('lfs_pull'),
+    'lfs_pull is missing from the frontend half — the extractor is probably broken'
+  );
+});
+
 test('every computed command name is covered by the dynamic allowlist', () => {
   const unexpected = frontend.dynamic.filter(
     (site) =>
@@ -292,9 +343,11 @@ test('the dynamic allowlist has no stale entries', () => {
   );
 });
 
-test('backend commands with no frontend caller (informational)', () => {
-  // NOT a failure: commands may exist for the MCP server, be invoked from Rust,
-  // or be kept for compatibility. Printed so drift can be reviewed on purpose.
+test('every registered command has a frontend caller, or is justified', () => {
+  // D1d: promoted from informational to a gate. Commands may still exist for
+  // the MCP server, Rust-internal callers, or compatibility — but each must
+  // be listed in JUSTIFIED_BACKEND_ONLY with a reason, in the same commit
+  // that adds it. A silent re-widening of the surface is red on arrival.
   console.log(
     `\n  ${contract.backendOnly.length} registered command(s) have no frontend caller:`
   );
@@ -304,5 +357,49 @@ test('backend commands with no frontend caller (informational)', () => {
   console.log(
     `  (${frontend.commands.size} frontend commands / ${backend.length} registered handlers)\n`
   );
-  assert.ok(Array.isArray(contract.backendOnly));
+
+  const unjustified = contract.backendOnly.filter(
+    (command) => !JUSTIFIED_BACKEND_ONLY.includes(command)
+  );
+  assert.deepEqual(
+    unjustified,
+    [],
+    `IPC surface drift: ${unjustified.length} registered command(s) have no frontend caller ` +
+      `and no JUSTIFIED_BACKEND_ONLY entry.\n` +
+      `  - ${unjustified.join('\n  - ')}\n` +
+      'Fix: drop the registration from tauri::generate_handler![...] (src-tauri/src/lib.rs), ' +
+      'or — if the command legitimately has no frontend caller — add it to ' +
+      'JUSTIFIED_BACKEND_ONLY in scripts/ipc-contract.mjs with a reason comment.'
+  );
+});
+
+test('the three swept transport commands carry no token parameter', () => {
+  // D1d: the dead token parameter was swept off fetch_all_remotes,
+  // push_to_multiple_remotes and lfs_fetch (the wire always carried None).
+  // The Rust signature and the TS command types must not re-declare it.
+  for (const name of ['fetch_all_remotes', 'push_to_multiple_remotes', 'lfs_fetch']) {
+    assert.ok(
+      backend.includes(name),
+      `${name} must stay registered — the parameter pin only covers survivors`
+    );
+    const sig = extractCommandSignature(name);
+    assert.ok(
+      sig,
+      `${name}: no command fn found under src-tauri/src/commands — the signature extractor lost its anchor`
+    );
+    assert.ok(
+      !/\btoken\s*:/.test(sig),
+      `${name} signature still carries a token parameter: ${sig}`
+    );
+  }
+
+  const types = readFileSync(join(REPO_ROOT, 'src', 'types', 'api.types.ts'), 'utf8');
+  for (const iface of ['FetchAllRemotesCommand', 'PushToMultipleRemotesCommand']) {
+    const block = types.match(new RegExp(`interface ${iface} \\{[^}]*\\}`))?.[0];
+    assert.ok(block, `${iface} not found in src/types/api.types.ts`);
+    assert.ok(
+      !/\btoken\??:/.test(block),
+      `${iface} still declares token — the swept parameter came back on the wire type`
+    );
+  }
 });
