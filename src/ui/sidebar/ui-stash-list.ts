@@ -878,7 +878,8 @@ export class UiStashList extends LitElement {
   /** True when a stash apply/pop error indicates a merge conflict. */
   private isConflictError(error: { code?: string; message?: string } | undefined): boolean {
     if (!error) return false;
-    // Prefer the structured error code; keep the message match as a fallback.
+    // Prefer the structured error code; the message match is the legacy
+    // git2-prose fallback (R-D6-2) for refusals that carry no code.
     if (error.code === 'MERGE_CONFLICT') return true;
     return !!error.message && error.message.toLowerCase().includes('conflict');
   }

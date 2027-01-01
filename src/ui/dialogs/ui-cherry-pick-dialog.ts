@@ -334,7 +334,8 @@ export class UiCherryPickDialog extends LitElement {
         this.close();
       } else {
         // Check if it's a conflict — match the structured code like every
-        // other entry point, with the message match as a fallback.
+        // other entry point; the message match is the legacy git2-prose
+        // fallback (R-D6-2) for refusals that carry no code.
         if (
           result.error?.code === 'CHERRY_PICK_CONFLICT' ||
           result.error?.message?.toLowerCase().includes('conflict')

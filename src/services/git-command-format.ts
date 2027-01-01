@@ -53,9 +53,11 @@ const SECRET_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   ],
   // The same names followed by a BARE value are redacted only when the value
   // looks like a secret: it contains a digit. Prose that merely MENTIONS a
-  // credential — "GitHub token not configured", which the fork list and the
-  // repo picker classify their no-credential states on — must survive: a
-  // blanket rewrite of the sentence broke both classifications.
+  // credential — "GitHub token not configured" — must survive: redaction is
+  // for the Output panel's display, and a blanket rewrite of the sentence
+  // mangled the very message the user reads on a plain failure. (The
+  // no-credential classifications used to depend on the prose; since D6
+  // they ride the NO_CREDENTIAL code, so the sentence is display-only.)
   [
     /\b(password|passwd|token|access[_-]?token|api[_-]?key|secret|authorization)\s+(?=\S*\d)\S+/gi,
     '$1=***',
