@@ -270,6 +270,8 @@ export interface CheckoutWithStashResult {
   stashed: boolean;
   stashApplied: boolean;
   stashConflict: boolean;
+  /** Whether the staged (index) state survived the checkout — false only on the retry-clean path. */
+  stagedPreserved: boolean;
   /** The auto-stash's oid. Identifies the entry to drop without trusting a position. */
   stashOid: string | null;
   message: string;

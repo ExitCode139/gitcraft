@@ -719,7 +719,7 @@ export class UiReflogDialog extends LitElement {
         } else if (data.stashed) {
           showToast(
             data.message,
-            data.message.includes('staged status was not preserved') ? 'warning' : 'info',
+            data.stagedPreserved ? 'info' : 'warning',
           );
         } else {
           showToast(msg(str`Switched to ${target}`), 'success');

@@ -670,7 +670,7 @@ describe('app-shell pull/stash/copy handlers (integration)', () => {
         'Switched to feature/x and re-applied stashed changes (staged status was not preserved)';
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (el as any).handleAutoStashToast(
-        { stashed: true, stashApplied: true, stashConflict: false, success: true, message: caveat },
+        { stashed: true, stashApplied: true, stashConflict: false, stagedPreserved: false, success: true, message: caveat },
         'feature/x'
       );
       await new Promise((r) => setTimeout(r, 0));
@@ -685,7 +685,7 @@ describe('app-shell pull/stash/copy handlers (integration)', () => {
       const el = createAppShell();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (el as any).handleAutoStashToast(
-        { stashed: true, stashApplied: true, stashConflict: false, success: true, message: 'ok' },
+        { stashed: true, stashApplied: true, stashConflict: false, stagedPreserved: true, success: true, message: 'ok' },
         'feature/x'
       );
       await new Promise((r) => setTimeout(r, 0));

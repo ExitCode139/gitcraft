@@ -1019,6 +1019,16 @@ pub struct CheckoutWithStashResult {
     pub stash_applied: bool,
     /// Whether stash apply had conflicts
     pub stash_conflict: bool,
+    /// Whether the staged (index) state survived the checkout.
+    ///
+    /// `false` exactly on the retry-clean path: when the first apply
+    /// conflicted, the retry re-applies WITHOUT `reinstantiate_index`, so
+    /// the user's staged/unstaged split is not reinstated — the message
+    /// carries the "(staged status was not preserved)" caveat and the
+    /// frontend toasts this field as a warning. The first pass DOES
+    /// reinstate (it runs with the index opts), so it is `true` there and
+    /// everywhere else.
+    pub staged_preserved: bool,
     /// The auto-stash's oid, when one was created and still exists.
     ///
     /// The conflict flow has to drop this entry once the user resolves, and it
@@ -1114,6 +1124,7 @@ pub async fn checkout_with_autostash(
                         stashed: false,
                         stash_applied: false,
                         stash_conflict: false,
+                        staged_preserved: true,
                         stash_oid: stash_oid.map(|o| o.to_string()),
                         message: format!("Failed to stash changes: {}", e.message()),
                     });
@@ -1394,6 +1405,7 @@ pub async fn checkout_with_autostash(
                         stashed: true,
                         stash_applied: false,
                         stash_conflict: false,
+                        staged_preserved: true,
                         stash_oid: stash_oid.map(|o| o.to_string()),
                         message: format!(
                             "Switched to {}, but your stashed changes could not be found to \
@@ -1415,6 +1427,7 @@ pub async fn checkout_with_autostash(
                             stashed: true,
                             stash_applied: false,
                             stash_conflict: true,
+                            staged_preserved: true,
                             stash_oid: stash_oid.map(|o| o.to_string()),
                             message: conflict_message,
                         });
@@ -1425,6 +1438,7 @@ pub async fn checkout_with_autostash(
                         stashed: true,
                         stash_applied: true,
                         stash_conflict: false,
+                        staged_preserved: true,
                         stash_oid: stash_oid.map(|o| o.to_string()),
                         message: format!("Switched to {} and re-applied stashed changes", ref_name),
                     });
@@ -1463,6 +1477,7 @@ pub async fn checkout_with_autostash(
                                     stashed: true,
                                     stash_applied: false,
                                     stash_conflict: false,
+                                    staged_preserved: true,
                                     stash_oid: stash_oid.map(|o| o.to_string()),
                                     message: format!(
                                         "Switched to {}, but your stashed changes could not be \
@@ -1480,6 +1495,7 @@ pub async fn checkout_with_autostash(
                                     stashed: true,
                                     stash_applied: false,
                                     stash_conflict: true,
+                                    staged_preserved: true,
                                     stash_oid: stash_oid.map(|o| o.to_string()),
                                     message: conflict_message,
                                 });
@@ -1496,6 +1512,7 @@ pub async fn checkout_with_autostash(
                                 stashed: true,
                                 stash_applied: true,
                                 stash_conflict: false,
+                                staged_preserved: false,
                                 stash_oid: stash_oid.map(|o| o.to_string()),
                                 message: format!(
                                     "Switched to {} and re-applied stashed changes (staged status was not preserved)",
@@ -1511,6 +1528,7 @@ pub async fn checkout_with_autostash(
                         stashed: true,
                         stash_applied: false,
                         stash_conflict: false,
+                        staged_preserved: true,
                         stash_oid: stash_oid.map(|o| o.to_string()),
                         message: format!(
                             "Switched to {} but failed to re-apply stash: {}. Your changes remain stashed.",
@@ -1527,6 +1545,7 @@ pub async fn checkout_with_autostash(
             stashed: false,
             stash_applied: false,
             stash_conflict: false,
+            staged_preserved: true,
             stash_oid: stash_oid.map(|o| o.to_string()),
             message: format!("Switched to {}", ref_name),
         })
@@ -3258,6 +3277,7 @@ mod tests {
             stashed: true,
             stash_applied: false,
             stash_conflict: true,
+            staged_preserved: true,
             stash_oid: Some("abc123".to_string()),
             message: "test message".to_string(),
         };
@@ -3268,6 +3288,7 @@ mod tests {
         assert!(json.contains("stashConflict"));
         // The conflict flow drops the auto-stash by oid, not by position.
         assert!(json.contains("stashOid"));
+        assert!(json.contains("stagedPreserved"));
     }
 
     #[tokio::test]

@@ -1555,7 +1555,7 @@ export class UiBranchList extends LitElement {
             },
           }));
         } else if (data.stashed && data.stashApplied) {
-          showToast(data.message, data.message.includes('staged status was not preserved') ? 'warning' : 'info');
+          showToast(data.message, data.stagedPreserved ? 'info' : 'warning');
         } else if (data.stashed && !data.stashApplied) {
           showToast(data.message, 'warning');
         }
@@ -2912,7 +2912,7 @@ export class UiBranchList extends LitElement {
         // the stash conflicts first and re-run the operation.
         return;
       } else if (checkoutResult.data.stashed && checkoutResult.data.stashApplied) {
-        showToast(checkoutResult.data.message, checkoutResult.data.message.includes('staged status was not preserved') ? 'warning' : 'info');
+        showToast(checkoutResult.data.message, checkoutResult.data.stagedPreserved ? 'info' : 'warning');
       } else if (checkoutResult.data.stashed && !checkoutResult.data.stashApplied) {
         showToast(checkoutResult.data.message, 'warning');
       }

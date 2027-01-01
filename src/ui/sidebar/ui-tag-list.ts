@@ -677,7 +677,7 @@ export class UiTagList extends LitElement {
             },
           }));
         } else if (data.stashed && data.stashApplied) {
-          showToast(data.message, data.message.includes('staged status was not preserved') ? 'warning' : 'info');
+          showToast(data.message, data.stagedPreserved ? 'info' : 'warning');
         } else if (data.stashed && !data.stashApplied) {
           showToast(data.message, 'warning');
         }
