@@ -1388,7 +1388,7 @@ export class UiBranchCleanupDialog extends LitElement {
         deleted++;
         this.selectedBranches.delete(cb.branch.name);
         this.setBranchStatus(cb.branch.name, { status: 'deleted' });
-      } else if (!force && /not fully merged/i.test(result.error?.message ?? '')) {
+      } else if (!force && result.error?.code === 'BRANCH_NOT_MERGED') {
         this.setBranchStatus(cb.branch.name, { status: 'pending' });
         unmergedRefusals.push(cb);
       } else {

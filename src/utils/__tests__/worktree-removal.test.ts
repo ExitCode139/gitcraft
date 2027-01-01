@@ -60,7 +60,11 @@ type MockInvoke = (command: string, args?: unknown) => Promise<unknown>;
       removeCalls.push({ worktreePath: a.worktreePath, force: a.force });
       events.push('remove');
       if (unforcedFailure !== null && !a.force) {
-        throw { code: 'COMMAND_ERROR', message: unforcedFailure };
+        // What the backend now answers: the dirty refusal classified into
+        // WORKTREE_DIRTY; anything else stays a generic failure.
+        throw unforcedFailure === DIRTY
+          ? { code: 'WORKTREE_DIRTY', message: unforcedFailure }
+          : { code: 'COMMAND_ERROR', message: unforcedFailure };
       }
       return null;
     }

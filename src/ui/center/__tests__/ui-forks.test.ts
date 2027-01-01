@@ -146,7 +146,7 @@ describe('ui-forks', () => {
 
   it('a listing failure with no credentials shows the not-connected state with a Connect button', async () => {
     installMock({
-      list_github_forks: new Error('GitHub token not configured'),
+      list_github_forks: { code: 'NO_CREDENTIAL', message: 'GitHub token not configured' },
     });
     const el = await makeForks();
     expect(shadow(el).querySelector('[data-testid="not-connected"]')).to.exist;

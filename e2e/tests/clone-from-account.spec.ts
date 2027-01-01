@@ -918,11 +918,13 @@ test.describe('Clone Dialog - from a connected account', () => {
       accounts: [githubAccount],
     });
     // With no per-account token the backend still tries a configured GitHub
-    // App; this is what it answers when there is none either.
+    // App; this is what it answers when there is none either — the wire
+    // carries NO_CREDENTIAL and the picker's rung keys off the code.
     await injectCommandError(
       page,
       'list_github_repositories',
-      'Operation failed: GitHub token not configured',
+      'GitHub token not configured',
+      'NO_CREDENTIAL',
     );
 
     await openAccountSource(page, dialogs);

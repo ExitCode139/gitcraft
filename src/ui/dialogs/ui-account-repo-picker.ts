@@ -411,9 +411,11 @@ export class UiAccountRepoPicker extends LitElement {
           this.failWith('blocked', '');
         } else if (result.error?.code === 'AUTH_REQUIRED') {
           this.failWith('auth', '');
-        } else if (/token not configured/i.test(message)) {
+        } else if (result.error?.code === 'NO_CREDENTIAL') {
           // The GitHub-App fallback above found nothing either: there really is
-          // no credential for this account.
+          // no credential for this account. Code-based: Bitbucket's emitter
+          // historically spelled "credentials not configured", which the
+          // /token not configured/ prose match missed (R-D6-8).
           this.failWith('no-credential', '');
         } else {
           this.failWith('api', message || msg('Failed to list repositories'));

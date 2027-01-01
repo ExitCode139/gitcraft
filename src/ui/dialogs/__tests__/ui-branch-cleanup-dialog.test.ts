@@ -989,7 +989,7 @@ describe('ui-branch-cleanup-dialog (fixture)', () => {
         }
         if (command === 'delete_branch') {
           throw {
-            code: 'COMMAND_ERROR',
+            code: 'BRANCH_NOT_MERGED',
             message: 'Branch is not fully merged. Use force to delete anyway.',
           };
         }
@@ -1068,7 +1068,7 @@ describe('ui-branch-cleanup-dialog (fixture)', () => {
         if (command === 'delete_branch') {
           deleteCalls++;
           if (deleteCalls === 1) {
-            throw { code: 'COMMAND_ERROR', message: 'Branch is not fully merged. Use force to delete anyway.' };
+            throw { code: 'BRANCH_NOT_MERGED', message: 'Branch is not fully merged. Use force to delete anyway.' };
           }
           return undefined;
         }
@@ -1117,7 +1117,7 @@ describe('ui-branch-cleanup-dialog (fixture)', () => {
         }
         if (command === 'delete_branch') {
           throw {
-            code: 'COMMAND_ERROR',
+            code: 'BRANCH_NOT_MERGED',
             message: 'Branch is not fully merged. Use force to delete anyway.',
           };
         }
@@ -1218,7 +1218,7 @@ describe('ui-branch-cleanup-dialog (fixture)', () => {
         }
         if (command === 'delete_branch') {
           throw {
-            code: 'COMMAND_ERROR',
+            code: 'BRANCH_NOT_MERGED',
             message: 'Branch is not fully merged. Use force to delete anyway.',
           };
         }
@@ -1274,7 +1274,7 @@ describe('ui-branch-cleanup-dialog (fixture)', () => {
           throw name === 'a/fails'
             ? { code: 'COMMAND_ERROR', message: 'locked by another worktree' }
             : {
-                code: 'COMMAND_ERROR',
+                code: 'BRANCH_NOT_MERGED',
                 message: 'Branch is not fully merged. Use force to delete anyway.',
               };
         }
@@ -1321,7 +1321,7 @@ describe('ui-branch-cleanup-dialog (fixture)', () => {
         }
         if (command === 'delete_branch') {
           throw {
-            code: 'COMMAND_ERROR',
+            code: 'BRANCH_NOT_MERGED',
             message: 'Branch is not fully merged. Use force to delete anyway.',
           };
         }

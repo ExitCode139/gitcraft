@@ -74,10 +74,10 @@ export async function runRemoveWorktreeFlow(
     let result = await removeWorktree(repoPath, worktree.path);
 
     // git refuses to remove a worktree holding uncommitted or untracked work
-    // and tells the user to pass --force — a flag never exposed directly, so
-    // the flow offers the same force escalation the branch-delete paths do,
-    // naming what is at stake.
-    if (!result.success && isDirtyWorktreeError(result.error?.message)) {
+    // and says so in stderr — a refusal the backend now classifies into
+    // WORKTREE_DIRTY, so the flow offers the same force escalation the
+    // branch-delete paths do on the CODE, naming what is at stake.
+    if (!result.success && isDirtyWorktreeError(result.error)) {
       const forced = await showConfirm(
         msg('Remove Worktree'),
         msg(str`The worktree at "${worktree.path}" contains modified or untracked files. Removing it will permanently discard that work. Continue?`),
@@ -105,8 +105,7 @@ export async function runRemoveWorktreeFlow(
   }
 }
 
-/** git's refusal when a worktree still holds working-tree state. */
-function isDirtyWorktreeError(message?: string): boolean {
-  if (!message) return false;
-  return /contains modified or untracked files/i.test(message);
+/** The backend's classification of git's dirty-worktree refusal (R-D6-1). */
+function isDirtyWorktreeError(error?: { code?: string }): boolean {
+  return error?.code === 'WORKTREE_DIRTY';
 }

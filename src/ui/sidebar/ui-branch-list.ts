@@ -1843,8 +1843,10 @@ export class UiBranchList extends LitElement {
       // A not-fully-merged branch (e.g. one whose changes were squash-merged,
       // so its tip is not an ancestor of HEAD) can't be deleted without force.
       // Offer force instead of dead-ending — there's no other force path in
-      // this menu, and the squash-finish flow directs users here.
-      if (!result.success && /not fully merged/i.test(result.error?.message ?? '')) {
+      // this menu, and the squash-finish flow directs users here. The
+      // backend classifies the refusal (BranchNotMerged), so the escalation
+      // keys off the code, not the prose.
+      if (!result.success && result.error?.code === 'BRANCH_NOT_MERGED') {
         const forceConfirmed = await showConfirm(
           msg('Branch Not Fully Merged'),
           msg(str`"${branch.shorthand}" is not fully merged (its changes may have been squash-merged). Force delete it anyway?\n\nThis action cannot be undone.`),

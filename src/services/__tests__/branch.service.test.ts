@@ -283,17 +283,27 @@ describe('git.service - Branch operations', () => {
     });
 
     it('handles cannot delete current branch error', async () => {
+      // There is no CANNOT_DELETE_CURRENT variant: libgit2 refuses via the
+      // Git variant and the honest wire is GIT_ERROR carrying its prose
+      // (branch.c: libgit2 branch.c:203-210). The phantom code dies here.
       mockInvoke = () =>
-        Promise.reject({ code: 'CANNOT_DELETE_CURRENT', message: 'Cannot delete current branch' });
+        Promise.reject({
+          code: 'GIT_ERROR',
+          message:
+            "Git error: cannot delete branch 'main' as it is the current HEAD of the repository.",
+        });
 
       const result = await deleteBranch('/test/repo', 'main');
       expect(result.success).to.be.false;
-      expect(result.error?.code).to.equal('CANNOT_DELETE_CURRENT');
+      expect(result.error?.code).to.equal('GIT_ERROR');
     });
 
     it('handles unmerged branch error without force', async () => {
       mockInvoke = () =>
-        Promise.reject({ code: 'BRANCH_NOT_MERGED', message: 'Branch not fully merged' });
+        Promise.reject({
+          code: 'BRANCH_NOT_MERGED',
+          message: 'Branch is not fully merged. Use force to delete anyway.',
+        });
 
       const result = await deleteBranch('/test/repo', 'unmerged-feature');
       expect(result.success).to.be.false;

@@ -299,10 +299,11 @@ export class UiForks extends LitElement {
       const result = await forkService.listForks();
       if (!result.success) {
         const message = result.error?.message ?? msg('Failed to load forks');
-        // The backend's no-credential answer; everything else is a real error
+        // The backend's no-credential answer rides the code (the four
+        // CredentialNotConfigured emitters); everything else is a real error
         // with its own message. The connect affordance lives in the existing
         // integrations surface — this state only has to say so.
-        if (/not configured/i.test(message)) {
+        if (result.error?.code === 'NO_CREDENTIAL') {
           this.notConnected = true;
         } else {
           this.error = message;

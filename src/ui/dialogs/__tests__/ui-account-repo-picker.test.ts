@@ -66,6 +66,17 @@ const adoNoOrgAccount: IntegrationAccount = {
   cachedUser: null,
 };
 
+const bitbucketAccount: IntegrationAccount = {
+  id: 'bb-1',
+  name: 'Bitbucket',
+  integrationType: 'bitbucket',
+  urlPatterns: [],
+  isDefault: true,
+  color: null,
+  config: { type: 'bitbucket', workspace: 'team' },
+  cachedUser: null,
+};
+
 function repo(name: string, extra: Record<string, unknown> = {}) {
   return {
     id: name,
@@ -487,14 +498,14 @@ describe('ui-account-repo-picker', () => {
   describe('failures', () => {
     it('offers to reconnect when a non-GitHub account has no stored credential', async () => {
       // The renderer no longer probes the keyring for a credential: the
-      // backend resolves the account and reports the missing credential as a
-      // `token not configured` refusal, which maps to this state.
+      // backend resolves the account and reports the missing credential as
+      // a NO_CREDENTIAL refusal, which maps to this state.
       unifiedProfileStore.getState().setAccounts([gitlabAccount]);
       mockInvoke = (command) => {
         if (command === 'list_gitlab_projects') {
           return Promise.reject({
-            code: 'OPERATION_FAILED',
-            message: 'Operation failed: GitLab token not configured',
+            code: 'NO_CREDENTIAL',
+            message: 'GitLab token not configured',
           });
         }
         return Promise.resolve(null);
@@ -507,6 +518,26 @@ describe('ui-account-repo-picker', () => {
       expect(invoked.map((i) => i.command)).to.contain('list_gitlab_projects');
     });
 
+    it('routes a Bitbucket no-credential refusal by code, not by prose', async () => {
+      // R-D6-8: Bitbucket's emitter historically said "credentials not
+      // configured" where the prose match looked for "token not configured"
+      // -- a live false-negative radius. The wire code now says
+      // NO_CREDENTIAL regardless of how the message is spelled, and the
+      // picker keys off the code.
+      unifiedProfileStore.getState().setAccounts([bitbucketAccount]);
+      mockInvoke = (command) => {
+        if (command === 'list_bitbucket_repositories') {
+          return Promise.reject({
+            code: 'NO_CREDENTIAL',
+            message: 'Bitbucket credentials not configured',
+          });
+        }
+        return Promise.resolve(null);
+      };
+      const el = await mount();
+      await waitForState(el, 'no-credential');
+    });
+
     it('lets the GitHub App mint a token before reporting a missing credential', async () => {
       unifiedProfileStore.getState().setAccounts([githubAccount]);
       mockInvoke = (command) => {
@@ -514,8 +545,8 @@ describe('ui-account-repo-picker', () => {
           // What the backend answers when neither a per-account token nor a
           // configured GitHub App can produce one.
           return Promise.reject({
-            code: 'OPERATION_FAILED',
-            message: 'Operation failed: GitHub token not configured',
+            code: 'NO_CREDENTIAL',
+            message: 'GitHub token not configured',
           });
         }
         return Promise.resolve(null);
@@ -885,8 +916,8 @@ describe('ui-account-repo-picker', () => {
       mockInvoke = (command) => {
         if (command === 'list_gitlab_projects') {
           return Promise.reject({
-            code: 'OPERATION_FAILED',
-            message: 'Operation failed: GitLab token not configured',
+            code: 'NO_CREDENTIAL',
+            message: 'GitLab token not configured',
           });
         }
         return Promise.resolve(null);

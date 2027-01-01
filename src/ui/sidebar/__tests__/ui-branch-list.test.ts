@@ -1070,7 +1070,7 @@ describe('ui-branch-list', () => {
             deleteCalls.push({ force: a.force });
             if (!a.force) {
               // Squash-merged branch: not an ancestor of HEAD
-              throw { code: 'OPERATION_FAILED', message: 'Branch is not fully merged. Use force to delete anyway.' };
+              throw { code: 'BRANCH_NOT_MERGED', message: 'Branch is not fully merged. Use force to delete anyway.' };
             }
             removed = true;
             return null;

@@ -90,7 +90,12 @@ test.describe('Forks center mode', () => {
 
   test('the not-connected state offers a direct Connect GitHub button', async ({ page }) => {
     await setupOpenRepository(page);
-    await injectCommandError(page, 'list_github_forks', 'GitHub token not configured');
+    await injectCommandError(
+      page,
+      'list_github_forks',
+      'GitHub token not configured',
+      'NO_CREDENTIAL',
+    );
     await page.locator('ui-sidebar .side-row[data-view="forks"]').click();
 
     const forks = page.locator('ui-forks');
