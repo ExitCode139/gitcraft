@@ -1,7 +1,7 @@
 # D4 — Big-file splits: design spec
 
-Date: 2027-01-01 · Status: drafted (builder-check pending) ·
-Branch: Batch D item 6 · Base: master `07984bc`
+Date: 2027-01-01 · Status: builder-check folded (fold commit
+follows) · Branch: Batch D item 6 · Base: master `07984bc`
 
 ## 1. Origin and scope
 
@@ -48,8 +48,15 @@ items; D4 is the structural one.
 
 `src/__tests__/app-shell-*.test.ts` — **38 files** (recon said 37;
 tree-verified 38), 12,705 lines — mount `<ui-shell>` and reach into
-internals via `(el as any).member`: ~480 call sites across ~80
-distinct members. **These members are the API.** The rule for every
+internals via `(el as any).member`. Builder-check census: **1,002
+`el.*` references across 107 distinct members** (~101 excluding
+DOM-harness members shadowRoot/updateComplete/remove/innerHTML/
+requestUpdate/globalLoading; receiver census `el` x521, everything
+else <=2 — the sweep is complete; the dynamic `(el as any)[handler]`
+sites resolve by hand and only remote-feedback has real ones, 8
+dynamic handleFetch/Pull/Push sites). Recon's "~480 / ~80" was an
+under-count; the corrected per-task inventories in §5-§9 are the
+working lists. **These members are the API.** The rule for every
 task:
 
 > Every member a test touches either STAYS on the shell (as a field or
@@ -95,10 +102,13 @@ teardown leaks across remounts and tests.
 - `error-code-contract.mjs` and i18n extraction are directory-walk
   scans — rename-safe.
 - ESLint `overlay-stack-membership` scans `src/ui/dialogs/**`,
-  `src/ui/panels/**`, `src/ui/mcp/**`, `src/ui/welcome/**` — **not**
+  `src/ui/panels/**`, `src/ui/common/**`, `src/ui/mcp/**`,
+  `src/ui/welcome/**` (eslint.config.mjs:42-48) — **not**
   `src/ui/chrome/`. Dialog-side extracts must not strand an Escape
   listener outside the push/remove/isTopOverlay pattern; shell-side
-  extracts are unconstrained.
+  extracts are unconstrained. The rule fires on document AND window
+  `keydown` + `'Escape'` literals; `provider-list-controller.ts`
+  adds no listeners, so the dialog-side extract is clean.
 - e2e selector invariants (the stable surface): element tag names,
   class hooks (`.pr-item`, `.capped-list-hint`, `.error`,
   `.token-form`, `.btn`, `.load-more`, `.main-content`,
@@ -130,9 +140,13 @@ the lockfile-adjacent convention holds).
   AND unreferenced by any test (builder-check verifies per cluster).
 - **R-D4-6** — Teardown symmetry (§2.2): every moved listener/timer
   moves its teardown.
-- **R-D4-7** — The controller models BOTH pagination modes: github's
-  append + requestId guard + Load-more, and the other three's capped
-  30-item lists with hint disclosure. Parameterized, not flattened
+- **R-D4-7** — The controller models THREE pagination modes, not two
+  (builder-check §C.4): github PR/runs counter-append (`hasMore =
+  len === PAGE_SIZE` + requestId guard + Load-more), github issues
+  CURSOR-append (`issuesNextPage`, response `{ issues, nextPage }`),
+  and the other nine capped lists with hint disclosure. Page sizes are
+  PER-LIST, not a blanket 30: github 30/30/20, gitlab 30/20,
+  bitbucket 30/20, azure 100/50/20. Parameterized, not flattened
   (github e2e :729-776 pins per-tab pagination independence).
 - **R-D4-8** — Msg ids ride text hashes: strings reused verbatim;
   extracted modules are msg-free where possible (fallbacks passed in);
@@ -146,7 +160,47 @@ the lockfile-adjacent convention holds).
   command files (`github.rs` 3,840 etc.) mirror the dialogs but stay.
 - **R-D4-12** — Task order: dialogs first (independent of the shell
   tasks), then shell clusters cleanest → riskiest: telemetry,
-  geometry, palette, conflict flow, remote-ops.
+  geometry, palette, conflict flow, remote-ops. Inter-task edges
+  beyond this order: task 6 → task 5 (`resolvePinnedRepo`) and
+  task 5 → task 2 (badge/stale-repo writes) — both already point
+  forward in this order. Task 1 has NO dependency on any shell task.
+- **R-D4-13** — Builder-check folded (2027-01-01,
+  ses_d2efa42f2ffey9WCxm1PmTuPwu): anchors ~95% exact; ±15-line
+  drifts with right content accepted; the one wrong anchor is base
+  `runCreateOperation` — 360 is the `CreateOperationConfig` interface,
+  the method is at **868**. Region over-reads corrected inline (§8:
+  1,936 and 3,281, not 1,941/3,300; §4: azure closes 1,147; §7:
+  handlers end 5,841).
+- **R-D4-14** — `resolvePinnedRepo` (3,270-3,280) is a cross-cluster
+  HINGE: extracted with operation-flow (task 5) but called from three
+  cluster-4 methods (handleTriggerPull 3,283, handleForcePush 3,641,
+  handleForcePushTag 3,709) and handleTriggerAbort (3,623). It is
+  EXPORTED from operation-flow.service; task 6 imports it (legal by
+  R-D4-12 order); the shell keeps a delegate for its event wiring.
+- **R-D4-15** — Palette destination is a NEW SIBLING
+  `src/services/command-palette-loader.ts`, not an extension of
+  `src/palette-commands.ts`: that file is 918 lines (not the 223 the
+  recon reported) and owns command CONSTRUCTION (`PaletteCommandHost`
+  34, `buildPaletteCommands` 92); the loader owns async load + cache +
+  request-id race guards + dispatch.
+- **R-D4-16** — Builder-check found 17 test-touched members absent
+  from the draft's stays-lists (every ×-count otherwise verified
+  member-by-member exact). ALL stay as delegates — none require moving
+  tests: handleSkipOperation, handleConflictResolved/Aborted,
+  handleMergeConflictEvent, handleGitflowEvent, handleRebaseComplete,
+  handleCherryPickComplete/Conflict, closeConflictDialog,
+  scheduleRemotesReload, teardownRepoServices, hydrateRepoBadges,
+  handleResizeStart, handleResizeMove, handleDockHeaderReset,
+  handleOpenFileFromPalette, handleCheckoutBranch (palette member
+  consumed by conflict tests), handleRunFsck, handleCancelOperation,
+  handleForceDeleteBranch; plus fields remotesReloadTimers,
+  badgeHydrationTimers, conflictDialogConfig, syncGraphPaletteData,
+  handleGraphCommitsChanged. The corrected per-task inventories in
+  §5-§9 are binding.
+- **R-D4-17** — `handleRefresh` must remain an ASSIGNABLE own
+  property: multi-repo.test.ts stubs `(el as any).handleRefresh = ...`
+  at 6 sites. It stays a plain class method — never convert it to a
+  bound field or getter-only.
 
 ## 4. Task 1 — shared provider-list controller (+ CSS/hint hoist)
 
@@ -158,27 +212,81 @@ across the four dialogs:
 | github (2,965) | `loadPullRequests` 1,040-1,111 (+pagination) | `loadIssues` 1,218 | `loadWorkflowRuns` 1,152 |
 | gitlab (2,363) | `loadMergeRequests` 994-1,043 | `loadIssues` 1,085 | `loadPipelines` 1,127 |
 | bitbucket (2,131) | `loadPullRequests` 889-938 | `loadIssues` 977 | `loadPipelines` 1,020 |
-| azure (2,684) | `loadPullRequests` 1,093-1,152 | `loadWorkItems` 1,192 | `loadPipelineRuns` 1,236 |
+| azure (2,684) | `loadPullRequests` 1,093-1,147 | `loadWorkItems` 1,192 | `loadPipelineRuns` 1,236 |
 
 **Destination:** `src/ui/dialogs/provider-list-controller.ts` — a
 plain module (not a base-class method; the base is already 1,584
-lines) exporting a `runProviderListLoad` (name implementer's choice)
-parameterized by:
+lines) exporting a `runProviderListLoad` (name implementer's choice).
+Builder-check deep-read of all twelve bodies found the shared
+skeleton (entry guard → capture → optional pre-clear → account
+resolve → service call → post-await identity staleness guard in try
+AND catch → success assign → `result.error?.message ?? msg(FALLBACK)`
+→ finally-flag-clear under guard) and the REAL differences the draft
+under-stated. Parameterization (R-D4-7 + builder-check §C):
 
 - the service call (already shared: `gitService.*` →
   `providers.ts` → `invokeProviderCommand`),
-- a target-capture/guard descriptor (repo path, detected repo,
-  account id — the verbatim pattern),
-- an optional requestId ref (github) and account resolver
-  (gitlab `accountServingInstance`, azure `accountServingOrg`),
-- a page mode: `append` (github: `prPage`, `hasMorePrs`,
-  `isLoadingMorePrs`, `renderLoadMore` 2,288) or `capped` (page size
-  30 + hint state).
+- a guard predicate — 3 variants: github `connected || anonymousMode`,
+  gitlab/azure `isConnectedForDetectedRepo()`, bitbucket
+  `connectionStatus?.connected`;
+- target-capture + the 3-field identity staleness guard (repo path,
+  detected repo, selected account id) applied in BOTH try and catch;
+- an account resolver — 4 variants: github `isAnonymous ? null :
+  targetAccountId`, gitlab `accountServingInstance`, azure
+  `accountServingOrg`, bitbucket pass-through;
+- a per-list requestId ref where present (github: `prRequestId` /
+  `runsRequestId` / `issuesRequestId` — per-list, not per-dialog);
+- page mode x3 (R-D4-7) + a per-list page-size constant (30/20/50/100
+  — "30" is wrong as a blanket) + the response-shape extractor
+  (github issues returns `{ issues, nextPage }` cursor) + append-merge;
+- a filter mapper: github passes through; gitlab maps `'all'` →
+  undefined; azure `workItemFilter || undefined` and prFilter ALWAYS
+  sent (ADO `searchCriteria.status` default quirk, commented at
+  1,108-1,111); bitbucket prFilter through / issues undefined;
+- a loading-flag descriptor — 3 tiers: only the four primary fetches
+  manage `isLoading` (github PR also does the append-swap
+  `isLoadingMorePrs`↔`isLoading`); github runs/issues set
+  `isLoadingMoreX` only on append; the six capped secondaries touch no
+  flag at all;
+- an error-pre-clear flag: `error = null` pre-clear is INCONSISTENT
+  today (github x3 yes, azure x3 yes, gitlab MR yes / issues no /
+  pipelines no, bitbucket PR yes / issues no / pipelines no) — the
+  descriptor preserves each body's current behavior rather than
+  unifying it;
+- msg fallbacks passed IN, resolved dialog-side: the `msg('Failed to
+  load …')` strings live inside the fetch bodies and move with them;
+  ids are text hashes, so verbatim reuse keeps every id.
 
-**Also hoisted:** the copy-pasted `.pr-item` / `.issue-item` /
-`.capped-list-hint` CSS blocks (github 202-217, bitbucket 91-106,
-azure 141-156) and `renderCappedListHint` (gitlab 2,088, bitbucket
-1,884, azure inline ×3) into `ui-provider-dialog-base.ts`.
+Success/error application stays DIALOG-SIDE as callbacks: what the
+controller truly owns is capture + staleness guard + flag plumbing +
+error fallback. Error-branch shape (`else` vs `else if
+(!result.success)`) is semantically identical; 8 of 12 use the
+guarded form.
+
+**Also hoisted:** the `.pr-item` / `.issue-item` CSS blocks —
+declaration bodies are BYTE-IDENTICAL across the four (flex /
+flex-start / gap `--spacing-md` / padding `--spacing-md` /
+`--bg-tertiary` / `--radius-md` / pointer / transition) but the
+SELECTORS DIVERGE: github `.pr-item` (202-219) + a separate
+`.issue-item` at 284-296; gitlab `.mr-item, .issue-item` +
+`.pipeline-item` (282); bitbucket `.pr-item, .issue-item` (91-108) +
+`.pipeline-item` (181); azure `.pr-item` (141-158) + `.work-item`
+(229) + `.pipeline-item` (312); all four carry
+`.pr-card-wrapper .pr-item { border-radius: 0 }`. Hoist needs a
+selector-list parameter (or per-dialog application). Note:
+`.capped-list-hint` has NO CSS rule anywhere — styling is inline
+(`style="text-align:center;padding-top:8px"`), nothing to hoist for
+the hint class. `renderCappedListHint` (gitlab 2,088-2,108, bitbucket
+1,884-1,903, azure inline x3 at 2,327/2,388/2,444) hoists into
+`ui-provider-dialog-base.ts` (already msg-imported, already in the
+localisation doc list — no parity churn): gitlab/bitbucket share the
+signature `(count, limit, label, route, state?)` and markup shape;
+differences are the URL construction (gitlab builds from
+`detectedRepo.instanceUrl` + `/-/${route}`; bitbucket hardcodes
+bitbucket.org) and the link label — parameterize as
+`(urlBuilder, linkLabel)`; azure's three inline blocks unify the same
+way (dev.azure.com URLs, `Open in Azure DevOps`, inline `count >=
+SIZE` ternary). All strings ride verbatim.
 
 **Contract surface:**
 
@@ -231,16 +339,28 @@ writes. Owned state: `badgeHydrationTimers/Seq/Queue/Active`,
 `lastOfflineMode/lastAutoFetchInterval/lastRemoteAllowlistKey`,
 `deferredRefsRefreshPending`, `autoFetchFailureReported`.
 
-**Stays on shell (tested members, R-D4-5):** `handleAutoFetchCompleted`
-(×18 tests), `handleRemoteUpdatesAvailable`, `applyAheadBehind`,
-`start/stopAutoFetchLogged`, `setupAutoFetch(+Listeners)`,
-`handleWatcherEvent` (×6), `watchedRepoPaths` (×7), `staleRepoPaths`
-(×12) — as delegates or fields per the builder-check's per-member
-verdict.
+**Stays on shell (tested members, R-D4-5 + R-D4-16):**
+`handleAutoFetchCompleted` (×18 tests), `handleRemoteUpdatesAvailable`,
+`applyAheadBehind`, `start/stopAutoFetchLogged`, `setupAutoFetch(+
+Listeners)`, `handleWatcherEvent` (×6), `watchedRepoPaths` (×7),
+`staleRepoPaths` (×12) — plus the builder-check additions:
+`scheduleRemotesReload` (config-watch ×1), `teardownRepoServices`
+(config-watch ×1), `hydrateRepoBadges` (multi-repo ×1) as delegates,
+and fields `remotesReloadTimers` (×2), `badgeHydrationTimers` (×2)
+staying put. `applyAheadBehind` has ×0 direct test calls (over-
+conservative to delegate — fine).
 
-**Contract surface:** `app-shell-remote-feedback.test.ts` (51
-internal calls), `app-shell-refresh-cache-invalidation.test.ts`,
-`app-shell-working-tree-refresh.test.ts`.
+**Contract surface:** `app-shell-remote-feedback.test.ts`,
+`app-shell-multi-repo.test.ts` (heaviest: 9 cluster-2 members +
+handleAutoFetchCompleted ×9 + handleRefresh ×9 + 6 stubs),
+`app-shell-config-watch.test.ts`, `app-shell-security-sync.test.ts`
+(setupAutoFetchListeners ×3); refresh-cache-invalidation and
+working-tree-refresh touch cluster-2 members only via mocks/events
+(harmless over-coverage — keep as regression guards).
+
+**Teardown:** counterparts at 2,496-2,526 and 2,556-2,559 (+
+`autoFetchUnsubscribe`); registration counterparts live in
+`connectedCallback` (1,943+).
 
 **E2E spot-runs:** repo-tabs (auto-fetch touches tab state),
 panel-layout (shell skeleton unchanged — regression guard only).
@@ -268,11 +388,19 @@ Clamp/cap math, RAF scheduling, persistence kick.
 `detailDockWidth/FileWidth/HeaderHeight/Visible`, `centerPanelWidth`,
 `outputPanelHeight`) and the render style bindings; the window/
 document listeners stay registered on the shell (they write shell
-fields) and delegate the math.
+fields) and delegate the math. Delegates needed for test-touched
+members (R-D4-16): `handleResizeStart` (render-memo ×1),
+`handleResizeMove` (render-memo ×1), `handleDockHeaderReset`
+(panel-persistence ×1). The other eight move cleanly (untested).
 
-**Contract surface:** `app-shell-panel-persistence.test.ts` (24
-calls: `detailDockWidth`×9, `leftPanelWidth`×9,
-`detailDockHeaderHeight`×6).
+**Contract surface:** `app-shell-panel-persistence.test.ts`
+(detailDockWidth ×9, detailDockHeaderHeight ×6, detailDockFileWidth
+×1, detailDockVisible ×1, handleDockHeaderReset ×1) +
+`app-shell-render-memo.test.ts` (the un-named consumer:
+handleResizeStart/Move ×1 each, leftPanelWidth ×7 — the spec's
+"leftPanelWidth ×9" was panel-persistence ×2 + render-memo ×7).
+Teardown counterparts: 2,527-2,531 and 2,560-2,564; the window
+`resize` listener registers at 1,947.
 
 **E2E spot-runs:** panel-layout (the skeleton contract),
 keyboard (resize-adjacent shortcuts guard).
@@ -285,25 +413,46 @@ keyboard (resize-adjacent shortcuts guard).
 **Moves (cluster 6):** `openCommandPalette` (4,980),
 `handleCommandPaletteClose` (5,051), `requiresRepository` (5,056),
 `dispatchToToolbar` (5,156), `getPaletteCommands` (5,197), palette
-handlers 5,758-5,847 (`handleCheckoutBranch` 5,758,
+handlers 5,758-5,841 (`handleCheckoutBranch` 5,758,
 `checkoutBranchFromPalette` 5,774, `handleOpenFileFromPalette`
-5,791, `handleWorkspaceOpenRepoFile` 5,814); `handleToggleSearch`
-(4,854), `openSearchDialog` (4,890); state 934-975.
+5,791, `handleWorkspaceOpenRepoFile` 5,814; the region's natural end
+is 5,841 — 5,843-5,847 is `revealCommitInGraph`'s doc comment);
+`handleToggleSearch` (4,854), `openSearchDialog` (4,890); state
+934-975.
 
-**Destination:** extend `src/palette-commands.ts` (223 lines, already
-holds `buildPaletteCommands`) or a sibling
+**Destination (R-D4-15):** NEW SIBLING
 `src/services/command-palette-loader.ts` — async load + cache +
-request-id race guard + dispatch table. Implementer's choice.
+request-id race guard + dispatch table. `src/palette-commands.ts` is
+918 lines (builder-check; the recon said 223) and owns command
+CONSTRUCTION (`PaletteCommandHost` 34, `buildPaletteCommands(shell)`
+92); construction and loading stay separate concerns.
 
 **Stays on shell:** `paletteBranches`, `paletteTrackedFiles`,
 `graphPaletteCommits/Tags/RepositoryPath`,
-`commandPaletteRequestId/RepositoryPath/Query` (tested fields);
-`getPaletteCommands` (×18), `openCommandPalette` (×6) as delegates.
+`commandPaletteRequestId/RepositoryPath/Query`; `getPaletteCommands`
+(×20 across 12 files), `openCommandPalette` (×6) as delegates.
+Builder-check additions (R-D4-16): `syncGraphPaletteData` /
+`handleGraphCommitsChanged` (the graphPalette* writers at 4,140/4,151,
+render-memo ×3 each) stay; `handleOpenFileFromPalette` delegate
+(palette-open-file ×1); `handleCheckoutBranch` /
+`checkoutBranchFromPalette` keep delegates — they are palette members
+CONSUMED by conflict/remote tests (destructive-guards ×2, multi-repo
+×1). **Do not sweep:** `handleManageAccounts`,
+`handleProfileManagerClose`, `handleIntegrationDialogClose`,
+`handleOpenIntegrationFromManager` + the integration*/
+profileManagerDemoted fields — palette-integrations.test.ts touches
+them but they are command-dispatch handlers (cluster 11), not palette
+loading.
 
 **Contract surface:** `app-shell-palette-integrations.integration.test.ts`
-(41), `palette-branch-source` (8), `palette-p3d` (7),
-`palette-open-file` (3), `palette-open-location` (2); e2e
-command-palette.spec.ts (10).
+(41 — dispatch handlers only, see above), `palette-branch-source` (4
+openCommandPalette calls), `palette-p3d` (7 — no palette-loading
+members; harmless), `palette-open-file` (3), `palette-open-location`
+(2), `app-shell-render-memo.test.ts` (the un-named heavy consumer:
+graphPalette* ×9/×5/×4, syncGraphPaletteData/handleGraphCommitsChanged
+×3 each, getPaletteCommands ×8), `app-menu` (commandPaletteQuery ×2),
+`keyboard-p3a` (openCommandPalette ×1); e2e command-palette.spec.ts
+(10).
 
 **E2E spot-runs:** command-palette, welcome (palette entry points).
 
@@ -312,34 +461,60 @@ command-palette.spec.ts (10).
 
 ## 8. Task 5 — conflict / operation-flow extraction
 
-**Moves (cluster 3):** event entries 1,768-1,941
+**Moves (cluster 3):** event entries 1,768-1,936
 (`handleOpenConflictDialogEvent`, `handleMergeConflictEvent`,
 `openConflictDialogPinned` 1,826, `closeConflictDialog` 1,880,
-`handleGitflowEvent`, `handleShowCommitEvent`); completion/derivation
-2,952-3,300 (`handleCherryPickComplete/Conflict`,
-`handleRebaseComplete` 2,970, `deriveConflictOperationType` 3,029,
-`openConflictDialogFromState` 3,050, `handleAbortOperation` 3,083,
-`handleSkipOperation` 3,185, `resolvePinnedRepo` 3,270);
-`handleTriggerAbort` 3,622; `handleConflictResolved/Aborted`
-3,775-3,797; `refreshConflictDialogRepo` 3,798.
+`handleGitflowEvent` 1,913, `handleShowCommitEvent` 1,922; the region
+ends 1,936 — `handleSettingsChanged` 1,939-1,941 is a settings
+listener, teardown 2,549, and STAYS); completion/derivation
+2,952-3,281 (`handleCherryPickComplete` 2,952, `handleRebaseComplete`
+2,970, `handleCherryPickConflict` 2,985, `canResolveConflicts` 3,010,
+`deriveConflictOperationType` 3,029, `openConflictDialogFromState`
+3,050, `handleAbortOperation` 3,083, `handleSkipOperation` 3,185,
+`resolvePinnedRepo` 3,270-3,280 — the region ends 3,281;
+`handleTriggerPull` 3,282 belongs to cluster 4); `handleTriggerAbort`
+3,622; `handleConflictResolved` 3,775 / `handleConflictAborted` 3,781
+(region 3,775-3,797); `refreshConflictDialogRepo` 3,798.
 
 **Destination:** `src/services/operation-flow.service.ts` — derivation
-(`deriveConflictOperationType`, `canResolveConflicts` 3,010) is pure;
+(`deriveConflictOperationType`, `canResolveConflicts`) is pure;
 dispatch rides `gitService` + `dialogStore` (already a store, so
-extraction keeps working) + toasts.
+extraction keeps working) + toasts. `resolvePinnedRepo` is EXPORTED
+(R-D4-14): it is the cross-cluster hinge called from three cluster-4
+methods (3,283, 3,641, 3,709) and handleTriggerAbort (3,623); task 6
+imports it, the shell keeps a delegate.
 
-**Stays on shell (R-D4-5):** `conflictOperationType` (×6),
+**Cross-cluster edge (explicit):** `refreshConflictDialogRepo` writes
+`staleRepoPaths` + calls `scheduleBadgeHydration` (3,814-3,815) — a
+cluster-3 → cluster-2 dependency, satisfied by R-D4-12's order
+(telemetry first); the extracted module imports the telemetry
+service's surface.
+
+**Stays on shell (R-D4-5 + R-D4-16):** `conflictOperationType` (×6),
 `conflictStashIndex/Oid/DropStashOnComplete`, `conflictSquashMerge`,
 `progressOperations`, `abortInProgress/skipInProgress`,
+`conflictDialogConfig` (+ its `@query` ref; destructive-guards ×2),
 `openConflictDialogFromState` (×9), `handleAbortOperation` (×8),
 `refreshConflictDialogRepo` (×7), `handleAutoStashToast` (×5),
-`handleOpenConflictDialogEvent` (×5), the `@query` conflict-dialog
-ref — delegates/fields per builder-check.
+`handleOpenConflictDialogEvent` (×5). Added delegates:
+`handleSkipOperation` (destructive-guards ×3 — the most dangerous gap:
+moved, test-touched, absent from the draft), `handleConflictResolved`
+(multi-repo ×1), `handleConflictAborted`, `handleMergeConflictEvent`
+(multi-repo ×3), `handleGitflowEvent`, `handleRebaseComplete`,
+`handleCherryPickComplete/Conflict`, `closeConflictDialog` (multi-repo).
+Moves cleanly: `openConflictDialogPinned`, the two derivation
+functions, `handleTriggerAbort` (+ its teardown 2,539).
 
 **Contract surface:** `app-shell-destructive-guards.test.ts` (46),
-`app-shell-center-mode.test.ts` (37),
-`app-shell-pull-stash-copy.integration.test.ts` (28). Toast wording =
-msg ids — reuse verbatim (R-D4-8).
+`app-shell-pull-stash-copy.integration.test.ts` (28),
+`app-shell-multi-repo.test.ts` (the un-named heavy consumer: 9
+conflict members), `app-shell-reorder-complete.test.ts`
+(refreshConflictDialogRepo ×1). NOTE: center-mode.test.ts touches ZERO
+conflict members (handleModeChange ×25, centerMode ×6,
+revealCommitInGraph ×2 only) — mis-attributed in the draft; keep it
+as a regression guard only. Toast wording = msg ids — reuse verbatim
+(R-D4-8). Teardown counterparts: 2,539 (trigger-abort), 2,543-2,548
+(five element listeners), 2,573 (progressUnsubscribe).
 
 **E2E spot-runs:** dialogs (conflict dialog open/close), repo-tabs.
 
@@ -362,14 +537,29 @@ around `remote-operations.service.ts` + `utils/maintenance-confirms.ts`
 implementer's choice) that owns the wrapper; the service calls stay.
 
 **Stays on shell:** window event registrations (`trigger-pull`,
-`force-delete-branch`, `force-push`, `force-push-tag`) and the
-delegates `handleFetch` (×4), `handlePull` (×11), `handlePush` (×10),
-`handleCreateStash` (×7), `forcePush` (×8), `forcePushTag` (×6),
-`forceDeleteBranch` (×4), `handleRunGc/Prune` (×2 each).
+`force-delete-branch`, `force-push`, `force-push-tag`,
+`remote-operation-refresh`) and the delegates `handleFetch` (×4),
+`handlePull` (×11), `handlePush` (×10), `handleCreateStash` (×7),
+`forcePush` (×8), `forcePushTag` (×6), `forceDeleteBranch` (×4),
+`handleRunGc/Prune` (×2 each). Added (R-D4-16): `handleRunFsck`
+(ref-context-menu ×1 — the sole consumer), `handleCancelOperation`
+(remote-feedback ×1), `handleForceDeleteBranch` (the window-event
+handler itself, destructive-guards ×1). `resolvePinnedRepo` imported
+from operation-flow.service (R-D4-14). Moves cleanly:
+`handleTriggerPull`, `createStashOnRepo` internals, the
+`handleForcePush`/`handleForcePushTag` wrapper bodies.
 
 **Contract surface:** ref-lock ordering, destructive-confirm toasts,
 progress rows; suggestion recovery (`showErrorWithSuggestion` + the
-D6 `code` channel — the codes ride `result.error`).
+D6 `code` channel — the codes ride `result.error`). Test files (the
+draft named none; the real surface): `app-shell-remote-feedback.test.ts`
+(heaviest: forcePush ×8, forcePushTag ×6, plus 8 DYNAMIC
+`(el as any)[handler]` handleFetch/Pull/Push sites),
+`app-shell-ref-context-menu.test.ts` (sole handleRunGc/Prune/Fsck
+consumer), `app-shell-destructive-guards.test.ts`,
+`app-shell-pull-stash-copy.integration.test.ts`,
+`app-shell-multi-repo.test.ts`. Teardown counterparts: 2,534-2,536,
+2,540-2,541, 2,554.
 
 **E2E spot-runs:** repo-tabs, panel-layout, app-menu (event-host
 regression guard).
