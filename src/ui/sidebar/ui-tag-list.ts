@@ -690,7 +690,9 @@ export class UiTagList extends LitElement {
         const errorMsg = result.data?.message || result.error?.message || '';
         console.error('Failed to checkout tag:', errorMsg);
         // Same translation the branch and graph checkout paths get.
-        showErrorWithSuggestion(errorMsg, msg('Failed to checkout tag'));
+        showErrorWithSuggestion(errorMsg, msg('Failed to checkout tag'), {
+          code: result.error?.code,
+        });
       }
     } finally {
       this.releaseOperation(lockedRepo);
@@ -896,6 +898,7 @@ export class UiTagList extends LitElement {
         // push surface still building a raw toast.
         showErrorWithSuggestion(result.error?.message ?? '', msg('Failed to push tag'), {
           operation: 'push-tag',
+          code: result.error?.code,
           // The Force Push Tag action needs the tag name; without it the
           // suggestion renders a button that dispatches an undefined target.
           branchName: tag.name,

@@ -15,6 +15,10 @@ export interface ErrorSuggestion {
 export interface ErrorContext {
   operation?: string;
   branchName?: string;
+  /** The backend's wire code for the failure (CommandError.code /
+   *  the event channel's error_code). The state rules check this FIRST;
+   *  the prose matches stay as fallbacks for message-only callers. */
+  code?: string;
   /** Repo the failing operation ran against. Pinned into any suggested
    *  action, because a toast outlives a repository switch. */
   repoPath?: string;
@@ -48,7 +52,8 @@ export function getErrorSuggestion(
   // rules below would otherwise claim it and replace that with something
   // wrong: the timeout rule ("increase the timeout in Settings") and the
   // repository-lock rule ("remove the lock file").
-  if (lowerMsg.includes('already running for this repository') ||
+  if (context?.code === 'REMOTE_OPERATION_IN_FLIGHT' ||
+      lowerMsg.includes('already running for this repository') ||
       lowerMsg.includes('remote_operation_in_flight')) {
     return { message: errorMessage };
   }
@@ -127,8 +132,11 @@ export function getErrorSuggestion(
     };
   }
 
-  // Branch not fully merged
-  if (lowerMsg.includes('not fully merged') || lowerMsg.includes('not yet merged')) {
+  // Branch not fully merged. The code leads (R-D6-9): delete_branch's
+  // refusal arrives classified as BRANCH_NOT_MERGED; the prose spellings
+  // stay for non-delete_branch paths that only carry a message.
+  if (context?.code === 'BRANCH_NOT_MERGED' ||
+      lowerMsg.includes('not fully merged') || lowerMsg.includes('not yet merged')) {
     return {
       message: msg("Branch is not fully merged. Force delete if you're sure."),
       action: {
@@ -205,7 +213,8 @@ export function getErrorSuggestion(
   }
 
   // Operation timeout
-  if (lowerMsg.includes('timed out') || lowerMsg.includes('operation_timeout')) {
+  if (context?.code === 'OPERATION_TIMEOUT' ||
+      lowerMsg.includes('timed out') || lowerMsg.includes('operation_timeout')) {
     return {
       message: msg('Operation timed out. You can increase the timeout in Settings > Behavior.'),
       action: {
@@ -216,7 +225,8 @@ export function getErrorSuggestion(
   }
 
   // Operation cancelled
-  if (lowerMsg.includes('operation_cancelled')) {
+  if (context?.code === 'OPERATION_CANCELLED' ||
+      lowerMsg.includes('operation_cancelled')) {
     return {
       message: msg('Operation was cancelled.'),
     };

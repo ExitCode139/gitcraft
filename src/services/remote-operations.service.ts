@@ -416,6 +416,7 @@ async function runRemoteOperation(
     // matches, so nothing is ever silent.
     showErrorWithSuggestion(result.error?.message ?? '', FAILURE_FALLBACK[kind](), {
       operation: kind,
+      code: result.error?.code,
       repoPath,
     });
   } finally {

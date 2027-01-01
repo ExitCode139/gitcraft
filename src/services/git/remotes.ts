@@ -1194,8 +1194,12 @@ export async function setupRemoteOperationListeners(): Promise<void> {
             showToast(result.message, "success", 3000);
         }
       } else {
-        // Error notifications
-        showErrorWithSuggestion(result.message, msg(str`${result.operation} failed`), { operation: result.operation });
+        // Error notifications. The event channel's errorCode rides into
+        // the suggestion context so the state rules can lead on the code.
+        showErrorWithSuggestion(result.message, msg(str`${result.operation} failed`), {
+          operation: result.operation,
+          code: result.errorCode ?? undefined,
+        });
       }
     },
   );

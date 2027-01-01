@@ -192,6 +192,82 @@ describe('error-suggestion.service', () => {
     });
   });
 
+  describe('the error code leads, the prose is the fallback', () => {
+    // ErrorContext.code carries the backend's wire code; the four state
+    // rules check it FIRST so a localized or reworded message cannot
+    // demote a classified refusal. The prose matches stay as fallbacks
+    // for callers that have only a message.
+
+    it('REMOTE_OPERATION_IN_FLIGHT fires on the code alone', () => {
+      // Prose deliberately misses every old spelling ("already running for
+      // this repository" needs the full phrase).
+      const result = getErrorSuggestion('a pull is already running', {
+        code: 'REMOTE_OPERATION_IN_FLIGHT',
+      });
+      expect(result, 'the code alone must fire').to.not.be.null;
+      expect(result!.message).to.equal('a pull is already running');
+      expect(result!.action).to.be.undefined;
+    });
+
+    it('REMOTE_OPERATION_IN_FLIGHT beats timeout and lock prose', () => {
+      // The message claims BOTH things a later rule answers -- a fix pass
+      // that ordered the code check after them would hand back the wrong
+      // advice. Pass-through must win.
+      const result = getErrorSuggestion(
+        'the operation timed out while the repository was locked',
+        { code: 'REMOTE_OPERATION_IN_FLIGHT', operation: 'push' },
+      );
+      expect(result!.message).to.equal(
+        'the operation timed out while the repository was locked',
+      );
+      expect(result!.action).to.be.undefined;
+    });
+
+    it('OPERATION_TIMEOUT fires on the code alone', () => {
+      const result = getErrorSuggestion('exceeded the deadline', {
+        code: 'OPERATION_TIMEOUT',
+      });
+      expect(result, 'the code alone must fire').to.not.be.null;
+      expect(result!.message).to.match(/timed out/i);
+      expect(result!.action!.label).to.equal('Open Settings');
+    });
+
+    it('OPERATION_CANCELLED fires on the code alone', () => {
+      const result = getErrorSuggestion('the task stopped', {
+        code: 'OPERATION_CANCELLED',
+      });
+      expect(result, 'the code alone must fire').to.not.be.null;
+      expect(result!.message).to.match(/cancelled/i);
+      expect(result!.action).to.be.undefined;
+    });
+
+    it('BRANCH_NOT_MERGED fires on the code alone (R-D6-9)', () => {
+      // delete_branch's refusal is classified; the Force Delete suggestion
+      // must not depend on the message keeping its English spelling.
+      const result = getErrorSuggestion('refused by git2', {
+        code: 'BRANCH_NOT_MERGED',
+        branchName: 'feature/x',
+        repoPath: '/repo/a',
+      });
+      expect(result, 'the code alone must fire').to.not.be.null;
+      expect(result!.message).to.match(/not fully merged/i);
+      expect(result!.action!.label).to.equal('Force Delete');
+    });
+
+    it('the prose fallbacks still work without a code', () => {
+      // Existing prose-smuggled pins keep passing: the code check is a
+      // PREPEND, not a replacement.
+      const inFlight = getErrorSuggestion('A push is already running for this repository.');
+      const timeout = getErrorSuggestion('The operation timed out after 300 seconds');
+      const cancelled = getErrorSuggestion('OPERATION_CANCELLED');
+      const unmerged = getErrorSuggestion('The branch is not fully merged');
+      expect(inFlight!.message).to.include('already running');
+      expect(timeout!.message).to.match(/timed out/i);
+      expect(cancelled!.message).to.match(/cancelled/i);
+      expect(unmerged!.message).to.match(/not fully merged/i);
+    });
+  });
+
   describe('security-gate refusals are not diagnosed as git failures', () => {
     it('does not call a blocked operation a stuck lock file', () => {
       // 'blocked' contains 'lock', so a plain includes('lock') matched and told

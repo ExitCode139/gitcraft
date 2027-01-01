@@ -1573,6 +1573,7 @@ export class UiBranchList extends LitElement {
         showErrorWithSuggestion(
           result.data?.message || result.error?.message || '',
           msg('Checkout failed'),
+          { code: result.error?.code },
         );
       }
     } finally {
@@ -2886,6 +2887,7 @@ export class UiBranchList extends LitElement {
         showErrorWithSuggestion(
           checkoutResult.data?.message || checkoutResult.error?.message || '',
           msg('Checkout failed'),
+          { code: checkoutResult.error?.code },
         );
         return;
       }

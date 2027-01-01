@@ -4102,6 +4102,7 @@ export class AppShell extends LitElement {
       showErrorWithSuggestion(
         result.data?.message || result.error?.message || '',
         msg('Failed to checkout branch'),
+        { code: result.error?.code },
       );
     }
   }
@@ -5783,7 +5784,7 @@ export class AppShell extends LitElement {
       this.refreshConflictDialogRepo(repoPath);
     } else {
       log.error('Failed to checkout branch:', result.data?.message || result.error);
-      showErrorWithSuggestion(result.data?.message || result.error?.message || '', msg('Failed to checkout branch'));
+      showErrorWithSuggestion(result.data?.message || result.error?.message || '', msg('Failed to checkout branch'), { code: result.error?.code });
     }
   }
 
