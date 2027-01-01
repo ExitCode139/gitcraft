@@ -229,8 +229,10 @@ pub async fn delete_branch(path: String, name: String, force: Option<bool>) -> R
             // a docs branch) repo.head() fails, and propagating that reported
             // "reference 'refs/heads/gh-pages' not found" — naming a branch the
             // user had not selected. Worse, the frontend gates its Force Delete
-            // escalation on /not fully merged/i, so that message hid the one
-            // recovery the app offers, even though force delete works fine here.
+            // escalation on the refusal's classification (historically
+            // /not fully merged/i, since D6 the BRANCH_NOT_MERGED code), so
+            // that message hid the one recovery the app offers, even though
+            // force delete works fine here.
             // Canonical git says "not fully merged" in this state.
             let head = match repo.head() {
                 Ok(h) => h,
@@ -3561,6 +3563,16 @@ mod tests {
         assert!(
             result.message.contains("staged status was not preserved"),
             "expected the retry-clean branch message, got: {}",
+            result.message
+        );
+        // The field pin for the retry-clean path: the retry re-applies
+        // WITHOUT reinstantiate_index, so staged_preserved is the ONLY
+        // false site in the codebase. Flip it to true and the caveat
+        // toast silently degrades to info with every gate green -- the
+        // prose assertion above does not see the field.
+        assert!(
+            !result.staged_preserved,
+            "the retry-clean path must report staged_preserved=false: {}",
             result.message
         );
 
