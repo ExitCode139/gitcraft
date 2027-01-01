@@ -270,9 +270,9 @@ async fn resolve_github_token_with_source(
         return Ok((app_token, GitHubTokenSource::AppInstallation));
     }
 
-    Err(GitCraftError::OperationFailed(
-        "GitHub token not configured".to_string(),
-    ))
+    Err(GitCraftError::CredentialNotConfigured {
+        provider: "GitHub".to_string(),
+    })
 }
 
 /// Mint a fresh installation token from the stored GitHub App config.

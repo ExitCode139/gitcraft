@@ -36,6 +36,16 @@ pub enum GitCraftError {
     #[error("Branch not found: {0}")]
     BranchNotFound(String),
 
+    /// `delete_branch` without force: the branch is not fully merged into
+    /// HEAD, and the frontend gates its force-delete escalation on this.
+    ///
+    /// Was the OperationFailed prose "Branch is not fully merged. Use force
+    /// to delete anyway." — Display reproduces it byte-for-byte. The code
+    /// name is the one the frontend's pass-through test had already guessed
+    /// (the phantom BRANCH_NOT_MERGED in branch.service.test.ts).
+    #[error("Branch is not fully merged. Use force to delete anyway.")]
+    BranchNotMerged,
+
     #[error("Commit not found: {0}")]
     CommitNotFound(String),
 
@@ -50,6 +60,20 @@ pub enum GitCraftError {
 
     #[error("Authentication required")]
     AuthenticationRequired,
+
+    /// The provider credential this command family needs was never saved.
+    ///
+    /// Distinct from OperationFailed so the frontend can classify its
+    /// no-credential states (the Connect / Reconnect affordances) on the
+    /// code instead of matching the message prose. The payload is the
+    /// provider label; Display reproduces the historical prose strings
+    /// byte-for-byte ("GitHub token not configured" etc.). Bitbucket's
+    /// emitter historically said "credentials" where the others said
+    /// "token"; nothing displayed that byte and nothing pinned it, so the
+    /// family reads uniformly now — and the picker's prose match, which had
+    /// been missing Bitbucket, closes the gap (R-D6-8).
+    #[error("{provider} token not configured")]
+    CredentialNotConfigured { provider: String },
 
     #[error("Merge conflict")]
     MergeConflict,
@@ -138,19 +162,30 @@ pub enum GitCraftError {
     /// see services/remote_ops.rs.
     #[error("{0}")]
     RemoteOperationInFlight(String),
+
+    /// `git worktree remove` refused because the worktree still holds
+    /// working-tree state; git says so in stderr ("... contains modified or
+    /// untracked files ...") and the frontend offers the --force escalation.
+    ///
+    /// Carries git's stderr verbatim (Display is transparent) because the
+    /// message is still shown on plain failure. Classification lives in the
+    /// remove_worktree command, not the shared run_git_command helper (six
+    /// commands use it; only removal has this state). LC_ALL=C stays: the
+    /// stderr is still pinned by tests — now an internal stability contract
+    /// rather than a frontend prose contract (R-D6-1).
+    #[error("{0}")]
+    WorktreeDirty(String),
 }
 
-/// Serializable error response for IPC
-#[derive(Serialize, Debug)]
-pub struct ErrorResponse {
-    pub code: String,
-    pub message: String,
-    pub details: Option<String>,
-}
-
-impl From<GitCraftError> for ErrorResponse {
-    fn from(error: GitCraftError) -> Self {
-        let code = match &error {
+impl GitCraftError {
+    /// The stable code this error rides the IPC boundary with.
+    ///
+    /// The SINGLE mapping: `From<GitCraftError> for ErrorResponse` and the
+    /// `Serialize` impl both call this, so the code can no longer drift
+    /// between the two. It had been hand-copied twice — the same 31 arms in
+    /// both impls — until D6 collapsed it (R-D6-4).
+    fn error_code(&self) -> &'static str {
+        match self {
             GitCraftError::Git(_) => "GIT_ERROR",
             GitCraftError::Io(_) => "IO_ERROR",
             GitCraftError::Database(_) => "DB_ERROR",
@@ -160,11 +195,13 @@ impl From<GitCraftError> for ErrorResponse {
             GitCraftError::InvalidPath(_) => "INVALID_PATH",
             GitCraftError::FileNotFound(_) => "FILE_NOT_FOUND",
             GitCraftError::BranchNotFound(_) => "BRANCH_NOT_FOUND",
+            GitCraftError::BranchNotMerged => "BRANCH_NOT_MERGED",
             GitCraftError::CommitNotFound(_) => "COMMIT_NOT_FOUND",
             GitCraftError::TagNotFound(_) => "TAG_NOT_FOUND",
             GitCraftError::RemoteNotFound(_) => "REMOTE_NOT_FOUND",
             GitCraftError::OperationFailed(_) => "OPERATION_FAILED",
             GitCraftError::AuthenticationRequired => "AUTH_REQUIRED",
+            GitCraftError::CredentialNotConfigured { .. } => "NO_CREDENTIAL",
             GitCraftError::MergeConflict => "MERGE_CONFLICT",
             GitCraftError::RebaseInProgress => "REBASE_IN_PROGRESS",
             GitCraftError::RebaseConflict => "REBASE_CONFLICT",
@@ -184,10 +221,23 @@ impl From<GitCraftError> for ErrorResponse {
             GitCraftError::OperationCancelled => "OPERATION_CANCELLED",
             GitCraftError::NetworkBlocked(_) => "BLOCKED",
             GitCraftError::RemoteOperationInFlight(_) => "REMOTE_OPERATION_IN_FLIGHT",
-        };
+            GitCraftError::WorktreeDirty(_) => "WORKTREE_DIRTY",
+        }
+    }
+}
 
+/// Serializable error response for IPC
+#[derive(Serialize, Debug)]
+pub struct ErrorResponse {
+    pub code: String,
+    pub message: String,
+    pub details: Option<String>,
+}
+
+impl From<GitCraftError> for ErrorResponse {
+    fn from(error: GitCraftError) -> Self {
         ErrorResponse {
-            code: code.to_string(),
+            code: error.error_code().to_string(),
             message: error.to_string(),
             details: None,
         }
@@ -201,40 +251,7 @@ impl serde::Serialize for GitCraftError {
         S: serde::Serializer,
     {
         let response = ErrorResponse {
-            code: match self {
-                GitCraftError::Git(_) => "GIT_ERROR",
-                GitCraftError::Io(_) => "IO_ERROR",
-                GitCraftError::Database(_) => "DB_ERROR",
-                GitCraftError::Serialization(_) => "SERIALIZATION_ERROR",
-                GitCraftError::RepositoryNotFound(_) => "REPO_NOT_FOUND",
-                GitCraftError::RepositoryNotOpen => "REPO_NOT_OPEN",
-                GitCraftError::InvalidPath(_) => "INVALID_PATH",
-                GitCraftError::FileNotFound(_) => "FILE_NOT_FOUND",
-                GitCraftError::BranchNotFound(_) => "BRANCH_NOT_FOUND",
-                GitCraftError::CommitNotFound(_) => "COMMIT_NOT_FOUND",
-                GitCraftError::TagNotFound(_) => "TAG_NOT_FOUND",
-                GitCraftError::RemoteNotFound(_) => "REMOTE_NOT_FOUND",
-                GitCraftError::OperationFailed(_) => "OPERATION_FAILED",
-                GitCraftError::AuthenticationRequired => "AUTH_REQUIRED",
-                GitCraftError::MergeConflict => "MERGE_CONFLICT",
-                GitCraftError::RebaseInProgress => "REBASE_IN_PROGRESS",
-                GitCraftError::RebaseConflict => "REBASE_CONFLICT",
-                GitCraftError::RebasePaused => "REBASE_PAUSED",
-                GitCraftError::CherryPickConflict => "CHERRY_PICK_CONFLICT",
-                GitCraftError::CherryPickInProgress => "CHERRY_PICK_IN_PROGRESS",
-                GitCraftError::RevertConflict => "REVERT_CONFLICT",
-                GitCraftError::RevertInProgress => "REVERT_IN_PROGRESS",
-                GitCraftError::InvalidReference => "INVALID_REFERENCE",
-                GitCraftError::NoTagsReachable(_) => "NO_TAGS_REACHABLE",
-                GitCraftError::Custom(_) => "CUSTOM_ERROR",
-                GitCraftError::OAuth(_) => "OAUTH_ERROR",
-                GitCraftError::OperationTimeout(_) => "OPERATION_TIMEOUT",
-                GitCraftError::OperationTimeoutAfterChange(_) => "OPERATION_TIMEOUT",
-                GitCraftError::OperationCancelled => "OPERATION_CANCELLED",
-                GitCraftError::NetworkBlocked(_) => "BLOCKED",
-                GitCraftError::RemoteOperationInFlight(_) => "REMOTE_OPERATION_IN_FLIGHT",
-            }
-            .to_string(),
+            code: self.error_code().to_string(),
             message: self.to_string(),
             details: None,
         };
@@ -244,3 +261,56 @@ impl serde::Serialize for GitCraftError {
 
 /// Result type alias for GitCraft operations
 pub type Result<T> = std::result::Result<T, GitCraftError>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn credential_not_configured_codes_and_reproduces_each_provider_prose() {
+        for (provider, expected) in [
+            ("GitHub", "GitHub token not configured"),
+            ("GitLab", "GitLab token not configured"),
+            ("Azure DevOps", "Azure DevOps token not configured"),
+            ("Bitbucket", "Bitbucket token not configured"),
+        ] {
+            let err = GitCraftError::CredentialNotConfigured { provider: provider.to_string() };
+            assert_eq!(err.to_string(), expected);
+            assert_eq!(ErrorResponse::from(err).code, "NO_CREDENTIAL");
+        }
+    }
+
+    #[test]
+    fn branch_not_merged_codes_and_displays_verbatim() {
+        let err = GitCraftError::BranchNotMerged;
+        assert_eq!(err.to_string(), "Branch is not fully merged. Use force to delete anyway.");
+        assert_eq!(ErrorResponse::from(err).code, "BRANCH_NOT_MERGED");
+    }
+
+    #[test]
+    fn worktree_dirty_codes_and_displays_transparent() {
+        let stderr = "fatal: 'wt' contains modified or untracked files, use --force to delete it";
+        let err = GitCraftError::WorktreeDirty(stderr.to_string());
+        assert_eq!(err.to_string(), stderr);
+        assert_eq!(ErrorResponse::from(err).code, "WORKTREE_DIRTY");
+    }
+
+    #[test]
+    fn serialize_impl_agrees_with_the_from_mapping() {
+        let pairs: Vec<(GitCraftError, &str, &str)> = vec![
+            (
+                GitCraftError::CredentialNotConfigured { provider: "GitLab".to_string() },
+                "NO_CREDENTIAL",
+                "GitLab token not configured",
+            ),
+            (GitCraftError::BranchNotMerged, "BRANCH_NOT_MERGED", "Branch is not fully merged. Use force to delete anyway."),
+            (GitCraftError::WorktreeDirty("dirty".to_string()), "WORKTREE_DIRTY", "dirty"),
+        ];
+        for (err, code, message) in pairs {
+            let value = serde_json::to_value(&err).unwrap();
+            assert_eq!(value["code"], code);
+            assert_eq!(value["message"], message);
+            assert_eq!(value["details"], serde_json::Value::Null);
+        }
+    }
+}

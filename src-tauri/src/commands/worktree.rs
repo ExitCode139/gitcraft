@@ -35,12 +35,13 @@ pub struct Worktree {
 fn run_git_command(repo_path: &Path, args: &[&str]) -> Result<String> {
     let output = create_command("git")
         .current_dir(repo_path)
-        // The FRONTEND parses this stderr: gn-worktree-dialog matches
-        // /contains modified or untracked files/i to offer the --force
-        // escalation, and that string is translated by git's gettext catalogue.
-        // Under a localized git the regex missed, so removing a dirty worktree
-        // dead-ended showing git's foreign-language refusal telling the user to
-        // pass a flag the UI does not expose. merge.rs sets this for exactly
+        // Pinned to English for TESTS, not for the frontend: the dirty-
+        // removal refusal's stderr is carried verbatim in WorktreeDirty and
+        // asserted against, and git's gettext catalogue would translate it.
+        // (The frontend used to parse this prose to offer the --force
+        // escalation; remove_worktree now classifies the refusal into
+        // WORKTREE_DIRTY, but the message is still displayed on plain
+        // failure and still pinned by tests.) merge.rs sets this for exactly
         // the same reason.
         .env("LC_ALL", "C")
         .args(args)
@@ -242,7 +243,20 @@ pub async fn remove_worktree(
 
         args.push(&worktree_path);
 
-        run_git_command(repo_path, &args)?;
+        // git refuses to remove a worktree holding working-tree state and
+        // says so in stderr; classify THAT refusal so the frontend offers
+        // the --force escalation on the code (WORKTREE_DIRTY) instead of
+        // matching the message prose. Classification stays here rather than
+        // in the shared run_git_command: six commands use the helper, only
+        // removal has this state.
+        run_git_command(repo_path, &args).map_err(|err| match err {
+            GitCraftError::OperationFailed(msg)
+                if msg.to_ascii_lowercase().contains("contains modified or untracked files") =>
+            {
+                GitCraftError::WorktreeDirty(msg)
+            }
+            other => other,
+        })?;
         Ok(())
     })
     .await

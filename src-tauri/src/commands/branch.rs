@@ -235,9 +235,7 @@ pub async fn delete_branch(path: String, name: String, force: Option<bool>) -> R
             let head = match repo.head() {
                 Ok(h) => h,
                 Err(_) => {
-                    return Err(GitCraftError::OperationFailed(
-                        "Branch is not fully merged. Use force to delete anyway.".to_string(),
-                    ))
+                    return Err(GitCraftError::BranchNotMerged)
                 }
             };
             if let (Some(head_oid), Some(branch_oid)) = (head.target(), branch.get().target()) {
@@ -253,9 +251,7 @@ pub async fn delete_branch(path: String, name: String, force: Option<bool>) -> R
                 {
                     branch.delete()?;
                 } else {
-                    return Err(GitCraftError::OperationFailed(
-                        "Branch is not fully merged. Use force to delete anyway.".to_string(),
-                    ));
+                    return Err(GitCraftError::BranchNotMerged);
                 }
             } else {
                 branch.delete()?;
@@ -3154,7 +3150,13 @@ mod tests {
         // Delete without force should fail because the branch is not merged
         let result = delete_branch(repo.path_str(), "diverged".to_string(), Some(false)).await;
         assert!(result.is_err());
-        let err_msg = format!("{}", result.unwrap_err());
+        let err = result.unwrap_err();
+        assert!(
+            matches!(err, GitCraftError::BranchNotMerged),
+            "Unmerged delete should carry BranchNotMerged, got: {}",
+            err
+        );
+        let err_msg = format!("{}", err);
         assert!(
             err_msg.contains("not fully merged"),
             "Error should mention branch is not merged, got: {}",

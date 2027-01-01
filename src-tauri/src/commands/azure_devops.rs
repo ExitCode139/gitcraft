@@ -107,9 +107,9 @@ pub async fn sync_ado_git_credentials(
 fn resolve_ado_token(token: Option<String>) -> Result<String> {
     match token {
         Some(t) if !t.is_empty() => Ok(t),
-        _ => Err(GitCraftError::OperationFailed(
-            "Azure DevOps token not configured".to_string(),
-        )),
+        _ => Err(GitCraftError::CredentialNotConfigured {
+            provider: "Azure DevOps".to_string(),
+        }),
     }
 }
 

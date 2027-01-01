@@ -205,9 +205,9 @@ fn get_auth_header_with_token(
     // Fall back to username/password
     match (username, app_password) {
         (Some(u), Some(p)) if !u.is_empty() && !p.is_empty() => Ok(get_auth_header(u, p)),
-        _ => Err(GitCraftError::OperationFailed(
-            "Bitbucket credentials not configured".to_string(),
-        )),
+        _ => Err(GitCraftError::CredentialNotConfigured {
+            provider: "Bitbucket".to_string(),
+        }),
     }
 }
 
