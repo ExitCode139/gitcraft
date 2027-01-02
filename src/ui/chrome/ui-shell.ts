@@ -1,7 +1,6 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { customElement, state, query } from 'lit/decorators.js';
 import { localized, msg, str } from '@lit/localize';
-import { getLocale } from '../../i18n/index.ts';
 import { sharedStyles } from '../../styles/shared-styles.ts';
 import { repositoryStore, uiStore, type OpenRepository } from '../../stores/index.ts';
 import {
@@ -220,7 +219,8 @@ export interface SearchFilter {
   branch: string;
 }
 import type { PaletteCommand } from '../dialogs/ui-command-palette.ts';
-import { buildPaletteCommands, type PaletteCommandHost } from '../../palette-commands.ts';
+import { type PaletteCommandHost } from '../../palette-commands.ts';
+import { CommandPaletteLoader } from '../../services/command-palette-loader.ts';
 import { checkPushGuardrail } from '../../services/push-guardrail.service.ts';
 import { stackStep } from '../../utils/stack-navigation.ts';
 import * as gitService from '../../services/git.service.ts';
@@ -913,7 +913,6 @@ export class AppShell extends LitElement {
   @state() private paletteBranches: Branch[] = [];
   @state() private paletteTrackedFiles: string[] = [];
   private commandPaletteRepositoryPath: string | null = null;
-  private commandPaletteRequestId = 0;
   /**
    * Text the palette's search box opens with. Empty for every entry point but
    * the native menu's "Switch Branch…", which opens the palette already
@@ -944,13 +943,31 @@ export class AppShell extends LitElement {
   @state() private graphPaletteRepositoryPath = '';
 
   /**
-   * Memoised palette command list. Every entry's action closes over the shell
-   * and reads live state when INVOKED (requiresRepository() checks
-   * activeRepository at click time), so the only input that changes what the
-   * list renders is the modifier-key label — which is the cache key.
+   * The palette's async half (D4 Task 4): the request-id race guard over the
+   * branch/file load, the dismissal supersede, the command-table memo and the
+   * toolbar routes. The host closures deref the shell at call time.
    */
-  private paletteCommandsCache: PaletteCommand[] | null = null;
-  private paletteCommandsCacheKey: string | null = null;
+  private paletteLoader = new CommandPaletteLoader({
+    getActiveRepository: () => this.activeRepository,
+    setPaletteBranches: (branches) => {
+      this.paletteBranches = branches;
+    },
+    setPaletteTrackedFiles: (files) => {
+      this.paletteTrackedFiles = files;
+    },
+    setPaletteRepositoryPath: (path) => {
+      this.commandPaletteRepositoryPath = path;
+    },
+    syncGraphPaletteData: () => this.syncGraphPaletteData(),
+    openCommandPaletteDialog: (initialQuery) => {
+      this.commandPaletteQuery = initialQuery;
+      dialogs.open('commandPalette');
+    },
+    closeCommandPaletteDialog: () => dialogs.close('commandPalette'),
+    getToolbar: () =>
+      (this.shadowRoot?.querySelector('ui-toolbar') ?? null) as HTMLElement | null,
+    toggleDetailDock: () => this.toggleDetailDock(),
+  });
 
   @state() private vimMode = false;
 
@@ -1995,8 +2012,9 @@ export class AppShell extends LitElement {
 
       // Clear view state when switching repositories
       if (repoChanged) {
-        this.commandPaletteRequestId++;
-        dialogs.close('commandPalette');
+        // Supersede any in-flight palette load AND dismiss (the loader's
+        // close() is exactly that pair).
+        this.paletteLoader.close();
         this.commandPaletteRepositoryPath = null;
         this.commandPaletteQuery = '';
         this.paletteBranches = [];
@@ -4563,10 +4581,7 @@ export class AppShell extends LitElement {
   }
 
   handleToggleSearch(): void {
-    const toolbar = this.shadowRoot?.querySelector('ui-toolbar');
-    if (toolbar) {
-      (toolbar as HTMLElement).dispatchEvent(new CustomEvent('focus-search'));
-    }
+    this.paletteLoader.focusSearch();
   }
 
   private handleCloseSettings(): void {
@@ -4599,7 +4614,7 @@ export class AppShell extends LitElement {
   }
 
   openSearchDialog(mode: SearchDialogMode): void {
-    dialogs.open('search', { mode });
+    this.paletteLoader.openSearchDialog(mode);
   }
 
   /**
@@ -4681,101 +4696,24 @@ export class AppShell extends LitElement {
   }
 
   /**
-   * Open the command palette, optionally with the search box pre-filled.
-   *
-   * `initialQuery` is what makes the palette usable as a targeted picker: the
-   * branch entries are labelled "Switch to <branch>", so "Switch to " scores
-   * them 80 (prefix match) and every other command below them. Nothing is
-   * hidden — the user can still clear the box and reach the whole list.
+   * Open the command palette, optionally with the search box pre-filled
+   * (the load/cache/race body lives in the loader; `initialQuery` semantics
+   * are documented there).
    */
   private async openCommandPalette(initialQuery = ''): Promise<void> {
-    const requestId = ++this.commandPaletteRequestId;
-    // Fetch branches and tracked files for quick switching
-    if (this.activeRepository) {
-      const path = this.activeRepository.repository.path;
-      // S5b: the always-mounted branch list mirrors branches into the store
-      // (ui-branch-list.ts), and background repos get them via badge
-      // hydration; every mutating operation re-mirrors through
-      // `repository-refresh`. Read the store instead of re-walking refs on
-      // every palette open; fall back to IPC only when the store has none
-      // (branch-list load failure / very first frame). Captured before the
-      // await so the path guard below still pins the snapshot we read.
-      const storeBranches = this.activeRepository.branches ?? [];
-      const [branchResult, filesResult] = await Promise.all([
-        storeBranches.length > 0
-          ? Promise.resolve(null)
-          : gitService.getBranches(path),
-        gitService.listTrackedFiles(path),
-      ]);
-      if (
-        requestId !== this.commandPaletteRequestId ||
-        this.activeRepository?.repository.path !== path
-      ) return;
-      // Only a failed command is an error. A repository with no branches or no
-      // tracked files succeeds with an empty (or absent) payload, and toasting
-      // that as "Unknown error" would cry wolf every time the palette opens.
-      if (storeBranches.length > 0) {
-        this.paletteBranches = storeBranches;
-      } else if (branchResult) {
-        if (branchResult.success) {
-          this.paletteBranches = branchResult.data ?? [];
-        } else {
-          this.paletteBranches = [];
-          showToast(
-            msg(str`Failed to load branches: ${branchResult.error?.message ?? msg('Unknown error')}`),
-            'error',
-          );
-        }
-      }
-      if (filesResult.success) {
-        this.paletteTrackedFiles = filesResult.data ?? [];
-      } else {
-        this.paletteTrackedFiles = [];
-        showToast(
-          msg(str`Failed to load tracked files: ${filesResult.error?.message ?? msg('Unknown error')}`),
-          'error',
-        );
-      }
-      this.commandPaletteRepositoryPath = path;
-    } else {
-      this.paletteBranches = [];
-      this.paletteTrackedFiles = [];
-      this.commandPaletteRepositoryPath = null;
-    }
-    if (requestId !== this.commandPaletteRequestId) return;
-    // Belt and braces on top of the graph-commits-changed subscription: the
-    // mirror is re-taken here so the palette can never open on a list the
-    // canvas has since moved past (a missed event, or a canvas that was
-    // mounted after the last one fired).
-    this.syncGraphPaletteData();
-    this.commandPaletteQuery = initialQuery;
-    dialogs.open('commandPalette');  }
+    await this.paletteLoader.open(initialQuery);
+  }
 
   /**
-   * Dismissal must also supersede an in-flight load. Ctrl+P stays live while
-   * the palette is up (keyboard.service lets Ctrl/Cmd combos through an open
-   * overlay), so a second press starts another loader; pressing Escape before
-   * it settled cleared the flag, then the loader — same requestId, same
-   * repository — set it straight back and the palette sprang open again over
-   * whatever the user had just returned to.
+   * Dismissal must also supersede an in-flight load -- the requestId bump
+   * lives in the loader.
    */
   private handleCommandPaletteClose(): void {
-    this.commandPaletteRequestId++;
-    dialogs.close('commandPalette');
+    this.paletteLoader.close();
   }
 
   requiresRepository(action: () => void): () => void {
-    return () => {
-      if (!this.activeRepository) {
-        uiStore.getState().addToast({
-          type: 'warning',
-          message: msg('Please open a repository first'),
-          duration: 3000,
-        });
-        return;
-      }
-      action();
-    };
+    return this.paletteLoader.requiresRepository(action);
   }
 
   /**
@@ -4860,17 +4798,10 @@ export class AppShell extends LitElement {
 
   /**
    * Hand a menu action to the toolbar, which still owns the Clone/Init
-   * dialogs — the same route handleToggleSearch uses. (Open Repository
-   * moved here: the toolbar's chip dispatches `open-repo` and
-   * handleOpenRepository runs the flow.)
+   * dialogs (the route body lives in the loader).
    */
   private dispatchToToolbar(eventName: string, label: string): void {
-    const toolbar = this.shadowRoot?.querySelector('ui-toolbar');
-    if (!toolbar) {
-      showToast(msg(str`${label} is not available right now`), 'error');
-      return;
-    }
-    toolbar.dispatchEvent(new CustomEvent(eventName));
+    this.paletteLoader.dispatchToToolbar(eventName, label);
   }
 
   private async showAboutDialog(): Promise<void> {
@@ -4891,55 +4822,18 @@ export class AppShell extends LitElement {
   }
 
   /**
-   * The palette command table lives in palette-commands.ts — it is a long,
-   * flat list rather than behaviour, and the native menu bar resolves its own
-   * item ids against these entries' `action`s, so the ids and shapes here are
-   * a contract. The members it reaches for are declared by PaletteCommandHost,
-   * which is why they are not private on this class.
-   *
-   * Memoised: render() calls this on every update of a component with ~90
-   * reactive fields, and rebuilding the table handed ui-command-palette a new
-   * array identity each time, making it re-filter its whole list while closed.
-   * Nothing in the table varies with repository or dialog state — every action
-   * reads live state when it RUNS, which is also what lets the native menu
-   * resolve an id to a live action — so the modifier-key label is the entire
-   * cache key.
+   * The palette command table. Construction stays in palette-commands.ts
+   * (R-D4-15); the memo and the two extra entries live in the loader.
    */
   private getPaletteCommands(): PaletteCommand[] {
-    const mod = navigator.platform.includes('Mac') ? '⌘' : 'Ctrl';
-    // The locale is part of the cache key: the table's labels go through
-    // msg(), and a memo keyed only on the modifier would hand back the
-    // startup locale's labels after a language switch.
-    const cacheKey = `${mod}:${getLocale()}`;
-    if (this.paletteCommandsCache && this.paletteCommandsCacheKey === cacheKey) {
-      return this.paletteCommandsCache;
-    }
-    const commands: PaletteCommand[] = [
-      ...buildPaletteCommands(this satisfies PaletteCommandHost),
-      {
-        id: 'jira-issues',
-        label: msg('Jira Issues...'),
-        category: 'action',
-        icon: 'globe',
-        action: this.requiresRepository(() => {
-          dialogs.open('jira');
-        }),
-      },
-      {
-        // P1-S1 Task 5: show/hide the detail dock. Hidden ≠ unmounted —
-        // the dock keeps its listeners and scroll position (guardrail).
-        id: 'toggle-detail-dock',
-        label: msg('Toggle Detail Pane'),
-        category: 'navigation',
-        action: () => {
-          this.detailDockVisible = !this.detailDockVisible;
-          saveBoolean('gn-detail-dock-visible', this.detailDockVisible);
-        },
-      },
-    ];
-    this.paletteCommandsCacheKey = cacheKey;
-    this.paletteCommandsCache = commands;
-    return commands;  }
+    return this.paletteLoader.getCommands(this satisfies PaletteCommandHost);
+  }
+
+  /** Show/hide the detail dock (the palette entry's toggle; hidden != unmounted). */
+  private toggleDetailDock(): void {
+    this.detailDockVisible = !this.detailDockVisible;
+    saveBoolean('gn-detail-dock-visible', this.detailDockVisible);
+  }
 
   private async restorePersistedRepositories(): Promise<void> {
     // "Reopen Last Repositories" off means start on the welcome screen. The

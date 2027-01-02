@@ -20,6 +20,7 @@ a file gains or loses a `msg()` call and this list does not follow.
 - `src/services/ai-review.service.ts`
 - `src/services/ai.service.ts`
 - `src/services/change-feed.service.ts`
+- `src/services/command-palette-loader.ts`
 - `src/services/credential.service.ts`
 - `src/services/dialog.service.ts`
 - `src/services/error-suggestion.service.ts`
