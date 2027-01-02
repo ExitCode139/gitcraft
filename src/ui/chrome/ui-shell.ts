@@ -31,35 +31,7 @@ import { composeMarker, getBuildInfo } from '../build-info.ts';
 
 const log = loggers.app;
 
-/**
- * Repository states that have a working abort command.
- *
- * The operation banner's Abort button and handleAbortOperation BOTH read this,
- * so the UI can never offer an abort the handler will refuse. The banner used
- * to render for every non-clean state, which made Abort a permanent dead end
- * during a bisect or an in-progress mailbox apply — those have no abort command
- * here (a bisect exits via the bisect dialog's Reset).
- *
- * Typed as RepositoryState so a typo or a renamed state is a compile error.
- */
-const ABORTABLE_STATES: readonly RepositoryState[] = [
-  'cherrypick',
-  'merge',
-  'rebase',
-  'rebase-interactive',
-  'rebase-merge',
-  'revert',
-];
 
-/**
- * Repository states that have a working skip command.
- *
- * The banner's Skip button and handleSkipOperation BOTH read this, so the UI can
- * never offer a skip the handler will refuse. Rebase is intentionally absent:
- * `skip_rebase_commit` exists in the backend but is not wired to this control,
- * and listing it here without a switch arm would render a dead button.
- */
-const SKIPPABLE_STATES: readonly RepositoryState[] = ['cherrypick', 'revert'];
 
 /**
  * P3-d R1: the rebase states that carry the "Manage Todo" banner button —
@@ -82,18 +54,6 @@ const REBASE_STATES: readonly RepositoryState[] = ['rebase', 'rebase-interactive
  */
 const SWITCH_BRANCH_PALETTE_QUERY = (): string => msg('Switch to ');
 
-/**
- * How a repository state reads in user-facing prose.
- *
- * The stored state is git's own token, so the raw value produces "Skipped
- * cherrypick" / "Abort cherrypick?" — wording that appears nowhere else in the
- * app. The banner beside these controls already says "Cherry-pick in progress",
- * and the conflict dialog's own Skip/Abort toasts say "cherry-pick"; this keeps
- * the banner's confirms and toasts consistent with both.
- */
-function operationLabel(state: RepositoryState): string {
-  return state === 'cherrypick' ? 'cherry-pick' : state;
-}
 import './ui-menubar.ts';
 import './ui-toolbar.ts';
 import './ui-statusbar.ts';
@@ -221,6 +181,15 @@ export interface SearchFilter {
 import type { PaletteCommand } from '../dialogs/ui-command-palette.ts';
 import { type PaletteCommandHost } from '../../palette-commands.ts';
 import { CommandPaletteLoader } from '../../services/command-palette-loader.ts';
+import {
+  OperationFlowService,
+  type ConflictOperationType,
+  ABORTABLE_STATES,
+  SKIPPABLE_STATES,
+  canResolveConflicts as canResolveConflictsMath,
+  deriveConflictOperationType,
+  resolvePinnedRepo,
+} from '../../services/operation-flow.service.ts';
 import { checkPushGuardrail } from '../../services/push-guardrail.service.ts';
 import { stackStep } from '../../utils/stack-navigation.ts';
 import * as gitService from '../../services/git.service.ts';
@@ -236,7 +205,7 @@ import {
   startGitCommandLogging,
   stopGitCommandLogging,
 } from '../../services/git-output.service.ts';
-import { showToast, notifyWarning } from '../../services/notification.service.ts';
+import { showToast } from '../../services/notification.service.ts';
 import { showErrorWithSuggestion } from '../../services/error-suggestion.service.ts';
 import { runFetch, runPull, runPush } from '../../services/remote-operations.service.ts';
 import { showConfirm, showMessage, showPrompt, openRepositoryDialog } from '../../services/dialog.service.ts';
@@ -908,6 +877,63 @@ export class AppShell extends LitElement {
   // False when 'stash' was only inferred from a clean repo state — the dialog
   // must not promise the changes are safe in a stash that may not exist.
   @state() private conflictStashSourceCertain = true;
+
+  /**
+   * The conflict/operation half of the shell (D4 Task 5). The host closures
+   * deref the @state fields at call time; the tests replace the whole host.
+   */
+  private operationFlow = new OperationFlowService({
+    getActiveRepository: () => this.activeRepository,
+    getConflictOperationType: () => this.conflictOperationType,
+    setConflictOperationType: (type) => {
+      this.conflictOperationType = type;
+    },
+    setConflictStashIndex: (index) => {
+      this.conflictStashIndex = index;
+    },
+    setConflictStashOid: (oid) => {
+      this.conflictStashOid = oid;
+    },
+    setConflictDropStashOnComplete: (drop) => {
+      this.conflictDropStashOnComplete = drop;
+    },
+    setConflictSquashMerge: (squash) => {
+      this.conflictSquashMerge = squash;
+    },
+    setConflictGitflowFinish: (context) => {
+      this.conflictGitflowFinish = context;
+    },
+    setConflictInitialFilePath: (path) => {
+      this.conflictInitialFilePath = path;
+    },
+    setConflictStashSourceCertain: (certain) => {
+      this.conflictStashSourceCertain = certain;
+    },
+    resetConflictDetailState: () => this.resetConflictDetailState(),
+    claimRefOperation: (path) => this.claimRefOperation(path),
+    releaseRefOperation: (path) => this.releaseRefOperation(path),
+    warnRepositoryBusy: () => this.warnRepositoryBusy(),
+    refreshConflictDialogRepo: (pinnedPath) => this.refreshConflictDialogRepo(pinnedPath),
+    getConflictDialogRepoPath: () => this.conflictDialogConfig?.repoPath ?? null,
+    getAbortInProgress: () => this.abortInProgress,
+    setAbortInProgress: (inProgress) => {
+      this.abortInProgress = inProgress;
+    },
+    getSkipInProgress: () => this.skipInProgress,
+    setSkipInProgress: (inProgress) => {
+      this.skipInProgress = inProgress;
+    },
+    revealCommitInGraph: (oid) => this.revealCommitInGraph(oid),
+    getConflictSnapshot: () => ({
+      initialFilePath: this.conflictInitialFilePath,
+      stashSourceCertain: this.conflictStashSourceCertain,
+      stashIndex: this.conflictStashIndex,
+      stashOid: this.conflictStashOid,
+      dropStashOnComplete: this.conflictDropStashOnComplete,
+      squashMerge: this.conflictSquashMerge,
+      gitflowFinish: this.conflictGitflowFinish,
+    }),
+  });
 
   // Command palette
   @state() private paletteBranches: Branch[] = [];
@@ -1588,68 +1614,12 @@ export class AppShell extends LitElement {
     this.refreshConflictDialogRepo(customEvent.detail?.repositoryPath ?? null);
   };
 
-  // Handle merge-conflict events from branch list (e.g., sidebar merge resulting in conflicts)
   private handleMergeConflictEvent = (e?: Event): void => {
-    const detail = (
-      e as CustomEvent<{ repositoryPath?: string; operationType?: 'merge' | 'rebase' }> | undefined
-    )?.detail;
-    // A pull configured to rebase raises REBASE_CONFLICT, and the dialog's
-    // Complete/Abort actions differ per operation — continuing a rebase is not
-    // committing a merge. Dispatchers that omit the type are all merges, so the
-    // default keeps them working unchanged.
-    this.conflictOperationType = detail?.operationType ?? 'merge';
-    this.resetConflictDetailState();
-    this.openConflictDialogPinned(detail?.repositoryPath);
-    this.refreshConflictDialogRepo(detail?.repositoryPath ?? null);
+    this.operationFlow.handleMergeConflict(e);
   };
 
-  /**
-   * Open the conflict dialog with the staged conflict* fields snapshotted
-   * and pinned to the repository that is active NOW. Refuses to retarget an
-   * ALREADY-OPEN dialog: a new conflicting operation on another repo (or
-   * even this one) must not hijack an in-flight resolution's repo,
-   * operation type, or completion semantics.
-   */
   private openConflictDialogPinned(repoPathOverride?: string): void {
-    // The conflicting operation ran on a repo path captured BEFORE its
-    // await — pass that path in. Falling back to the active repo is only
-    // safe for synchronous open paths; after an await the user may have
-    // switched tabs, and pinning the now-active repo would trap them in a
-    // dialog whose Complete/Abort target a repo with no operation at all.
-    const repoPath = repoPathOverride ?? this.activeRepository?.repository.path;
-    if (!repoPath) return;
-    // The tab may have been CLOSED during the operation's await — a dialog
-    // pinned to a closed repo would float over the empty screen with a
-    // post-close refresh that no-ops. The repo on disk still holds the
-    // in-progress operation; re-opening the tab surfaces it again.
-    if (
-      repoPath !== this.activeRepository?.repository.path &&
-      !repositoryStore.getState().openRepositories.some((r) => r.repository.path === repoPath)
-    ) {
-      showToast(
-        msg('Conflicts were detected in a repository whose tab was closed — reopen it to resolve them'),
-        'warning',
-      );
-      return;
-    }
-    if (dialogs.isOpen('conflict')) {
-      showToast(
-        msg('A conflict resolution is already in progress — finish or close it first'),
-        'warning',
-      );
-      return;
-    }
-    dialogs.open('conflict', {
-      repoPath,
-      operationType: this.conflictOperationType,
-      initialFilePath: this.conflictInitialFilePath,
-      stashSourceCertain: this.conflictStashSourceCertain,
-      stashIndex: this.conflictStashIndex,
-      stashOid: this.conflictStashOid,
-      dropStashOnComplete: this.conflictDropStashOnComplete,
-      squashMerge: this.conflictSquashMerge,
-      gitflowFinish: this.conflictGitflowFinish,
-    });
+    this.operationFlow.openConflictDialogPinned(repoPathOverride);
   }
 
   /**
@@ -1665,7 +1635,7 @@ export class AppShell extends LitElement {
   }
 
   private closeConflictDialog(): void {
-    dialogs.close('conflict');
+    this.operationFlow.closeConflictDialog();
   }
 
   /** The file the history pane is showing, or null while it is shut. */
@@ -1696,30 +1666,12 @@ export class AppShell extends LitElement {
     this.conflictStashSourceCertain = true;
   }
 
-  // Handle gitflow events (init, feature/release/hotfix operations) to trigger refresh
   private handleGitflowEvent = (e: Event): void => {
-    // Pinned refresh, like every other operation completion: the gitflow
-    // command ran on the repo the panel showed at click time, which may be
-    // backgrounded by the time it finishes.
-    const detail = (e as CustomEvent<{ repositoryPath?: string }>).detail;
-    this.refreshConflictDialogRepo(detail?.repositoryPath ?? null);
+    this.operationFlow.handleGitflow(e);
   };
 
-  // Handle show-commit events (e.g., from reflog dialog "Show in graph")
   private handleShowCommitEvent = (e: Event): boolean => {
-    const customEvent = e as CustomEvent<{ oid: string; repositoryPath?: string }>;
-    if (!customEvent.detail?.oid) return false;
-    const repoPath = customEvent.detail.repositoryPath;
-    if (repoPath && this.activeRepository?.repository.path !== repoPath) {
-      showToast(
-        msg('Repository changed — switch back to that repository tab to view this commit in the graph'),
-        'info',
-        4000,
-      );
-      return false;
-    }
-    this.revealCommitInGraph(customEvent.detail.oid);
-    return true;
+    return this.operationFlow.handleShowCommit(e);
   };
 
   // Handle settings-changed events from settings dialog to re-render with new settings
@@ -2694,26 +2646,11 @@ export class AppShell extends LitElement {
   }
 
   private handleCherryPickComplete(e: CustomEvent): void {
-    const { sourceCommit, noCommit, repositoryPath } = e.detail;
-    if (noCommit) {
-      showToast(msg(str`Staged changes from ${sourceCommit.oid.substring(0, 7)}`), 'success');
-    } else {
-      showToast(msg(str`Cherry-picked ${sourceCommit.oid.substring(0, 7)}`), 'success');
-    }
-    // Pinned refresh: after a mid-operation tab switch the cherry-pick
-    // completed on the ORIGINATING repo — refreshing the active tab would
-    // leave that repo's graph and state stale until the file watcher fires.
-    this.refreshConflictDialogRepo(repositoryPath ?? null);
+    this.operationFlow.handleCherryPickComplete(e);
   }
 
-  // Arrow + host-level listener (not an inline binding on one dialog):
-  // interactive rebase is dispatched by BOTH the app-shell dialog and the
-  // branch-list's own embedded dialog, and a bubbling host listener catches
-  // either. The pinned refresh targets the repo the rebase ran on, which
-  // may no longer be the active tab.
   private handleRebaseComplete = (e: Event): void => {
-    const detail = (e as CustomEvent<{ repositoryPath?: string }>).detail;
-    this.refreshConflictDialogRepo(detail?.repositoryPath ?? null);
+    this.operationFlow.handleRebaseComplete(e);
   };
 
   // P2b slice 2: commit→commit reorder. The commit list runs the reorder
@@ -2727,33 +2664,15 @@ export class AppShell extends LitElement {
   };
 
   private handleCherryPickConflict(e: Event): void {
-    const detail = (e as CustomEvent<{ repositoryPath?: string }>).detail;
-    this.showCherryPickConflict(detail?.repositoryPath);
+    this.operationFlow.handleCherryPickConflict(e);
   }
 
-  /**
-   * The one "a cherry-pick stopped on conflicts" surface, shared by the
-   * cherry-pick dialog's event and the graph's batch pick. Both leave the
-   * repository in the same state, so both must reach the same dialog — a
-   * second mechanism for the batch case would have to re-implement continue,
-   * skip and abort.
-   */
   private showCherryPickConflict(repositoryPath?: string): void {
-    // Show conflict resolution dialog
-    this.conflictOperationType = 'cherry-pick';
-    this.resetConflictDetailState();
-    this.openConflictDialogPinned(repositoryPath);
-    notifyWarning(
-      msg('Cherry-pick Conflict'),
-      msg('Conflicts detected during cherry-pick. Please resolve conflicts to continue.'),
-      !settingsStore.getState().showNativeNotifications
-    );
-    this.refreshConflictDialogRepo(repositoryPath ?? null);
+    this.operationFlow.showCherryPickConflict(repositoryPath);
   }
 
   private canResolveConflicts(state: string): boolean {
-    // These operations can have conflicts that need resolution
-    return ['cherrypick', 'merge', 'rebase', 'rebase-interactive', 'rebase-merge', 'revert'].includes(state);
+    return canResolveConflictsMath(state);
   }
 
   /** True when the working tree has unmerged (conflicted) files. */
@@ -2761,29 +2680,10 @@ export class AppShell extends LitElement {
     return (this.activeRepository?.status ?? []).some((f) => f.isConflicted);
   }
 
-  /**
-   * Derive which operation the current index conflicts belong to from the
-   * repository state. A CLEAN state with conflicted files means a stash
-   * apply conflicted — the only conflict source that leaves no in-progress
-   * state. Returns null for states this dialog cannot drive (an external
-   * `git am` / `git bisect`): its Complete does not run their --continue
-   * and its stash-flavored Abort would discard the conflicted files while
-   * leaving the operation wedged mid-flight.
-   */
-  private deriveConflictOperationType():
-    | 'merge'
-    | 'rebase'
-    | 'cherry-pick'
-    | 'revert'
-    | 'stash'
-    | null {
-    const state = this.activeRepository?.repository.state ?? 'clean';
-    if (state === 'cherrypick') return 'cherry-pick';
-    if (state === 'rebase' || state === 'rebase-interactive' || state === 'rebase-merge') return 'rebase';
-    if (state === 'revert') return 'revert';
-    if (state === 'merge') return 'merge';
-    if (state === 'clean') return 'stash';
-    return null;
+  private deriveConflictOperationType(): ConflictOperationType | null {
+    return deriveConflictOperationType(
+      this.activeRepository?.repository.state ?? 'clean'
+    );
   }
 
   /**
@@ -2821,206 +2721,22 @@ export class AppShell extends LitElement {
   }
 
   /** `pinnedRepoPath` is optional, so this must NEVER be bound directly as an
-   * event handler — a MouseEvent would arrive in that slot and the lookup below
+   * event handler -- a MouseEvent would arrive in that slot and the lookup
    * would silently find no repo, making Abort do nothing. Bind it as
    * `() => this.handleAbortOperation()`. */
   private async handleAbortOperation(pinnedRepoPath?: string): Promise<void> {
-    if (this.abortInProgress) return;
-
-    // An abort discards the in-progress operation AND any conflict resolution,
-    // so a toast action must target the repo that failed, not the active tab.
-    const repo = pinnedRepoPath
-      ? repositoryStore
-          .getState()
-          .openRepositories.find((r) => r.repository.path === pinnedRepoPath)
-      : this.activeRepository;
-    if (!repo) return;
-
-    const state = repo.repository.state;
-    const path = repo.repository.path;
-    let result;
-
-    // Reject an unabortable state BEFORE prompting — otherwise the user
-    // confirms a destructive action that was never going to run.
-    if (!ABORTABLE_STATES.includes(state)) {
-      showToast(msg(str`Cannot abort operation: ${state}`), 'error');
-      return;
-    }
-
-    // Aborting throws away every conflict resolution made so far and restores
-    // the pre-operation working tree. The conflict dialog's own Abort button
-    // gates this behind an explicit confirmation panel; the banner button
-    // reaches the same command, so it needs the same gate rather than being a
-    // one-click path to the identical loss.
-    // Claimed BEFORE the confirm, not after. There is an IPC round trip between
-    // the click and the native dialog actually opening and taking focus, so a
-    // double-click landed a second call while the flag was still false and
-    // raised two abort prompts — the second then ran against an
-    // already-restored tree with a stale `state` and reported a failure for an
-    // operation that had in fact succeeded. Same reasoning as
-    // gn-gitflow-panel's handleFinishFeature.
-    //
-    // The claim is on the SHARED working-tree lock, not just this banner's own
-    // flag. An abort is a full working-tree restore, and this is the only
-    // always-visible non-modal destructive control — so a hard reset from the
-    // graph could run beside it in one direction, and a sidebar discard could
-    // start during this confirm's IPC round trip in the other.
-    if (!this.claimRefOperation(path)) {
-      this.warnRepositoryBusy();
-      return;
-    }
-    this.abortInProgress = true;
-
-    const confirmed = await showConfirm(
-      msg(str`Abort ${operationLabel(state)}?`),
-      msg(str`This discards all conflict resolutions and restores the working tree to `) +
-        msg(str`its state before the ${operationLabel(state)} began. This cannot be undone.`),
-      'warning'
-    );
-
-    if (!confirmed) {
-      this.abortInProgress = false;
-      this.releaseRefOperation(path);
-      return;
-    }
-
-    try {
-      switch (state) {
-        case 'cherrypick':
-          result = await gitService.abortCherryPick({ path });
-          break;
-        case 'merge':
-          result = await gitService.abortMerge({ path });
-          break;
-        case 'rebase':
-        case 'rebase-interactive':
-        case 'rebase-merge':
-          result = await gitService.abortRebase({ path });
-          break;
-        case 'revert':
-          result = await gitService.abortRevert({ path });
-          break;
-        default:
-          // Unreachable while ABORTABLE_STATES gates entry above. Kept explicit
-          // so that adding a state to that list without adding a case here
-          // fails loudly instead of silently running an unrelated abort.
-          showToast(msg(str`Cannot abort operation: ${state}`), 'error');
-          return;
-      }
-
-      if (result.success) {
-        showToast(msg(str`Aborted ${operationLabel(state)}`), 'success');
-        // `path` was captured before the abort await — pin the refresh to it so
-        // a mid-abort tab switch doesn't refresh the wrong repo.
-        this.refreshConflictDialogRepo(path);
-      } else {
-        log.error('Abort failed:', result.error);
-        showToast(result.error?.message || msg('Abort failed'), 'error');
-      }
-    } finally {
-      this.abortInProgress = false;
-      this.releaseRefOperation(path);
-    }
+    await this.operationFlow.handleAbortOperation(pinnedRepoPath);
   }
 
   /** `pinnedRepoPath` is optional, so this must NEVER be bound directly as an
-   * event handler — see handleAbortOperation. Bind it as
+   * event handler -- see handleAbortOperation. Bind it as
    * `() => this.handleSkipOperation()`. */
   private async handleSkipOperation(pinnedRepoPath?: string): Promise<void> {
-    if (this.skipInProgress) return;
-
-    const repo = pinnedRepoPath
-      ? repositoryStore
-          .getState()
-          .openRepositories.find((r) => r.repository.path === pinnedRepoPath)
-      : this.activeRepository;
-    if (!repo) return;
-
-    const state = repo.repository.state;
-    const path = repo.repository.path;
-    let result;
-
-    // Reject an unskippable state BEFORE doing anything, so the handler can
-    // never run a skip the banner was not offering.
-    if (!SKIPPABLE_STATES.includes(state)) {
-      showToast(msg(str`Cannot skip operation: ${state}`), 'error');
-      return;
-    }
-
-    // Same shared working-tree lock the banner's Abort claims, and for the same
-    // reason: a skip restores the working tree, so a graph reset or a sidebar
-    // discard must not run beside it.
-    if (!this.claimRefOperation(path)) {
-      this.warnRepositoryBusy();
-      return;
-    }
-    this.skipInProgress = true;
-
-    try {
-      // Skip only discards the CURRENT pick — commits already applied stay. When
-      // there are conflicted files there IS resolution work to lose, so gate it
-      // like Abort; on an empty stop there is nothing to lose and a scary
-      // confirm would be pure friction.
-      // Gated on the TARGETED repo's status, not `hasConflictedFiles` — that
-      // getter reads the ACTIVE tab, which is a different repository whenever
-      // this runs with a pinned path.
-      if ((repo.status ?? []).some((f) => f.isConflicted)) {
-        const confirmed = await showConfirm(
-          msg(str`Skip ${operationLabel(state)}?`),
-          msg(str`This commit will not be applied and the conflict resolutions for it are `) +
-            msg(str`discarded. Commits already applied stay, and the rest of the range continues.`),
-          'warning'
-        );
-        if (!confirmed) return;
-      }
-
-      switch (state) {
-        case 'cherrypick':
-          result = await gitService.skipCherryPick({ path });
-          break;
-        case 'revert':
-          result = await gitService.skipRevert({ path });
-          break;
-        default:
-          // Unreachable while SKIPPABLE_STATES gates entry above. Kept explicit
-          // so that adding a state to that list without adding a case here
-          // fails loudly instead of silently running an unrelated skip.
-          showToast(msg(str`Cannot skip operation: ${state}`), 'error');
-          return;
-      }
-
-      if (result.success) {
-        showToast(msg(str`Skipped ${operationLabel(state)}`), 'success');
-        // `path` was captured before the skip await — pin the refresh to it so
-        // a mid-skip tab switch doesn't refresh the wrong repo.
-        this.refreshConflictDialogRepo(path);
-      } else {
-        log.error('Skip failed:', result.error);
-        showToast(result.error?.message || msg('Skip failed'), 'error');
-      }
-    } finally {
-      this.skipInProgress = false;
-      this.releaseRefOperation(path);
-    }
+    await this.operationFlow.handleSkipOperation(pinnedRepoPath);
   }
 
-  // Error suggestion action handlers
-  /**
-   * A suggestion toast lives 8 seconds and nothing clears toasts on a repo
-   * switch, so an action clicked from one must run against the repo that
-   * FAILED — not whichever tab happens to be active by then. Same reasoning as
-   * handleForceDeleteBranch; these two were left resolving `activeRepository`.
-   */
   private resolvePinnedRepo(repoPath?: string): string | null {
-    if (!repoPath) return this.activeRepository?.repository.path ?? null;
-    const open = repositoryStore
-      .getState()
-      .openRepositories.some((r) => r.repository.path === repoPath);
-    if (!open) {
-      showToast(msg('That repository is no longer open'), 'warning');
-      return null;
-    }
-    return repoPath;
+    return resolvePinnedRepo(repoPath, this.activeRepository?.repository.path ?? null);
   }
 
   private handleTriggerPull = (e: Event): void => {
@@ -3364,11 +3080,7 @@ export class AppShell extends LitElement {
   }
 
   private handleTriggerAbort = (e: Event): void => {
-    const repoPath = this.resolvePinnedRepo(
-      (e as CustomEvent<{ repoPath?: string }>).detail?.repoPath,
-    );
-    if (!repoPath) return;
-    void this.handleAbortOperation(repoPath);
+    this.operationFlow.handleTriggerAbort(e);
   };
 
   /**
@@ -3517,15 +3229,11 @@ export class AppShell extends LitElement {
   }
 
   private handleConflictResolved(): void {
-    const pinnedPath = this.conflictDialogConfig?.repoPath ?? null;
-    this.closeConflictDialog();
-    this.refreshConflictDialogRepo(pinnedPath);
+    this.operationFlow.handleConflictResolved();
   }
 
   private handleConflictAborted(): void {
-    const pinnedPath = this.conflictDialogConfig?.repoPath ?? null;
-    this.closeConflictDialog();
-    this.refreshConflictDialogRepo(pinnedPath);
+    this.operationFlow.handleConflictAborted();
   }
 
   /**

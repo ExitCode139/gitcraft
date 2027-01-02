@@ -37,6 +37,7 @@ a file gains or loses a `msg()` call and this list does not follow.
 - `src/services/mcp.service.ts`
 - `src/services/oauth.service.ts`
 - `src/services/open-location.service.ts`
+- `src/services/operation-flow.service.ts`
 - `src/services/pull-request.service.ts`
 - `src/services/push-guardrail.service.ts`
 - `src/services/remote-operations.service.ts`
