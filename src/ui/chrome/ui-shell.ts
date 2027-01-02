@@ -259,6 +259,17 @@ import {
   releasePush,
   pushTagKey,
 } from '../../utils/ref-lock.ts';
+import {
+  MAX_DETAIL_DOCK_WIDTH,
+  defaultDetailDockWidth,
+  dockWidthCap as dockWidthCapMath,
+  clampLeftPanelWidth,
+  clampCenterPanelWidth,
+  clampDetailDockWidth,
+  clampDetailDockFileWidth,
+  clampDetailDockHeaderHeight,
+  clampOutputPanelHeight,
+} from '../../utils/panel-geometry.ts';
 import { searchIndexService } from '../../services/search-index.service.ts';
 import { initOAuthListener } from '../../services/oauth.service.ts';
 import { type UnlistenFn } from '@tauri-apps/api/event';
@@ -287,38 +298,6 @@ interface NavSnapshot {
   mode: CenterMode;
   openCommitOid: string | null;
   refFilter: { refType: 'localBranch' | 'remoteBranch' | 'tag'; name: string; oid: string } | null;
-}
-
-/**
- * Detail-dock width geometry.
- *
- * The drag ceiling used to be a fixed 640px. On a maximized 1920px+ screen
- * that left the center column a wall of whitespace the dock could never eat
- * into ("the right pane can't be dragged wider"), while the dock itself
- * stayed too narrow for comfortable commit-detail reading. The drag cap is
- * now window-proportional (see dockWidthCap); this persistence ceiling only
- * guards against garbage values, so it sits at a generous fixed bound.
- *
- * The bound MUST stay above the widest drag any real window can produce, or
- * a legitimate stored width is discarded on the next launch and the dock
- * reopens at its default (the bug this value used to cause: 1600 sat below
- * the ~1860 cap of a 2560px window, so every wide-screen drag was lost).
- * The widest consumer display is 8K (7680px): its cap is 7680 − 200 (left
- * floor) − 420 (center reserve) = 7060. 8192 clears that with headroom
- * while still rejecting garbage probes like 9999; a stored width beyond the
- * CURRENT window is not garbage — the dock's flex-shrink yields it down to
- * its 240px floor (see .main-content > ui-right-pane).
- */
-const MAX_DETAIL_DOCK_WIDTH = 8192;
-
-/**
- * Fresh-install dock width: large monitors (>=1800px) get a wider dock so
- * commit details are readable without dragging; smaller windows keep the
- * historical 360. Only affects users with NO stored width — anyone who has
- * dragged the divider keeps their choice.
- */
-function defaultDetailDockWidth(): number {
-  return window.innerWidth >= 1800 ? 480 : 360;
 }
 
 /**
@@ -3661,56 +3640,44 @@ export class AppShell extends LitElement {
     const deltaX = clientX - this.resizeStartPos;
     const deltaY = (clientY ?? this.resizeStartPosY) - this.resizeStartPosY;
     if (this.resizing === 'left') {
-      this.leftPanelWidth = Math.max(200, Math.min(520, this.resizeStartValue + deltaX));
+      this.leftPanelWidth = clampLeftPanelWidth(this.resizeStartValue + deltaX);
     } else if (this.resizing === 'dock') {
       if (this.centerMode === 'graph') {
         // Dragging LEFT grows the dock: it sits right of the divider, so moving
         // the divider away from the dock (leftward) hands that space to it.
-        this.detailDockWidth = Math.max(
-          240,
-          Math.min(this.dockWidthCap(), this.resizeStartValue - deltaX)
+        this.detailDockWidth = clampDetailDockWidth(
+          this.resizeStartValue - deltaX,
+          this.dockWidthCap()
         );
       } else {
         // Non-graph: dragging RIGHT grows the stable center column; the dock
         // is the remainder column (flex-grow), so it yields as the center
         // grows — no flex-grow snap-back fighting the divider.
-        this.centerPanelWidth = Math.max(
-          400,
-          Math.min(960, this.resizeStartValue + deltaX)
-        );
+        this.centerPanelWidth = clampCenterPanelWidth(this.resizeStartValue + deltaX);
       }
     } else if (this.resizing === 'dockFile') {
       // Dragging RIGHT widens the dock's file column (content shrinks).
-      this.detailDockFileWidth = Math.max(200, Math.min(400, this.resizeStartValue + deltaX));
+      this.detailDockFileWidth = clampDetailDockFileWidth(this.resizeStartValue + deltaX);
     } else if (this.resizing === 'dockHeader') {
       // The handle sits at the header's BOTTOM edge: dragging DOWN grows it.
-      this.detailDockHeaderHeight = Math.max(
-        120,
-        Math.min(this.headerResizeMax, this.resizeStartValue + deltaY)
+      this.detailDockHeaderHeight = clampDetailDockHeaderHeight(
+        this.resizeStartValue + deltaY,
+        this.headerResizeMax
       );
     } else {
       // 'output': the expanded panel hangs from the bottom, so dragging UP
       // (negative deltaY) grows it.
-      this.outputPanelHeight = Math.max(120, Math.min(600, this.resizeStartValue - deltaY));
+      this.outputPanelHeight = clampOutputPanelHeight(this.resizeStartValue - deltaY);
     }
   }
 
   /**
-   * The widest the detail dock may be dragged to on the CURRENT window: the
-   * shell width minus the left panel and the center column's 400px minimum
-   * (the 420px reserve covers the center floor plus both 4px handles and
-   * borders). Floored at the historical 640px so narrow windows keep the old
-   * limit; on a maximized screen the dock can now grow until the commit list
-   * hits its minimum instead of stopping at a fixed 640px that leaves the
-   * center a wall of whitespace. If a stored width later exceeds a smaller
-   * window (un-maximize, smaller monitor), the dock's flex-shrink yields
-   * gracefully down to its 240px floor — the same behavior a too-narrow
-   * window already had.
+   * The widest the detail dock may be dragged to on the CURRENT window (the
+   * math lives in utils/panel-geometry; this is the shell-side accessor).
    */
   private dockWidthCap(): number {
     const shellWidth = this.offsetWidth || window.innerWidth;
-    const leftWidth = this.leftPanelVisible ? this.leftPanelWidth : 0;
-    return Math.max(640, Math.floor(shellWidth - leftWidth - 420));
+    return dockWidthCapMath(shellWidth, this.leftPanelVisible, this.leftPanelWidth);
   }
 
   private handleResizeEnd(): void {
@@ -3767,17 +3734,14 @@ export class AppShell extends LitElement {
     const factor = width / this.lastResizeShellWidth;
     this.lastResizeShellWidth = width;
     if (!(factor > 0) || factor === 1) return;
-    this.leftPanelWidth = Math.max(200, Math.min(520, Math.round(this.leftPanelWidth * factor)));
+    this.leftPanelWidth = clampLeftPanelWidth(Math.round(this.leftPanelWidth * factor));
     if (this.centerMode === 'graph') {
-      this.detailDockWidth = Math.max(
-        240,
-        Math.min(MAX_DETAIL_DOCK_WIDTH, Math.round(this.detailDockWidth * factor))
+      this.detailDockWidth = clampDetailDockWidth(
+        Math.round(this.detailDockWidth * factor),
+        MAX_DETAIL_DOCK_WIDTH
       );
     } else {
-      this.centerPanelWidth = Math.max(
-        400,
-        Math.min(960, Math.round(this.centerPanelWidth * factor))
-      );
+      this.centerPanelWidth = clampCenterPanelWidth(Math.round(this.centerPanelWidth * factor));
     }
     this.schedulePersistPanelWidths();
   }
