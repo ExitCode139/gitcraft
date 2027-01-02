@@ -15,7 +15,7 @@
  * - Common empty states (`renderNoRepo`) and formatting utilities
  */
 
-import { LitElement, html, css, nothing, type TemplateResult } from 'lit';
+import { LitElement, html, css, nothing, unsafeCSS, type TemplateResult } from 'lit';
 import { property, state } from 'lit/decorators.js';
 import { msg, str } from '@lit/localize';
 import * as gitService from '../../services/git.service.ts';
@@ -35,7 +35,7 @@ import {
 } from '../../stores/unified-profile.store.ts';
 import { showConfirm } from '../../services/dialog.service.ts';
 import { showToast } from '../../services/notification.service.ts';
-import { openExternalUrl } from '../../utils/external-link.ts';
+import { openExternalUrl, handleExternalLink } from '../../utils/external-link.ts';
 import type { CommandResult } from '../../types/api.types.ts';
 import type { IntegrationAccount, IntegrationType } from '../../types/unified-profile.types.ts';
 import './ui-ai-review-panel.ts';
@@ -47,6 +47,73 @@ import './ui-ai-review-panel.ts';
  * - Inline PR/MR review comments drawer
  * - Empty, loading, and error states
  */
+
+/**
+ * The list-item card body shared by the four provider dialogs' PR/MR,
+ * issue and work-item lists (D4 Task 1). The declaration bodies were
+ * byte-identical across all four; only the selector lists diverge
+ * (github `.pr-item` + a separate `.issue-item`, gitlab `.mr-item,
+ * .issue-item`, bitbucket `.pr-item, .issue-item`, azure `.pr-item` +
+ * `.work-item`), so the factory takes the selectors. `wrapperSelector`
+ * restores the card border-radius inside a `.pr-card-wrapper` (gitlab
+ * wraps `.mr-item`, the others `.pr-item`; github's `.issue-item` has
+ * no wrapper rule).
+ */
+export function providerListItemStyles(
+  selectors: string,
+  wrapperSelector?: string,
+): ReturnType<typeof css> {
+  const wrapper = wrapperSelector
+    ? css`
+        .pr-card-wrapper ${unsafeCSS(wrapperSelector)} {
+          border-radius: 0;
+        }
+      `
+    : css``;
+  return css`
+    ${unsafeCSS(selectors)} {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--spacing-md);
+      padding: var(--spacing-md);
+      background: var(--bg-tertiary);
+      border-radius: var(--radius-md);
+      cursor: pointer;
+      transition: background var(--transition-fast);
+    }
+
+    ${unsafeCSS(selectors)}:hover {
+      background: var(--bg-hover);
+    }
+
+    ${wrapper}
+  `;
+}
+
+/**
+ * The pipeline-list card body (align-items: center — the one family
+ * difference from providerListItemStyles), shared by gitlab, bitbucket
+ * and azure DevOps.
+ */
+export function providerPipelineItemStyles(): ReturnType<typeof css> {
+  return css`
+    .pipeline-item {
+      display: flex;
+      align-items: center;
+      gap: var(--spacing-md);
+      padding: var(--spacing-md);
+      background: var(--bg-tertiary);
+      border-radius: var(--radius-md);
+      cursor: pointer;
+      transition: background var(--transition-fast);
+    }
+
+    .pipeline-item:hover {
+      background: var(--bg-hover);
+    }
+  `;
+}
+
 export const providerDialogBaseStyles = css`
   .content {
     display: flex;
@@ -1380,6 +1447,44 @@ export abstract class UiProviderDialogBase<
             `
           : nothing}
       </div>
+    `;
+  }
+
+  /**
+   * The "Showing the first N ...; more may exist." disclosure shown
+   * when a capped list hits its page ceiling (D4 Task 1 hoist). The
+   * four dialogs carried copy-pasted variants: gitlab and bitbucket
+   * shared the signature and markup shape, azure DevOps had three
+   * inline blocks with two custom messages and a `?_a=` query form.
+   * Everything parameterizes: the URL, the link label, the query
+   * builder (azure DevOps uses `?_a=<filter>`, the others
+   * `?state=<filter>`) and the message (azure's work-items and
+   * pipelines hints use their own strings). The strings ride verbatim
+   * -- msg ids are source-text hashes.
+   */
+  protected renderCappedListHint(
+    count: number,
+    limit: number,
+    label: string | TemplateResult,
+    url: string,
+    linkLabel: string | TemplateResult,
+    state?: string,
+    queryBuilder?: (state: string) => string,
+    message?: string | TemplateResult,
+  ): TemplateResult | typeof nothing {
+    if (count < limit || !this.detectedRepo) return nothing;
+    const query = state
+      ? (queryBuilder ? queryBuilder(state) : `?state=${encodeURIComponent(state)}`)
+      : '';
+    return html`
+      <p class="help-text capped-list-hint" style="text-align:center;padding-top:8px">
+        ${message ?? msg(str`Showing the first ${limit} ${label}; more may exist.`)}
+        <a
+          class="help-link"
+          href="${url}${query}"
+          @click=${handleExternalLink}
+        >${linkLabel}</a> ${msg('for the full list.')}
+      </p>
     `;
   }
 

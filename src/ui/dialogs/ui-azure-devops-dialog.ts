@@ -30,7 +30,8 @@ import { unifiedProfileStore, getAccountsByType, selectDefaultGlobalAccount, get
 import * as unifiedProfileService from '../../services/unified-profile.service.ts';
 import type { IntegrationAccount } from '../../types/unified-profile.types.ts';
 import * as credentialService from '../../services/credential.service.ts';
-import { UiProviderDialogBase, providerDialogBaseStyles, type PrReviewComment } from './ui-provider-dialog-base.ts';
+import { UiProviderDialogBase, providerDialogBaseStyles, providerListItemStyles, providerPipelineItemStyles, type PrReviewComment } from './ui-provider-dialog-base.ts';
+import { runProviderListLoad } from './provider-list-controller.ts';
 import '../common/ui-modal.ts';
 import './ui-account-selector.ts';
 
@@ -138,24 +139,7 @@ export class UiAzureDevOpsDialog extends UiProviderDialogBase<
         gap: var(--spacing-sm);
       }
 
-      .pr-item {
-        display: flex;
-        align-items: flex-start;
-        gap: var(--spacing-md);
-        padding: var(--spacing-md);
-        background: var(--bg-tertiary);
-        border-radius: var(--radius-md);
-        cursor: pointer;
-        transition: background var(--transition-fast);
-      }
-
-      .pr-item:hover {
-        background: var(--bg-hover);
-      }
-
-      .pr-card-wrapper .pr-item {
-        border-radius: 0;
-      }
+      ${providerListItemStyles('.pr-item', '.pr-item')}
 
       .pr-actions {
         display: flex;
@@ -226,20 +210,7 @@ export class UiAzureDevOpsDialog extends UiProviderDialogBase<
       }
 
       /* Work Item styles */
-      .work-item {
-        display: flex;
-        align-items: flex-start;
-        gap: var(--spacing-md);
-        padding: var(--spacing-md);
-        background: var(--bg-tertiary);
-        border-radius: var(--radius-md);
-        cursor: pointer;
-        transition: background var(--transition-fast);
-      }
-
-      .work-item:hover {
-        background: var(--bg-hover);
-      }
+      ${providerListItemStyles('.work-item')}
 
       .work-item-id {
         font-weight: var(--font-weight-semibold);
@@ -309,20 +280,7 @@ export class UiAzureDevOpsDialog extends UiProviderDialogBase<
         gap: var(--spacing-sm);
       }
 
-      .pipeline-item {
-        display: flex;
-        align-items: center;
-        gap: var(--spacing-md);
-        padding: var(--spacing-md);
-        background: var(--bg-tertiary);
-        border-radius: var(--radius-md);
-        cursor: pointer;
-        transition: background var(--transition-fast);
-      }
-
-      .pipeline-item:hover {
-        background: var(--bg-hover);
-      }
+      ${providerPipelineItemStyles()}
 
       .pipeline-status {
         width: 12px;
@@ -1091,59 +1049,53 @@ color: var(--text);
   }
 
   private async loadPullRequests(): Promise<void> {
-    if (!this.detectedRepo || !this.isConnectedForDetectedRepo()) return;
-
-    const targetRepoPath = this.repositoryPath;
-    const targetDetectedRepo = this.detectedRepo;
-    const targetAccountId = this.selectedAccountId;
-    this.isLoading = true;
-    this.error = null;
-
-    try {
-      const accountId = this.accountServingOrg(targetAccountId, targetDetectedRepo.organization);
-      const result = await gitService.listAdoPullRequests(
-        targetDetectedRepo.organization,
-        targetDetectedRepo.project,
-        targetDetectedRepo.repository,
-        // Always send the filter: Azure DevOps defaults `searchCriteria.status`
-        // to `active`, so omitting it for "All" would return the Active list
-        // again and silently drop completed and abandoned pull requests. `all`
-        // is a valid PullRequestStatus, so it goes over the wire like the rest.
-        this.prFilter,
-        PULL_REQUESTS_PAGE_SIZE,
-        accountId
-      );
-      if (
-        this.repositoryPath !== targetRepoPath ||
-        this.detectedRepo !== targetDetectedRepo ||
-        this.selectedAccountId !== targetAccountId
-      ) {
-        return;
-      }
-
-      if (result.success && result.data) {
-        this.pullRequests = result.data;
-      } else {
-        this.error = result.error?.message ?? msg('Failed to load pull requests');
-      }
-    } catch (err) {
-      if (
-        this.repositoryPath !== targetRepoPath ||
-        this.detectedRepo !== targetDetectedRepo ||
-        this.selectedAccountId !== targetAccountId
-      ) {
-        return;
-      }
-      this.error = err instanceof Error ? err.message : msg('Failed to load pull requests');
-    } finally {
-      if (
-        this.repositoryPath === targetRepoPath &&
-        this.detectedRepo === targetDetectedRepo &&
-        this.selectedAccountId === targetAccountId
-      ) {
+    await runProviderListLoad<AdoPullRequest[]>({
+      capture: () => ({
+        repoPath: this.repositoryPath,
+        detectedRepo: this.detectedRepo,
+        accountId: this.selectedAccountId,
+      }),
+      canLoad: () => !!this.detectedRepo && this.isConnectedForDetectedRepo(),
+      isStale: (target) =>
+        this.repositoryPath !== target.repoPath ||
+        this.detectedRepo !== target.detectedRepo ||
+        this.selectedAccountId !== target.accountId,
+      resolveAccountId: (target) =>
+        this.accountServingOrg(
+          target.accountId,
+          (target.detectedRepo as DetectedAdoRepo).organization,
+        ),
+      errorBranch: 'any-miss',
+      onStart: () => {
+        this.isLoading = true;
+        this.error = null;
+      },
+      call: (target, accountId) => {
+        const repo = target.detectedRepo as DetectedAdoRepo;
+        return gitService.listAdoPullRequests(
+          repo.organization,
+          repo.project,
+          repo.repository,
+          // Always send the filter: Azure DevOps defaults `searchCriteria.status`
+          // to `active`, so omitting it for "All" would return the Active list
+          // again and silently drop completed and abandoned pull requests. `all`
+          // is a valid PullRequestStatus, so it goes over the wire like the rest.
+          this.prFilter,
+          PULL_REQUESTS_PAGE_SIZE,
+          accountId,
+        );
+      },
+      onSuccess: (data) => {
+        this.pullRequests = data;
+      },
+      errorFallback: msg('Failed to load pull requests'),
+      setError: (message) => {
+        this.error = message;
+      },
+      onSettled: () => {
         this.isLoading = false;
-      }
-    }
+      },
+    });
   }
 
   protected override isConnectedForComments(): boolean {
@@ -1190,91 +1142,89 @@ color: var(--text);
   }
 
   private async loadWorkItems(): Promise<void> {
-    if (!this.detectedRepo || !this.isConnectedForDetectedRepo()) return;
-
-    const targetRepoPath = this.repositoryPath;
-    const targetDetectedRepo = this.detectedRepo;
-    const targetAccountId = this.selectedAccountId;
-    // Clear any stale error (e.g. from another tab) so a successful load starts
-    // clean — matches loadPullRequests.
-    this.error = null;
-
-    try {
-      const accountId = this.accountServingOrg(targetAccountId, targetDetectedRepo.organization);
-      const result = await gitService.queryAdoWorkItems(
-        targetDetectedRepo.organization,
-        targetDetectedRepo.project,
-        this.workItemFilter || undefined,
-        WORK_ITEMS_PAGE_SIZE,
-        accountId
-      );
-      if (
-        this.repositoryPath !== targetRepoPath ||
-        this.detectedRepo !== targetDetectedRepo ||
-        this.selectedAccountId !== targetAccountId
-      ) {
-        return;
-      }
-
-      if (result.success && result.data) {
-        this.workItems = result.data;
-      } else if (!result.success) {
-        this.error = result.error?.message ?? msg('Failed to load work items');
-      }
-    } catch (err) {
-      if (
-        this.repositoryPath !== targetRepoPath ||
-        this.detectedRepo !== targetDetectedRepo ||
-        this.selectedAccountId !== targetAccountId
-      ) {
-        return;
-      }
-      this.error = err instanceof Error ? err.message : msg('Failed to load work items');
-    }
+    await runProviderListLoad<AdoWorkItem[]>({
+      capture: () => ({
+        repoPath: this.repositoryPath,
+        detectedRepo: this.detectedRepo,
+        accountId: this.selectedAccountId,
+      }),
+      canLoad: () => !!this.detectedRepo && this.isConnectedForDetectedRepo(),
+      isStale: (target) =>
+        this.repositoryPath !== target.repoPath ||
+        this.detectedRepo !== target.detectedRepo ||
+        this.selectedAccountId !== target.accountId,
+      resolveAccountId: (target) =>
+        this.accountServingOrg(
+          target.accountId,
+          (target.detectedRepo as DetectedAdoRepo).organization,
+        ),
+      errorBranch: 'unsuccessful-only',
+      onStart: () => {
+        // Clear any stale error (e.g. from another tab) so a successful load starts
+        // clean — matches loadPullRequests.
+        this.error = null;
+      },
+      call: (target, accountId) => {
+        const repo = target.detectedRepo as DetectedAdoRepo;
+        return gitService.queryAdoWorkItems(
+          repo.organization,
+          repo.project,
+          this.workItemFilter || undefined,
+          WORK_ITEMS_PAGE_SIZE,
+          accountId,
+        );
+      },
+      onSuccess: (data) => {
+        this.workItems = data;
+      },
+      errorFallback: msg('Failed to load work items'),
+      setError: (message) => {
+        this.error = message;
+      },
+    });
   }
 
   private async loadPipelineRuns(): Promise<void> {
-    if (!this.detectedRepo || !this.isConnectedForDetectedRepo()) return;
-
-    const targetRepoPath = this.repositoryPath;
-    const targetDetectedRepo = this.detectedRepo;
-    const targetAccountId = this.selectedAccountId;
-    // Clear any stale error (e.g. from another tab) so a successful load starts
-    // clean — matches loadPullRequests / loadWorkItems.
-    this.error = null;
-
-    try {
-      const accountId = this.accountServingOrg(targetAccountId, targetDetectedRepo.organization);
-      const result = await gitService.listAdoPipelineRuns(
-        targetDetectedRepo.organization,
-        targetDetectedRepo.project,
-        targetDetectedRepo.repository,
-        PIPELINE_RUNS_PAGE_SIZE,
-        accountId
-      );
-      if (
-        this.repositoryPath !== targetRepoPath ||
-        this.detectedRepo !== targetDetectedRepo ||
-        this.selectedAccountId !== targetAccountId
-      ) {
-        return;
-      }
-
-      if (result.success && result.data) {
-        this.pipelineRuns = result.data;
-      } else if (!result.success) {
-        this.error = result.error?.message ?? msg('Failed to load pipeline runs');
-      }
-    } catch (err) {
-      if (
-        this.repositoryPath !== targetRepoPath ||
-        this.detectedRepo !== targetDetectedRepo ||
-        this.selectedAccountId !== targetAccountId
-      ) {
-        return;
-      }
-      this.error = err instanceof Error ? err.message : msg('Failed to load pipeline runs');
-    }
+    await runProviderListLoad<AdoPipelineRun[]>({
+      capture: () => ({
+        repoPath: this.repositoryPath,
+        detectedRepo: this.detectedRepo,
+        accountId: this.selectedAccountId,
+      }),
+      canLoad: () => !!this.detectedRepo && this.isConnectedForDetectedRepo(),
+      isStale: (target) =>
+        this.repositoryPath !== target.repoPath ||
+        this.detectedRepo !== target.detectedRepo ||
+        this.selectedAccountId !== target.accountId,
+      resolveAccountId: (target) =>
+        this.accountServingOrg(
+          target.accountId,
+          (target.detectedRepo as DetectedAdoRepo).organization,
+        ),
+      errorBranch: 'unsuccessful-only',
+      onStart: () => {
+        // Clear any stale error (e.g. from another tab) so a successful load starts
+        // clean — matches loadPullRequests / loadWorkItems.
+        this.error = null;
+      },
+      call: (target, accountId) => {
+        const repo = target.detectedRepo as DetectedAdoRepo;
+        return gitService.listAdoPipelineRuns(
+          repo.organization,
+          repo.project,
+          repo.repository,
+          PIPELINE_RUNS_PAGE_SIZE,
+          accountId,
+        );
+      },
+      onSuccess: (data) => {
+        this.pipelineRuns = data;
+      },
+      errorFallback: msg('Failed to load pipeline runs'),
+      setError: (message) => {
+        this.error = message;
+      },
+    });
   }
 
   /**
@@ -2256,13 +2206,6 @@ color: var(--text);
       return this.renderNoRepo();
     }
 
-    // The Azure DevOps PR page opens on its Active tab, so a bare link would send
-    // someone reading the Completed or Abandoned list to a different list than the
-    // one the hint promises to complete. `_a` selects that page's own tabs and
-    // takes the filter values verbatim; "All" has no tab of its own, so it stays
-    // on the default view.
-    const prListQuery = this.prFilter === 'all' ? '' : `?_a=${this.prFilter}`;
-
     return html`
       <div class="filter-row">
         <select class="filter-select" @change=${this.handlePrFilterChange}>
@@ -2323,16 +2266,24 @@ color: var(--text);
           </div>
         `)}
       </div>
-      ${this.pullRequests.length >= PULL_REQUESTS_PAGE_SIZE ? html`
-        <p class="help-text capped-list-hint" style="text-align:center;padding-top:8px">
-          ${msg(str`Showing the first ${PULL_REQUESTS_PAGE_SIZE} pull requests; more may exist.`)}
-          <a
-            class="help-link"
-            href="https://dev.azure.com/${this.detectedRepo.organization}/${this.detectedRepo.project}/_git/${this.detectedRepo.repository}/pullrequests${prListQuery}"
-            @click=${handleExternalLink}
-          >${msg('Open in Azure DevOps')}</a> ${msg('for the full list.')}
-        </p>
-      ` : nothing}
+      ${this.renderCappedListHint(
+        this.pullRequests.length,
+        PULL_REQUESTS_PAGE_SIZE,
+        'pull requests',
+        `https://dev.azure.com/${this.detectedRepo.organization}/${this.detectedRepo.project}/_git/${this.detectedRepo.repository}/pullrequests`,
+        msg('Open in Azure DevOps'),
+        this.prFilter === 'all' ? undefined : this.prFilter,
+        // The Azure DevOps PR page opens on its Active tab, so a bare link would send
+        // someone reading the Completed or Abandoned list to a different list than the
+        // one the hint promises to complete. `_a` selects that page's own tabs and
+        // takes the filter values verbatim; "All" has no tab of its own, so it stays
+        // on the default view.
+        (state) => `?_a=${state}`,
+        // Verbatim msg id: the base default interpolates ${limit}/${label}; this
+        // block interpolated the constant name. Same rendered text, different
+        // source-text hash -- pass it through so the localization entry survives.
+        msg(str`Showing the first ${PULL_REQUESTS_PAGE_SIZE} pull requests; more may exist.`),
+      )}
     `;
   }
 
@@ -2384,16 +2335,16 @@ color: var(--text);
           </div>
         `)}
       </div>
-      ${this.workItems.length >= WORK_ITEMS_PAGE_SIZE ? html`
-        <p class="help-text capped-list-hint" style="text-align:center;padding-top:8px">
-          ${msg(str`Showing your ${WORK_ITEMS_PAGE_SIZE} most recent.`)}
-          ${this.detectedRepo ? html`<a
-            class="help-link"
-            href="https://dev.azure.com/${this.detectedRepo.organization}/${this.detectedRepo.project}/_workitems/"
-            @click=${handleExternalLink}
-          >${msg('Open in Azure DevOps')}</a> ${msg('for the full list.')}` : nothing}
-        </p>
-      ` : nothing}
+      ${this.renderCappedListHint(
+        this.workItems.length,
+        WORK_ITEMS_PAGE_SIZE,
+        'work items',
+        `https://dev.azure.com/${this.detectedRepo.organization}/${this.detectedRepo.project}/_workitems/`,
+        msg('Open in Azure DevOps'),
+        undefined,
+        undefined,
+        msg(str`Showing your ${WORK_ITEMS_PAGE_SIZE} most recent.`),
+      )}
     `;
   }
 
@@ -2440,16 +2391,16 @@ color: var(--text);
           </div>
         `)}
       </div>
-      ${this.pipelineRuns.length >= PIPELINE_RUNS_PAGE_SIZE ? html`
-        <p class="help-text capped-list-hint" style="text-align:center;padding-top:8px">
-          ${msg(str`Showing the ${PIPELINE_RUNS_PAGE_SIZE} most recent pipeline runs; more may exist.`)}
-          <a
-            class="help-link"
-            href="https://dev.azure.com/${this.detectedRepo.organization}/${this.detectedRepo.project}/_build?view=runs"
-            @click=${handleExternalLink}
-          >${msg('Open in Azure DevOps')}</a> ${msg('for the full list.')}
-        </p>
-      ` : nothing}
+      ${this.renderCappedListHint(
+        this.pipelineRuns.length,
+        PIPELINE_RUNS_PAGE_SIZE,
+        'pipeline runs',
+        `https://dev.azure.com/${this.detectedRepo.organization}/${this.detectedRepo.project}/_build?view=runs`,
+        msg('Open in Azure DevOps'),
+        undefined,
+        undefined,
+        msg(str`Showing the ${PIPELINE_RUNS_PAGE_SIZE} most recent pipeline runs; more may exist.`),
+      )}
     `;
   }
 

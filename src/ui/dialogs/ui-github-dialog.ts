@@ -10,7 +10,8 @@ import { sharedStyles } from '../../styles/shared-styles.ts';
 import * as gitService from '../../services/git.service.ts';
 import { invokeCommand } from '../../services/tauri-api.ts';
 import { loggers, handleExternalLink } from '../../utils/index.ts';
-import { UiProviderDialogBase, providerDialogBaseStyles, type PrReviewComment } from './ui-provider-dialog-base.ts';
+import { UiProviderDialogBase, providerDialogBaseStyles, providerListItemStyles, type PrReviewComment } from './ui-provider-dialog-base.ts';
+import { runProviderListLoad } from './provider-list-controller.ts';
 export type { PrReviewComment };
 import type {
   GitHubConnectionStatus,
@@ -199,24 +200,7 @@ export class UiGitHubDialog extends UiProviderDialogBase<
         gap: var(--spacing-sm);
       }
 
-      .pr-item {
-        display: flex;
-        align-items: flex-start;
-        gap: var(--spacing-md);
-        padding: var(--spacing-md);
-        background: var(--bg-tertiary);
-        border-radius: var(--radius-md);
-        cursor: pointer;
-        transition: background var(--transition-fast);
-      }
-
-      .pr-item:hover {
-        background: var(--bg-hover);
-      }
-
-      .pr-card-wrapper .pr-item {
-        border-radius: 0;
-      }
+      ${providerListItemStyles('.pr-item', '.pr-item')}
 
       .pr-number {
         font-weight: var(--font-weight-semibold);
@@ -281,20 +265,7 @@ export class UiGitHubDialog extends UiProviderDialogBase<
       }
 
       /* Issue styles */
-      .issue-item {
-        display: flex;
-        align-items: flex-start;
-        gap: var(--spacing-md);
-        padding: var(--spacing-md);
-        background: var(--bg-tertiary);
-        border-radius: var(--radius-md);
-        cursor: pointer;
-        transition: background var(--transition-fast);
-      }
-
-      .issue-item:hover {
-        background: var(--bg-hover);
-      }
+      ${providerListItemStyles('.issue-item')}
 
       .issue-number {
         font-weight: var(--font-weight-semibold);
@@ -1038,76 +1009,82 @@ export class UiGitHubDialog extends UiProviderDialogBase<
    * change, or the initial load).
    */
   private async loadPullRequests(append = false): Promise<void> {
-    if (!this.detectedRepo || (!this.connectionStatus?.connected && !this.anonymousMode))
-      return;
-
-    const targetRepoPath = this.repositoryPath;
-    const targetDetectedRepo = this.detectedRepo;
-    const targetAccountId = this.selectedAccountId;
-    const requestedPage = append ? this.prPage + 1 : 1;
-    const requestId = ++this.prRequestId;
-    // Appending must not swap the rendered list for the "Loading…" placeholder,
-    // so it uses its own flag.
-    if (append) {
-      this.isLoadingMorePrs = true;
-    } else {
-      this.isLoadingMorePrs = false;
-      this.isLoading = true;
-    }
-    this.error = null;
-
-    try {
+    // The page cursor is computed at call time and read back by the
+    // success handler; a load only lands when the controller's identity
+    // guard (repo path, detected repo, account, requestId) says so.
+    let requestedPage = 1;
+    await runProviderListLoad<PullRequestSummary[]>({
+      capture: () => ({
+        repoPath: this.repositoryPath,
+        detectedRepo: this.detectedRepo,
+        accountId: this.selectedAccountId,
+      }),
+      canLoad: () =>
+        !!this.detectedRepo &&
+        (!!this.connectionStatus?.connected || this.anonymousMode),
+      isStale: (target) =>
+        this.repositoryPath !== target.repoPath ||
+        this.detectedRepo !== target.detectedRepo ||
+        this.selectedAccountId !== target.accountId,
       // Anonymous mode never rides the selected account's credential: the
       // account was just reported disconnected, so it would 401 the anon
       // read. A null account hands the decision to the backend resolver
       // (App installation / legacy / anonymous), exactly the reads the null
       // token used to make.
-      const accountId = this.isAnonymous ? null : targetAccountId;
-      const result = await gitService.listPullRequests(
-        targetDetectedRepo.owner,
-        targetDetectedRepo.repo,
-        this.prFilter,
-        PR_PAGE_SIZE,
-        requestedPage,
-        accountId
-      );
-
-      if (
-        requestId !== this.prRequestId ||
-        this.repositoryPath !== targetRepoPath ||
-        this.detectedRepo !== targetDetectedRepo ||
-        this.selectedAccountId !== targetAccountId
-      ) {
-        return;
-      }
-      if (result.success && result.data) {
-        this.pullRequests = append ? [...this.pullRequests, ...result.data] : result.data;
+      resolveAccountId: (target) => (this.isAnonymous ? null : target.accountId),
+      requestId: {
+        next: () => ++this.prRequestId,
+        current: () => this.prRequestId,
+      },
+      // Bare-else branch: a failed load leaves the loaded pages, page
+      // cursor and hasMore flag alone so the button stays put for a retry.
+      errorBranch: 'any-miss',
+      onStart: () => {
+        // Appending must not swap the rendered list for the "Loading…" placeholder,
+        // so it uses its own flag.
+        if (append) {
+          this.isLoadingMorePrs = true;
+        } else {
+          this.isLoadingMorePrs = false;
+          this.isLoading = true;
+        }
+        this.error = null;
+      },
+      call: (target, accountId) => {
+        const repo = target.detectedRepo as DetectedGitHubRepo;
+        requestedPage = append ? this.prPage + 1 : 1;
+        return gitService.listPullRequests(
+          repo.owner,
+          repo.repo,
+          this.prFilter,
+          PR_PAGE_SIZE,
+          requestedPage,
+          accountId,
+        );
+      },
+      onSuccess: (data) => {
+        this.pullRequests = append
+          ? [...this.pullRequests, ...data]
+          : data;
         this.prPage = requestedPage;
-        this.hasMorePrs = result.data.length === PR_PAGE_SIZE;
-      } else {
-        // Leave the loaded pages, page cursor and hasMore flag alone so the
-        // button stays put for a retry.
-        this.error = result.error?.message ?? msg('Failed to load pull requests');
-      }
-    } catch (err) {
-      if (
-        requestId !== this.prRequestId ||
-        this.repositoryPath !== targetRepoPath ||
-        this.detectedRepo !== targetDetectedRepo ||
-        this.selectedAccountId !== targetAccountId
-      ) {
-        return;
-      }
-      this.error = err instanceof Error ? err.message : msg('Failed to load pull requests');
-    } finally {
-      if (requestId === this.prRequestId && this.selectedAccountId === targetAccountId) {
+        this.hasMorePrs = data.length === PR_PAGE_SIZE;
+      },
+      errorFallback: msg('Failed to load pull requests'),
+      setError: (message) => {
+        this.error = message;
+      },
+      onSettled: () => {
         if (append) {
           this.isLoadingMorePrs = false;
         } else {
           this.isLoading = false;
         }
-      }
-    }
+      },
+      // The counter and the loaded pages survive a repo switch for the
+      // retry button, so the flag clear gates on the account only (the
+      // controller's requestId gate covers the rest).
+      settledGuard: (target) => this.selectedAccountId === target.accountId,
+    });
   }
 
   protected getCommentsOutboundHost(): string {
@@ -1150,64 +1127,63 @@ export class UiGitHubDialog extends UiProviderDialogBase<
 
   /** Load workflow runs; see `loadPullRequests` for what `append` means. */
   private async loadWorkflowRuns(append = false): Promise<void> {
-    if (!this.detectedRepo || (!this.connectionStatus?.connected && !this.anonymousMode))
-      return;
-
-    const targetRepoPath = this.repositoryPath;
-    const targetDetectedRepo = this.detectedRepo;
-    const targetAccountId = this.selectedAccountId;
-    const requestedPage = append ? this.runsPage + 1 : 1;
-    const requestId = ++this.runsRequestId;
-    this.isLoadingMoreRuns = append;
-    // Same as loadPullRequests: a load that succeeds must not leave the
-    // previous attempt's banner standing.
-    this.error = null;
-
-    try {
+    let requestedPage = 1;
+    await runProviderListLoad<WorkflowRun[]>({
+      capture: () => ({
+        repoPath: this.repositoryPath,
+        detectedRepo: this.detectedRepo,
+        accountId: this.selectedAccountId,
+      }),
+      canLoad: () =>
+        !!this.detectedRepo &&
+        (!!this.connectionStatus?.connected || this.anonymousMode),
+      isStale: (target) =>
+        this.repositoryPath !== target.repoPath ||
+        this.detectedRepo !== target.detectedRepo ||
+        this.selectedAccountId !== target.accountId,
       // See loadPullRequests: anonymous reads never ride the account's credential.
-      const accountId = this.isAnonymous ? null : targetAccountId;
-      const result = await gitService.getWorkflowRuns(
-        targetDetectedRepo.owner,
-        targetDetectedRepo.repo,
-        undefined,
-        WORKFLOW_PAGE_SIZE,
-        requestedPage,
-        accountId
-      );
-
-      if (
-        requestId !== this.runsRequestId ||
-        this.repositoryPath !== targetRepoPath ||
-        this.detectedRepo !== targetDetectedRepo ||
-        this.selectedAccountId !== targetAccountId
-      ) {
-        return;
-      }
-      if (result.success && result.data) {
-        this.workflowRuns = append ? [...this.workflowRuns, ...result.data] : result.data;
+      resolveAccountId: (target) => (this.isAnonymous ? null : target.accountId),
+      requestId: {
+        next: () => ++this.runsRequestId,
+        current: () => this.runsRequestId,
+      },
+      // Use the shared error banner (like loadPullRequests) rather than a
+      // toast, so a shared failure across the batched loads doesn't stack
+      // four near-identical toasts on open.
+      errorBranch: 'unsuccessful-only',
+      onStart: () => {
+        this.isLoadingMoreRuns = append;
+        // Same as loadPullRequests: a load that succeeds must not leave the
+        // previous attempt's banner standing.
+        this.error = null;
+      },
+      call: (target, accountId) => {
+        const repo = target.detectedRepo as DetectedGitHubRepo;
+        requestedPage = append ? this.runsPage + 1 : 1;
+        return gitService.getWorkflowRuns(
+          repo.owner,
+          repo.repo,
+          undefined,
+          WORKFLOW_PAGE_SIZE,
+          requestedPage,
+          accountId,
+        );
+      },
+      onSuccess: (data) => {
+        this.workflowRuns = append ? [...this.workflowRuns, ...data] : data;
         this.runsPage = requestedPage;
-        this.hasMoreRuns = result.data.length === WORKFLOW_PAGE_SIZE;
-      } else if (!result.success) {
-        // Use the shared error banner (like loadPullRequests) rather than a
-        // toast, so a shared failure across the batched loads doesn't stack
-        // four near-identical toasts on open.
-        this.error = result.error?.message ?? msg('Failed to load workflow runs');
-      }
-    } catch (err) {
-      if (
-        requestId !== this.runsRequestId ||
-        this.repositoryPath !== targetRepoPath ||
-        this.detectedRepo !== targetDetectedRepo ||
-        this.selectedAccountId !== targetAccountId
-      ) {
-        return;
-      }
-      this.error = err instanceof Error ? err.message : msg('Failed to load workflow runs');
-    } finally {
-      if (append && requestId === this.runsRequestId && this.selectedAccountId === targetAccountId) {
+        this.hasMoreRuns = data.length === WORKFLOW_PAGE_SIZE;
+      },
+      errorFallback: msg('Failed to load workflow runs'),
+      setError: (message) => {
+        this.error = message;
+      },
+      onSettled: () => {
         this.isLoadingMoreRuns = false;
-      }
-    }
+      },
+      settledGuard: (target) =>
+        append && this.selectedAccountId === target.accountId,
+    });
   }
 
   /**
@@ -1216,59 +1192,58 @@ export class UiGitHubDialog extends UiProviderDialogBase<
    * mixes in pull requests and a page of them yields no issues at all.
    */
   private async loadIssues(append = false): Promise<void> {
-    if (!this.detectedRepo || (!this.connectionStatus?.connected && !this.anonymousMode))
-      return;
-
-    const targetRepoPath = this.repositoryPath;
-    const targetDetectedRepo = this.detectedRepo;
-    const targetAccountId = this.selectedAccountId;
-    const requestedPage = append ? (this.issuesNextPage ?? 1) : 1;
-    const requestId = ++this.issuesRequestId;
-    this.isLoadingMoreIssues = append;
-    this.error = null;
-
-    try {
+    let requestedPage = 1;
+    await runProviderListLoad<{ issues: IssueSummary[]; nextPage?: number | null }>({
+      capture: () => ({
+        repoPath: this.repositoryPath,
+        detectedRepo: this.detectedRepo,
+        accountId: this.selectedAccountId,
+      }),
+      canLoad: () =>
+        !!this.detectedRepo &&
+        (!!this.connectionStatus?.connected || this.anonymousMode),
+      isStale: (target) =>
+        this.repositoryPath !== target.repoPath ||
+        this.detectedRepo !== target.detectedRepo ||
+        this.selectedAccountId !== target.accountId,
       // See loadPullRequests: anonymous reads never ride the account's credential.
-      const accountId = this.isAnonymous ? null : targetAccountId;
-      const result = await gitService.listIssues(
-        targetDetectedRepo.owner,
-        targetDetectedRepo.repo,
-        this.issueFilter,
-        undefined,
-        ISSUE_PAGE_SIZE,
-        requestedPage,
-        accountId
-      );
-
-      if (
-        requestId !== this.issuesRequestId ||
-        this.repositoryPath !== targetRepoPath ||
-        this.detectedRepo !== targetDetectedRepo ||
-        this.selectedAccountId !== targetAccountId
-      ) {
-        return;
-      }
-      if (result.success && result.data) {
-        this.issues = append ? [...this.issues, ...result.data.issues] : result.data.issues;
-        this.issuesNextPage = result.data.nextPage ?? null;
-      } else if (!result.success) {
-        this.error = result.error?.message ?? msg('Failed to load issues');
-      }
-    } catch (err) {
-      if (
-        requestId !== this.issuesRequestId ||
-        this.repositoryPath !== targetRepoPath ||
-        this.detectedRepo !== targetDetectedRepo ||
-        this.selectedAccountId !== targetAccountId
-      ) {
-        return;
-      }
-      this.error = err instanceof Error ? err.message : msg('Failed to load issues');
-    } finally {
-      if (append && requestId === this.issuesRequestId && this.selectedAccountId === targetAccountId) {
+      resolveAccountId: (target) => (this.isAnonymous ? null : target.accountId),
+      requestId: {
+        next: () => ++this.issuesRequestId,
+        current: () => this.issuesRequestId,
+      },
+      errorBranch: 'unsuccessful-only',
+      onStart: () => {
+        this.isLoadingMoreIssues = append;
+        this.error = null;
+      },
+      call: (target, accountId) => {
+        const repo = target.detectedRepo as DetectedGitHubRepo;
+        requestedPage = append ? (this.issuesNextPage ?? 1) : 1;
+        return gitService.listIssues(
+          repo.owner,
+          repo.repo,
+          this.issueFilter,
+          undefined,
+          ISSUE_PAGE_SIZE,
+          requestedPage,
+          accountId,
+        );
+      },
+      onSuccess: (data) => {
+        this.issues = append ? [...this.issues, ...data.issues] : data.issues;
+        this.issuesNextPage = data.nextPage ?? null;
+      },
+      errorFallback: msg('Failed to load issues'),
+      setError: (message) => {
+        this.error = message;
+      },
+      onSettled: () => {
         this.isLoadingMoreIssues = false;
-      }
-    }
+      },
+      settledGuard: (target) =>
+        append && this.selectedAccountId === target.accountId,
+    });
   }
 
   private async loadLabels(): Promise<void> {

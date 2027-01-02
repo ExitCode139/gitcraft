@@ -12,7 +12,8 @@ import { invokeCommand } from '../../services/tauri-api.ts';
 import * as aiService from '../../services/ai.service.ts';
 import { showToast } from '../../services/notification.service.ts';
 import { loggers, handleExternalLink } from '../../utils/index.ts';
-import { UiProviderDialogBase, providerDialogBaseStyles, type PrReviewComment } from './ui-provider-dialog-base.ts';
+import { UiProviderDialogBase, providerDialogBaseStyles, providerListItemStyles, providerPipelineItemStyles, type PrReviewComment } from './ui-provider-dialog-base.ts';
+import { runProviderListLoad } from './provider-list-controller.ts';
 export type { PrReviewComment };
 import type {
   GitLabConnectionStatus,
@@ -149,24 +150,7 @@ export class UiGitLabDialog extends UiProviderDialogBase<
         gap: var(--spacing-sm);
       }
 
-      .mr-item, .issue-item {
-        display: flex;
-        align-items: flex-start;
-        gap: var(--spacing-md);
-        padding: var(--spacing-md);
-        background: var(--bg-tertiary);
-        border-radius: var(--radius-md);
-        cursor: pointer;
-        transition: background var(--transition-fast);
-      }
-
-      .mr-item:hover, .issue-item:hover {
-        background: var(--bg-hover);
-      }
-
-      .pr-card-wrapper .mr-item {
-        border-radius: 0;
-      }
+      ${providerListItemStyles('.mr-item, .issue-item', '.mr-item')}
 
       .pr-actions {
         display: flex;
@@ -279,20 +263,7 @@ export class UiGitLabDialog extends UiProviderDialogBase<
         color: white;
       }
 
-      .pipeline-item {
-        display: flex;
-        align-items: center;
-        gap: var(--spacing-md);
-        padding: var(--spacing-md);
-        background: var(--bg-tertiary);
-        border-radius: var(--radius-md);
-        cursor: pointer;
-        transition: background var(--transition-fast);
-      }
-
-      .pipeline-item:hover {
-        background: var(--bg-hover);
-      }
+      ${providerPipelineItemStyles()}
 
       .pipeline-status {
         width: 12px;
@@ -992,54 +963,48 @@ color: var(--text);
   }
 
   private async loadMergeRequests(): Promise<void> {
-    if (!this.detectedRepo || !this.isConnectedForDetectedRepo()) return;
-
-    const targetRepoPath = this.repositoryPath;
-    const targetDetectedRepo = this.detectedRepo;
-    const targetAccountId = this.selectedAccountId;
-    this.isLoading = true;
-    this.error = null;
-
-    try {
-      const accountId = this.accountServingInstance(targetAccountId, targetDetectedRepo.instanceUrl);
-      const result = await gitService.listGitLabMergeRequests(
-        targetDetectedRepo.instanceUrl,
-        targetDetectedRepo.projectPath,
-        this.mrFilter === 'all' ? undefined : this.mrFilter,
-        GITLAB_LIST_PAGE_SIZE,
-        accountId
-      );
-      if (
-        this.repositoryPath !== targetRepoPath ||
-        this.detectedRepo !== targetDetectedRepo ||
-        this.selectedAccountId !== targetAccountId
-      ) {
-        return;
-      }
-
-      if (result.success && result.data) {
-        this.mergeRequests = result.data;
-      } else {
-        this.error = result.error?.message ?? msg('Failed to load merge requests');
-      }
-    } catch (err) {
-      if (
-        this.repositoryPath !== targetRepoPath ||
-        this.detectedRepo !== targetDetectedRepo ||
-        this.selectedAccountId !== targetAccountId
-      ) {
-        return;
-      }
-      this.error = err instanceof Error ? err.message : msg('Failed to load merge requests');
-    } finally {
-      if (
-        this.repositoryPath === targetRepoPath &&
-        this.detectedRepo === targetDetectedRepo &&
-        this.selectedAccountId === targetAccountId
-      ) {
+    await runProviderListLoad<GitLabMergeRequest[]>({
+      capture: () => ({
+        repoPath: this.repositoryPath,
+        detectedRepo: this.detectedRepo,
+        accountId: this.selectedAccountId,
+      }),
+      canLoad: () => !!this.detectedRepo && this.isConnectedForDetectedRepo(),
+      isStale: (target) =>
+        this.repositoryPath !== target.repoPath ||
+        this.detectedRepo !== target.detectedRepo ||
+        this.selectedAccountId !== target.accountId,
+      resolveAccountId: (target) =>
+        this.accountServingInstance(
+          target.accountId,
+          (target.detectedRepo as DetectedGitLabRepo).instanceUrl,
+        ),
+      errorBranch: 'any-miss',
+      onStart: () => {
+        this.isLoading = true;
+        this.error = null;
+      },
+      call: (target, accountId) => {
+        const repo = target.detectedRepo as DetectedGitLabRepo;
+        return gitService.listGitLabMergeRequests(
+          repo.instanceUrl,
+          repo.projectPath,
+          this.mrFilter === 'all' ? undefined : this.mrFilter,
+          GITLAB_LIST_PAGE_SIZE,
+          accountId,
+        );
+      },
+      onSuccess: (data) => {
+        this.mergeRequests = data;
+      },
+      errorFallback: msg('Failed to load merge requests'),
+      setError: (message) => {
+        this.error = message;
+      },
+      onSettled: () => {
         this.isLoading = false;
-      }
-    }
+      },
+    });
   }
 
   protected override isConnectedForComments(): boolean {
@@ -1083,86 +1048,80 @@ color: var(--text);
   }
 
   private async loadIssues(): Promise<void> {
-    if (!this.detectedRepo || !this.isConnectedForDetectedRepo()) return;
-
-    const targetRepoPath = this.repositoryPath;
-    const targetDetectedRepo = this.detectedRepo;
-    const targetAccountId = this.selectedAccountId;
-
-    try {
-      const accountId = this.accountServingInstance(targetAccountId, targetDetectedRepo.instanceUrl);
-      const result = await gitService.listGitLabIssues(
-        targetDetectedRepo.instanceUrl,
-        targetDetectedRepo.projectPath,
-        this.issueFilter === 'all' ? undefined : this.issueFilter,
-        undefined, // labels
-        GITLAB_LIST_PAGE_SIZE,
-        accountId
-      );
-      if (
-        this.repositoryPath !== targetRepoPath ||
-        this.detectedRepo !== targetDetectedRepo ||
-        this.selectedAccountId !== targetAccountId
-      ) {
-        return;
-      }
-
-      if (result.success && result.data) {
-        this.issues = result.data;
-      } else if (!result.success) {
-        this.error = result.error?.message ?? msg('Failed to load issues');
-      }
-    } catch (err) {
-      if (
-        this.repositoryPath !== targetRepoPath ||
-        this.detectedRepo !== targetDetectedRepo ||
-        this.selectedAccountId !== targetAccountId
-      ) {
-        return;
-      }
-      this.error = err instanceof Error ? err.message : msg('Failed to load issues');
-    }
+    await runProviderListLoad<GitLabIssue[]>({
+      capture: () => ({
+        repoPath: this.repositoryPath,
+        detectedRepo: this.detectedRepo,
+        accountId: this.selectedAccountId,
+      }),
+      canLoad: () => !!this.detectedRepo && this.isConnectedForDetectedRepo(),
+      isStale: (target) =>
+        this.repositoryPath !== target.repoPath ||
+        this.detectedRepo !== target.detectedRepo ||
+        this.selectedAccountId !== target.accountId,
+      resolveAccountId: (target) =>
+        this.accountServingInstance(
+          target.accountId,
+          (target.detectedRepo as DetectedGitLabRepo).instanceUrl,
+        ),
+      errorBranch: 'unsuccessful-only',
+      call: (target, accountId) => {
+        const repo = target.detectedRepo as DetectedGitLabRepo;
+        return gitService.listGitLabIssues(
+          repo.instanceUrl,
+          repo.projectPath,
+          this.issueFilter === 'all' ? undefined : this.issueFilter,
+          undefined, // labels
+          GITLAB_LIST_PAGE_SIZE,
+          accountId,
+        );
+      },
+      onSuccess: (data) => {
+        this.issues = data;
+      },
+      errorFallback: msg('Failed to load issues'),
+      setError: (message) => {
+        this.error = message;
+      },
+    });
   }
 
   private async loadPipelines(): Promise<void> {
-    if (!this.detectedRepo || !this.isConnectedForDetectedRepo()) return;
-
-    const targetRepoPath = this.repositoryPath;
-    const targetDetectedRepo = this.detectedRepo;
-    const targetAccountId = this.selectedAccountId;
-
-    try {
-      const accountId = this.accountServingInstance(targetAccountId, targetDetectedRepo.instanceUrl);
-      const result = await gitService.listGitLabPipelines(
-        targetDetectedRepo.instanceUrl,
-        targetDetectedRepo.projectPath,
-        undefined, // status
-        GITLAB_PIPELINE_PAGE_SIZE,
-        accountId
-      );
-      if (
-        this.repositoryPath !== targetRepoPath ||
-        this.detectedRepo !== targetDetectedRepo ||
-        this.selectedAccountId !== targetAccountId
-      ) {
-        return;
-      }
-
-      if (result.success && result.data) {
-        this.pipelines = result.data;
-      } else if (!result.success) {
-        this.error = result.error?.message ?? msg('Failed to load pipelines');
-      }
-    } catch (err) {
-      if (
-        this.repositoryPath !== targetRepoPath ||
-        this.detectedRepo !== targetDetectedRepo ||
-        this.selectedAccountId !== targetAccountId
-      ) {
-        return;
-      }
-      this.error = err instanceof Error ? err.message : msg('Failed to load pipelines');
-    }
+    await runProviderListLoad<GitLabPipeline[]>({
+      capture: () => ({
+        repoPath: this.repositoryPath,
+        detectedRepo: this.detectedRepo,
+        accountId: this.selectedAccountId,
+      }),
+      canLoad: () => !!this.detectedRepo && this.isConnectedForDetectedRepo(),
+      isStale: (target) =>
+        this.repositoryPath !== target.repoPath ||
+        this.detectedRepo !== target.detectedRepo ||
+        this.selectedAccountId !== target.accountId,
+      resolveAccountId: (target) =>
+        this.accountServingInstance(
+          target.accountId,
+          (target.detectedRepo as DetectedGitLabRepo).instanceUrl,
+        ),
+      errorBranch: 'unsuccessful-only',
+      call: (target, accountId) => {
+        const repo = target.detectedRepo as DetectedGitLabRepo;
+        return gitService.listGitLabPipelines(
+          repo.instanceUrl,
+          repo.projectPath,
+          undefined, // status
+          GITLAB_PIPELINE_PAGE_SIZE,
+          accountId,
+        );
+      },
+      onSuccess: (data) => {
+        this.pipelines = data;
+      },
+      errorFallback: msg('Failed to load pipelines'),
+      setError: (message) => {
+        this.error = message;
+      },
+    });
   }
 
   private async loadLabels(): Promise<void> {
@@ -1958,13 +1917,16 @@ color: var(--text);
           </div>
         `)}
       </div>
-      ${this.renderCappedListHint(
-        this.mergeRequests.length,
-        GITLAB_LIST_PAGE_SIZE,
-        msg('merge requests'),
-        'merge_requests',
-        this.mrFilter,
-      )}
+      ${this.detectedRepo
+        ? this.renderCappedListHint(
+            this.mergeRequests.length,
+            GITLAB_LIST_PAGE_SIZE,
+            msg('merge requests'),
+            `${this.detectedRepo.instanceUrl.replace(/\/$/, '')}/${this.detectedRepo.projectPath}/-/merge_requests`,
+            msg('Open in GitLab'),
+            this.mrFilter,
+          )
+        : nothing}
     `;
   }
 
@@ -2022,13 +1984,16 @@ color: var(--text);
           </div>
         `)}
       </div>
-      ${this.renderCappedListHint(
-        this.issues.length,
-        GITLAB_LIST_PAGE_SIZE,
-        msg('issues'),
-        'issues',
-        this.issueFilter,
-      )}
+      ${this.detectedRepo
+        ? this.renderCappedListHint(
+            this.issues.length,
+            GITLAB_LIST_PAGE_SIZE,
+            msg('issues'),
+            `${this.detectedRepo.instanceUrl.replace(/\/$/, '')}/${this.detectedRepo.projectPath}/-/issues`,
+            msg('Open in GitLab'),
+            this.issueFilter,
+          )
+        : nothing}
     `;
   }
 
@@ -2076,34 +2041,15 @@ color: var(--text);
           </div>
         `)}
       </div>
-      ${this.renderCappedListHint(
-        this.pipelines.length,
-        GITLAB_PIPELINE_PAGE_SIZE,
-        msg('pipelines'),
-        'pipelines',
-      )}
-    `;
-  }
-
-  private renderCappedListHint(
-    count: number,
-    limit: number,
-    label: string,
-    route: string,
-    state?: string,
-  ) {
-    if (count < limit || !this.detectedRepo) return nothing;
-    const base = this.detectedRepo.instanceUrl.replace(/\/$/, '');
-    const query = state ? `?state=${encodeURIComponent(state)}` : '';
-    return html`
-      <p class="help-text capped-list-hint" style="text-align:center;padding-top:8px">
-        ${msg(str`Showing the first ${limit} ${label}; more may exist.`)}
-        <a
-          class="help-link"
-          href="${base}/${this.detectedRepo.projectPath}/-/${route}${query}"
-          @click=${handleExternalLink}
-        >${msg('Open in GitLab')}</a> ${msg('for the full list.')}
-      </p>
+      ${this.detectedRepo
+        ? this.renderCappedListHint(
+            this.pipelines.length,
+            GITLAB_PIPELINE_PAGE_SIZE,
+            msg('pipelines'),
+            `${this.detectedRepo.instanceUrl.replace(/\/$/, '')}/${this.detectedRepo.projectPath}/-/pipelines`,
+            msg('Open in GitLab'),
+          )
+        : nothing}
     `;
   }
 

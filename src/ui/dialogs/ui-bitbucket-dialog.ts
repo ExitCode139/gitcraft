@@ -28,7 +28,8 @@ import * as credentialService from '../../services/credential.service.ts';
 import * as unifiedProfileService from '../../services/unified-profile.service.ts';
 import { unifiedProfileStore, getAccountsByType, selectDefaultGlobalAccount, getAccountById, getActiveProfilePreferredAccount } from '../../stores/unified-profile.store.ts';
 import type { IntegrationAccount } from '../../types/unified-profile.types.ts';
-import { UiProviderDialogBase, providerDialogBaseStyles, type PrReviewComment } from './ui-provider-dialog-base.ts';
+import { UiProviderDialogBase, providerDialogBaseStyles, providerListItemStyles, providerPipelineItemStyles, type PrReviewComment } from './ui-provider-dialog-base.ts';
+import { runProviderListLoad } from './provider-list-controller.ts';
 import '../common/ui-modal.ts';
 import './ui-account-selector.ts';
 
@@ -88,24 +89,7 @@ export class UiBitbucketDialog extends UiProviderDialogBase<
         gap: var(--spacing-sm);
       }
 
-      .pr-item, .issue-item {
-        display: flex;
-        align-items: flex-start;
-        gap: var(--spacing-md);
-        padding: var(--spacing-md);
-        background: var(--bg-tertiary);
-        border-radius: var(--radius-md);
-        cursor: pointer;
-        transition: background var(--transition-fast);
-      }
-
-      .pr-item:hover, .issue-item:hover {
-        background: var(--bg-hover);
-      }
-
-      .pr-card-wrapper .pr-item {
-        border-radius: 0;
-      }
+      ${providerListItemStyles('.pr-item, .issue-item', '.pr-item')}
 
       .pr-actions {
         display: flex;
@@ -178,20 +162,7 @@ export class UiBitbucketDialog extends UiProviderDialogBase<
         color: var(--text-2);
       }
 
-      .pipeline-item {
-        display: flex;
-        align-items: center;
-        gap: var(--spacing-md);
-        padding: var(--spacing-md);
-        background: var(--bg-tertiary);
-        border-radius: var(--radius-md);
-        cursor: pointer;
-        transition: background var(--transition-fast);
-      }
-
-      .pipeline-item:hover {
-        background: var(--bg-hover);
-      }
+      ${providerPipelineItemStyles()}
 
       .pipeline-status {
         width: 12px;
@@ -887,54 +858,44 @@ color: var(--text);
   }
 
   private async loadPullRequests(): Promise<void> {
-    if (!this.detectedRepo || !this.connectionStatus?.connected) return;
-
-    const targetRepoPath = this.repositoryPath;
-    const targetDetectedRepo = this.detectedRepo;
-    const targetAccountId = this.selectedAccountId;
-    this.isLoading = true;
-    this.error = null;
-
-    try {
-      const accountId = targetAccountId;
-      const result = await gitService.listBitbucketPullRequests(
-        targetDetectedRepo.workspace,
-        targetDetectedRepo.repoSlug,
-        this.prFilter,
-        BITBUCKET_LIST_PAGE_SIZE,
-        accountId
-      );
-      if (
-        this.repositoryPath !== targetRepoPath ||
-        this.detectedRepo !== targetDetectedRepo ||
-        this.selectedAccountId !== targetAccountId
-      ) {
-        return;
-      }
-
-      if (result.success && result.data) {
-        this.pullRequests = result.data;
-      } else {
-        this.error = result.error?.message ?? msg('Failed to load pull requests');
-      }
-    } catch (err) {
-      if (
-        this.repositoryPath !== targetRepoPath ||
-        this.detectedRepo !== targetDetectedRepo ||
-        this.selectedAccountId !== targetAccountId
-      ) {
-        return;
-      }
-      this.error = err instanceof Error ? err.message : msg('Failed to load pull requests');
-    } finally {
-      if (
-        this.repositoryPath === targetRepoPath &&
-        this.detectedRepo === targetDetectedRepo &&
-        this.selectedAccountId === targetAccountId
-      ) {
+    await runProviderListLoad<BitbucketPullRequest[]>({
+      capture: () => ({
+        repoPath: this.repositoryPath,
+        detectedRepo: this.detectedRepo,
+        accountId: this.selectedAccountId,
+      }),
+      canLoad: () => !!this.detectedRepo && !!this.connectionStatus?.connected,
+      isStale: (target) =>
+        this.repositoryPath !== target.repoPath ||
+        this.detectedRepo !== target.detectedRepo ||
+        this.selectedAccountId !== target.accountId,
+      resolveAccountId: (target) => target.accountId,
+      errorBranch: 'any-miss',
+      onStart: () => {
+        this.isLoading = true;
+        this.error = null;
+      },
+      call: (target, accountId) => {
+        const repo = target.detectedRepo as DetectedBitbucketRepo;
+        return gitService.listBitbucketPullRequests(
+          repo.workspace,
+          repo.repoSlug,
+          this.prFilter,
+          BITBUCKET_LIST_PAGE_SIZE,
+          accountId,
+        );
+      },
+      onSuccess: (data) => {
+        this.pullRequests = data;
+      },
+      errorFallback: msg('Failed to load pull requests'),
+      setError: (message) => {
+        this.error = message;
+      },
+      onSettled: () => {
         this.isLoading = false;
-      }
-    }
+      },
+    });
   }
 
   protected getCommentsOutboundHost(): string {
@@ -975,86 +936,72 @@ color: var(--text);
   }
 
   private async loadIssues(): Promise<void> {
-    if (!this.detectedRepo || !this.connectionStatus?.connected) return;
-
-    const targetRepoPath = this.repositoryPath;
-    const targetDetectedRepo = this.detectedRepo;
-    const targetAccountId = this.selectedAccountId;
-
-    try {
-      const accountId = targetAccountId;
-      const result = await gitService.listBitbucketIssues(
-        targetDetectedRepo.workspace,
-        targetDetectedRepo.repoSlug,
-        undefined,
-        BITBUCKET_LIST_PAGE_SIZE,
-        accountId
-      );
-      if (
-        this.repositoryPath !== targetRepoPath ||
-        this.detectedRepo !== targetDetectedRepo ||
-        this.selectedAccountId !== targetAccountId
-      ) {
-        return;
-      }
-
-      if (result.success && result.data) {
-        this.issues = result.data;
-      } else if (!result.success) {
-        // The backend returns an empty list when issues are disabled (404); a
-        // non-404 error (bad token/server) is surfaced rather than swallowed.
-        this.error = result.error?.message ?? msg('Failed to load issues');
-      }
-    } catch (err) {
-      if (
-        this.repositoryPath !== targetRepoPath ||
-        this.detectedRepo !== targetDetectedRepo ||
-        this.selectedAccountId !== targetAccountId
-      ) {
-        return;
-      }
-      this.error = err instanceof Error ? err.message : msg('Failed to load issues');
-    }
+    await runProviderListLoad<BitbucketIssue[]>({
+      capture: () => ({
+        repoPath: this.repositoryPath,
+        detectedRepo: this.detectedRepo,
+        accountId: this.selectedAccountId,
+      }),
+      canLoad: () => !!this.detectedRepo && !!this.connectionStatus?.connected,
+      isStale: (target) =>
+        this.repositoryPath !== target.repoPath ||
+        this.detectedRepo !== target.detectedRepo ||
+        this.selectedAccountId !== target.accountId,
+      resolveAccountId: (target) => target.accountId,
+      // The backend returns an empty list when issues are disabled (404); a
+      // non-404 error (bad token/server) is surfaced rather than swallowed.
+      errorBranch: 'unsuccessful-only',
+      call: (target, accountId) => {
+        const repo = target.detectedRepo as DetectedBitbucketRepo;
+        return gitService.listBitbucketIssues(
+          repo.workspace,
+          repo.repoSlug,
+          undefined,
+          BITBUCKET_LIST_PAGE_SIZE,
+          accountId,
+        );
+      },
+      onSuccess: (data) => {
+        this.issues = data;
+      },
+      errorFallback: msg('Failed to load issues'),
+      setError: (message) => {
+        this.error = message;
+      },
+    });
   }
 
   private async loadPipelines(): Promise<void> {
-    if (!this.detectedRepo || !this.connectionStatus?.connected) return;
-
-    const targetRepoPath = this.repositoryPath;
-    const targetDetectedRepo = this.detectedRepo;
-    const targetAccountId = this.selectedAccountId;
-
-    try {
-      const accountId = targetAccountId;
-      const result = await gitService.listBitbucketPipelines(
-        targetDetectedRepo.workspace,
-        targetDetectedRepo.repoSlug,
-        BITBUCKET_PIPELINE_PAGE_SIZE,
-        accountId
-      );
-      if (
-        this.repositoryPath !== targetRepoPath ||
-        this.detectedRepo !== targetDetectedRepo ||
-        this.selectedAccountId !== targetAccountId
-      ) {
-        return;
-      }
-
-      if (result.success && result.data) {
-        this.pipelines = result.data;
-      } else if (!result.success) {
-        this.error = result.error?.message ?? msg('Failed to load pipelines');
-      }
-    } catch (err) {
-      if (
-        this.repositoryPath !== targetRepoPath ||
-        this.detectedRepo !== targetDetectedRepo ||
-        this.selectedAccountId !== targetAccountId
-      ) {
-        return;
-      }
-      this.error = err instanceof Error ? err.message : msg('Failed to load pipelines');
-    }
+    await runProviderListLoad<BitbucketPipeline[]>({
+      capture: () => ({
+        repoPath: this.repositoryPath,
+        detectedRepo: this.detectedRepo,
+        accountId: this.selectedAccountId,
+      }),
+      canLoad: () => !!this.detectedRepo && !!this.connectionStatus?.connected,
+      isStale: (target) =>
+        this.repositoryPath !== target.repoPath ||
+        this.detectedRepo !== target.detectedRepo ||
+        this.selectedAccountId !== target.accountId,
+      resolveAccountId: (target) => target.accountId,
+      errorBranch: 'unsuccessful-only',
+      call: (target, accountId) => {
+        const repo = target.detectedRepo as DetectedBitbucketRepo;
+        return gitService.listBitbucketPipelines(
+          repo.workspace,
+          repo.repoSlug,
+          BITBUCKET_PIPELINE_PAGE_SIZE,
+          accountId,
+        );
+      },
+      onSuccess: (data) => {
+        this.pipelines = data;
+      },
+      errorFallback: msg('Failed to load pipelines'),
+      setError: (message) => {
+        this.error = message;
+      },
+    });
   }
 
   private async handleSaveCredentials(): Promise<void> {
@@ -1756,13 +1703,16 @@ color: var(--text);
           </div>
         `)}
       </div>
-      ${this.renderCappedListHint(
-        this.pullRequests.length,
-        BITBUCKET_LIST_PAGE_SIZE,
-        'pull requests',
-        'pull-requests',
-        this.prFilter,
-      )}
+      ${this.detectedRepo
+        ? this.renderCappedListHint(
+            this.pullRequests.length,
+            BITBUCKET_LIST_PAGE_SIZE,
+            'pull requests',
+            `https://bitbucket.org/${this.detectedRepo.workspace}/${this.detectedRepo.repoSlug}/pull-requests`,
+            msg('Open in Bitbucket'),
+            this.prFilter,
+          )
+        : nothing}
     `;
   }
 
@@ -1816,12 +1766,15 @@ color: var(--text);
           </div>
         `)}
       </div>
-      ${this.renderCappedListHint(
-        this.issues.length,
-        BITBUCKET_LIST_PAGE_SIZE,
-        'issues',
-        'issues',
-      )}
+      ${this.detectedRepo
+        ? this.renderCappedListHint(
+            this.issues.length,
+            BITBUCKET_LIST_PAGE_SIZE,
+            'issues',
+            `https://bitbucket.org/${this.detectedRepo.workspace}/${this.detectedRepo.repoSlug}/issues`,
+            msg('Open in Bitbucket'),
+          )
+        : nothing}
     `;
   }
 
@@ -1872,33 +1825,15 @@ color: var(--text);
           </div>
         `)}
       </div>
-      ${this.renderCappedListHint(
-        this.pipelines.length,
-        BITBUCKET_PIPELINE_PAGE_SIZE,
-        'pipelines',
-        'pipelines',
-      )}
-    `;
-  }
-
-  private renderCappedListHint(
-    count: number,
-    limit: number,
-    label: string,
-    route: string,
-    state?: string,
-  ) {
-    if (count < limit || !this.detectedRepo) return nothing;
-    const query = state ? `?state=${encodeURIComponent(state)}` : '';
-    return html`
-      <p class="help-text capped-list-hint" style="text-align:center;padding-top:8px">
-        ${msg(str`Showing the first ${limit} ${label}; more may exist.`)}
-        <a
-          class="help-link"
-          href="https://bitbucket.org/${this.detectedRepo.workspace}/${this.detectedRepo.repoSlug}/${route}${query}"
-          @click=${handleExternalLink}
-        >${msg('Open in Bitbucket')}</a> ${msg('for the full list.')}
-      </p>
+      ${this.detectedRepo
+        ? this.renderCappedListHint(
+            this.pipelines.length,
+            BITBUCKET_PIPELINE_PAGE_SIZE,
+            'pipelines',
+            `https://bitbucket.org/${this.detectedRepo.workspace}/${this.detectedRepo.repoSlug}/pipelines`,
+            msg('Open in Bitbucket'),
+          )
+        : nothing}
     `;
   }
 
