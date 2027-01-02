@@ -301,7 +301,11 @@ test.describe('Azure DevOps Dialog - Connection Tab', () => {
         isDefault: false,
       },
     });
-    await injectCommandError(page, 'store_git_credentials', 'keyring locked');
+    // The PAT connect path syncs through sync_ado_git_credentials (the
+    // backend dedupe command), not store_git_credentials (Entra sign-in
+    // path only) -- inject the command the flow actually calls. The unit
+    // twin in ui-azure-devops-dialog.test.ts stubs the same one.
+    await injectCommandError(page, 'sync_ado_git_credentials', 'keyring locked');
 
     await dialogs.azureDevOps.organizationInput.fill('testorg');
     await dialogs.azureDevOps.tokenInput.fill('valid-pat-token');
