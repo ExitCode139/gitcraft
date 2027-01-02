@@ -39,6 +39,7 @@ a file gains or loses a `msg()` call and this list does not follow.
 - `src/services/pull-request.service.ts`
 - `src/services/push-guardrail.service.ts`
 - `src/services/remote-operations.service.ts`
+- `src/services/repo-telemetry.service.ts`
 - `src/services/repository-open.service.ts`
 - `src/services/security-sync.service.ts`
 - `src/services/stack-pr.service.ts`

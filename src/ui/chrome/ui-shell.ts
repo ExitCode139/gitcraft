@@ -224,19 +224,19 @@ import { buildPaletteCommands, type PaletteCommandHost } from '../../palette-com
 import { checkPushGuardrail } from '../../services/push-guardrail.service.ts';
 import { stackStep } from '../../utils/stack-navigation.ts';
 import * as gitService from '../../services/git.service.ts';
+import { RepoTelemetryService } from '../../services/repo-telemetry.service.ts';
 import * as updateService from '../../services/update.service.ts';
 import * as unifiedProfileService from '../../services/unified-profile.service.ts';
 import { settingsStore } from '../../stores/settings.store.ts';
 import { workspaceStore } from '../../stores/workspace.store.ts';
 import * as workspaceService from '../../services/workspace.service.ts';
-import { listenToEvent, safeUnlisten } from '../../services/tauri-api.ts';
+import { safeUnlisten } from '../../services/tauri-api.ts';
 import { invalidateRepositoryCache } from '../../services/cache.service.ts';
 import {
   startGitCommandLogging,
   stopGitCommandLogging,
 } from '../../services/git-output.service.ts';
 import { showToast, notifyWarning } from '../../services/notification.service.ts';
-import { emitSecuritySettings } from '../../services/security-sync.service.ts';
 import { showErrorWithSuggestion } from '../../services/error-suggestion.service.ts';
 import { runFetch, runPull, runPush } from '../../services/remote-operations.service.ts';
 import { showConfirm, showMessage, showPrompt, openRepositoryDialog } from '../../services/dialog.service.ts';
@@ -261,7 +261,7 @@ import {
 } from '../../utils/ref-lock.ts';
 import { searchIndexService } from '../../services/search-index.service.ts';
 import { initOAuthListener } from '../../services/oauth.service.ts';
-import { emit, type UnlistenFn } from '@tauri-apps/api/event';
+import { type UnlistenFn } from '@tauri-apps/api/event';
 import {
   startRepositoryDropListener,
   REPOSITORY_SCAN_OFFER_EVENT,
@@ -1151,14 +1151,24 @@ export class AppShell extends LitElement {
   private watchedRepoPaths = new Set<string>();
   // Background repos that received watcher events and need a refresh when activated
   private staleRepoPaths = new Set<string>();
-  // Debounce timers for background tab-badge refreshes, keyed by repo path
-  private badgeHydrationTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  // Debounce timers for re-reading a repo's remotes after a config change
-  private remotesReloadTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  // Last auto-fetch interval applied to the backend (settings subscription
-  // must only restart timers when THIS value actually changes)
-  /** Repos with a window-focus fetch already running. */
-  private focusFetchInFlight = new Set<string>();
+  // Debounce timers for background tab-badge refreshes and for re-reading a
+  // repo's remotes after a config change (D4 Task 2: the maps live on the
+  // telemetry service; these getters keep the contract-test surface).
+  private get badgeHydrationTimers(): Map<string, ReturnType<typeof setTimeout>> {
+    return this.telemetry.badgeHydrationTimers;
+  }
+  private get remotesReloadTimers(): Map<string, ReturnType<typeof setTimeout>> {
+    return this.telemetry.remotesReloadTimers;
+  }
+  // D4 Task 2: the watcher/badge/auto-fetch telemetry layer. The host
+  // accessors dereference the shell at call time -- the contract tests
+  // replace the watchedRepoPaths/staleRepoPaths Set objects wholesale.
+  private readonly telemetry = new RepoTelemetryService({
+    getActiveRepositoryPath: () => this.activeRepository?.repository.path,
+    getWatchedRepoPaths: () => this.watchedRepoPaths,
+    getStaleRepoPaths: () => this.staleRepoPaths,
+    requestRefresh: () => this.handleRefresh(),
+  });
   /** Guards the graph ref menu's merge/rebase the way ui-branch-list guards
    * its own: from the graph you could right-click a second ref and start a
    * second history rewrite while the first was still running.
@@ -1304,18 +1314,11 @@ export class AppShell extends LitElement {
       this.destructiveActionsInFlight.delete(key);
     }
   }
-  private lastOfflineMode = false;
-  private lastAutoFetchInterval = 0;
-  private lastRemoteAllowlistKey = '';
-  private refsChangedDebounceTimer?: ReturnType<typeof setTimeout>;
-  private deferredRefsRefreshPending = false;
   private updateUnlisteners: UnlistenFn[] = [];
   /** Teardown for the menubar's key-press watcher (accelerator de-dup guard). */
   private appMenuWatchDispose?: () => void;
   private shownIntegrationSuggestions: Set<string> = new Set();
   private isRestoringRepositories = false;
-  private autoFetchUnsubscribe?: () => void;
-  private focusHandler?: () => void;
 
   // Bound event handlers for cleanup
   private boundHandleMouseMove = this.handleResizeMove.bind(this);
@@ -1470,42 +1473,65 @@ export class AppShell extends LitElement {
   // Route file-watcher events. Events for the active repo trigger a
   // (debounced) refresh; events for background repos mark them stale (full
   // refresh happens when their tab activates) and refresh just their tab
-  // badge data so the dirty dot / ahead-behind stay live.
+  // badge data so the dirty dot / ahead-behind stay live. Routing lives on
+  // the telemetry service (D4 Task 2); the arrow delegate keeps the watcher
+  // registration's per-instance identity and the contract-test surface.
   private handleWatcherEvent = (event: watcherService.FileChangeEvent): void => {
-    if (event.repoPath !== this.activeRepository?.repository.path) {
-      if (this.watchedRepoPaths.has(event.repoPath)) {
-        this.staleRepoPaths.add(event.repoPath);
-        this.scheduleBadgeHydration(event.repoPath);
-      }
-      return;
-    }
-    // The ACTIVE repo's tab badges must stay live too. The shell is the only
-    // surface that mirrors status into the store any more (the right panel's
-    // gn-file-status used to do this while mounted, which is why the old code
-    // skipped hydration then — S5b Task 8 retired the panel).
-    this.scheduleBadgeHydration(event.repoPath);
-    if (event.eventType === 'refs-changed') {
-      this.handleRefsChanged();
-    }
-    // `.git/config` changed under us — most importantly, a remote added or
-    // removed from a terminal. `remotes` in the store is what greys out
-    // Fetch/Pull/Push on both button surfaces and what the runner REFUSES on,
-    // and its other writers are a refresh (which the Remotes dialog asks for)
-    // and tab activation. Neither fires for the repository the user is looking
-    // at, so `git remote add origin …` left all five surfaces still insisting
-    // the repository had none — while the refusal's own "Add a remote…" button
-    // opened a dialog that listed it. A background repo self-heals through
-    // `staleRepoPaths`; the active one, the common case, did not.
-    if (event.eventType === 'config-changed') {
-      this.scheduleRemotesReload(event.repoPath);
-    }
+    this.telemetry.handleWatcherEvent(event);
   };
 
-  // Per-path monotonic sequence for badge hydration: a superseded hydration
-  // (an older watcher tick's) must not overwrite a newer one's store write.
-  private badgeHydrationSeq = new Map<string, number>();
-  private autoFetchStartSeq = new Map<string, number>();
-  private autoFetchOperationChains = new Map<string, Promise<void>>();
+  private handleAutoFetchCompleted = (event: {
+    repoPath: string;
+    success: boolean;
+    behind: number;
+    ahead: number;
+    message?: string;
+  }): void => {
+    this.telemetry.handleAutoFetchCompleted(event);
+  };
+
+  private handleRemoteUpdatesAvailable = (event: {
+    repoPath: string;
+    behind: number;
+    ahead: number;
+  }): void => {
+    this.telemetry.handleRemoteUpdatesAvailable(event);
+  };
+
+  private startAutoFetchLogged(
+    path: string,
+    intervalMinutes: number,
+    immediate = false,
+  ): void {
+    this.telemetry.startAutoFetchLogged(path, intervalMinutes, immediate);
+  }
+
+  private stopAutoFetchLogged(path: string): void {
+    this.telemetry.stopAutoFetchLogged(path);
+  }
+
+  private setupAutoFetch(): void {
+    this.telemetry.setupAutoFetch();
+  }
+
+  private scheduleRemotesReload(repoPath: string): void {
+    this.telemetry.scheduleRemotesReload(repoPath);
+  }
+
+  private hydrateRepoBadges(repoPath: string): Promise<void> {
+    return this.telemetry.hydrateRepoBadges(repoPath);
+  }
+
+  /**
+   * D4 Task 2: the two auto-fetch event listeners live on the telemetry
+   * service (it owns their unlisten closures for dispose), but the shell's
+   * updateUnlisteners is the contract-test surface for "the listeners
+   * attached" — push the same closures in so the teardown path counts them.
+   */
+  private async setupAutoFetchListeners(): Promise<void> {
+    const unlisteners = await this.telemetry.setupAutoFetchListeners();
+    this.updateUnlisteners.push(...unlisteners);
+  }
 
   /**
    * Tear down every per-repo backend service and client-side cache for a
@@ -1524,245 +1550,10 @@ export class AppShell extends LitElement {
     // A later repo at the same path must not flash this repo's graph
     evictGraphCache(path);
     this.staleRepoPaths.delete(path);
-    this.focusFetchInFlight.delete(path);
-    const pendingHydration = this.badgeHydrationTimers.get(path);
-    if (pendingHydration) {
-      clearTimeout(pendingHydration);
-      this.badgeHydrationTimers.delete(path);
-    }
-    const pendingRemotesReload = this.remotesReloadTimers.get(path);
-    if (pendingRemotesReload) {
-      clearTimeout(pendingRemotesReload);
-      this.remotesReloadTimers.delete(path);
-    }
+    // The service-side counterparts (D4 Task 2): the focus-fetch marker and
+    // the two debounce timers.
+    this.telemetry.teardownRepoTelemetry(path);
   }
-
-  // Auto-fetch start/stop are fire-and-forget, but a failure must not be
-  // fully silent — log it (matching the watcher-start error handling) so a
-  // repo silently not auto-fetching is diagnosable.
-  private startAutoFetchLogged(
-    path: string,
-    intervalMinutes: number,
-    immediate = false,
-  ): void {
-    const sequence = (this.autoFetchStartSeq.get(path) ?? 0) + 1;
-    this.autoFetchStartSeq.set(path, sequence);
-    const previous = this.autoFetchOperationChains.get(path) ?? Promise.resolve();
-    const operation = previous
-      .catch(() => undefined)
-      .then(async () => {
-        if (this.autoFetchStartSeq.get(path) !== sequence) return;
-        const r = await gitService.startAutoFetch(path, intervalMinutes);
-        if (!r.success) {
-          log.warn('Failed to start auto-fetch for', path, r.error?.message);
-          // `immediate` means this is the restart after the backend reported
-          // FETCH_REMOTE_CHANGED. That loop is still alive and still parked on
-          // its timer, so a failed restart leaves it re-reporting the same
-          // change every interval while the ahead/behind badge stays frozen —
-          // and, without this, saying nothing at all. Clear the dead loop and
-          // tell the user their counts are stale.
-          //
-          // Only while this restart is still the current one, the same guard
-          // the success path below applies: `startAutoFetch` is several IPC
-          // round trips, and the repo can be closed — or the loop legitimately
-          // restarted — while they are in flight. Reporting a superseded
-          // restart's failure toasts about a repo the user has already shut,
-          // and stops a loop somebody else just started.
-          if (immediate && this.autoFetchStartSeq.get(path) === sequence) {
-            this.reportAutoFetchFailure(path, r.error?.message);
-            await gitService.stopAutoFetch(path);
-          }
-          return;
-        }
-        if (this.autoFetchStartSeq.get(path) !== sequence) {
-          await gitService.stopAutoFetch(path);
-        } else if (immediate) {
-          const triggered = await gitService.triggerAutoFetch(path);
-          if (!triggered.success) {
-            log.warn('Failed to trigger auto-fetch for', path, triggered.error?.message);
-          }
-        }
-      })
-      .catch((err) => log.warn('Failed to start auto-fetch for', path, err))
-      .finally(() => {
-        if (this.autoFetchOperationChains.get(path) === operation) {
-          this.autoFetchOperationChains.delete(path);
-        }
-      });
-    this.autoFetchOperationChains.set(path, operation);
-  }
-
-  private stopAutoFetchLogged(path: string): void {
-    this.autoFetchStartSeq.set(path, (this.autoFetchStartSeq.get(path) ?? 0) + 1);
-    const previous = this.autoFetchOperationChains.get(path) ?? Promise.resolve();
-    const operation = previous
-      .catch(() => undefined)
-      .then(async () => {
-        const r = await gitService.stopAutoFetch(path);
-        if (!r.success) log.warn('Failed to stop auto-fetch for', path, r.error?.message);
-      })
-      .catch((err) => log.warn('Failed to stop auto-fetch for', path, err))
-      .finally(() => {
-        if (this.autoFetchOperationChains.get(path) === operation) {
-          this.autoFetchOperationChains.delete(path);
-        }
-      });
-    this.autoFetchOperationChains.set(path, operation);
-  }
-
-  private async ensureAutoFetchRunning(path: string): Promise<void> {
-    const initialSettings = settingsStore.getState();
-    if (initialSettings.autoFetchInterval <= 0 || initialSettings.offlineMode) return;
-    const running = await gitService.isAutoFetchRunning(path);
-    const settings = settingsStore.getState();
-    if (
-      running.success &&
-      running.data === false &&
-      settings.autoFetchInterval > 0 &&
-      !settings.offlineMode &&
-      repositoryStore
-        .getState()
-        .openRepositories.some((repo) => repo.repository.path === path)
-    ) {
-      this.startAutoFetchLogged(path, settings.autoFetchInterval);
-    }
-  }
-
-  /**
-   * Load a repo's status (and, for background repos, branches) into the
-   * path-keyed store so its tab badges (dirty dot, ahead/behind) render
-   * without the repo ever having been activated. Deliberately light: cheap
-   * queries, no graph or index work.
-   *
-   * For the ACTIVE repo the always-mounted branch list already mirrors
-   * branches into the store, so hydrating branches here too would race that
-   * (guarded) writer — hydrate only status for the active repo.
-   */
-  private async hydrateRepoBadges(repoPath: string): Promise<void> {
-    const seq = (this.badgeHydrationSeq.get(repoPath) ?? 0) + 1;
-    this.badgeHydrationSeq.set(repoPath, seq);
-    const isActive = repoPath === this.activeRepository?.repository.path;
-    try {
-      const [statusResult, branchesResult] = await Promise.all([
-        gitService.getStatus(repoPath),
-        isActive ? Promise.resolve(null) : gitService.getBranches(repoPath),
-      ]);
-      // A newer hydration for this path superseded us while we were loading
-      if (this.badgeHydrationSeq.get(repoPath) !== seq) return;
-      const data: Partial<Omit<OpenRepository, 'repository'>> = {};
-      if (statusResult.success && statusResult.data) {
-        data.status = statusResult.data;
-        data.stagedFiles = statusResult.data.filter((s) => s.isStaged);
-        data.unstagedFiles = statusResult.data.filter((s) => !s.isStaged);
-      }
-      if (branchesResult && branchesResult.success && branchesResult.data) {
-        data.branches = branchesResult.data;
-        data.currentBranch = branchesResult.data.find((b) => b.isHead) ?? null;
-      }
-      if (Object.keys(data).length > 0) {
-        repositoryStore.getState().updateRepoData(repoPath, data);
-      }
-    } catch (err) {
-      log.warn('Failed to hydrate tab badges for', repoPath, err);
-    }
-  }
-
-  // Badge hydrations run through a small queue: restoring N tabs must not
-  // fire 2×N git walks into the IPC pool at the same instant (the same
-  // stampede lazy indexes and staggered auto-fetch exist to avoid).
-  private badgeHydrationQueue: string[] = [];
-  private badgeHydrationActive = 0;
-  private static readonly BADGE_HYDRATION_CONCURRENCY = 2;
-
-  private enqueueBadgeHydration(repoPath: string): void {
-    if (this.badgeHydrationQueue.includes(repoPath)) return;
-    this.badgeHydrationQueue.push(repoPath);
-    this.pumpBadgeHydration();
-  }
-
-  private pumpBadgeHydration(): void {
-    while (
-      this.badgeHydrationActive < AppShell.BADGE_HYDRATION_CONCURRENCY &&
-      this.badgeHydrationQueue.length > 0
-    ) {
-      const repoPath = this.badgeHydrationQueue.shift()!;
-      // The repo may have been closed while queued. Checked against the
-      // store (not watchedRepoPaths, which the subscription only updates
-      // AFTER enqueueing newly opened repos).
-      const stillOpen = repositoryStore
-        .getState()
-        .openRepositories.some((r) => r.repository.path === repoPath);
-      if (!stillOpen) continue;
-      this.badgeHydrationActive++;
-      this.hydrateRepoBadges(repoPath).finally(() => {
-        this.badgeHydrationActive--;
-        this.pumpBadgeHydration();
-      });
-    }
-  }
-
-  // Debounced badge refresh for watcher events — they can fire in bursts
-  // (builds, npm install), one status query per second per repo is plenty
-  private scheduleBadgeHydration(repoPath: string): void {
-    if (this.badgeHydrationTimers.has(repoPath)) return;
-    this.badgeHydrationTimers.set(
-      repoPath,
-      setTimeout(() => {
-        this.badgeHydrationTimers.delete(repoPath);
-        if (this.watchedRepoPaths.has(repoPath)) {
-          this.enqueueBadgeHydration(repoPath);
-        }
-      }, 1000)
-    );
-  }
-
-  /**
-   * Re-read a repository's remotes after its `.git/config` changed.
-   *
-   * Debounced like the badge hydration above and for the same reason: git
-   * rewrites `.git/config` for a great many operations, and this is the
-   * narrowest possible answer to one — a single local `get_remotes`, not a
-   * `handleRefresh` that would re-read the repository, the graph and the
-   * search index on every `git config` line the user types. The other
-   * config-dependent state (branch upstreams, identity) already rides in on
-   * the `refs-changed` refresh those operations also produce.
-   *
-   * Leading call suppressed, trailing call kept, so a burst of writes settles
-   * into one read; the repo may have been closed by the time it fires, which
-   * `watchedRepoPaths` is the check for.
-   */
-  private scheduleRemotesReload(repoPath: string): void {
-    if (this.remotesReloadTimers.has(repoPath)) return;
-    this.remotesReloadTimers.set(
-      repoPath,
-      setTimeout(() => {
-        this.remotesReloadTimers.delete(repoPath);
-        if (this.watchedRepoPaths.has(repoPath)) {
-          void this.loadRepositoryRemotes(repoPath);
-        }
-      }, 300)
-    );
-  }
-
-  // Handle refs-changed from file watcher (debounced)
-  private handleRefsChanged = (): void => {
-    if (this.refsChangedDebounceTimer) {
-      clearTimeout(this.refsChangedDebounceTimer);
-    }
-    this.refsChangedDebounceTimer = setTimeout(() => {
-      const activePath = this.activeRepository?.repository.path;
-      if (activePath && isRefOpRunning(activePath)) {
-        // A multi-step ref operation (such as batch branch cleanup) is currently
-        // in flight for the active repo. Defer the full refresh until the ref
-        // lock is released so we don't fire a storm of graph/index/merge-scan
-        // refreshes after every individual ref deletion.
-        this.deferredRefsRefreshPending = true;
-        return;
-      }
-      this.deferredRefsRefreshPending = false;
-      this.handleRefresh();
-    }, 200);
-  };
 
   // Handle open-conflict-dialog events from child components (e.g., interactive rebase)
   private handleOpenConflictDialogEvent = (e: Event): void => {
@@ -1949,11 +1740,9 @@ export class AppShell extends LitElement {
     // taken there must re-render this component's ?disabled bindings too.
     this.unsubscribeRefOps = subscribeRefOps(() => {
       this.refOpsVersion++;
-      const activePath = this.activeRepository?.repository.path;
-      if (this.deferredRefsRefreshPending && (!activePath || !isRefOpRunning(activePath))) {
-        this.deferredRefsRefreshPending = false;
-        this.handleRefsChanged();
-      }
+      // The deferred refs-changed refresh decision lives on the telemetry
+      // service (D4 Task 2); the ?disabled re-render stays here.
+      this.telemetry.onRefOpsChanged();
     });
 
     // A freshly mounted shell shows nothing, exactly as it did when every
@@ -2210,12 +1999,12 @@ export class AppShell extends LitElement {
           });
           const autoFetchInterval = settingsStore.getState().autoFetchInterval;
           if (autoFetchInterval > 0) {
-            this.startAutoFetchLogged(path, autoFetchInterval);
+            this.telemetry.startAutoFetchLogged(path, autoFetchInterval);
           }
           // Populate tab badge data (dirty dot, ahead/behind) — background
           // tabs are never rendered by the status/branch panels, so without
           // this a restored-but-never-activated tab shows no badges at all
-          this.enqueueBadgeHydration(path);
+          this.telemetry.enqueueBadgeHydration(path);
         }
       }
       for (const path of this.watchedRepoPaths) {
@@ -2281,7 +2070,7 @@ export class AppShell extends LitElement {
           // seeds an empty list), or if the last read found none — a remote
           // may have been added from outside the app since.
           if (!newActiveRepo.remotesLoaded || newActiveRepo.remotes.length === 0) {
-            this.loadRepositoryRemotes(newActiveRepo.repository.path);
+            this.telemetry.loadRepositoryRemotes(newActiveRepo.repository.path);
           }
           // If this repo changed while it was a background tab, its store
           // data and graph are stale — refresh now that it's visible.
@@ -2374,38 +2163,9 @@ export class AppShell extends LitElement {
     // Set up auto-fetch based on settings
     this.setupAutoFetch();
 
-    // Set up window focus handler for fetch-on-focus
-    this.focusHandler = () => {
-      if (!settingsStore.getState().fetchOnFocus || !this.activeRepository) return;
-      // "Fetch on Window Focus" used to call getRemoteStatus, which only runs
-      // graph_ahead_behind over refs already on disk — no network. It
-      // recomputed a number that could not have changed, so the setting never
-      // did anything. Fetch first, then read the counts — via the background
-      // route, because alt-tabbing back into the app is not a gesture that
-      // should raise a native "Allow fetch?" modal.
-      // Pinned: the user can switch tabs during the fetch; the result belongs
-      // to the repo it was started for, so the write below is keyed by that
-      // path rather than gated on whichever tab is active when it lands —
-      // which is also why the focus fetch now refreshes that repo's TAB badge,
-      // which it previously left stale.
-      const repoPath = this.activeRepository.repository.path;
-      // Alt-tabbing repeatedly used to start a fetch per focus event; on a hung
-      // remote they stacked with nothing to cancel them.
-      if (this.focusFetchInFlight.has(repoPath)) return;
-      this.focusFetchInFlight.add(repoPath);
-      void (async () => {
-        try {
-        await gitService.fetchInBackground(repoPath);
-        const result = await gitService.getRemoteStatus(repoPath);
-        if (result.success && result.data) {
-          this.applyAheadBehind(repoPath, result.data.ahead, result.data.behind);
-        }
-        } finally {
-          this.focusFetchInFlight.delete(repoPath);
-        }
-      })();
-    };
-    window.addEventListener('focus', this.focusHandler);
+    // Set up window focus handler for fetch-on-focus (D4 Task 2: the handler
+    // and its removal live on the telemetry service; dispose owns removal).
+    this.telemetry.setupFocusFetch();
 
     // Listen for auto-fetch events
     this.setupAutoFetchListeners();
@@ -2500,21 +2260,10 @@ export class AppShell extends LitElement {
     this.unsubscribe?.();
     this.unsubscribeUi?.();
     this.unsubscribeWatcher?.();
-    if (this.refsChangedDebounceTimer) {
-      clearTimeout(this.refsChangedDebounceTimer);
-    }
     if (this.workingTreeRefreshTimer !== null) {
       clearTimeout(this.workingTreeRefreshTimer);
       this.workingTreeRefreshTimer = null;
     }
-    for (const timer of this.badgeHydrationTimers.values()) {
-      clearTimeout(timer);
-    }
-    this.badgeHydrationTimers.clear();
-    for (const timer of this.remotesReloadTimers.values()) {
-      clearTimeout(timer);
-    }
-    this.remotesReloadTimers.clear();
     // Tear down per-repo backend services so a remount (hot reload, tests)
     // doesn't leave orphaned watchers, auto-fetch tasks, or commit indexes
     // running. Uses the exact same teardown as
@@ -2552,11 +2301,9 @@ export class AppShell extends LitElement {
     this.dropUnlisten?.();
     this.dropUnlisten = undefined;
     gitService.cleanupRemoteOperationListeners();
-    // Clean up auto-fetch
-    this.autoFetchUnsubscribe?.();
-    if (this.focusHandler) {
-      window.removeEventListener('focus', this.focusHandler);
-    }
+    // Clean up the telemetry service (D4 Task 2): settings subscription,
+    // focus listener, auto-fetch event listeners, debounce timers.
+    this.telemetry.dispose();
     window.removeEventListener('resize', this.boundHandleWindowResize);
     if (this.persistWidthsTimer !== null) {
       clearTimeout(this.persistWidthsTimer);
@@ -3812,7 +3559,7 @@ export class AppShell extends LitElement {
     if (!isOpen) return;
 
     this.staleRepoPaths.add(pinnedPath);
-    this.scheduleBadgeHydration(pinnedPath);
+    this.telemetry.scheduleBadgeHydration(pinnedPath);
   }
 
   private handleResizeStart(e: MouseEvent, type: 'left' | 'dock' | 'dockFile' | 'output'): void {
@@ -4709,10 +4456,10 @@ export class AppShell extends LitElement {
     // Path-keyed and pinned like the rest of this method, so a tab switch
     // mid-refresh writes the result to the repository it was read from.
     const remotesStep = refreshingPath
-      ? this.loadRepositoryRemotes(refreshingPath)
+      ? this.telemetry.loadRepositoryRemotes(refreshingPath)
       : Promise.resolve();
     const autoFetchStep = refreshingPath
-      ? this.ensureAutoFetchRunning(refreshingPath)
+      ? this.telemetry.ensureAutoFetchRunning(refreshingPath)
       : Promise.resolve();
     try {
       // Refresh the repository state (e.g., after cherry-pick, merge, rebase)
@@ -5286,7 +5033,7 @@ export class AppShell extends LitElement {
       await Promise.all(
         results
           .filter((r) => r.repo !== null)
-          .map((r) => this.loadRepositoryRemotes(r.persisted.path))
+          .map((r) => this.telemetry.loadRepositoryRemotes(r.persisted.path))
       );
 
       // Land on the tab the user had active last session; fall back to the
@@ -5332,196 +5079,6 @@ export class AppShell extends LitElement {
     const result = await workspaceService.getWorkspaces();
     if (result.success && result.data) {
       workspaceStore.getState().setWorkspaces(result.data);
-    }
-  }
-
-  /**
-   * Set up auto-fetch for open repositories based on settings
-   */
-  private setupAutoFetch(): void {
-    const settings = settingsStore.getState();
-
-    // Send initial tray settings to backend
-    emit('update-tray-settings', { minimizeToTray: settings.minimizeToTray });
-    // ...and the security settings the backend enforces for itself. The Rust
-    // side keeps its own copy so the very first operation after launch is
-    // guarded, but this push is what makes it agree with what Settings shows.
-    emitSecuritySettings(settings);
-
-    // Subscribe to settings changes to start/stop auto-fetch and update tray.
-    // Newly OPENED repos get auto-fetch from the store subscription's
-    // open-set diff (see connectedCallback); this handles interval changes
-    // for repos that are already open. Only an ACTUAL interval change may
-    // restart the timers — the subscription fires for every settings write
-    // (theme, tray, ...) and each backend restart resets the fetch delay, so
-    // reacting to unrelated changes would defer fetches indefinitely.
-    this.lastAutoFetchInterval = settings.autoFetchInterval;
-    this.lastOfflineMode = settings.offlineMode;
-    this.lastRemoteAllowlistKey = settings.remoteAllowlist.join('\0');
-    this.autoFetchUnsubscribe = settingsStore.subscribe((state) => {
-      // Offline mode gates the START call, but the loop it started is a Tokio
-      // task with no re-check: turning offline mode on left it fetching every
-      // N minutes forever, and turning it back off never revived a repo whose
-      // start had been refused. Treat an offline-mode flip like an interval
-      // change.
-      const offlineChanged = state.offlineMode !== this.lastOfflineMode;
-      const allowlistKey = state.remoteAllowlist.join('\0');
-      const allowlistChanged = allowlistKey !== this.lastRemoteAllowlistKey;
-      if (
-        state.autoFetchInterval !== this.lastAutoFetchInterval ||
-        offlineChanged ||
-        allowlistChanged
-      ) {
-        this.lastAutoFetchInterval = state.autoFetchInterval;
-        this.lastOfflineMode = state.offlineMode;
-        this.lastRemoteAllowlistKey = allowlistKey;
-        const paths = repositoryStore
-          .getState()
-          .openRepositories.map((r) => r.repository.path);
-        if (allowlistChanged) {
-          for (const path of paths) {
-            this.stopAutoFetchLogged(path);
-          }
-        }
-        if (state.autoFetchInterval > 0 && !state.offlineMode) {
-          for (const path of paths) {
-            this.startAutoFetchLogged(path, state.autoFetchInterval);
-          }
-        } else {
-          for (const path of paths) {
-            this.stopAutoFetchLogged(path);
-          }
-        }
-      }
-      // Update tray settings
-      emit('update-tray-settings', { minimizeToTray: state.minimizeToTray });
-      // Offline mode and the allowlist are enforced in Rust as well as here,
-      // so every change has to reach it — the backend has no way to read the
-      // frontend's persisted settings.
-      emitSecuritySettings(state);
-    });
-  }
-
-  /**
-   * Listen for auto-fetch completion and remote update events
-   */
-  private async setupAutoFetchListeners(): Promise<void> {
-    const unlistenFetch = await listenToEvent<{
-      repoPath: string;
-      success: boolean;
-      behind: number;
-      ahead: number;
-      message?: string;
-    }>('autofetch-completed', this.handleAutoFetchCompleted);
-    this.updateUnlisteners.push(unlistenFetch);
-
-    const unlistenUpdates = await listenToEvent<{
-      repoPath: string;
-      behind: number;
-      ahead: number;
-    }>('remote-updates-available', this.handleRemoteUpdatesAvailable);
-    this.updateUnlisteners.push(unlistenUpdates);
-  }
-
-  /** Repos whose auto-fetch failure has already been reported. Auto-fetch
-   * retries on a timer, so an un-deduped toast would repeat forever; a silent
-   * failure is worse, though — it freezes the ahead/behind badge the user reads
-   * before deciding to push or force-push. Report once per repo per outage. */
-  private autoFetchFailureReported = new Set<string>();
-
-  private reportAutoFetchFailure(repoPath: string, message?: string): void {
-    if (this.autoFetchFailureReported.has(repoPath)) return;
-    this.autoFetchFailureReported.add(repoPath);
-    const repoName = repoPath.split(/[\\/]/).filter(Boolean).pop() || repoPath;
-    showToast(
-      msg(str`${repoName}: auto-fetch failed${message ? ` — ${message}` : ''}. Ahead/behind counts may be stale.`),
-      'warning',
-      6000,
-    );
-  }
-
-  /**
-   * Mirror freshly computed ahead/behind counts into a repo's store entry.
-   *
-   * Both remote badges — the tab bar's and the status bar's — render this one
-   * field, so a writer that updates only one of them puts them out of step.
-   * Path-keyed: a result belongs to the repo it was computed for, never to
-   * whichever tab happens to be active when it lands.
-   */
-  private applyAheadBehind(repoPath: string, ahead: number, behind: number): void {
-    const store = repositoryStore.getState();
-    const repo = store.openRepositories.find((r) => r.repository.path === repoPath);
-    if (!repo?.currentBranch) return;
-    store.updateRepoData(repoPath, {
-      currentBranch: { ...repo.currentBranch, aheadBehind: { ahead, behind } },
-    });
-  }
-
-  // Auto-fetch runs for every open repo. Every successful result updates that
-  // repo's ahead/behind in the store, which is the single field BOTH badges
-  // (tab bar and status bar) render — so a background repo's result freshens
-  // its own tab badge and can never paint under the active tab.
-  private handleAutoFetchCompleted = (event: {
-    repoPath: string;
-    success: boolean;
-    behind: number;
-    ahead: number;
-    message?: string;
-  }): void => {
-    if (!event.success) {
-      if (event.message === 'FETCH_REMOTE_CHANGED') {
-        const settings = settingsStore.getState();
-        const isOpen = repositoryStore
-          .getState()
-          .openRepositories.some((repo) => repo.repository.path === event.repoPath);
-        if (isOpen && settings.autoFetchInterval > 0 && !settings.offlineMode) {
-          this.startAutoFetchLogged(event.repoPath, settings.autoFetchInterval, true);
-        }
-        return;
-      }
-      this.reportAutoFetchFailure(event.repoPath, event.message);
-      return;
-    }
-    // Recovered — let the next failure speak again.
-    this.autoFetchFailureReported.delete(event.repoPath);
-
-    this.applyAheadBehind(event.repoPath, event.ahead, event.behind);
-  };
-
-  // With several repos auto-fetching, an unattributed toast is noise — name
-  // the repo the commits arrived in. Split on both separators: Windows is a
-  // shipped target and its paths use backslashes.
-  private handleRemoteUpdatesAvailable = (event: {
-    repoPath: string;
-    behind: number;
-    ahead: number;
-  }): void => {
-    const repoName = event.repoPath.split(/[\\/]/).filter(Boolean).pop() || event.repoPath;
-    showToast(
-      event.behind !== 1
-        ? msg(str`${repoName}: remote has ${event.behind} new commits available`)
-        : msg(str`${repoName}: remote has ${event.behind} new commit available`),
-      'info',
-      5000,
-    );
-  };
-
-  /**
-   * Load remotes for a repository and update the store
-   */
-  private async loadRepositoryRemotes(repoPath: string): Promise<void> {
-    try {
-      const remotesResult = await gitService.getRemotes(repoPath);
-      // Only a successful read is written, so a failed one leaves
-      // `remotesLoaded` false rather than recording "no remotes": the
-      // no-remote rule refuses on a KNOWN absence, and a repository whose
-      // remotes could not be read must keep its buttons and fall back to
-      // git's own error rather than be told it has nowhere to push.
-      if (remotesResult.success && remotesResult.data) {
-        repositoryStore.getState().updateRepoData(repoPath, { remotes: remotesResult.data });
-      }
-    } catch (error) {
-      console.warn(`Failed to load remotes for ${repoPath}:`, error);
     }
   }
 
