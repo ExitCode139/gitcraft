@@ -132,6 +132,16 @@ async function settle(rounds = 12): Promise<void> {
 describe('remote-ops-coordinator', () => {
   let hostBag: ReturnType<typeof makeHost>;
 
+  // Prime the lazily-imported prompt dialog BEFORE any test runs: under a
+  // saturated browser (the full 375-file suite) the cold chunk load inside
+  // showPrompt blew the test's mount poll and the stash case failed with
+  // "the prompt dialog never opened" -- reproduced in two full-suite runs,
+  // green in isolation (review finding #1). The warm module cache makes the
+  // dynamic import resolve instantly; the poll below stays as the safety net.
+  before(async () => {
+    await import('../../ui/dialogs/ui-prompt-dialog.ts');
+  });
+
   beforeEach(() => {
     invokeCalls.length = 0;
     responses.clear();
